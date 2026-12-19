@@ -1,0 +1,3270 @@
+extends Node2D
+const Game=preload("res://scripts/game.gd")
+
+const GOLD:=Color("dbbf90")
+const WHITE:=Color("efece3")
+const INK:=Color("080e1ad9")
+const AQUA:=Color("a5d9d4")
+const ART:=["","","","","","","","cel2","cel3","cel4","deflect","","","limbs","","","","","caravan","regalia","armory","","","hd2","hd3","hd4","cayn_plate","cayn_plain","cayn_f","origins","choices"]
+const CELS:=[
+[],
+[],
+[[87,13,102,261,0.5,1],[335,12,102,261,0.5,1],[569,25,128,247,0.524,0.946],[801,44,148,227,0.536,0.868],[31,320,197,217,0.54,0.84],[306,320,153,217,0.53,0.84],[569,311,153,226,0.476,0.886],[798,300,189,236,0.538,0.913],[22,564,225,218,0.52,0.86],[330,568,129,213,0.54,0.823],[567,566,154,214,0.49,0.85],[796,551,200,221,0.539,0.886],[53,859,151,176,0.529,0.702],[310,804,155,221,0.49,0.864],[554,782,156,242,0.477,0.95],[813,799,165,232,0.463,0.905],[34,1071,183,207,0.45,0.82],[284,1037,144,240,0.532,0.94],[499,1074,250,201,0.417,0.817],[768,1089,232,187,0.465,0.76],[40,1286,155,229,0.465,0.894],[263,1346,243,167,0.438,0.68],[542,1296,168,217,0.554,0.899],[786,1361,196,152,0.544,0.66],[38,596,160,242,0.475,0.916],[308,592,174,246,0.47,0.94],[549,597,248,241,0.438,0.88],[877,594,172,244,0.512,0.92]],
+[[75,7,126,272,0.52,1],[318,7,144,269,0.577,1],[557,20,173,255,0.61,0.948],[798,37,202,238,0.561,0.88],[20,298,214,236,0.553,0.875],[298,301,194,236,0.513,0.864],[574,297,166,239,0.487,0.88],[815,293,181,245,0.532,0.91],[25,558,222,227,0.563,0.86],[310,559,182,226,0.503,0.851],[583,558,157,227,0.479,0.87],[811,547,188,243,0.525,0.91],[60,863,163,184,0.504,0.7],[303,808,166,214,0.511,0.84],[539,791,171,250,0.5,0.942],[816,807,156,241,0.517,0.91],[40,1076,171,220,0.525,0.87],[296,1049,152,247,0.538,0.979],[519,1086,230,209,0.437,0.83],[777,1102,218,192,0.513,0.76],[33,1310,161,218,0.553,0.89],[261,1355,251,171,0.438,0.689],[527,1308,196,218,0.528,0.88],[782,1349,201,178,0.559,0.716],[28,851,172,257,0.555,0.92],[299,844,163,264,0.537,0.947],[514,856,249,252,0.47,0.91],[866,851,178,256,0.545,0.93]],
+[[65,3,126,244,0.615,1],[318,2,126,245,0.615,1],[563,17,135,230,0.602,0.94],[800,37,168,210,0.536,0.867],[19,281,187,209,0.56,0.868],[274,291,192,199,0.57,0.816],[556,280,164,211,0.53,0.853],[805,269,186,222,0.51,0.91],[28,529,192,210,0.567,0.867],[301,540,177,200,0.55,0.829],[561,530,171,209,0.54,0.865],[820,520,184,225,0.53,0.92],[46,836,150,176,0.56,0.72],[305,783,146,222,0.532,0.91],[554,763,154,238,0.51,0.968],[813,776,147,230,0.562,0.941],[24,1052,166,196,0.6,0.82],[268,1025,166,224,0.544,0.94],[476,1055,304,193,0.442,0.825],[780,1085,216,163,0.521,0.7],[40,1285,165,226,0.489,0.933],[257,1352,221,159,0.59,0.66],[528,1285,193,226,0.56,0.911],[776,1357,207,155,0.574,0.657],[12,1122,183,258,0.6,0.96],[249,1121,236,260,0.63,0.96],[500,1140,348,241,0.505,0.91],[848,1128,207,253,0.591,0.956]]
+]
+const PORTRAITS:=[Rect2(10,12,348,868),Rect2(665,187,876,3120),Rect2(411,43,280,840),Rect2(717,4,326,878),Rect2(1048,9,364,874),Rect2(1414,79,359,806)]
+const FACE:=[Rect2(135,12,156,156),Rect2(846,156,534,534),Rect2(477,39,154,154),Rect2(799,42,174,174),Rect2(1139,13,187,187)]
+const CHAPEL:=preload("res://art/Refugio.png")
+const RIVALS:=preload("res://art/Rivales.png")
+var cast_art:Texture2D
+const SIZE:=[2.45,2.4,2.42,2.56,2.52]
+const ACCENTS:=[Color("ffaf65"),Color("cceaff"),Color("ffe3be"),Color("ce99ff"),Color("8fe4d2")]
+const FULL:=Rect2(0,0,1600,900)
+@onready var game:Game=get_parent() as Game
+var art:Array[Texture2D]=[]
+var font:Font=ThemeDB.fallback_font
+var serif:=SystemFont.new()
+var clock:=0.0
+var u:=100.0
+var center:=Vector2.ZERO
+var glow:Texture2D
+
+
+func _ready()->void:
+ var ink:=ShaderMaterial.new()
+ ink.shader=preload("res://scripts/tinta.gdshader")
+ material=ink
+ serif.font_names=PackedStringArray(["Georgia","Times New Roman","DejaVu Serif"])
+ for id:String in ART:
+  if id.is_empty():
+   art.append(null)
+   continue
+  var path:="res://art/"+id+".png"
+  if FileAccess.file_exists(path):
+   var image:=Image.new()
+   var error:=image.load_png_from_buffer(FileAccess.get_file_as_bytes(path))
+   assert(error==OK)
+   image.generate_mipmaps()
+   art.append(ImageTexture.create_from_image(image))
+  else:
+   art.append(load(path) as Texture2D)
+ texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+ var gradient:=GradientTexture2D.new()
+ gradient.width=128
+ gradient.height=128
+ gradient.fill=GradientTexture2D.FILL_RADIAL
+ gradient.fill_from=Vector2(0.5,0.5)
+ gradient.fill_to=Vector2(1,0.5)
+ gradient.gradient=Gradient.new()
+ gradient.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+ gradient.gradient.add_point(0.46,Color(1,1,1,0.24))
+ glow=gradient
+ var cast_image:=preload("res://art/Habitantes.png").get_image()
+ cast_image.clear_mipmaps()
+ cast_image.convert(Image.FORMAT_RGBA8)
+ var rgba:=cast_image.get_data()
+ for i:int in range(3,rgba.size(),4):
+  rgba[i]=clampi((rgba[i]-146)*3,0,255)
+ cast_image.set_data(1774,887,false,Image.FORMAT_RGBA8,rgba)
+ cast_image.fix_alpha_edges()
+ cast_image.generate_mipmaps()
+ cast_art=ImageTexture.create_from_image(cast_image)
+
+@onready var vitals:=game.vitals
+
+func _process(dt:float)->void:
+ clock+=dt
+ if game.panel=="": vitals.advance(dt,float(game.life)/game.max_life,game.energy/100.0)
+ queue_redraw()
+
+func pos(x:float,y:float)->Vector2:
+ return center+Vector2(x,-y)*u
+
+const STROKE:=Color("d9d4c457")
+
+# Feather the perimeter in both axes while keeping the text area dark.
+func veil(r:Rect2,opacity:float=0.86,fade:float=80.0)->void:
+ var x:float=minf(r.size.x*0.32,fade)
+ var y:float=minf(r.size.y*0.32,fade)
+ var xs:=[r.position.x-x,r.position.x,r.end.x,r.end.x+x]
+ var ys:=[r.position.y-y,r.position.y,r.end.y,r.end.y+y]
+ var dark:=Color(0.012,0.015,0.021,opacity)
+ for i:int in range(3):
+  for j:int in range(3):
+   var points:=PackedVector2Array()
+   var colors:=PackedColorArray()
+   for v:Vector2i in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.ONE,Vector2i.DOWN]:
+    var a:=i+v.x
+    var b:=j+v.y
+    points.append(Vector2(xs[a],ys[b]))
+    colors.append(dark if a in [1,2] and b in [1,2] else Color(dark,0))
+   draw_polygon(points,colors)
+
+func eclipse(at:Vector2,r:float)->void:
+ shine(at,r*3.2,Color("ffdba33e"))
+ draw_circle(at,r,Color("07070a"))
+ draw_arc(at,r,0,TAU,56,GOLD,1.3,true)
+ draw_arc(at,r+3.0,PI*1.04,PI*1.96,32,Color(PEARL,0.68),1,true)
+ for side:int in [-1,1]:
+  var tip:=at+Vector2(0,side*(r+5))
+  diamond(tip,3,PEARL)
+  draw_line(tip,tip+Vector2(0,side*r*0.64),GOLD,1,true)
+
+func focus_mark(at:Vector2,side:int)->void:
+ var d:=Vector2(side,0)
+ var tip:=at+d*9
+ for h:int in [-1,1]:
+  var wing:=at-d*12+Vector2(0,h*7)
+  draw_colored_polygon(PackedVector2Array([wing,tip,at-d*3+Vector2(0,h*3)]),PEARL)
+ diamond(at-d*6,3,GOLD)
+ shine(at,17,Color("fff0bc47"))
+
+func underline(r:Rect2,active:bool)->void:
+ var hot:=r.has_point(get_viewport().get_mouse_position())
+ if not active and not hot: return
+ var p:=Vector2(r.get_center().x,r.end.y-3)
+ rule(p,r.size.x*0.9,GOLD if active else STROKE)
+ if active: diamond(p,4,PEARL)
+ draw_set_transform(r.get_center(),0,Vector2(r.size.x/r.size.y,1))
+ shine(Vector2.ZERO,r.size.y*0.78,Color("f4dbae30" if active else "f4dbae17"))
+ draw_set_transform(Vector2.ZERO)
+
+func box(r:Rect2,c:Color,edge:Color=Color.TRANSPARENT)->void:
+ draw_rect(r,c)
+ if edge.a>0: draw_rect(r,edge,false,1.3,true)
+
+func txt(s:String,p:Vector2,size:int=20,c:Color=WHITE,align:int=0,w:float=-1,book:bool=false)->void:
+ var f:Font=serif if book else font
+ draw_string(f,p+Vector2(1,2),s,align,w,size,Color("080b19bf"))
+ draw_string(f,p,s,align,w,size,c)
+
+func middle(s:String,p:Vector2,size:int=20,c:Color=WHITE,book:bool=false)->void:
+ txt(s,p-Vector2(500,0),size,c,1,1000,book)
+
+func shine(p:Vector2,r:float,c:Color)->void:
+ draw_texture_rect(glow,Rect2(p-Vector2.ONE*r,Vector2.ONE*2*r),false,c)
+
+func diamond(p:Vector2,r:float,c:Color)->void:
+ if r<0.38: return
+ draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r*0.68,p+Vector2.DOWN*r,p+Vector2.LEFT*r*0.68]),c)
+
+func shadow(p:Vector2)->void:
+ draw_set_transform(p,0,Vector2(1,0.18))
+ shine(Vector2.ZERO,u*0.86,Color("060916dc"))
+ draw_set_transform(Vector2.ZERO)
+
+func _draw()->void:
+ if not is_node_ready(): return
+ u=game.unit
+ var shake:=game.remaining("shake")*21
+ center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
+ environment()
+ if game.panel=="map":
+  world_plan()
+  return
+ if game.panel=="creator":
+  draw_creator()
+  return
+ residents()
+ for e:Dictionary in game.foes: monster(e)
+ draw_hero()
+ effects()
+ conditions()
+ if game.panel in ["shop","inventory","weather"]:
+  shop_panel()
+  return
+ if game.panel in ["chat","reply","answer"]:
+  talk()
+  return
+ last_voice=-1
+ hud()
+ if game.panel!="": popup()
+
+func wash(r:Rect2,start:Color,finish:Color,vertical:bool=true)->void:
+ var a:=r.position
+ var b:=r.end
+ draw_polygon(PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)]),PackedColorArray([start,start if vertical else finish,finish,finish if vertical else start]))
+
+func environment()->void:
+ var travel:=clampf((game.cam.x+6.0)/19.0,0,1)
+ var floor_y:=pos(0,0).y
+ var tone:=Color.WHITE.lerp(lighting(Vector2(800,450)),0.12 if climate()==0 else 0.53)
+ # The wall meets the paving at row 728 of the chapel painting.
+ var horizon:=floor_y-51.0
+ var scale_px:=1.14
+ var backdrop:=Vector2(1672,728)*scale_px
+ var origin:=Vector2((1600-backdrop.x)*travel,horizon-backdrop.y+1)
+ draw_texture_rect_region(CHAPEL,Rect2(origin,backdrop),Rect2(0,0,1672,728),tone)
+ var scroll:=game.cam.x*u
+ var first:=floori(scroll/1672)
+ for j:int in range(first,first+2):
+  var flip:=posmod(j,2)==1
+  draw_set_transform(Vector2(j*1672-scroll+(1672 if flip else 0),horizon),0,Vector2(-1 if flip else 1,1))
+  draw_texture_rect_region(CHAPEL,Rect2(0,0,1672,344),Rect2(0,728,1672,213),tone)
+ draw_set_transform(Vector2.ZERO)
+ # The three wicks move with the rear wall, independently of the floor.
+ for wick:Vector2 in [Vector2(1497,518),Vector2(1520,500),Vector2(1543,511)]:
+  var t:=clock*5.2+wick.x
+  var flame:=origin+wick*scale_px+Vector2(0.7*sin(t),sin(2.1*t))
+  var strength:=0.75+0.12*sin(t)+0.08*sin(t*2.7)
+  shine(flame,75*strength,Color("f396423a"))
+  shine(flame,13*strength,Color("ffba60b0"))
+  draw_line(flame+Vector2.DOWN*3,flame-Vector2(0,4*strength),Color("ffe7b8"),1.4,true)
+ chapel_dust(origin,scale_px)
+ wash(Rect2(0,0,1600,126),Color("05050740"),Color("05050700"))
+ wash(Rect2(0,765,1600,135),Color("05050700"),Color("05050748"))
+ var vendor:=pos(Game.MERCHANT,0)
+ if vendor.x<1740:
+  shadow(vendor)
+  front_pose(5,vendor,clock)
+
+func chapel_dust(origin:Vector2,scale_px:float)->void:
+ for i:int in range(34):
+  var depth:=fposmod(i*0.618,1.0)
+  var t:=clock*(0.25+depth*0.26)
+  var y:=fposmod(i*167.4+t*19,420)
+  var x:=fposmod(i*93.7+t*11+8*sin(t+i),432)
+  var at:=origin+Vector2(739+x,204+y)*scale_px
+  var fade:=sin(PI*y/420)*sin(PI*x/432)
+  draw_circle(at,0.5+depth,Color(0.98,0.92,0.79,fade*(0.28+0.18*sin(t*2+i))),true,-1,true)
+
+# One character owns a contiguous set of cels. 24..27 are the guard strip.
+const BODY_BASE:=5
+const GUARD_ATLAS:=10
+
+const REST_PERIOD:=[4.55,4.0,3.8,3.6,4.6]
+const WINDUP:=[0.35,0.28,0.21,0.27,0.38]
+
+const EVA_WALK := preload("res://art/Eva_Walk_Anime.png")
+const EVA_ICON := preload("res://art/EVA_FULL_BODY (2).png")
+const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
+@onready var eva_actions:Texture2D=preload("res://scripts/eva_atlas.gd").prepare(EVA_ACTIONS)
+
+# Ground pivots for idle, blink, jump, guard, windup and thrust.
+const EVA_PIVOTS:=[Vector2(255,500),Vector2(255,500),Vector2(255,498),Vector2(236,498),Vector2(244,498),Vector2(189,485)]
+
+func eva_pose(at:Vector2,h:float,dir:int,tint:Color,step:int=-1,tilt:float=0.0,action:int=0)->void:
+ var breath:=sin(clock*TAU/3)
+ if dir==0:
+  var height:=h*(1.0+0.004*breath)
+  var width:=height*876/3120
+  draw_texture_rect_region(EVA_ICON,Rect2(at.x-width*0.5,at.y-height,width,height),Rect2(665,187,876,3120),tint)
+  return
+ if step>=0:
+  var floor_y:float=[490,490,491,491,493,493,493,493][step]
+  var pivot_x:float=[224,224,222,222,225,225,224,223][step]
+  var src_walk:=Rect2((step%4)*384,(step/4)*512,384,512)
+  draw_set_transform(at,tilt,Vector2(dir,1)*(h/(floor_y-17)))
+  draw_texture_rect_region(EVA_WALK,Rect2(-pivot_x,-floor_y,384,512),src_walk,tint)
+ else:
+  var scale_y:=1.0
+  if action==0:
+   if int(clock*12)%36 in [23,24]: action=1
+   scale_y+=0.005*breath
+  var unit:=h/(486.0 if action<3 else 462.0)
+  var src:=Rect2(action%3*512,action/3*512,512,512)
+  draw_set_transform(at,tilt,Vector2(dir,scale_y)*unit)
+  draw_texture_rect_region(eva_actions,Rect2(-EVA_PIVOTS[action],src.size),src,tint)
+ draw_set_transform(Vector2.ZERO)
+
+func eva_player(p:Vector2,face:int,tint:Color,frame:int)->void:
+ var step:=-1
+ var tilt:=0.0
+ var action:=0
+ var phase:=game.phase()
+ if game.remaining("flinch")>0:
+  action=3
+  tilt=-0.10
+ elif phase<1:
+  var hit:=0.43 if game.strong else 0.345
+  if phase<hit-0.045:
+   action=4
+   tilt=-0.065*smoothstep(0,hit,phase)
+  elif phase<0.68:
+   action=5
+   tilt=0.055*sin(PI*smoothstep(hit-0.045,0.68,phase))
+  else:
+   action=3
+ elif game.remaining("dash")>0:
+  tilt=0.16
+  action=5
+ elif game.remaining("riposte")>0:
+  action=5
+ elif game.guarding or game.remaining("guard_raise")>0:
+  action=3
+ elif not game.grounded:
+  action=2
+  tilt=clampf(-game.vy*0.009,-0.09,0.09)
+ elif frame==28 and game.gait>0:
+  step=int(game.stride*8)%8
+ eva_pose(p,SIZE[1]*u,face,tint,step,tilt*face,action)
+
+func front_pose(id:int,at:Vector2,time:float)->void:
+ if id==1:
+  eva_pose(at,SIZE[1]*u,0,lighting(at))
+  return
+ var src:Rect2=PORTRAITS[id]
+ var h:float=(2.65 if id==5 else SIZE[id])*u*(1+0.005*sin(time*2.1))
+ var w:=h*src.size.x/src.size.y
+ draw_texture_rect_region(cast_art,Rect2(at.x-w*(0.58 if id==0 else 0.5),at.y-h,w,h),src,lighting(at))
+
+# The rig is driven by distance travelled and vertical velocity. All pins use
+# local pixel coordinates in art/limbs.png, facing right, with +Y down.
+const LIMBS:=13
+const HIP:=[Vector2(95,109),Vector2(130,108),Vector2(109,114),Vector2(119,132),Vector2(117,111)]
+const KNEE:=[Vector2(142,141),Vector2(181,129),Vector2(151,142),Vector2(160,161)]
+const ANKLE:=[Vector2(152,198),Vector2(200,191),Vector2(164,203),Vector2(177,217)]
+const SOLE:=[19.0,18.0,13.0,17.0]
+const SHOULDER:=[Vector2(98,46),Vector2(151,47),Vector2(124,52),Vector2(140,67)]
+const FAR_ARM:=[Vector2(143,74),Vector2(172,77),Vector2(141,77),Vector2(157,104)]
+const PIXELS:=[247.0,248.0,241.0,253.0,233.0]
+# Cayn: ankle travel, lift and boot pitch over two six-beat steps.
+# Contact, compression, drive, toe-off, extension and heel recovery.
+const CAYN_RUN:=[
+ Vector3(0.35,0,-0.09), Vector3(0.092,0,0), Vector3(-0.167,0,0.06),
+ Vector3(-0.425,0.094,0.43), Vector3(-0.68,0.265,0.95), Vector3(-0.781,0.431,1.26),
+ Vector3(-0.616,0.608,1.37), Vector3(-0.37,0.61,1.24), Vector3(-0.111,0.53,1.03),
+ Vector3(0.156,0.451,0.68), Vector3(0.45,0.325,0.18), Vector3(0.536,0.159,-0.09)]
+const FOOT_PATH:=[
+ Vector3(0.32,0,0), Vector3(0.01,0,0), Vector3(-0.30,0,0.02),
+ Vector3(-0.61,0.135,0.54), Vector3(-0.825,0.32,1.05),
+ Vector3(-0.72,0.475,1.26), Vector3(-0.36,0.43,1.14),
+ Vector3(0.048,0.315,0.77), Vector3(0.437,0.195,0.29), Vector3(0.565,0.09,-0.05)]
+# Commands are shared by the renderer and the slow-motion inspector.
+func pin(parts:Array,index:int,at:Vector2,pivot:Vector2,angle:float=0,shade:float=1,sx:float=1,sy:float=1)->void:
+ parts.append([index,at.x,at.y,pivot.x,pivot.y,angle,shade,sx,sy])
+
+# Sole outline relative to Cayn's ankle, in rig coordinates. As the boot
+# rolls, use the lowest point of the rotated outline for ground contact.
+const BOOT_PROFILE:=[Vector2(-81,146),Vector2(-35,151),Vector2(39,159),Vector2(82,159),Vector2(132,154),Vector2(169,146)]
+
+func boot_depth(angle:float)->float:
+ var depth:=0.0
+ for point:Vector2 in BOOT_PROFILE:
+  depth=maxf(depth,point.rotated(angle).y)
+ return depth
+
+func leg(parts:Array,id:int,root:Vector2,phase:float,drive:float,air:float,arc:float,near:bool)->void:
+ var hip:Vector2=HIP[id]
+ var knee:Vector2=KNEE[id]
+ var ankle:Vector2=ANKLE[id]
+ var a:=hip.distance_to(knee)
+ var b:=knee.distance_to(ankle)
+ var length:=a+b
+ var path:=CAYN_RUN if id==0 else FOOT_PATH
+ var count:=path.size()
+ var p:=fposmod(phase+(0.0 if near else 0.5),1.0)*count
+ var i:=int(p)
+ var step:Vector3=path[i].cubic_interpolate(path[(i+1)%count],path[(i+count-1)%count],path[(i+2)%count],p-i)
+ var sole:float=SOLE[id]
+ # Match foot speed to the scrolling surface during the support phase.
+ var travel:float=Game.CYCLE*PIXELS[id]/SIZE[id]
+ step.x*=travel/(3.1*length)
+ var target:=Vector2(0.22 if near else -0.22,0).lerp(Vector2(step.x,maxf(0,step.y)),drive)
+ var angle:=step.z*drive
+ if air>0:
+  # Fold the lead leg first. The rear heel follows through past the apex.
+  var high:=sin(arc*PI)
+  var tuck:=smoothstep(0.045,0.37,arc)*(1-smoothstep(0.51,0.94,arc))
+  var lead:=Vector2(0.28-0.20*tuck+0.12*sin(arc*TAU),0.59*tuck)
+  var trail:=Vector2(-0.26-0.39*high,0.025+0.52*high-0.16*sin(arc*TAU))
+  # A standing leap stays under the centre of mass. Open the stride in flight.
+  lead.x*=0.71+0.29*drive
+  trail.x*=0.58+0.42*drive
+  trail.y+=0.065*high*(1-drive)
+  var air_angle:=0.69*tuck if near else 0.08+1.04*high
+  var airborne:=lead if near else trail
+  if drive>0.0:
+   # Prepare the foot for the next contact before the torso recovers.
+   var prepare:=drive*smoothstep(0.62,0.985,arc)
+   var landing:Vector3=path[0 if near else (count >> 1)]
+   airborne=airborne.lerp(Vector2(landing.x*travel/(3.1*length),landing.y),prepare)
+   air_angle=lerpf(air_angle,landing.z,prepare)
+  var weight:=air
+  if game.grounded:
+   var recovery:=1-game.remaining("land")/0.18
+   weight*=1-smoothstep(0,0.1,recovery)*drive
+   if near or drive==0: airborne.y*=1-smoothstep(0,0.23,recovery)
+  target=target.lerp(airborne,weight)
+  angle=lerpf(angle,air_angle,weight)
+ var lift:=maxf(length*target.y,sin(angle)*float([31,29,25,28][id]))
+ var foot:=Vector2(length*target.x,-sole-lift)
+ if id==0 and drive>0:
+  var support:=smoothstep(11.0,12.0,p) if p>6 else 1.0-smoothstep(2.1,3.8,p)
+  var lock:=support*drive*(1-air)
+  var local_phase:=(p-count if p>6 else p)/count
+  # The ankle travels forward a little as the runner pivots over the toe.
+  var roll:=angle*159.0*247.0/1790.0
+  var planted:=Vector2(travel*(0.113-local_phase)+roll,-boot_depth(angle)*247.0/1790.0)
+  foot=foot.lerp(planted,lock)
+ var reach:=clampf(foot.distance_to(root),absf(b-a)+0.01,length-0.18)
+ var axis:=(foot-root).normalized()
+ var along:=(a*a+reach*reach-b*b)/(2*reach)
+ var joint:=root+axis*along+Vector2(axis.y,-axis.x)*sqrt(maxf(0,a*a-along*along))
+ foot=root+axis*reach
+ var shade:=1.0 if near else 0.73
+ pin(parts,5,foot,ankle,angle,shade)
+ pin(parts,4,joint,knee,(ankle-knee).angle_to(foot-joint),shade)
+ pin(parts,3,root,hip,(knee-hip).angle_to(joint-root),shade)
+
+func locomotion(id:int)->Array:
+ var g:=game
+ var parts:Array=[]
+ var t:=g.stride*TAU
+ var arc:=0.5*clampf(g.air_time/(9.9/23.0),0,1) if g.vy>=0 else 0.5+0.5*clampf(-g.vy/11.1,0,1)
+ var land:=clampf(1-g.remaining("land")/0.18,0,1)
+ var air:=0.0 if g.grounded else smoothstep(0,0.135,g.air_time)
+ if land<1 and g.grounded:
+  air=1-smoothstep(0,0.98,land)
+  arc=g.contact_arc
+ var load:=sin(PI*pow(land,0.72)) if g.grounded else 0.0
+ var drive:=smoothstep(0,1,g.gait)
+ var activity:=maxf(drive,air)
+ var transfer:=smoothstep(0.035,0.235,activity)
+ var shift:=breathing(id,clock+0.75)+Vector2(5,-1)*smoothstep(0,0.3,activity)
+ parts.append([-1,PIXELS[id],transfer,shift.x,shift.y])
+ # The painted torso already leans forward. Unwind it around the pelvis.
+ # Both stance and flight use the same scale, including during acceleration.
+ var wave:=drive*(1-air)
+ var rest:=1-activity
+ # Opposing shoulder leads the foot. The forearm follows the elbow.
+ var swing:=wave*(0.5-0.5*cos(t+0.78))
+ var follow:=wave*(0.5-0.5*cos(t+0.45))
+ var upright:float=[-0.58,-0.59,-0.54,-0.54,-0.57][id]
+ var pitch:=upright+wave*(0.207+0.012*sin(2*t-1.6))
+ pitch+=0.08*load+air*(0.09+0.105*drive-0.10*sin(TAU*arc))
+ var standing:float=[124,132,121,125,111][id]
+ var support:float=[123,128,115,115,111][id]
+ # Lowest just after contact. Rise through toe-off and peak during flight.
+ var bob:=wave*(3.1*cos(2*t-1.32) if id==0 else 3.05*cos(2*t-1.36))
+ var root:=Vector2(-3+wave*(3.0+1.3*sin(2*t)),-lerpf(standing,support,wave)+bob)
+ root.y+=load*(12-8*drive)-air*3.2*sin(PI*arc)
+ root.x-=rest*float([4,3,4,6,6][id])
+ var hip:Vector2=HIP[id]
+ var tail:=breeze()*0.06+wave*(0.115+sin(t*2-1.4)*0.048)+air*((arc-0.43)*0.49-0.28*(1-drive))
+ if id==4:
+  var wing:=Vector2(118,63)
+  var at:=root+(wing-hip).rotated(pitch)
+  pin(parts,7,at+Vector2(6,1),wing,(0.15+0.105*sin(t*2-1.1))*wave-0.49*rest+air*(0.26*cos(arc*PI)+0.23*sin(PI*arc)-0.10))
+  # Anchor the hem independently of the shoulders.
+  pin(parts,6,Vector2(0,-air*8),Vector2(117,208),-air*0.24*sin(arc*PI),1,0.61+0.37*activity+0.12*wave*sin(t*2-0.8),(-root.y-air*8)/97)
+  pin(parts,0,root,hip,pitch)
+  return parts
+ if id==0: pin(parts,9,root,hip,pitch)
+ var near:Vector2=SHOULDER[id]
+ var far:Vector2=FAR_ARM[id]
+ # The shoulder follows the opposing foot. The wrist follows the elbow
+ # with less angular travel and a small phase lag.
+ var cycle:=cos(t+0.78)
+ var reach:float=[0.0,1.25,1.7,1.1][id]*swing
+ var rear:=pitch+reach+wave*0.04+air*(0.36-0.56*sin(TAU*arc))+rest*1.75
+ if id==0:
+  rear=rest*1.17+wave*(0.67-0.225*cycle)+air*(0.63-0.16*sin(TAU*arc))
+ pin(parts,1,root+(far-hip).rotated(pitch),far,rear)
+ leg(parts,id,root,g.stride,drive,air,arc,false)
+ if id==2 or id==3:
+  var hair:=Vector2(139,35) if id==2 else Vector2(151,51)
+  pin(parts,7,root+(hair-hip).rotated(pitch),hair,tail-0.97*rest)
+ leg(parts,id,root,g.stride,drive,air,arc,true)
+ if id!=0:
+  var drape:float=[0,0.185,0.11,0.15][id]*wave*cos(t+0.5)
+  pin(parts,6,root,hip,tail-float([0,0.28,0.68,0.61][id])*rest+drape+0.17*air*sin(arc*PI),1,1+0.06*rest,1+float([0,0.28,0.09,0.24][id])*rest)
+ pin(parts,0,root,hip,pitch)
+ var neck:Vector2=[Vector2(145,39),Vector2(173,43),Vector2(143,43),Vector2(151,53)][id]
+ pin(parts,8,root+(neck-hip).rotated(pitch),neck,pitch*0.45+0.009*wave*sin(t*2-2.4)-0.055*air*sin(arc*TAU))
+ var arm:float=pitch+activity*float([0.33,0.31,0.31,0.02][id])-[2.08,0.29,1.46,0.12][id]*swing+air*float([-0.56,0.07,-0.17,0][id])
+ arm+=wave*float([0.24,0.105,0.09,0.0][id])
+ arm+=rest*float([0.11,0.21,-0.32,0.04][id])+air*sin(arc*TAU)*float([0.62,0.16,0.54,0.06][id])
+ # Shoulder protraction carries the forward fist past the chest.
+ var socket:=root+(near-hip).rotated(pitch)
+ if id==0:
+  arm=rest*(pitch+0.11)+wave*(-0.61+0.235*cycle)+air*(-0.66+0.18*sin(arc*TAU))
+  socket+=Vector2(1.7-1.6*cycle,0.55*sin(t+0.78))*wave
+ else:
+  socket+=Vector2(float([0,2,7,1][id])*swing,-2.0*swing)
+ pin(parts,2,socket,near,arm)
+ if id==0:
+  var elbow:=Vector2(77,67)
+  var forearm:=rest*(pitch+0.29)+wave*(-1.16+0.155*cos(t+0.44))+air*(-1.13+0.14*sin(arc*TAU))
+  pin(parts,7,socket+(elbow-near).rotated(arm),elbow,forearm)
+ elif id==2:
+  var elbow:=Vector2(79,62)
+  var flex:=0.22*activity+0.26*wave+0.84*follow+0.36*air
+  pin(parts,9,socket+(elbow-near).rotated(arm),elbow,arm-flex)
+ return parts
+
+func breathing(id:int,time:float)->Vector2:
+ if id==0:
+  var cycle:=fposmod(time,REST_PERIOD[0])/REST_PERIOD[0]
+  var lift:=smoothstep(0,0.39,cycle)-smoothstep(0.39,0.97,cycle)
+  return Vector2(0.17*sin(TAU*cycle-0.8)+0.025*sin(PI*time/REST_PERIOD[0]),1.45*(lift-0.48))
+ var phase:float=time*TAU/REST_PERIOD[id]
+ var lift:float=sin(phase)+0.16*sin(phase*2-0.9)
+ return Vector2(1.25*sin(phase-0.85)+0.24*sin(phase*0.5),lift*float([2.35,1.85,2.1,2.05,2.6][id]))
+
+func stand(id:int,p:Vector2,face:int,tint:Color,breath:Vector2)->void:
+ if id==0:
+  cayn_pose(p,SIZE[0]*u,face,breath,tint)
+  return
+ var data:Array=CELS[id][0]
+ var size:=Vector2(data[2],data[3])
+ var tex:=art[BODY_BASE+id]
+ var s:float=SIZE[id]*u/size.y
+ var start:=Vector2(data[0],data[1])
+ var region:=Rect2(start,size)
+ var kit:=tailored(id,0,region,BODY_BASE+id)
+ if kit:
+  tex=kit
+  start=Vector2.ZERO
+ draw_set_transform(p+Vector2.DOWN,0,Vector2(face*s,s))
+ if worn(id,0) and id<2:
+  blade(id,0,Vector2(-data[4]*size.x,-size.y)+breath*0.68,grip_axis(id,0,region),tint)
+ if worn(id,0) and id>=2:
+  gear_icon(id,0,worn(id,0),Rect2(20+breath.x,-size.y*0.91,46,size.y*0.88))
+ # The shoulders lead the head. Nothing below the hips moves.
+ var corners:=PackedVector2Array()
+ var uv:=PackedVector2Array()
+ for i:int in range(9):
+  var y:=i/8.0
+  var delta:=Vector2(breath.x*(1-0.65*y),-breath.y*(0.88+0.12*sin(PI*y*2)))*(1-smoothstep(0.2,0.64,y))
+  for x:int in range(2):
+   var local:=Vector2(x,y)*size
+   corners.append(local-Vector2(data[4]*size.x,size.y)+delta)
+   uv.append((start+local)/tex.get_size())
+  if i>0:
+   var j:=i*2
+   draw_colored_polygon(PackedVector2Array([corners[j-2],corners[j-1],corners[j+1],corners[j]]),tint,PackedVector2Array([uv[j-2],uv[j-1],uv[j+1],uv[j]]),tex)
+ draw_set_transform(Vector2.ZERO)
+
+func draw_rig(id:int,p:Vector2,face:int,tint:Color)->void:
+ var parts:=locomotion(id)
+ var meta:Array=parts.pop_front()
+ var mix:float=meta[2]
+ if mix<1:
+  stand(id,p,face,Color(tint,tint.a*(1-mix*mix)),Vector2(meta[3],meta[4]))
+ if mix<=0: return
+ tint.a*=mix
+ var s:float=SIZE[id]*u/meta[1]
+ var base:=Transform2D(0,p+Vector2.DOWN)*Transform2D(0,Vector2(face*s,s),0,Vector2.ZERO)
+ for part:Array in parts:
+  var at:=Vector2(part[1],part[2])
+  var tone:float=part[6]
+  draw_set_transform_matrix(base*Transform2D(part[5],Vector2(part[7],part[8]),0,at))
+  var index:int=part[0]
+  var dst:=Rect2(-part[3],-part[4],256,256)
+  var src:=Rect2(256*index,256*id,256,256)
+  if worn(id,0)>0:
+   if (id==0 and index==9) or (id==1 and index==2):
+    blade(id,28,dst.position,grip_axis(id,28,src),tint)
+    if id==0: continue
+   if id>=2 and index==0: gear_icon(id,0,worn(id,0),Rect2(-53,-97,36,172))
+  var kit:=tailored(id,28+index,src,LIMBS)
+  draw_texture_rect_region(kit if kit else art[LIMBS],dst,Rect2(0,0,256,256) if kit else src,tint*Color(tone,tone,tone))
+ draw_set_transform(Vector2.ZERO)
+
+func character(id:int,frame:int,p:Vector2,face:int,tint:Color=Color.WHITE,lean:float=0.0,offset:float=0.75)->void:
+ if id==1:
+  eva_player(p,face,tint*lighting(p),frame)
+  return
+ tint*=lighting(p)
+ if id==0:
+  cayn_pose(p,SIZE[0]*u,face,breathing(0,clock+offset),tint,frame)
+  return
+ if frame==28:
+  draw_rig(id,p,face,tint)
+  return
+ if frame==0:
+  stand(id,p,face,tint,breathing(id,clock+offset))
+  return
+ var data:Array=CELS[id][frame]
+ var region:=Rect2(data[0],data[1],data[2],data[3])
+ var height_px:float=SIZE[id]*u*data[5]
+ var width_px:float=height_px*region.size.x/region.size.y
+ var sheet:=GUARD_ATLAS if frame>=24 else BODY_BASE+id
+ var tex:=art[sheet]
+ var kit:=tailored(id,frame,region,sheet)
+ var s:=height_px/region.size.y
+ draw_set_transform(p+Vector2.DOWN,lean*face,Vector2(face*s,s))
+ var origin:=Vector2(-region.size.x*data[4],-region.size.y)
+ var weapon:=worn(id,0)
+ if weapon and id<2:
+  blade(id,frame,origin,grip_axis(id,frame,region),tint)
+ if weapon and id>=2:
+  gear_icon(id,0,weapon,Rect2(-41,-region.size.y*0.94,40,region.size.y*0.86))
+ draw_texture_rect_region(kit if kit else tex,Rect2(origin,region.size),Rect2(Vector2.ZERO,region.size) if kit else region,tint)
+ draw_set_transform(Vector2.ZERO)
+
+func residents()->void:
+ for i:int in range(Game.PEOPLE.size()):
+  if i==game.hero and i!=0: continue
+  var p:=pos(Game.PEOPLE[i],0)
+  if p.x < -170 or p.x>1770: continue
+  shadow(p)
+  var who:=game.resident(i)
+  front_pose(who,p,clock+who*1.37)
+
+# Draw the active speaker above both sprites, even when they overlap.
+func speaker_prompt()->void:
+ var g:=game
+ if not g.grounded: return
+ var x:=Game.MERCHANT
+ var height:=2.65
+ var label:="Osario"
+ var action:="Tienda"
+ if absf(g.x-x)>=1.6:
+  var speaker:=g.person()
+  if not speaker: return
+  var id:=0 if speaker==5 else Game.FORMS.find(speaker)
+  x=Game.PEOPLE[id]
+  height=SIZE[id]
+  label=Game.NAMES[speaker]
+  action="Hablar"
+ var p:=pos(x,0)-Vector2(0,maxf(height,SIZE[g.hero])*u+58)
+ var w:=serif.get_string_size(label,0,-1,21).x
+ var start:=p-Vector2(w*0.5,0)
+ draw_string_outline(serif,start,label,0,-1,21,3,Color("110f10ae"))
+ draw_string(serif,start,label,0,-1,21,PEARL)
+ var key:=p+Vector2(-28,21)
+ draw_polyline(PackedVector2Array([key+Vector2(-6,-9),key+Vector2(-10,-9),key+Vector2(-10,9),key+Vector2(-6,9)]),GOLD,1,true)
+ draw_polyline(PackedVector2Array([key+Vector2(6,-9),key+Vector2(10,-9),key+Vector2(10,9),key+Vector2(6,9)]),GOLD,1,true)
+ middle("E",key+Vector2(0,5),14,PEARL)
+ txt(action,key+Vector2(17,5),14,WHITE)
+
+# The active strike always coincides with the existing collision window.
+func strike_frame(id:int,progress:float,strong:bool,combo:int)->int:
+ var impact:=0.43 if strong else 0.345
+ var reverse:=combo==2
+ if progress<impact:
+  var q:=progress/impact
+  if q<0.17: return 2
+  if q<WINDUP[id]+0.16: return 19 if reverse else 16
+  if q<0.82: return 16 if reverse else 17
+  return 24 if reverse else 17
+ if progress<0.54: return 26 if reverse else 18
+ if progress<0.68: return 25 if reverse else 19
+ if progress<0.82: return 27
+ if progress<0.93: return 24 if id<2 else 20
+ return 2
+
+func player_frame()->int:
+ var g:=game
+ if g.remaining("flinch")>0:
+  var hurt:=g.remaining("flinch")
+  return 22 if hurt>0.17 else (12 if hurt>0.075 else 2)
+ if g.phase()<1: return strike_frame(g.hero,g.phase(),g.strong,g.combo)
+ if g.remaining("dash")>0:
+  var t:=1.0-g.remaining("dash")/0.32
+  if t<0.11: return 3
+  if t<0.24: return 12
+  if t<0.68: return 21
+  if t<0.8: return 23
+  return 12 if t<0.92 else 2
+ if g.remaining("heal")>0:
+  return 0
+ if g.remaining("riposte")>0:
+  return 26 if g.remaining("riposte")>0.13 else (27 if g.remaining("riposte")>0.055 else 20)
+ if g.remaining("guard_raise")>0:
+  var t:=1-g.remaining("guard_raise")/Game.PARRY_MOTION
+  return [2,24,25,26,27,24,2][mini(6,int(t*7))]
+ if not g.grounded or g.remaining("land")>0 or g.gait>0: return 28
+ return 0
+
+func dust(p:Vector2,age:float,dir:int)->void:
+ for i:int in range(7):
+  var t:=clampf(age*(1.0+0.07*i),0,1)
+  var at:=p+Vector2(-dir*u*t*(0.15+0.082*i),-u*t*(1-t)*(0.22+0.13*(i%4)))
+  draw_circle(at,(1.0-t)*(2.2+i%3),Color(0.94,0.84,0.72,0.54*(1-t)))
+
+func draw_hero()->void:
+ var g:=game
+ var p:=pos(g.x,g.y)
+ var a:=g.phase()
+ var frame:=player_frame()
+ var accent:Color=ENAMEL[g.item(g.hero,0)] if g.item(g.hero,0)>0 else ACCENTS[g.hero]
+ var root:=p
+ var lean:=0.0
+ if g.grounded: shadow(p)
+ if a<1:
+  var impact:=0.43 if g.strong else 0.345
+  var lunge:=smoothstep(impact-0.09,impact+0.08,a)*(1-smoothstep(0.58,0.90,a))
+  root.x+=g.side*u*(0.14*lunge-0.065*sin(PI*minf(1,a/impact)))
+ elif g.remaining("dash")>0:
+  var t:=1.0-g.remaining("dash")/0.32
+  for i:int in [2,1]:
+   character(g.hero,frame,p-Vector2(g.side*u*0.28*i,0),g.side,Color(accent,0.19*sin(t*PI)/i))
+ elif frame==28 and g.grounded and g.gait>0.8:
+  var q:=fposmod(g.stride-0.205,0.5)
+  if g.launch_drive()>0.0: dust(p-Vector2(g.side*u*0.42,0),1-g.push_time/Game.LAUNCH_TIME,g.side)
+  if q<0.205: dust(p-Vector2(g.side*u*(0.25+q*Game.CYCLE),0),q/0.205,g.side)
+ if g.remaining("land")>0 and g.grounded:
+  for dir:int in [-1,1]: dust(p,1-g.remaining("land")/0.18,dir)
+ character(g.hero,frame,root,g.side,Color("ffbdb3") if g.remaining("flinch")>0.2 else Color.WHITE,lean)
+ if g.remaining("heal")>0:
+  if g.hero!=0: drink_fx(p)
+  else:
+   var drinking:=1-g.remaining("heal")/0.94
+   var glow_age:=clampf((drinking-0.30)/0.60,0,1)
+   var vitality:=sin(PI*glow_age)
+   if vitality>0:
+    shine(p-Vector2(0,1.58*u),0.86*u,Color(GOLD,0.38*vitality))
+    for j:int in range(9):
+     var mote:=fposmod(glow_age+float(j)/9.0,1)
+     diamond(p+Vector2(0.39*sin(j*4.2+mote*PI),-0.38-mote*1.72)*u,3*vitality,Color(GOLD,vitality*sin(mote*PI)))
+ if g.remaining("parry")+g.remaining("riposte")>0:
+  var ok:=g.remaining("riposte")>0
+  var fade:=g.remaining("riposte")/0.245 if ok else g.remaining("parry")/Game.PARRY_WINDOW
+  var c:=p+Vector2(g.side*0.78,-1.23)*u
+  shine(c,u*(1.18 if ok else 0.66),Color(AQUA if ok else accent,fade*0.75))
+  var radius:=u*(0.30+0.35*(1-fade))
+  var angle:=PI if g.side<0 else 0.0
+  draw_arc(c,radius,angle-1.08,angle+1.08,32,Color(WHITE,fade),2.5,true)
+  if ok:
+   for j:int in range(9):
+    var ray:=Vector2.RIGHT.rotated(j*TAU/9.0)
+    draw_line(c+ray*radius,c+ray*(radius+fade*0.42*u),Color(AQUA,fade),2,true)
+ var cut_start:=0.31 if g.strong else 0.21
+ if a>cut_start and a<cut_start+0.32 and g.hero==1 and g.remaining("flinch")==0:
+  var phase:float=(a-cut_start)/0.32
+  var end:float=-1.24+2.55*smoothstep(0,1,phase)
+  draw_set_transform(p-Vector2(0,1.15*u),0,Vector2(g.side,-0.78 if g.combo==2 and not g.strong else 0.78))
+  for j:int in range(20):
+   var col:Color=ACCENTS[g.hero] if g.strong or g.hero>=2 else (AQUA if g.combo==2 else WHITE)
+   if g.item(g.hero,0)>0: col=accent
+   col.a=sin(PI*phase)*(1-j*0.05)
+   draw_arc(Vector2.ZERO,u*(2.15 if g.strong else 1.89)*(1-j*0.004),end-j*0.048-0.064,end-j*0.048,4,col,10-0.44*j,true)
+  draw_set_transform(Vector2.ZERO)
+ if a>0.2 and a<0.72 and g.hero>=2 and g.remaining("flinch")==0:
+  var burst:=clampf((a-0.2)/0.52,0,1)
+  var centre:=p+Vector2(g.side*(0.6+smoothstep(0.12,0.68,burst)*1.21),-1.21)*u
+  shine(centre,u*0.85,Color(accent,0.62*sin(PI*burst)))
+  for j:int in range(7):
+   var ray:=Vector2(g.side,0).rotated((j-3)*0.22)
+   draw_line(centre+ray*u*(burst-0.25),centre+ray*u*(burst-0.08),Color(accent,sin(PI*burst)),2,true)
+ if g.remaining("glow")>0: shine(p-Vector2(0,u),110,Color(1,1,1,g.remaining("glow")*2))
+
+func monster(e:Dictionary)->void:
+ var f:=1.0 if e.hp else clampf((e.fade-1.16)/0.46,0,1)
+ if f<=0: return
+ var p:=pos(e.x,0)
+ if p.x< -230 or p.x>1830: return
+ shadow(p)
+ var floating:bool=e.kind in [0,3]
+ var phase:float=e.clock
+ var i:=3 if phase>0.64 and phase<0.92 else (2 if phase>0.15 and phase<=0.64 else (1 if phase>0 or e.stun>0 else 0))
+ if i==0 and e.stun<=0 and ((absf(e.x-game.x)<5 and game.tile==e.tile)): i=int(game.elapsed*6)%2
+ var dazed:float=e.get("dazed",0.0) if e.hp>0 else 0.0
+ var age:=Game.STUN_TIME-dazed
+ var sway:=smoothstep(0,0.12,dazed)*(0.16+0.065*sin(age*9.5)-0.41*exp(-age*10))
+ var lift:float=e.lift*(1 if floating else 0.53)
+ var k:float=(0.96 if e.kind==0 else 0.82)
+ var tone:=lighting(p)*Color(1,0.55 if e.flash>0 else 1,0.55 if e.flash>0 else 1,f)
+ var foot:=p-Vector2(0,lift*u)
+ if e.kind==0 and (phase>0 or e.stun>0):
+  var pose:int=[0,16,17,18][i]
+  var cell:Array=CELS[4][pose]
+  var region:=Rect2(cell[0],cell[1],cell[2],cell[3])
+  var ratio:float=SIZE[4]*u*cell[5]/region.size.y
+  draw_set_transform(foot,sway*e.side,Vector2(e.side,1)*ratio)
+  draw_texture_rect_region(art[BODY_BASE+4],Rect2(-region.size.x*cell[4],-region.size.y,region.size.x,region.size.y),region,tone)
+ elif e.kind==0:
+  var masked:Rect2=PORTRAITS[4]
+  var size:=Vector2(masked.size.x/masked.size.y,1)*2.46*u
+  draw_set_transform(foot,(sway+0.12*sin(phase*PI))*e.side,Vector2(e.side,1))
+  draw_texture_rect_region(cast_art,Rect2(-size*Vector2(0.5,1),size),masked,tone)
+ else:
+  var row:int=e.kind-1
+  var bounds:Array=[[0,319,633,914,1254],[0,310,625,893,1254],[0,302,593,888,1254],[0,268,595,879,1254]][row]
+  var top:int=[0,284,619,930][row]
+  var bottom:int=[283,619,928,1254][row]
+  var src:=Rect2(bounds[i],top,bounds[i+1]-bounds[i],bottom-top)
+  var scale_px:float=u*[1.77,2.38,2.27,2.42][row]/src.size.y
+  draw_set_transform(foot,sway*e.side,Vector2(e.side,1)*scale_px)
+  draw_texture_rect_region(RIVALS,Rect2(-src.size.x*0.5,-src.size.y,src.size.x,src.size.y),src,tone)
+ draw_set_transform(Vector2.ZERO)
+ if e.hp<=0 or game.panel!="": return
+ var y:=p.y-u*(lift+(2.43 if e.kind==1 else 2.98)*k)
+ var width:=124
+ var left:=p.x-width/2.0
+ veil(Rect2(left-14,y-32,width+28,49),0.27)
+ gauge(Rect2(left,y,width,6),e.lag/e.max,Color("cca179"))
+ gauge(Rect2(left,y,width,6),float(e.hp)/e.max,BLOOD)
+ gauge(Rect2(left,y+10,width,3),1.0 if e.opened>0 else e.guard/5.0,GOLD)
+ if game.focus_enemy==e:
+  var target:=p-Vector2(0,u*(lift+k*1.22))
+  for j:int in range(4):
+   draw_arc(target,23,j*PI/2+0.2,j*PI/2+1.32,12,WHITE,2,true)
+  diamond(target,5,GOLD)
+ if phase>0 and phase<0.655:
+  var at:=p-Vector2(0,u*(lift+k*1.85))
+  draw_arc(at,16,-PI/2,-PI/2+TAU*phase/0.655,32,GOLD if phase<0.47 else WHITE,3,true)
+ var label:String=Game.ENEMY[e.kind]
+ if dazed>0:
+  label="ATURDIDO"
+  var centre:=Vector2(p.x+e.side*0.25*u,y+34)
+  for n:int in range(3):
+   var a:=age*6+n*TAU/3
+   var star:=centre+Vector2(24*cos(a),6*sin(a))
+   shine(star,10,Color(GOLD,0.5))
+   diamond(star,3.8+1.4*sin(a),WHITE)
+  gauge(Rect2(left,y+10,width,3),dazed/Game.STUN_TIME,AQUA)
+ elif e.opened>0: label="VULNERABLE"
+ elif phase>0.23 and phase<0.68: label="¡AHORA!" if phase>0.49 else "PELIGRO"
+ middle(label,Vector2(p.x,y-11),16,GOLD if phase>0 else WHITE)
+
+func effects()->void:
+ for o:Dictionary in game.fx:
+  if o.age<0: continue
+  var q:float=clampf(o.age/o.duration,0,1)
+  var p:=pos(o.p.x,o.p.y)
+  var color:Color=o.color
+  color.a=1-q
+  draw_arc(p,u*smoothstep(0,1,q),0,TAU,50,color,2,true)
+  for j:int in range(9):
+   var ray:=Vector2.RIGHT.rotated(j*2.4)*u*(0.62+0.45*sin(j*87))
+   draw_line(p+ray*q,p+ray*(0.46+0.76*q),color,2,true)
+  var heavy:=str(o.text).is_valid_int() and int(o.text)>=5
+  var loc:=p+Vector2(20*sin(o.p.x*32)*q,-33-73*(1-pow(1-q,3)))
+  var size:=int((37 if heavy else 28)+10*sin(PI*minf(1,q*3)))
+  var fade:=1-smoothstep(0.66,1,q)
+  middle(o.text,loc+Vector2(1,3),size,Color(INK,fade),true)
+  middle(o.text,loc,size,Color(GOLD if heavy else o.color,fade),true)
+
+const BRASS:=Color("c9b88c80")
+const BLOOD:=Color("af3942")
+const JADE:=Color("739b86")
+
+func rule(p:Vector2,length:float,col:Color)->void:
+ var half:=Vector2(length/2,1.2)
+ wash(Rect2(p-half,half),Color(col,0),col,false)
+ wash(Rect2(p-Vector2(0,1.2),half),col,Color(col,0),false)
+
+func gauge(r:Rect2,fill:float,tone:Color)->void:
+ var mid:=r.get_center()
+ var h:=r.size.y*0.5
+ var tip:=Vector2(r.end.x,mid.y)
+ var left:=Vector2(r.position.x,mid.y)
+ draw_line(left,tip,Color("070608dd"),r.size.y+3,true)
+ draw_line(left+Vector2(0,h+1),tip+Vector2(0,h+1),STROKE,1,true)
+ var end:=left.lerp(tip,clampf(fill,0,1))
+ if end.x-left.x>1:
+  draw_line(left,end,tone,r.size.y,true)
+  draw_line(left-Vector2(0,h*0.63),end-Vector2(0,h*0.63),Color(WHITE,0.36),1,true)
+ if h>=3: diamond(tip+Vector2(5,0),h+1,GOLD)
+
+func marker(p:Vector2,kind:String,k:float=1.0)->void:
+ draw_circle(p,8*k,Color("08080af2"))
+ match kind:
+  "player":
+   var d:=Vector2(game.side,0)*k
+   var normal:=Vector2(0,7)*k
+   shine(p,21*k,Color("a7eaff77"))
+   draw_colored_polygon(PackedVector2Array([p+d*10,p-d*7+normal,p-d*4,p-d*7-normal]),AQUA)
+  "merchant":
+   draw_arc(p,7*k,0,TAU,32,GOLD,1.5,true)
+   diamond(p,5*k,GOLD)
+  "rival":
+   for i:int in [-1,1]:
+    var v:=Vector2(4*i,5)*k
+    draw_line(p-v,p+v,Color("f38379"),2*k,true)
+  "pin":
+   draw_line(p,p-Vector2(0,14*k),GOLD,1.5,true)
+   diamond(p-Vector2(0,15*k),7*k,GOLD)
+  "resident":
+   diamond(p,6*k,WHITE)
+
+# The refuge is a single east-west path. Show actual distances along it.
+func minimap()->void:
+ var g:=game
+ var a:=g.atlas
+ var limits:=a.bounds()
+ var reach:=minf(16.0,(limits.y-limits.x)*0.5)
+ var mid:=clampf(g.x,limits.x+reach,limits.y-reach)
+ var unit:=172.0/reach
+ var c:=Vector2(800,51)
+ var origin:=c.x-mid*unit
+ rule(c+Vector2.DOWN,406,Color("060709a0"))
+ rule(c,406,Color("eae2ccdf"))
+ for side:int in [-1,1]:
+  middle("O" if side<0 else "E",c+Vector2(side*207,5),16,PEARL if side==g.side else SILVER,true)
+ for area:Array in Game.Atlas.REGIONS[a.region].areas:
+  var at:float=origin+area[0]*unit
+  if absf(at-c.x)<173: draw_line(Vector2(at,47),Vector2(at,55),SILVER,1,true)
+ for i:int in range(Game.PEOPLE.size()):
+  if i==g.hero and i!=0: continue
+  var dx:float=(Game.PEOPLE[i]-mid)*unit
+  if absf(dx)>173: continue
+  var point:=c+Vector2(dx,-10)
+  diamond(point,5,Color("241f1dbb"))
+  diamond(point,3.4,PEARL)
+ for enemy:Dictionary in g.foes:
+  var dx:float=(enemy.x-mid)*unit
+  if enemy.hp<=0 or absf(dx)>173: continue
+  var point:=c+Vector2(dx,10)
+  draw_polyline(PackedVector2Array([point+Vector2(-4,3),point+Vector2(0,-2),point+Vector2(4,3)]),Color("ef897c"),2,true)
+ var shop:=Vector2(origin+Game.MERCHANT*unit,40)
+ if absf(shop.x-c.x)<=173:
+  draw_arc(shop,6,0,TAU,28,GOLD,1.3,true)
+  diamond(shop,3,GOLD)
+ var here:=Vector2(origin+g.x*unit,c.y)
+ var dir:=Vector2.RIGHT*g.side
+ var arrow:=PackedVector2Array([here+dir*8,here-dir*6+Vector2(0,5),here-dir*3,here-dir*6-Vector2(0,5)])
+ draw_colored_polygon(arrow,AQUA)
+ draw_polyline(PackedVector2Array([arrow[0],arrow[1],arrow[2],arrow[3],arrow[0]]),Color("101819"),1,true)
+ if a.pins.has(a.region):
+  var target:float=a.pins[a.region]
+  var pin:=Vector2(clampf(origin+target*unit,628,972),23)
+  diamond(pin,6,GOLD)
+  draw_line(pin+Vector2.DOWN*6,Vector2(pin.x,48),Color(GOLD,0.64),1)
+  var distance:=absf(target-g.x)
+  if distance>Game.Atlas.ARRIVAL_RADIUS: middle("%.1f m"%distance,Vector2(800,87),16,GOLD,true)
+
+const REFUGE_PLATE:=preload("res://art/AtlasRefugio.png")
+const PATH_Y:=[530.0,533.0,526.0,518.0,521.0,523.0,525.0,520.0,515.0,510.0,512.0,521.0,523.0,528.0,538.0,533.0]
+
+# Heights sampled along the chapel walkway, in the unzoomed 1600 x 900 view.
+func atlas_point(x:float)->Vector2:
+ var a:=game.atlas
+ var limits:=a.bounds()
+ var t:=clampf(inverse_lerp(limits.x,limits.y,x),0,1)*(PATH_Y.size()-1)
+ var index:=mini(floori(t),PATH_Y.size()-2)
+ var y:=lerpf(PATH_Y[index],PATH_Y[index+1],t-index)
+ return Vector2(a.screen_x(x),520+(y-520)*a.zoom*Game.Atlas.PLATE_SCALE)
+
+func atlas_caption(label:String,p:Vector2,size:int,tone:Color)->void:
+ var width:=serif.get_string_size(label,0,-1,size).x
+ var start:=Vector2(clampf(p.x-width/2,24,1576-width),p.y)
+ draw_string_outline(serif,start,label,0,-1,size,5,Color("090806da"))
+ draw_string(serif,start,label,0,-1,size,tone)
+
+func world_plan()->void:
+ var g:=game
+ var a:=g.atlas
+ var plan:=Game.Atlas.PLAN
+ var region:Dictionary=Game.Atlas.REGIONS[a.region]
+ var mouse:=get_viewport().get_mouse_position()
+ var magnification:=a.zoom*Game.Atlas.PLATE_SCALE
+ var origin:=Vector2(a.screen_x(a.bounds().x)-180*magnification,520*(1-magnification))
+ draw_texture_rect(REFUGE_PLATE,Rect2(origin,FULL.size*magnification),false)
+ wash(Rect2(0,0,1600,200),Color("080808f5"),Color("08080800"))
+ wash(Rect2(0,580,1600,320),Color("08080800"),Color("080808fa"))
+ rule(Vector2(478,91),360,STROKE)
+ rule(Vector2(1122,91),360,STROKE)
+ middle("A T L A S    /    V I G I L I A",Vector2(800,52),14,GOLD)
+ atlas_caption(region.name,Vector2(800,111),49,PEARL)
+ txt("× %.1f"%a.zoom,Vector2(80,84),16,SILVER)
+ txt("M  /  Esc     Cerrar",Vector2(1260,84),16,SILVER,2,260)
+ for area:Array in region.areas:
+  var left:=maxf(plan.position.x,a.screen_x(area[0]))
+  var right:=minf(plan.end.x,a.screen_x(area[1]))
+  if right-left<155: continue
+  var x:float=(left+right)*0.5
+  var active:bool=g.x>=area[0] and g.x<area[1]+(0.01 if area[1]==a.bounds().y else 0.0)
+  atlas_caption(area[2],Vector2(x,679),26,GOLD if active else PEARL)
+  if active:
+   rule(Vector2(x,700),164,GOLD)
+   diamond(Vector2(x,699),5,GOLD)
+ var sites:Array[Array]=[]
+ for i:int in range(Game.PEOPLE.size()):
+  if i==g.hero and i!=0: continue
+  sites.append([Game.PEOPLE[i],"resident","Cayn" if i==0 else g.hero_name(i),-36])
+ for e:Dictionary in g.foes:
+  if e.hp>0: sites.append([e.x,"rival",Game.ENEMY[e.kind],31])
+ sites.append([Game.MERCHANT,"merchant","Osario",-36])
+ if a.pins.has(a.region): sites.append([a.pins[a.region],"pin","Destino",50])
+ sites.append([g.x,"player",g.hero_name(g.hero),0])
+ var hovered:=""
+ var cursor:=atlas_point(clampf(a.world_x(mouse.x),a.bounds().x,a.bounds().y))
+ for site:Array in sites:
+  var foot:=atlas_point(site[0])
+  if foot.x<12 or foot.x>1588: continue
+  var point:=foot+Vector2(0,site[3])
+  var hot:=point.distance_to(mouse)<20
+  if hot:
+   hovered=site[2]
+   cursor=foot
+  if site[3]!=0:
+   draw_line(foot,point,Color("251b14bd"),2,true)
+   draw_line(foot,point,Color("f4d9a780"),1,true)
+  if site[1]=="player":
+   draw_arc(point,16+sin(clock*3),0,TAU,48,AQUA,1.4,true)
+  marker(point,site[1],1.6 if hot or site[1]=="player" else 1.24)
+ if a.on_plate(mouse) and not a.dragged:
+  if hovered.is_empty():
+   diamond(cursor,6,INK)
+   diamond(cursor,4,PEARL)
+  var distance:=absf(a.world_x(cursor.x)-g.x)
+  var label:="%.1f m"%distance
+  if not hovered.is_empty(): label=hovered+"    ·    "+label
+  atlas_caption(label,cursor-Vector2(0,70),20,PEARL)
+ if a.screen_x(g.x)<0 or a.screen_x(g.x)>1600:
+  var side:=signf(a.screen_x(g.x)-800)
+  focus_mark(Vector2(800+side*740,520),int(side))
+ for i:int in range(5):
+  var p:=Vector2(329+206*i,761)
+  marker(p,["player","resident","rival","merchant","pin"][i],1.1)
+  txt(["Posición","Habitante","Rival","Mercader","Destino"][i],p+Vector2(20,6),17,WHITE,0,-1,true)
+ rule(Vector2(800,802),1270,STROKE)
+ middle("Clic    Marcar       ·       Clic derecho    Borrar       ·       Rueda    Zoom       ·       Arrastrar    Mover       ·       Espacio    Centrar",Vector2(800,850),16,SILVER)
+
+func blade_meter(p:Vector2,width:float,h:float,fill:float,top:Color,base:Color)->void:
+ var length:=width*fill
+ if length<0.35: return
+ var bevel:=minf(h*0.84,length*0.5)
+ var edge:=p+Vector2(length,0)
+ var shape:=PackedVector2Array([p,edge,edge+Vector2(-bevel,h),p+Vector2(0,h)])
+ draw_polygon(shape,PackedColorArray([top,top,base,base]))
+
+func hud_portrait(center_at:Vector2,tint:Color)->void:
+ var id:=game.hero
+ var tex:Texture2D=EVA_ICON if id==1 else cast_art
+ var src:Rect2=FACE[id]
+ if id==0 and (game.female or not game.profile.is_empty()):
+  var key:=Vector3i(int(game.female),0,0)
+  if not skins.has(key): bind_skin(game.female,false)
+  var head:=face_layer(key,appearance())
+  tex=head[0]
+  var offset:Vector2=Vector2(294 if game.female else 350,0)-head[1].position
+  src=Rect2(offset*head[3],Vector2.ONE*284*head[3])
+ var size:=Vector2.ONE*80
+ draw_texture_rect_region(tex,Rect2(center_at-size*0.5,size),src,tint)
+
+func draw_vitals()->void:
+ var v:=vitals
+ var t:=v.time
+ var critical:=1.0-smoothstep(0.19,0.34,v.hp)
+ var beat:=critical*pow(0.5+0.5*sin(t*8.4),4)
+ var kick:=v.hit*v.hit*v.hit
+ var shake:=Vector2(sin(t*81)*5,cos(t*63)*3)*kick
+ draw_set_transform(Vector2(68,32)+shake,0,Vector2.ONE)
+ var hp:=Vector2(44,30)
+ var energy:=hp+Vector2(0,17)
+ var ruby:=Color("e95062").lerp(Color("ff975c"),beat)
+ var jade:=Color("7be1ca")
+ var hp_tip:=hp+Vector2(267*v.hp-4,5)
+ var en_tip:=energy+Vector2(221*v.stamina-2,2)
+ txt(game.hero_name(game.hero),Vector2(56,19),21,PEARL,0,242,true)
+ for i:int in range(3):
+  var loc:=Vector2(266+i*18,11)
+  var full:=i<game.drinks
+  var pulse:=0.5+0.5*sin(t*2.7-i*0.65)
+  if full: shine(loc,10+pulse*5,Color("ffd78a4c"))
+  diamond(loc,7,Color("dfc389"))
+  diamond(loc,5,Color("ffcc7b") if full else INK)
+  if full: diamond(loc+Vector2(0,-1),2+pulse,PEARL)
+ blade_meter(hp-Vector2(0,2),272,15,1,Color("100c11ba"),Color("17081380"))
+ blade_meter(hp,267,11,v.trail,Color("ffede0"),Color("eb885a"))
+ blade_meter(hp,267,11,v.hp,ruby.lerp(WHITE,kick),Color("79102f").lerp(ruby,beat))
+ blade_meter(hp,267,2,v.hp,Color("ffc1acbb"),Color("ffbdb532"))
+ blade_meter(energy,225,6,1,Color("101c1ead"),Color("08090791"))
+ blade_meter(energy,221,5,v.echo,Color("fff1bf"),Color("cf9d5a"))
+ blade_meter(energy,221,5,v.stamina,jade.lerp(WHITE,v.recharge),Color("32736e"))
+ if v.heal>0:
+  var x:=hp.x+(1-v.heal)*267
+  if x<hp_tip.x:
+   draw_line(Vector2(x,40),Vector2(x+8,30),Color(WHITE,v.heal),3,true)
+   shine(Vector2(x,35),22,Color(jade,v.heal*0.8))
+ if v.hp>0.04:
+  shine(hp_tip,14+16*beat,Color(ruby,0.46+beat*0.4))
+  diamond(hp_tip,4+beat*2,WHITE)
+ if v.stamina>0.03: shine(en_tip,10+12*v.recharge,Color(jade,0.6))
+ # Fragment trails radiate on impact and drift upward on recovery.
+ for effect:int in range(3):
+  var power:float=[v.hit,v.heal,maxf(v.spend,v.recharge)][effect]
+  if power<=0: continue
+  var origin:=en_tip if effect==2 else hp_tip
+  var color:Color=[Color("ffac8c"),jade,PEARL][effect]
+  for i:int in range(10):
+   var age:=1-power
+   var ray:=Vector2.from_angle(i*2.4)
+   var end:=origin+ray*age*(16+i*3)
+   if effect==1: end=origin+Vector2(-i*11+4*sin(i+t*5),-age*(24+i*3))
+   if effect==1: diamond(end,3*power,Color(color,power))
+   else: draw_line(end,end-ray*(3+8*power),Color(color,power),1.5,true)
+ var face_center:=Vector2(1,36)
+ var flash:=maxf(v.parry,v.heal)
+ var tint:=Color.WHITE.lerp(Color("ff908c"),kick+0.18*beat).lerp(Color("acffeb"),flash*0.42)
+ if flash>0 or beat>0:
+  shine(face_center,54,Color(jade if flash>0 else ruby,0.45*maxf(flash,beat)))
+ hud_portrait(face_center,tint)
+ if game.remaining("parry_cd")>0:
+  var progress:=1-game.remaining("parry_cd")/Game.PARRY_COOLDOWN
+  if progress>0: draw_line(energy+Vector2(0,10),energy+Vector2(221*progress,10),AQUA,1.5,true)
+ diamond(Vector2(60,70),5,GOLD)
+ txt("%s almas"%game.balance(),Vector2(73,76),16,WHITE,0,135,true)
+ if v.demo>=0: txt("F6   ·   PRUEBA",Vector2(200,76),13,GOLD)
+ draw_set_transform(Vector2.ZERO)
+
+func hud()->void:
+ var g:=game
+ if g.panel!="": return
+ draw_set_transform(Vector2(-144,0),0,Vector2.ONE*1.18)
+ minimap()
+ draw_vitals()
+ if g.x < -5:
+  middle("%d daño"%g.practice,Vector2(1464,58),17,GOLD,true)
+ if g.remaining("perfect")>0 or g.remaining("riposte")>0:
+  middle("CONTRAATACA",Vector2(800,685),19,GOLD,true)
+ if g.remaining("hits")>0 and g.hits>1: middle("%d   ×   GOLPES"%g.hits,Vector2(1464,95),26,GOLD,true)
+ speaker_prompt()
+ var hint:=g.hint()
+ var remaining:=g.atlas.arrival_time
+ if remaining>0:
+  var age:=Game.Atlas.MESSAGE_DURATION-remaining
+  var alpha:=smoothstep(0,0.18,age)*smoothstep(0,0.48,remaining)
+  var y:=814.0+6.0*(1.0-alpha)
+  var message:="Has llegado al destino marcado"
+  var width:=serif.get_string_size(message,0,-1,24).x
+  var at:=Vector2(800-width/2,y)
+  draw_string_outline(serif,at,message,0,-1,24,3,Color(INK,0.7*alpha))
+  draw_string(serif,at,message,0,-1,24,Color(PEARL,alpha))
+  for side:int in [-1,1]:
+   diamond(Vector2(800+side*(width/2+21),y-8),5,Color(GOLD,alpha))
+ elif hint!="": middle(hint,Vector2(800,811),17,PEARL,true)
+ txt("M   Mapa       P   Menú",Vector2(1320,858),15,SILVER,2,232,true)
+
+const EVA_DIALOGUE := EVA_ICON
+var eva_bounds:=Rect2()
+
+func full_figure(index:int,p:Vector2)->void:
+ var src:Rect2=PORTRAITS[index]
+ var tex:=cast_art
+ if index==1:
+  tex=EVA_DIALOGUE
+  if not eva_bounds.has_area():
+   eva_bounds=Rect2(tex.get_image().get_used_rect())
+  src=eva_bounds
+ var anchor:float=[0.54,0.5,0.48,0.52,0.55][index]
+ var h:=751.0+2.2*sin(clock*1.83+index)
+ if index==1: h=878.0-p.y
+ var w:=h*src.size.x/src.size.y
+ var dest:=Rect2(p.x-w*anchor,p.y,w,h)
+ var alpha:=smoothstep(0,0.115,clock-entered)
+ draw_texture_rect_region(tex,Rect2(dest.position+Vector2(-6,4),dest.size),src,Color(0.01,0.02,0.05,0.45*alpha))
+ draw_texture_rect_region(tex,dest,src,Color(1,1,1,alpha))
+
+func choice(i:int,r:Rect2)->void:
+ game.boxes.append(r)
+ var selected:=game.focus==i
+ var label:String=game.options[i]
+ var size:=24 if selected else 22
+ while size>16 and serif.get_string_size(label,0,-1,size).x>r.size.x-90: size-=1
+ var c:=r.get_center()
+ if selected:
+  var offset:=minf(r.size.x/2-13,serif.get_string_size(label,0,-1,size).x*0.5+32+2.5*sin(clock*3))
+  for side:int in [-1,1]: focus_mark(c+Vector2(side*offset,0),-side)
+  draw_set_transform(c,0,Vector2(5,0.64))
+  shine(Vector2.ZERO,62,Color("d7c09d32"))
+  draw_set_transform(Vector2.ZERO)
+ middle(label,c+Vector2(0,7),size,PEARL if selected else SILVER,true)
+
+const PEARL:=Color("fff5e3")
+const SILVER:=Color("c0bdb5")
+var last_voice:=-1
+var entered:=0.0
+
+func talk()->void:
+ var g:=game
+ g.boxes.clear()
+ box(FULL,Color("03071432"))
+ var lead:=g.hero
+ var actor:int=lead if g.speaker==0 else [0,4,1,2,3,0][g.speaker]
+ if last_voice!=actor:
+  last_voice=actor
+  entered=clock
+ var slide:=1.0-smoothstep(0.0,0.22,clock-entered)
+ if actor==0 and g.speaker==0:
+  cayn_pose(Vector2(257-18*slide,1120),966,1,breathing(0,clock),Color.WHITE)
+ else: full_figure(actor,Vector2(295-18*slide,164-2.2*sin(clock*1.83+actor)))
+ veil(Rect2(493,473,1107,427),0.76,125)
+ middle(g.title,Vector2(1026,525),32,GOLD,true)
+ txt("Esc    Salir",Vector2(1330,525),15,SILVER,2,170)
+ rule(Vector2(1026,551),864,STROKE)
+ eclipse(Vector2(1026,551),6)
+ var size:=23
+ while size>16 and serif.get_multiline_string_size(g.line,1,928,size).y>87: size-=1
+ draw_multiline_string(serif,Vector2(562,574+serif.get_ascent(size)),g.line,1,928,size,-1,WHITE)
+ for i:int in range(g.options.size()):
+  choice(i,Rect2(548,830-(g.options.size()-i)*54,956,47))
+
+func popup()->void:
+ var g:=game
+ g.boxes.clear()
+ box(FULL,Color("03030672"))
+ veil(Rect2(359,132,882,640),0.46,200)
+ eclipse(Vector2(800,156),26)
+ middle("V I G I L I A",Vector2(800,232),17,GOLD,true)
+ middle(g.title,Vector2(800,305),54,WHITE,true)
+ rule(Vector2(800,339),660,GOLD)
+ for i:int in range(g.options.size()): choice(i,Rect2(455,368+i*75,690,65))
+ rule(Vector2(800,553),640,STROKE)
+ draw_multiline_string(font,Vector2(300,607),g.line,HORIZONTAL_ALIGNMENT_CENTER,1000,17,6,SILVER)
+ middle("↑ ↓    Elegir         Intro    Confirmar         Esc    Volver",Vector2(800,782),16,GOLD)
+
+func climate()->int:
+ return game.focus if game.panel=="weather" else game.weather
+
+func breeze()->float:
+ var force:float=[0.16,0.65,0.46,1.5,0.28,0.45,0.21,0.12][climate()]
+ return force*(0.57+0.29*sin(clock*2.7)+0.21*sin(clock*4.3+0.5)+0.11*cos(clock*7.7))
+
+func lighting(p:Vector2)->Color:
+ var base:Color=[Color("d4dff8"),Color("c4d6ef"),WHITE,Color("d4d7de"),Color("e7faff"),Color("ffb690"),Color("afdfff"),Color("d5bdff")][climate()]
+ var warm:=0.12+0.07*sin(clock*3+p.x*0.013)
+ warm+=0.44*maxf(0,1-absf(p.x-pos(Game.MERCHANT,0).x)/215)
+ return base.lerp(Color(1.35,1.02,0.74),warm)
+
+func icon(sheet:int,src:Rect2,dst:Rect2,col:Color=Color.WHITE)->void:
+ var s:=art[sheet].get_width()/627.0
+ draw_texture_rect_region(art[sheet],dst,Rect2(src.position*s,src.size*s),col)
+
+func conditions()->void:
+ var m:=climate()
+ if m==0: return
+ var hue:Color=[WHITE,Color("a7d6ff"),GOLD,WHITE,Color("efffff"),Color("ff7026"),Color("69cfff"),Color("aa83ff")][m]
+ var wind:=breeze()
+ wash(FULL,Color(hue,0.08),Color(hue,0.015))
+ if m==1: box(FULL,Color(0.73,0.85,1.0,0.25*pow(maxf(0,sin(clock*0.64)),150)*absf(sin(clock*15))))
+ if m==7:
+  for j:int in range(5): shine(Vector2(800+540*cos(clock*0.25+j*1.4),210+145*sin(clock*0.4+j)),355,Color("654cbd44"))
+ var count:int=[0,310,48,140,175,125,86,174][m]
+ for i:int in range(count):
+  var d:=0.45+fposmod(i*0.75488,0.62)
+  var speed:float=[0,1070,33,86,98,-138,52,15][m]
+  var dx:float=[0,260,94,550,37,69,21,6][m]
+  var x:=fposmod(i*437.72+(clock*dx-game.cam.x*u)*d+sin(clock*1.7+i)*dx*0.12,1660)-30
+  var y:=fposmod(i*273.13+clock*speed*d+game.cam.y*u*d,930)-15
+  var p:=Vector2(x,y)
+  if m==7: p+=Vector2.from_angle(clock*d+i)*55
+  if m==1 or m==3:
+   draw_line(p,p+Vector2(6+wind*8,24 if m==1 else 2)*d,Color(hue,0.28*d),1.2,true)
+  else:
+   if m in [5,7]: shine(p,13*d,Color(hue,0.52))
+   diamond(p,(2.9+sin(clock*2+i))*d,Color(hue,0.74*d))
+ if m in [1,4,6]:
+  for j:int in range(1):
+   var a:=pos(-18,0)
+   var b:=pos(32,0)
+   if b.x<0 or a.x>1600: continue
+   draw_line(a,b,Color(hue,0.53),2 if m==1 else 5,true)
+   for k:int in range(120):
+    var f:=fposmod(clock*3+k*0.714,1)
+    var p:=a.lerp(b,fposmod(k*0.618+floor(clock*3+k*0.714)*0.27,1))
+    if m==1:
+     for side:int in [-1,1]: draw_line(p+Vector2(side*3,-5)*f,p+Vector2(side*7,-8)*f,Color(hue,0.67*(1-f)),1.4,true)
+    elif m==6: diamond(p,3+2*sin(k+clock),hue)
+
+const ENAMEL:=[WHITE,Color("ff684e"),Color("83ccff"),Color("ce89ff")]
+const BOTTLE:=Rect2(3,404,118,182)
+func gear_icon(id:int,s:int,n:int,r:Rect2)->void:
+ var y:=(n-1)*209
+ var row:=(n-1)*156.75
+ match s:
+  0:
+   if id<2: icon(20,Rect2(493 if id==0 else 360,row,105 if id==0 else 66,155),r)
+   else:
+    var src:Rect2=[Rect2(435,352,64,254),Rect2(331,352,69,254),Rect2(528,352,99,254)][id-2]
+    icon(18,src,r,[Color.WHITE,Color("ffb098"),Color("94deff"),Color("d89bff")][n])
+  1: icon(19,Rect2(46,y,146,205),r)
+  2: icon(19,Rect2(225,y,178,205),r)
+  3: icon(20,Rect2(58,row,64,155),r)
+  4: icon(20,Rect2(184,row,58,150),r)
+  5: icon(19,Rect2(448,y,54,205),r)
+
+# Coordinates are authored in half-resolution atlas space. Each pair is
+# grip -> blade centre (axe) or grip -> point (sword), including guard cels.
+const SOCKETS:=[
+ [[61,16,48,72],[190,16,173,72],[320,23,291,74],[453,33,418,74],
+ [78,168,39,201],[202,170,165,204],[329,167,292,198],[465,162,425,193],
+ [77,292,42,325],[202,294,164,326],[330,290,295,318],[465,285,426,315],
+ [72,426,32,456],[196,411,162,445],[320,405,290,437],[455,409,420,444],
+ [52,589,21,585],[208,535,178,520],[342,594,367,613],[449,611,478,626],
+ [60,663,35,706],[176,690,146,718],[287,676,312,715],[454,692,419,717],
+ [84,73,111,50],[226,51,234,34],[383,61,413,54],[505,92,533,91]],
+ [[55,76,17,137],[180,76,146,137],[305,77,266,136],[429,75,391,133],
+ [50,205,7,256],[181,212,139,261],[309,207,269,259],[436,201,400,263],
+ [55,330,11,381],[179,334,140,388],[312,330,273,383],[440,328,403,387],
+ [48,463,13,507],[179,449,140,502],[305,437,265,487],[428,449,393,503],
+ [47,577,4,621],[201,538,143,522],[332,570,390,585],[467,592,510,620],
+ [60,700,58,643],[173,720,126,762],[290,714,267,761],[434,725,384,761],
+ [84,215,114,152],[223,200,215,144],[370,191,427,174],[489,231,547,248]]
+]
+# Per-character fitting lines for the side rest pose (local, full resolution).
+# Each row holds shoulder, belt, cuff, boot and head centre.
+const CUTS:=[[44,117,127,194,76],[41,98,118,210,119],[47,96,123,209,55],[63,122,105,217,72],[51,110,133,203,89]]
+const DYES:=[Color.WHITE,Color("d33440"),Color("559cda"),Color("9564cb")]
+var originals:Dictionary={}
+var wardrobe:Dictionary={}
+var previewing:=false
+
+func worn(id:int,slot:int)->int:
+ if creator_view and game.bare_preview: return 0
+ if creator_view: return game.item(0,slot)
+ if previewing and slot==game.slot: return game.equipment_ids[game.focus]
+ return game.item(id,slot)
+
+func source_pixels(sheet:int)->Image:
+ if not originals.has(sheet):
+  var source:=art[sheet].get_image()
+  source.clear_mipmaps()
+  source.convert(Image.FORMAT_RGBA8)
+  originals[sheet]=source
+ return originals[sheet]
+
+func grip_axis(id:int,frame:int,region:Rect2)->Array:
+ if frame>=28:
+  return [Vector2(109,23),Vector2(50,82)] if id==0 else [Vector2(91,96),Vector2(3,198)]
+ var a:Array=SOCKETS[id][frame]
+ return [Vector2(a[0],a[1])*2-region.position,Vector2(a[2],a[3])*2-region.position]
+
+func cut_blade(im:Image,id:int,frame:int,grip:Vector2,tip:Vector2)->void:
+ var dir:=(tip-grip).normalized()
+ var reach:=tip.distance_to(grip)
+ var carried:=id==0 and (frame<16 or frame in [20,21,22,23])
+ var radius:=64 if id==0 else 26
+ var bounds:=Rect2(grip,Vector2.ZERO).expand(tip).grow(radius).intersection(Rect2(Vector2.ZERO,im.get_size()))
+ for y:int in range(int(bounds.position.y),int(bounds.end.y)):
+  for x:int in range(int(bounds.position.x),int(bounds.end.x)):
+   var p:=Vector2(x,y)
+   var c:=im.get_pixel(x,y)
+   if c.a==0: continue
+   var along:=(p-grip).dot(dir)
+   var across:=absf((p-grip).cross(dir))
+   if id==0 and frame==26 and x>=233 and y<62:
+    im.set_pixel(x,y,Color.TRANSPARENT)
+   elif carried:
+    if frame==0 and ((x<42 and y>=100 and y<181) or (x<55 and x>26 and y<115 and x<54-y*0.13)):
+     im.set_pixel(x,y,Color.TRANSPARENT)
+    elif frame!=0 and along>0.52*reach and across<39 and absf(c.r-c.b)<0.092 and c.r<0.92:
+     im.set_pixel(x,y,Color.TRANSPARENT)
+   elif id==0:
+    if frame in [16,17,18,19,24,25,26,27] and along>10 and (across<10 or (along>reach-32 and across<54)) and c.r-c.b<0.24: im.set_pixel(x,y,Color.TRANSPARENT)
+   elif along>6 and (across<14 or (along<31 and across<26)) and c.r-c.b<0.16:
+    im.set_pixel(x,y,Color.TRANSPARENT)
+
+func blade(id:int,frame:int,origin:Vector2,axis:Array,tint:Color)->void:
+ var variant:=maxi(1,worn(id,0))
+ var grip:Vector2=axis[0]
+ var tip:Vector2=axis[1]
+ var dir:=(tip-grip).normalized()
+ var h:=grip.distance_to(tip)*(1.43 if id==0 else 1.24)
+ if id==0 and frame in [16,17,18,19,24,25,26,27]: h=maxf(115,h)
+ var w:=h*(0.62 if id==0 else 0.32)
+ var right:=dir.orthogonal()
+ var top:=origin+grip+dir*h*(0.91 if id==0 else 0.81)-right*w*0.5
+ var src:=Rect2(493 if id==0 else 360,(variant-1)*156.75,105 if id==0 else 66,155)
+ var start:=src.position/Vector2(627,470.25)
+ var dx:=Vector2(src.size.x/627,0)
+ var dy:=Vector2(0,src.size.y/470.25)
+ draw_colored_polygon(PackedVector2Array([top,top+right*w,top+right*w-dir*h,top-dir*h]),tint,PackedVector2Array([start,start+dx,start+dx+dy,start+dy]),art[20])
+
+func part_slot(id:int,part:int,x:int,y:int)->int:
+ match part:
+  0:
+   if id==4:
+    if y<52: return 1 if x<165 else -1
+    if y>110: return 3
+   return 2
+  1,2,7,9:
+   if part==7 and id>=2: return -1
+   if part==9 and id==0: return -1
+   if id==1 and part==2 and y>101: return -1
+   return 4
+  3,6: return 3 if y<187 else 5
+  4,5: return 5
+  8: return 1 if x<int([151,182,154,163][id]) or y<23 else -1
+ return -1
+
+func cloth_slot(id:int,frame:int,p:Vector2,size:Vector2,c:Color)->int:
+ var fit:Array=CUTS[id]
+ var x:=p.x
+ var y:=p.y
+ var skin:=c.r-c.b>0.105 and c.r>0.51 and c.g>0.29
+ if frame==0:
+  if id==0:
+   if y>=188: return 5 if y>194+4*sin(x*0.1) else 3
+   if x<40 or (x<55 and y<49): return -1
+   if y>107 and y<161:
+    var center:=lerpf(51,64,smoothstep(109,150,y))
+    if absf(x-center)<(11.0 if y<139 else 12.0) and (skin or c.r-c.b>0.14): return 4
+    if x>102 and skin: return 4
+   if y<fit[0] and x>65 and y>13 and (skin or c.r-c.b<0.09): return -1
+  if id==1:
+   if y>145 and x<83: return -1
+   if y>88 and y<150 and (x<55 or x>99): return 4
+  if id==2 and x<36 and y<129: return 1
+  if id==4 and y>147 and x<78: return 4
+  if id==3 and x>84 and y>68 and y<119: return -1
+  if id==4 and x<52: return -1
+  if y<fit[0]: return -1 if skin else 1
+  if (id==2 and y>114 and y<155 and (x<50 or x>79)) or (id==3 and y>94 and y<133 and x<73) or (id==4 and x<78 and y>96 and y<159): return 4
+  if y<fit[1]: return -1 if skin else 2
+  if y<fit[3]: return 3
+  return 5
+ var v:=y/size.y
+ if id<2:
+  var cell:Array=CELS[id][frame]
+  var axis:Array=SOCKETS[id][frame]
+  var hand:=Vector2(axis[0]*2-cell[0],axis[1]*2-cell[1])
+  if id==1 or frame in [16,17,18,19,24,25,26,27]:
+   if p.distance_to(hand)<15: return 4
+ if skin: return 4 if v>0.32 and v<0.63 else -1
+ if id==0 and c.r>c.g*1.6 and v<0.41: return 1
+ if v<0.19: return 1
+ if v<0.46: return 2
+ if v<0.75: return 3
+ return 5
+
+# A pose atlas has 24 cells. Row-major indices 0/1 are skin and weapon.
+# 2..6 hold original clothes, 7..11 crimson, 12..16 ice, 17..21 violet.
+# Six rows of four cells allow adding two slots later.
+func build_layers(id:int,frame:int,region:Rect2,sheet:int)->Image:
+ var source:=source_pixels(sheet).get_region(Rect2i(region))
+ var im:=source.duplicate() as Image
+ var part:=frame-28
+ if id<2 and (part<0 or (id==1 and part==2)):
+  var axis:=grip_axis(id,frame,region)
+  cut_blade(im,id,frame,axis[0],axis[1])
+ if id==0 and part==9: im.fill(Color.TRANSPARENT)
+ var dim:=im.get_size()
+ var layers:=Image.create(dim.x*4,dim.y*6,false,Image.FORMAT_RGBA8)
+ layers.blit_rect(source,Rect2i(Vector2i.ZERO,dim),Vector2i.ZERO)
+ var offsets:Array[Vector2i]=[]
+ for j:int in range(22): offsets.append(Vector2i(j%4,j/4)*dim)
+ var bounds:=source.get_used_rect()
+ for y:int in range(bounds.position.y,bounds.end.y):
+  for x:int in range(bounds.position.x,bounds.end.x):
+   var c:=source.get_pixel(x,y)
+   if c.a==0: continue
+   var pt:=Vector2i(x,y)
+   layers.set_pixelv(pt,Color.TRANSPARENT)
+   if im.get_pixel(x,y).a==0:
+    layers.set_pixelv(pt+offsets[1],c)
+    continue
+   var slot:=part_slot(id,part,x,y) if part>=0 else cloth_slot(id,frame,Vector2(pt),Vector2(dim),c)
+   if slot<0:
+    layers.set_pixelv(pt,c)
+    continue
+   layers.set_pixelv(pt+offsets[slot+1],c)
+   var lum:=c.get_luminance()
+   var metal:=slot in [2,4,5]
+   var spec:=smoothstep(0.43,0.94,lum) if metal else 0.0
+   for variant:int in range(1,4):
+    var dye:Color=DYES[variant]
+    var base:=dye*(0.11+lum*1.45)
+    base=base.lerp(WHITE,spec*0.78)
+    if frame==0 and (absf(y-CUTS[id][1])<2 or absf(y-CUTS[id][3])<2) and slot in [2,3,5]: base=GOLD*(0.42+lum)
+    if frame==0 and slot==1:
+     var crown:Vector2=[Vector2(78,28),Vector2(120,25),Vector2(52,25),Vector2(65,32),Vector2(78,33)][id]
+     var seam:=absf((Vector2(pt)-crown).length()-20)
+     base=base.darkened(0.25)
+     if seam<1.1 and y<crown.y+8: base=GOLD*(lum+0.43)
+    if frame==0 and slot==2:
+     var chest:Vector2=[Vector2(79,78),Vector2(117,69),Vector2(68,73),Vector2(145,91),Vector2(89,86)][id]
+     var delta:=Vector2(pt)-chest
+     var edge:=absf(delta.x)+absf(delta.y)*0.66
+     if edge<6: base=GOLD if edge>3.9 else ENAMEL[variant]
+     elif absf(delta.y+0.76*absf(delta.x))<1.3: base=GOLD*(lum+0.36)
+    layers.set_pixelv(pt+offsets[slot+1+variant*5],Color(c.lerp(base,0.86),c.a))
+ return layers
+
+func compose(layers:Image,levels:Array)->Image:
+ var dim:=layers.get_size()/Vector2i(4,6)
+ var im:=layers.get_region(Rect2i(Vector2i.ZERO,dim))
+ for slot:int in range(6):
+  if slot==0 and levels[0]: continue
+  var j:int=slot+1+levels[slot]*5
+  im.blit_rect_mask(layers,layers,Rect2i(Vector2i(j%4,j/4)*dim,dim),Vector2i.ZERO)
+ return im
+
+func tailored(id:int,frame:int,region:Rect2,sheet:int)->Texture2D:
+ var levels:=[0,0,0,0,0,0]
+ var signature:=0
+ for i:int in range(6):
+  levels[i]=worn(id,i)
+  signature=signature*4+levels[i]
+ if not signature: return null
+ var key:=Vector3i(id,frame,signature)
+ if wardrobe.has(key): return wardrobe[key]
+ var layers:=build_layers(id,frame,region,sheet)
+ var im:=compose(layers,levels)
+ im.generate_mipmaps()
+ var tex:=ImageTexture.create_from_image(im)
+ if wardrobe.size()>=128: wardrobe.erase(wardrobe.keys()[0])
+ wardrobe[key]=tex
+ return tex
+
+# The fitting room uses the full-resolution figures. Anchor coordinates
+# are in a common 300 x 472 space, independent of the combat camera.
+const PLATE_FIT:=[Rect2(62,63,158,138),Rect2(94,57,115,105),Rect2(114,64,91,93),Rect2(112,83,98,93),Rect2(117,72,109,112)]
+const COWL_FIT:=[Rect2(92,-23,118,123),Rect2(102,-13,98,111),Rect2(92,-12,110,113),Rect2(87,0,125,124),Rect2(116,-13,99,116)]
+const CUFFS:=[
+ [Vector2(84,166),Vector2(72,260),Vector2(201,165),Vector2(186,261)],
+ [Vector2(116,148),Vector2(175,206),Vector2(197,151),Vector2(174,209)],
+ [Vector2(83,146),Vector2(125,215),Vector2(195,153),Vector2(223,254)],
+ [Vector2(91,150),Vector2(150,198),Vector2(193,170),Vector2(261,139)],
+ [Vector2(137,137),Vector2(126,221),Vector2(202,144),Vector2(211,222)]]
+const GREAVES:=[
+ [Vector2(105,304),Vector2(96,460),Vector2(173,306),Vector2(196,469)],
+ [Vector2(93,386),Vector2(98,470),Vector2(195,389),Vector2(201,466)],
+ [Vector2(132,392),Vector2(132,457),Vector2(164,344),Vector2(169,469)],
+ [Vector2(119,315),Vector2(112,468),Vector2(157,381),Vector2(166,468)],
+ [Vector2(152,319),Vector2(149,433),Vector2(189,318),Vector2(193,433)]]
+var fitting_cache:Dictionary={}
+func fitting_body(id:int,swap:bool)->Texture2D:
+ var boots:=worn(id,5)>0
+ var legs:=worn(id,3)>0
+ var hood:=worn(id,1)>0
+ var key:=id*16+int(swap)+int(boots)*2+int(legs)*4+int(hood)*8
+ if fitting_cache.has(key): return fitting_cache[key]
+ var body:=source_pixels(21+id).duplicate() as Image
+ if id==1:
+  if boots: body.fill_rect(Rect2i(0,1370,1000,203),Color.TRANSPARENT)
+  if swap:
+   # Continue the skirt behind the replacement crossguard.
+   var folds:=body.get_region(Rect2i(341,759,103,581))
+   folds.flip_x()
+   folds.resize(254,581,Image.INTERPOLATE_CUBIC)
+   body.blit_rect(folds,Rect2i(0,0,254,581),Vector2i(448,759))
+   body.fill_rect(Rect2i(510,1340,183,233),Color.TRANSPARENT)
+ if id==3 and hood:
+  body.fill_rect(Rect2i(0,0,1000,156),Color.TRANSPARENT)
+  body.fill_rect(Rect2i(0,156,414,93),Color.TRANSPARENT)
+  body.fill_rect(Rect2i(573,156,427,93),Color.TRANSPARENT)
+ body.generate_mipmaps()
+ var tex:=ImageTexture.create_from_image(body)
+ if fitting_cache.size()>=8: fitting_cache.erase(fitting_cache.keys()[0])
+ fitting_cache[key]=tex
+ return tex
+
+func fitting_pair(id:int,s:int,n:int,base:Transform2D)->void:
+ var anchors:Array=CUFFS[id] if s==4 else GREAVES[id]
+ for j:int in range(2):
+  var start:Vector2=anchors[j*2]
+  var delta:Vector2=anchors[2*j+1]-start
+  var width:=delta.length()*0.39 if s==4 else float([63,41,33,32,36][id])
+  draw_set_transform_matrix(base*Transform2D(delta.angle()-PI/2,start))
+  var rect:=Rect2(-width/2,0,width,delta.length())
+  if s==4: icon(20,Rect2(184+57*j,(n-1)*156.75,57,149),rect)
+  else: icon(19,Rect2(448+56*j,(n-1)*209,56,205),rect)
+ draw_set_transform_matrix(base)
+
+# Cayn's paper doll is registered to the same 853 x 1843 side pose in both
+# sources. Each boundary below follows a seam, in source pixels.
+# Bind space uses one coordinate system for both body types. Item art is
+# registered once. Motion only consumes joints and attachment transforms.
+var skins:Dictionary={}
+var bound_sets:Dictionary={}
+const ICON_AREA:=[Rect2(),Rect2(226,0,424,380),Rect2(202,268,495,480),Rect2(150,850,590,464),Rect2(196,664,280,369),Rect2(70,1197,730,606)]
+const METAL:=[Color.WHITE,Color("ff6870"),Color("82caff"),Color("cf85ff")]
+const FULL_BODY:=Rect2(0,0,853,1843)
+
+static func seam(points:Array,x:int)->float:
+ for i:int in range(2,points.size(),2):
+  if x<=points[i]: return lerpf(points[i-1],points[i+1],inverse_lerp(points[i-2],points[i],x))
+ return points[-1]
+
+# Wrap the hood folds around the shirt collar. The breastplate has its
+# own raised rim, so it uses the shorter tucked version instead.
+func shirt_cowl(src:Image,cloth:Image,female:bool)->void:
+ var top:=[324,268,345,257,379,257,410,266,442,279,470,291,503,312,526,322,550,324,572,318,584,311,590,340]
+ var hem:=[324,268,338,287,374,297,409,312,441,338,465,358,488,369,510,372,536,369,571,359,588,351,590,340]
+ if female:
+  top=[267,283,300,269,337,276,368,286,404,301,441,314,462,326,488,331,510,327,518,354]
+  hem=[267,283,290,305,330,315,369,340,414,376,439,384,459,384,491,378,515,366,518,354]
+ for x:int in range(top[0],top[-2]):
+  var upper:=seam(top,x)
+  var lower:=seam(hem,x)
+  var u:=inverse_lerp(top[0],top[-2],x)
+  var sx:=int(355+77*u) if not female else int(283+67*u)
+  var ridge:=seam([355,246,378,246,400,252,433,267],sx) if not female else seam([283,270,312,271,350,287],sx)
+  for y:int in range(int(upper),ceili(lower)):
+   var v:=clampf((y-upper)/maxf(1,lower-upper),0,1)
+   var fold:=v+0.07*sin(u*TAU)*sin(v*PI)
+   var color:=src.get_pixel(sx,int(ridge+fold*(27 if not female else 24)))
+   var light:=(0.84+0.28*sin(PI*u))*(1-0.64*smoothstep(0.82,1,v))
+   var alpha:=smoothstep(0,5,y-upper)*(1-smoothstep(lower-2,lower,y))
+   cloth.set_pixel(x,y,Color(color.r*light,color.g*light,color.b*light,alpha))
+
+func bind_skin(female:bool,armor:bool)->void:
+ # Keep textures alive for queued draw commands even if an optional piece is absent.
+ var set_id:=Vector2i(int(female),int(armor))
+ if bound_sets.has(set_id): return
+ var src:=source_pixels(26 if armor else 27)
+ if female:
+  src=source_pixels(28).get_region(Rect2i(659 if armor else 51,0,568,1239))
+  src.resize(853,1843,Image.INTERPOLATE_LANCZOS)
+ var tiles:Array[Image]=[]
+ for j:int in range(14): tiles.append(Image.create(853,1843,false,Image.FORMAT_RGBA8))
+ # 0 skin, 1 hood, 2 torso, 3 thigh, 4 glove, 5 greave, 6 bare arm,
+ # 7 sleeve, 8 foot, 9 forearm, 10 bare hand.
+ var mirror:=src.duplicate() as Image
+ mirror.flip_x()
+ for y:int in range(1800):
+  var collar:=int(seam([0,318,228,318,270,337,305,439,338,560,365,605],y))
+  if y>=276 and y<975:
+   var left:=int(seam([276,360,360,320,535,319,700,324,900,295,946,305],y))
+   if y<340: left=maxi(left,collar)
+   var end:=int(seam([276,510,340,626,430,723,560,669,695,635,758,655,927,660],y))
+   if female: end+=int(21*sin((y-292)*0.012))
+   if y>700:
+    end=mini(end,int(seam([700,621,820,645,943,657],y))-(61 if female else 0))
+   if y>=340 and y<381:
+    var neck_row:=Rect2i(left,y,853-left,1)
+    tiles[2].blit_rect(src,neck_row,neck_row.position)
+   elif y>=381 and end>left:
+    # Continue the fabric behind the moving arm, excluding the baked fist.
+    var hidden:=int(seam([340,427,520,416,713,397,865,414,922,458,980,460],y))
+    if female:
+     hidden-=31
+     if y>490 and y<722: hidden=maxi(hidden,410)
+    var r:=Rect2i(hidden,y,end-hidden,1)
+    tiles[2].blit_rect(src,r,r.position)
+    var width:=mini(hidden-left,r.size.x)
+    if width>0:
+     tiles[2].blit_rect(mirror,Rect2i(853-hidden-width,y,width,1),Vector2i(hidden-width,y))
+  if y>=340 and y<(969 if female else 1020):
+   var edge:=int(seam([276,360,325,454,396,473,491,429,544,411,616,374,689,384,755,390,813,390,885,402,931,450,971,453,1020,396],y))
+   if female: edge-=int(seam([276,0,366,8,544,37,748,18,829,23,937,29,1020,21],y))
+   if not armor and y<545: edge=mini(edge,int(seam([276,324,342,409,428,425,546,380],y)))
+   if female and not armor and y<410: edge=mini(edge,int(seam([340,327,374,371,410,403],y)))
+   var begin:=0 if y<847 else int(seam([847,282,903,319,966,324,1020,360],y))-(54 if female else 0)
+   if y<340: edge=mini(edge,collar)
+   if y>705: begin=maxi(begin,int(seam([705,207,785,252,858,278,952,292,1020,355],y))-(18 if female else 0))
+   var r:=Rect2i(begin,y,maxi(1,edge-begin),1)
+   if female and y>=841:
+    var palm_left:=int(seam([841,282,876,301,921,308,952,345,970,382],y))
+    var palm_end:=int(seam([841,354,886,400,924,420,948,410,970,384],y))
+    r=Rect2i(palm_left,y,palm_end-palm_left,1)
+   if y<568: tiles[7].blit_rect(src,r,r.position)
+   if y>=460 and y<684: tiles[6].blit_rect(src,r,r.position)
+   if y>=600 and y<785: tiles[9].blit_rect(src,r,r.position)
+   if y>=(680 if armor else 600): tiles[4 if armor else 10].blit_rect(src,r,r.position)
+  # Reflect clean cloth into the hip joint. Keep folds continuous and
+  # avoid sampling the clenched hand and tunic above the source thigh.
+  if y>=807 and y<1320:
+   var pivot:=980 if female else 1022
+   var row:=y if y>=pivot else pivot+int((pivot-y)*0.46)
+   var start:=int(seam([807,327,875,296,980,258,1090,226,1211,205,1300,229],y))
+   var split:=int(seam([807,440,886,496,1022,514,1100,477,1210,427,1320,383],y))
+   var sample_left:=int(seam([980,269,1022,254,1100,238,1200,212,1250,220],row))
+   var sample_end:=int(seam([980,537,1022,519,1100,477,1210,427,1320,383],row))
+   if female: sample_end-=16
+   # Ease the folds into a rounded knee under the rim of the boot.
+   var limit:=(1190 if female else 1214) if armor else (1222 if female else 1240)
+   if row>limit:
+    row=limit-int((row-limit)*0.73)
+    sample_end=int(seam([1100,477,1210,427,1320,383],row))-(16 if female else 0)
+    sample_left=int(seam([1100,238,1200,212,1250,220],row))
+   if y>1230:
+    var radius:=int(104*sqrt(maxf(0,1-pow((y-1230)/91.0,2))))
+    start=maxi(start,310-radius)
+    split=mini(split,310+radius)
+   var tuck:=int(14*smoothstep(1140,1260,y))
+   start+=tuck
+   split-=tuck
+   if split<=start: continue
+   var strip:=src.get_region(Rect2i(sample_left,row,sample_end-sample_left,1))
+   strip.resize(split-start,1,Image.INTERPOLATE_BILINEAR)
+   tiles[3].blit_rect(strip,Rect2i(0,0,split-start,1),Vector2i(start,y))
+  if y>=1212:
+   var edge:=int(seam([1212,401,1284,409,1400,367,1580,350,1640,368,1700,419,1800,421],y))
+   if female: edge=mini(edge,395)
+   if y<1250: edge=mini(edge,392)
+   var r:=Rect2i(0,y,edge,1)
+   var index:=5 if y<1614 else 8
+   tiles[index].blit_rect(src,r,r.position)
+   if y>=1578 and y<1614: tiles[8].blit_rect(src,r,r.position)
+ # Separate the cowl from the shoulder plate and the neckline. Layer 11
+ # belongs to the chest, so swapping a hood never swaps the clothing.
+ var neckline:=[0,278,330,279,365,282,394,291,425,307,453,331,472,355,486,349,490,323,530,332,582,336,587,317,710,317]
+ var opening:=[0,610,38,592,61,545,99,510,166,463,219,424,243,421,258,435,280,484,307,505,338,529]
+ var throat:=[0,853,257,853,263,545,293,530,306,538,320,558,338,572]
+ if female:
+  neckline=[0,299,320,300,352,304,382,317,413,343,435,377,455,371,458,346,510,354,515,340,710,340]
+  opening=[0,545,51,530,75,483,125,428,204,367,244,346,264,355,285,378,314,430,350,472]
+  throat=[0,853,255,853,262,472,300,461,318,467,346,507]
+ for x:int in range(853):
+  var cut_y:=int(seam(neckline,x))
+  if not armor:
+   cut_y=int(seam([0,283,394,283,424,290,451,306,474,325,530,339,710,301],x))
+   if female: cut_y=int(seam([0,300,367,300,397,308,433,331,468,348,490,316,710,300],x))
+  if cut_y<340:
+   var trim:=Rect2i(x,cut_y,1,340-cut_y)
+   tiles[11].blit_rect(src,trim,trim.position)
+  for y:int in range(cut_y):
+   var pixel:=src.get_pixel(x,y)
+   if pixel.a==0: continue
+   if not armor:
+    tiles[0].set_pixel(x,y,pixel)
+    continue
+   var face_pixel:=y>=37 and x>=seam(opening,y) and x<seam(throat,y)
+   if female and y<102 and x>seam([0,543,37,537,49,534,70,524,102,516],y): continue
+   if not face_pixel and y>=255:
+    if female:
+     var outer:=seam([255,491,266,493,281,493,300,501,319,516,329,528,340,546,355,553],y)
+     if x>outer+1: continue
+     pixel.a*=1-smoothstep(outer-1,outer+1,x)
+    elif x>seam(throat,y)+16+smoothstep(259,344,y)*62: continue
+   # Remove the old auburn fringe baked into the inner lining.
+   if not face_pixel and y<210 and x>seam(opening,y)-55 and pixel.r>pixel.b*1.65 and pixel.g<pixel.r*0.49:
+    pixel=Color(0.06+pixel.r*0.13,0.039+pixel.g*0.10,0.072+pixel.b*0.18,pixel.a)
+   tiles[0 if face_pixel else 1].set_pixel(x,y,pixel)
+ if armor:
+  shirt_cowl(src,tiles[12],female)
+  # Use a neutral value map for dyed cloth, retaining highlights from
+  # all channels instead of multiplying an already saturated red fabric.
+  var fabric:=tiles[3]
+  var neutral:=tiles[13]
+  for y:int in range(807,1320):
+   for x:int in range(190,530):
+    var pixel:=fabric.get_pixel(x,y)
+    if pixel.a==0: continue
+    var value:=minf(1,pixel.r*0.91+pixel.g*0.53+pixel.b*0.16)
+    neutral.set_pixel(x,y,Color(value,value,value,pixel.a))
+ # Trace the actual garment edges, leaving overlapping material at joints.
+ var hem:=[280,946,361,891,420,896,452,913,471,905,506,933,518,927,541,949,546,941,575,965,593,855,627,955,642,918,650,929,668,891]
+ var cuff:=[250,555,282,524,305,544,323,529,356,561,380,541,391,555,400,545,430,569]
+ var boot:=[170,1219,220,1232,268,1245,355,1221,405,1280]
+ if not armor:
+  hem=[279,933,354,888,417,907,443,888,457,911,482,893,494,923,500,914,509,947,562,813,602,931,614,893,627,910,634,883,666,911]
+  cuff=[230,522,251,502,259,516,278,498,296,525,313,511,331,544,352,519,371,550,379,531,400,562]
+  boot=[170,1231,220,1247,275,1270,319,1281,392,1280,415,1302]
+ if female:
+  hem=[268,887,349,813,383,832,401,822,419,839,437,830,460,855,470,850,492,873,500,865,525,890,550,759,575,882,593,853,610,870] if armor else [270,880,365,809,380,833,400,820,411,842,432,828,449,858,470,840,482,863,487,858,500,882,542,747,575,877,586,838,596,853,605,829,616,850]
+  cuff=[245,529,293,505,309,522,326,510,345,528,361,514,383,539] if armor else [246,492,300,468,314,487,332,477,352,498,366,484,390,519]
+  boot=[180,1203,226,1220,266,1227,358,1199,405,1250] if armor else [180,1218,230,1230,318,1254,371,1253,407,1280]
+ for x:int in range(720):
+  var cut:=clampi(int(seam(hem,x)),740,974)
+  tiles[2].fill_rect(Rect2i(x,cut,1,980-cut),Color.TRANSPARENT)
+  var sleeve:=clampi(int(seam(cuff,x)),460,568)
+  tiles[7].fill_rect(Rect2i(x,sleeve,1,570-sleeve),Color.TRANSPARENT)
+  tiles[6].fill_rect(Rect2i(x,460,1,sleeve-460),Color.TRANSPARENT)
+  var rim:=clampi(int(seam(boot,x)),1212,1310)
+  tiles[5].fill_rect(Rect2i(x,1212,1,rim-1212),Color.TRANSPARENT)
+  var cap:=int(53*sqrt(maxf(0,1-pow((x-317)/64.0,2))))
+  tiles[6].fill_rect(Rect2i(x,641+cap,1,54-cap),Color.TRANSPARENT)
+  tiles[9].fill_rect(Rect2i(x,600,1,maxi(0,41-cap)),Color.TRANSPARENT)
+  var wrist:=clampi(int(seam([248,768,311,721,366,736,399,755],x))-(30 if female else 0),680,779)
+  tiles[9].fill_rect(Rect2i(x,wrist,1,790-wrist),Color.TRANSPARENT)
+  if armor: tiles[4].fill_rect(Rect2i(x,680,1,wrist-680),Color.TRANSPARENT)
+  else: tiles[10].fill_rect(Rect2i(x,600,1,maxi(0,41-cap)),Color.TRANSPARENT)
+ for j:int in range(tiles.size()):
+  var im:=tiles[j]
+  if j==0: head_sources[Vector3i(int(female),int(armor),0)]=im
+  var bounds:=im.get_used_rect()
+  if not bounds.has_area(): continue
+  var tile:=im.get_region(bounds)
+  tile.fix_alpha_edges()
+  tile.generate_mipmaps()
+  skins[Vector3i(int(female),int(armor),j)]=[ImageTexture.create_from_image(tile),Rect2(bounds)]
+ bound_sets[set_id]=true
+
+func skin_piece(index:int,n:int,tint:Color,clip:Rect2=FULL_BODY)->void:
+ if index==3 and n>1:
+  index=13
+  tint*=Color("6399dc") if n==2 else Color("ad75d5")
+ if index==12: tint*=METAL[n] if n!=3 else Color.WHITE
+ var key:=Vector3i(int(game.female),int(n>0),index)
+ if not skins.has(key): bind_skin(game.female,n>0)
+ if not skins.has(key): return
+ var layer:Array=skins[key]
+ var traits:=appearance()
+ if traits:
+  if index==0: layer=preview_face if creator_view else face_layer(key,traits)
+  elif n==0 and index in [2,7,11]: tint*=Color("96ccdf")
+  elif index in [6,9,10]: tint*=(preview_face[2] if creator_view else Game.complexion(traits))*Color(0.98,1.19,1.38)
+ var area:Rect2=layer[1]
+ var dst:=area if index==0 and clip==FULL_BODY else area.intersection(clip)
+ if not dst.has_area(): return
+ if n and index in [1,2,4,5,7,8,11]:
+  var original:int=[0,3,2,1,3,2,0,2,2,0,0,2][index]
+  if original!=n: tint*=METAL[n]
+ if ((traits[1]!=0 or game.female) and index in [2,3,13,4,6,7,9,10]) or (index==2 and (traits[14]!=50 or traits[15]!=50 or traits[16]!=50)) or (index in [3,13] and (traits[16]!=50 or traits[18]!=50)) or (index in [4,6,7,9,10] and (traits[17]!=50 or traits[19]!=50)):
+  body_bands(index,layer,dst,tint,traits)
+  return
+ var ratio:float=layer[3] if index==0 and traits else 1.0
+ draw_texture_rect_region(layer[0],dst,Rect2((dst.position-area.position)*ratio,dst.size*ratio),tint)
+
+func mount(base:Transform2D,source:Vector2,target:Vector2,angle:float=0,scale_xy:Vector2=Vector2.ONE)->Transform2D:
+ return base*Transform2D(angle,scale_xy,0,target)*Transform2D(0,-source)
+
+func axe_socket(anchor:Transform2D,n:int,tint:Color)->void:
+ # Positive destination sizes, rotation about the grip rather than the texture corner.
+ draw_set_transform_matrix(anchor)
+ if n: icon(20,Rect2(493,(n-1)*156.75,105,155),Rect2(-332,-814,664,1055),tint)
+ else: icon(18,Rect2(213,352,103,254),Rect2(-214,-814,428,1055),tint)
+
+func joint(row:Array)->Vector2:
+ return Vector2(row[1],row[2])
+
+# Weapon space: shaft origin (x,y) in the torso rig and angle in radians.
+# The hands follow two separate sockets; never steer the axe from one fist.
+const READY_AXE:=Vector3(714,574,1.08)
+const DRAW_AXE:=Vector3(316,384,PI+0.255-TAU)
+const GRIP_GAP:=108.0
+
+func axe_grip(pose:Vector3,near:bool)->Vector2:
+ return Vector2(pose.x,pose.y)+Vector2(0,GRIP_GAP if near else -GRIP_GAP).rotated(pose.z)
+
+func swing_pose(t:float,hit:float,heavy:bool,combo:int,linked:bool)->Vector3:
+ var rising:=combo==2 and not heavy
+ var finisher:=combo==3 or heavy
+ var load:=Vector3(570,114,-0.72)
+ var end:=Vector3(776,608,2.14)
+ if rising:
+  load=Vector3(650,723,2.47)
+  end=Vector3(678,201,0.07)
+ elif finisher:
+  load=Vector3(424,14,-1.23)
+  end=Vector3(721,645,2.35)
+ var start:=READY_AXE if linked else DRAW_AXE
+ var prep:=smoothstep(0.0 if linked else 0.132,hit-(0.151 if heavy else 0.11),t)
+ var swing:=smoothstep(hit-0.125,hit+0.11,t)
+ var recover:=smoothstep(hit+(0.19 if heavy else 0.135),0.97 if heavy else 0.76,t)
+ var pose:=start.lerp(load,prep).lerp(end,swing)
+ # The hips drive first, the haft sweeps out and the edge follows.
+ var arc:=sin(PI*swing)
+ pose.x+=(155 if finisher else 110)*arc
+ pose.y-=70*arc
+ pose.z+=(-1 if rising else 1)*(0.16*arc+0.12*sin(PI*smoothstep(hit,hit+0.22,t)))
+ if heavy:
+  # Recover the haft before the head. Settle the edge after its low stop.
+  pose.x-=63*sin(PI*recover)
+  pose.y+=42*sin(PI*recover)
+  pose.z+=0.19*sin(PI*recover)-0.07*sin(2*PI*recover)
+ return pose.lerp(READY_AXE,recover)
+
+func cayn_arc(trunk:Transform2D,phase:float,hit:float,heavy:bool,combo:int,linked:bool,metal:int)->void:
+ var age:=(phase-hit+0.11)/0.31
+ if age<=0 or age>=1: return
+ var color:Color=ENAMEL[metal] if metal else GOLD
+ var power:=heavy or combo==3
+ var previous:=Vector2.ZERO
+ draw_set_transform_matrix(trunk)
+ for i:int in range(19):
+  var f:=i/18.0
+  var t:=phase-(1-f)*(0.117 if power else 0.092)
+  var angles:=swing_pose(t,hit,heavy,combo,linked)
+  var wrist:=Vector2(angles.x,angles.y)
+  var edge:=wrist+Vector2(0,-744).rotated(angles.z)
+  if i and previous.distance_squared_to(edge)>0.25:
+   var strength:=sin(PI*age)*f
+   draw_line(previous,edge,Color(color,0.27*strength),(174 if power else 95)*f,true)
+   draw_line(previous,edge,Color(color,0.86*strength),(65 if power else 42)*f,true)
+   draw_line(previous,edge,Color(WHITE,strength),16*f,true)
+  previous=edge
+
+func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)->void:
+ var g:=game
+ var scale_px:=h/1790
+ var traits:=appearance()
+ if traits: scale_px*=traits[13]/175.0
+ var base:=Transform2D(0,Vector2(scale_px*dir,scale_px),0,at)
+ var equipment:Array[int]=[]
+ for s:int in range(6): equipment.append(worn(0,s))
+ var moving:=frame==28 or (frame!=0 and (g.gait>0 or not g.grounded))
+ var pose:=locomotion(0) if moving else []
+ var mix:float=pose[0][2] if moving else 0.0
+ var flight:=not g.grounded and moving
+ var attack:=frame!=0 and g.remaining("attack")>0
+ # Timers use the gameplay clock, including hit stop and perfect counters.
+ var live:=g.hero==0 and not previewing
+ var drinking:=live and g.remaining("heal")>0
+ var sip:=1-g.remaining("heal")/0.94 if drinking else 0.0
+ var lift:=sip_lift(sip)
+ var recoil:=1-g.remaining("flinch")/0.32 if live else 1.0
+ var pain:=smoothstep(0,0.18,recoil)*(1-smoothstep(0.23,1,recoil))
+ var stagger:=sin(PI*recoil)*smoothstep(0.18,0.55,recoil)
+ var dash:=frame!=0 and g.remaining("dash")>0
+ var evade:=1-g.remaining("dash")/0.32 if dash else 0.0
+ var crouch:=smoothstep(0,0.32,evade)*(1-smoothstep(0.61,1,evade))
+ var slide:=sin(TAU*evade)*crouch
+ var counter:=g.remaining("riposte")/0.245 if live else 0.0
+ var snap:=smoothstep(0,0.27,1-counter)*smoothstep(0.08,0.67,counter)
+ var raise_time:=1-g.remaining("guard_raise")/Game.PARRY_MOTION
+ var block:=0.0
+ if live and not (attack or dash or drinking) and pain==0:
+  if counter>0: block=smoothstep(0,0.44,counter)
+  else: block=smoothstep(0,0.24,raise_time)*(1-smoothstep(0.52,1,raise_time))
+ var guard:=block>0
+ var phase:=g.phase() if attack else 0.0
+ var heavy:=attack and g.strong
+ var rising:=attack and g.combo==2 and not heavy
+ var hit:=0.43 if heavy else 0.345
+ var windup:=smoothstep(0,hit-0.09,phase)
+ var slash:=smoothstep(hit-0.107,hit+0.121,phase)
+ var recover:=smoothstep(0.64 if heavy else 0.51,1,phase)
+ var grip:=block if guard else smoothstep(0,0.17,phase)*(1-recover)
+ var armed:=g.remaining("armed") if live else 0.0
+ var manual:=live and (g.axe_out or g.remaining("draw")>0)
+ var ready:=(manual or armed>0) and not attack
+ var holster:=1-smoothstep(0.085,0.31,armed)
+ var wield:=attack or ready or guard
+ var blade:=swing_pose(phase,hit,heavy,g.combo,g.follow_attack) if attack else READY_AXE.lerp(Vector3(DRAW_AXE.x,DRAW_AXE.y,DRAW_AXE.z+TAU),holster)
+ var arm_blend:=1.0
+ var speed:=smoothstep(0,1,g.gait)
+ var roll:=g.stride*TAU*2
+ var carry_pose:=Vector3(701,647,1.31)
+ carry_pose.y+=6*breath.x
+ carry_pose.z+=0.012*breath.y
+ carry_pose+=Vector3(19*cos(roll-0.6),-101+22*cos(roll-1.9),-0.36+0.065*sin(roll-2.2))*speed
+ if flight:
+  carry_pose=carry_pose.lerp(Vector3(723,450,0.76),smoothstep(0,0.22,g.air_time)*(1-smoothstep(0.47,0.77,g.air_time)))
+ if dash: carry_pose=carry_pose.lerp(Vector3(653,487,0.52),crouch)
+ if attack and g.follow_attack and g.axe_out:
+  blade=carry_pose.lerp(blade,smoothstep(0,0.17,phase))
+ if attack and g.axe_out:
+  blade=blade.lerp(carry_pose,smoothstep(0.77,1,phase))
+ if attack and not g.follow_attack:
+  arm_blend=smoothstep(0,0.132,phase)
+ elif ready and manual:
+  var progress:=g.remaining("draw")/Game.DRAW_TIME
+  if g.axe_out: progress=1-progress
+  var settle:=smoothstep(0.32,1,progress)
+  blade=DRAW_AXE.lerp(carry_pose,settle)
+  blade.y-=360*sin(PI*settle)
+  arm_blend=smoothstep(0,0.32,progress)
+ elif ready:
+  arm_blend=smoothstep(0,0.085,armed)
+  blade.y-=310*sin(PI*holster)
+ if guard:
+  var cut:=smoothstep(0.08,0.51,raise_time)
+  var parry_pose:=Vector3(647+110*cut+27*snap,421-54*cut,0.11+0.81*cut+0.25*snap)
+  blade=blade.lerp(parry_pose,block) if ready else DRAW_AXE.lerp(parry_pose,smoothstep(0.28,1,block))
+  if not ready: arm_blend=smoothstep(0,0.28,block)
+ # Rest the head on the ground before freeing the flask hand.
+ var prop:=smoothstep(0,0.22,sip)*(1-smoothstep(0.76,1,sip)) if drinking and manual else 0.0
+ blade=blade.lerp(Vector3(783,918,2.84),prop)
+ var grasp:=Vector2(356,918) if g.female else Vector2(382,954)
+ var drawn:=wield and arm_blend>=1.0
+ var load:=windup*(1-slash)
+ var follow_through:=slash*(1-recover)
+ var action:=sin(PI*phase) if attack else 0.57*block
+ var rest:=(1-mix)*(1-maxf(maxf(grip,crouch),maxf(pain,lift)))
+ var inhale:=breath.y/2.35*rest
+ var sway:=breath.x*rest
+ var hip:=Vector2(0,-913)
+ var bend:=0.0
+ if moving:
+  hip=hip.lerp(joint(pose[1])*(1790.0/247),mix)
+  # Pitch the whole spine from the hips. Ease the extra lean out on
+  # takeoff and back in on landing without snapping to a jump angle.
+  var weight:=smoothstep(0,1,g.gait)
+  var contact:=smoothstep(0,0.18,0.18-g.remaining("land")) if g.grounded else 1.0-smoothstep(0,0.135,g.air_time)
+  var push:=g.launch_drive()*contact
+  var run_pitch:=0.447+0.023*cos(2*g.stride*TAU-1.37)
+  hip.x+=42*push
+  hip.y+=12*push
+  run_pitch+=0.148*push
+  bend=mix*lerpf(0.175,maxf(weight,push)*run_pitch,contact)
+ hip.x+=sway*7+slide*95-pain*106+snap*84+block*28
+ hip.x+=follow_through*(139 if heavy else 82)-load*(114 if heavy else 55)
+ if wield:
+  hip.x-=arm_blend*24*(1-mix)*(1-action)
+  hip.y+=arm_blend*22*(1-mix)
+  bend+=0.036*arm_blend*(1-mix)
+ if heavy:
+  hip.y+=46*load+30*follow_through
+  bend+=0.055*follow_through
+ hip.y+=crouch*251+action*59+pain*42+stagger*60+lift*22
+ hip.y+=follow_through*(88 if heavy else 30)+load*32
+ bend+=0.016*sway+0.61*crouch+0.11*slide-0.34*pain+0.18*stagger-0.09*lift
+ bend+=0.12*block+0.17*snap+follow_through*(0.43 if heavy else (0.13 if rising else 0.29))
+ bend+=load*(0.21 if rising else (-0.22 if heavy else -0.115))
+ var rise:=smoothstep(0,0.15,g.air_time) if flight else 0.0
+ var soar:=rise*(1-smoothstep(0.36,0.79,g.air_time))
+ var absorb:=sin(PI*clampf(1-g.remaining("land")/0.18,0,1)) if moving and g.grounded else 0.0
+ bend+=0.12*absorb+0.09*soar-0.055*rise
+ hip.y+=42*absorb
+ var run_weight:=0.0
+ if moving and not (attack or guard or dash):
+  var landing:=1.0-smoothstep(0,0.135,g.air_time) if flight else smoothstep(0,0.18,0.18-g.remaining("land"))
+  run_weight=smoothstep(0,1,g.gait)*landing
+ var beat:=g.stride*TAU*2
+ var twist:=0.0 if not moving or flight or attack or guard else smoothstep(0,1,g.gait)*cos(g.stride*TAU+0.61)
+ var pelvis:=Vector2(448,882)
+ var trunk:=mount(base,pelvis,hip+Vector2(breath.x*3,-breath.y*4)*(1-mix),bend)
+ var carry:=PI+0.255+0.038*run_weight*sin(beat-1.6)+0.012*sway-0.11*slide+0.09*pain
+ var back:=trunk*Transform2D(carry,Vector2(316,384))
+ if not drawn: axe_socket(back,equipment[0],tint)
+ if attack: cayn_arc(trunk,phase,hit,heavy,g.combo,g.follow_attack,equipment[0])
+ var support_arm:=Transform2D.IDENTITY
+ for side:int in range(2):
+  var near:=side==1
+  # The trailing arm passes behind the hips unless both hands hold the axe.
+  if near!=wield:
+   # Reuse the two IK chains from the gait solver. Foot, greave and thigh
+   # rotate at different joints and all equipment follows the same transform.
+   for leg:int in range(2):
+    var leg_tint:=tint*(Color(0.74,0.74,0.79) if leg==0 else Color.WHITE)
+    var sign_x:=1 if leg==0 else -1
+    var relaxed:=rest*(1.0 if g.female else 0.62)
+    var knee:=Vector2(sign_x*(146-31*relaxed)+action*75,-545)
+    var ankle:=Vector2(sign_x*(192-37*relaxed+action*127+crouch*135),-155)
+    var angle:=0.0
+    if moving:
+     var k:=3+leg*3
+     knee=knee.lerp(joint(pose[k+1])*(1790.0/247),mix)
+     ankle=ankle.lerp(joint(pose[k])*(1790.0/247),mix)
+     angle=pose[k][5]*mix
+    var start:=hip+Vector2(sign_x*(77-16*relaxed-47*mix-26*twist),0)
+    # Fold the knees into the dodge instead of shortening the shins.
+    var brace:=maxf(maxf(crouch,action),maxf(stagger,pain))*(1-mix)
+    if brace>0:
+     var axis:=(ankle-start).normalized()
+     var half:=minf(385,(ankle-start).length()*0.5)
+     var flex:=sqrt(maxf(0,385*385-half*half))
+     var folded:=(start+ankle)*0.5+Vector2(axis.y,-axis.x)*flex
+     knee=knee.lerp(folded,brace)
+    var up:=knee-start
+    var down:=ankle-knee
+    draw_set_transform_matrix(mount(base,Vector2(385,895),start,Vector2(-74,366).angle_to(up),Vector2(1-0.09*relaxed,up.length()/370)))
+    skin_piece(3,equipment[3],leg_tint)
+    var shin:=mount(base,Vector2(310,1250),knee,Vector2(-93,386).angle_to(down),Vector2(1,down.length()/385))
+    draw_set_transform_matrix(shin*Transform2D(0,Vector2(0,-7)))
+    skin_piece(5,equipment[5],Color(0.04,0.02,0.03,0.48*tint.a),Rect2(190,1190,230,130))
+    draw_set_transform_matrix(shin)
+    skin_piece(5,equipment[5],leg_tint)
+    draw_set_transform_matrix(mount(base,Vector2(219,1635),ankle,angle))
+    skin_piece(8,equipment[5],leg_tint)
+  if near:
+   draw_set_transform_matrix(trunk*Transform2D(0,Vector2(0,10)))
+   skin_piece(2,equipment[2],Color(0.08,0.04,0.03,0.44*tint.a),Rect2(250,779,440,220))
+   draw_set_transform_matrix(trunk)
+   skin_piece(2,equipment[2],tint)
+   skin_piece(11,equipment[2],tint)
+   # Counter the spine pitch at the base of the neck. The collar stays
+   # attached to the chest, while the face and hood share a pivot.
+   var neck:=Vector2(430 if g.female else 486,298)
+   var stabilize:=run_weight*(-0.115-0.027*cos(beat-1.63))
+   stabilize-=0.075*run_weight*g.launch_drive()
+   stabilize-=0.012*sway
+   stabilize+=-0.16*crouch-0.13*pain+0.09*stagger-0.115*lift
+   stabilize+=0.08*load-0.12*follow_through-0.06*snap
+   draw_set_transform_matrix(mount(trunk,neck,neck,stabilize))
+   skin_piece(1,equipment[1],tint)
+   skin_piece(0,equipment[1],tint)
+   if equipment[1] and not equipment[2]:
+    draw_set_transform_matrix(trunk*Transform2D(0,Vector2(0,6)))
+    skin_piece(12,equipment[1],Color(0.05,0.03,0.04,0.55*tint.a))
+    draw_set_transform_matrix(trunk)
+    skin_piece(12,equipment[1],tint)
+  var arm_color:=tint if near else tint*Color(0.68,0.68,0.72)
+  var socket:=Vector2(353,408) if near else Vector2(503,372)
+  var upper_angle:=0.0 if near else -0.14
+  var lower_angle:=0.0 if near else -0.27
+  if moving:
+   var t:=g.stride*TAU
+   if flight:
+    var takeoff:=smoothstep(0,0.15,g.air_time)
+    var spread:=smoothstep(0.32,0.75,g.air_time)
+    var drive:=smoothstep(0,1,g.gait)
+    var launch_arm:=drive*((0.225+0.61*cos(t+0.61)) if near else (0.31-0.49*cos(t+0.61)))
+    var launch_fore:=drive*((-1.21+0.64*cos(t+0.32)) if near else (-0.93-0.53*cos(t+0.32)))
+    upper_angle+=mix*lerpf(launch_arm,0.18+0.54*spread if near else -0.07-0.56*spread,takeoff)
+    lower_angle+=mix*lerpf(launch_fore,-1.02+0.93*spread if near else -0.68-0.43*spread,takeoff)
+   else:
+    # Let the wrist trail the elbow on reversal. Rotate the shoulder
+    # sockets opposite the pelvis without shifting the planted ankle.
+    var drive:=smoothstep(0,1,g.gait)
+    var swing:=cos(t+0.61)
+    var follow:=cos(t+0.32)
+    socket.y+=run_weight*(6.0*cos(beat-1.77)+(7 if near else -7)*sin(t+0.24))
+    lower_angle+=run_weight*0.066*sin(beat+0.37)
+    socket.x+=(-29 if near else 29)*twist
+    upper_angle+=drive*((0.225+0.61*swing) if near else (0.31-0.49*swing))
+    lower_angle-=0.72*maxf(0,bend-0.162)
+    lower_angle+=drive*((-1.21+0.64*follow) if near else (-0.93-0.53*follow))
+  if not wield:
+   socket.y-=7*inhale
+   if not near:
+    socket.x-=rest*(49 if g.female else 27)
+    upper_angle+=rest*0.13
+    lower_angle+=rest*0.19
+   else:
+    socket.x+=rest*(11 if g.female else 5)
+    upper_angle-=rest*0.028
+    lower_angle+=rest*0.038
+  upper_angle+=0.022*inhale+0.013*sway
+  lower_angle-=0.037*sway+0.025*inhale
+  if flight:
+   upper_angle+=soar*(-0.55 if near else 0.46)
+   lower_angle+=soar*(-0.57 if near else 0.55)
+  upper_angle+=crouch*(0.54 if near else -1.68)+pain*(0.62 if near else -0.62)
+  lower_angle-=crouch*(0.68 if near else 1.93)+0.8*pain+0.36*stagger
+  if wield:
+   var target:=axe_grip(blade,near)
+   var to_grip:=target-socket
+   var upper_bone:=Vector2(-36,233)
+   var fore:=grasp-Vector2(317,641)
+   var a:=upper_bone.length()
+   var b:=fore.length()
+   var d:=clampf(to_grip.length(),absf(a-b)+1,a+b-1)
+   # Let the shoulder follow the last few pixels of a fully extended cut.
+   socket+=(to_grip-to_grip.normalized()*d)*arm_blend
+   var opening:=acos(clampf((d*d+a*a-b*b)/(2*d*a),-1,1))
+   var raised:=to_grip.angle()+opening-upper_bone.angle()
+   var distal:=(target-socket-upper_bone.rotated(raised)).angle()-fore.angle()
+   upper_angle=lerp_angle(upper_angle,raised,arm_blend)
+   lower_angle=lerp_angle(lower_angle,distal,arm_blend)
+  if drinking and near:
+   # Solve the two arm links towards the lips in local torso space.
+   var mouth:=Vector2(586,295) if g.female else Vector2(649,282)
+   var hand_path:=Vector2(369,943).lerp(mouth,lift)+Vector2(148,35)*sin(lift*PI)
+   if manual:
+    var sip_motion:=smoothstep(0.12,0.36,sip)*(1-smoothstep(0.62,0.9,sip))
+    hand_path=axe_grip(blade,true).lerp(mouth,sip_motion)+Vector2(109,16)*sin(sip_motion*PI)
+   var delta:=hand_path-socket
+   var reach:=clampf(delta.length(),77,542)
+   var opening:=acos(clampf((reach*reach+236*236-306*306)/(472*reach),-1,1))
+   upper_angle=delta.angle()+opening-Vector2(-36,233).angle()
+   lower_angle=(delta-Vector2(-36,233).rotated(upper_angle)).angle()-Vector2(52,302).angle()
+  var shoulder:=Vector2(353,408)
+  var elbow:=Vector2(317,641)
+  var upper:=mount(trunk,shoulder,socket,upper_angle)
+  var lower:=mount(upper,elbow,elbow,lower_angle-upper_angle)
+  if drawn and not (drinking and near):
+   assert((lower*grasp).distance_to(trunk*axe_grip(blade,near))<0.01*maxf(1,scale_px))
+  draw_set_transform_matrix(upper)
+  skin_piece(7,equipment[2],arm_color)
+  skin_piece(6,equipment[2],arm_color)
+  if not near: support_arm=lower
+  if near and drawn:
+   axe_socket(trunk*Transform2D(blade.z,Vector2(blade.x,blade.y)),equipment[0],tint)
+   # The shaft passes behind the knuckles on both sides.
+   draw_set_transform_matrix(support_arm)
+   skin_piece(4 if equipment[4] else 10,equipment[4],tint*Color(0.77,0.77,0.82),Rect2(grasp-Vector2(69,60),Vector2(138,128)))
+  draw_set_transform_matrix(lower)
+  if equipment[4]: skin_piece(9,equipment[2],arm_color)
+  skin_piece(4 if equipment[4] else 10,equipment[4],arm_color)
+  if near and drinking:
+   var tip:=smoothstep(0.19,0.33,sip)*(1-smoothstep(0.59,0.78,sip))
+   var hand:=lower*Vector2(369,943)
+   var bottle:=Transform2D((-0.15-1.02*tip)*dir,Vector2(scale_px*dir,scale_px),0,hand)
+   draw_set_transform_matrix(bottle)
+   var fade:=smoothstep(0,0.08,sip)*(1-smoothstep(0.88,1,sip))
+   if manual: fade=smoothstep(0.12,0.24,sip)*(1-smoothstep(0.78,0.9,sip))
+   icon(18,BOTTLE,Rect2(-44,-104,88,136),Color(tint,tint.a*fade))
+ draw_set_transform(Vector2.ZERO)
+
+
+func fitting(id:int)->void:
+ if id==1:
+  eva_pose(Vector2(362,752),626,0,Color.WHITE)
+  return
+ if id==0:
+  cayn_pose(Vector2(382,752),626,1,breathing(0,clock+0.75),Color.WHITE)
+  return
+ var scale_px:=1.32
+ var base:=Transform2D(0,Vector2.ONE*scale_px,0,Vector2(362-150*scale_px,133))
+ var weapon:=worn(id,0)
+ var hood:=worn(id,1)
+ var chest:=worn(id,2)
+ var legs:=worn(id,3)
+ var gloves:=worn(id,4)
+ var boots:=worn(id,5)
+ draw_set_transform_matrix(base)
+ var body:=fitting_body(id,weapon>0)
+ if legs and id>0:
+  # Preserve the cut of long dresses. Fade the fabric dye at the waist and hem.
+  var start:float=[0,178,171,190,189][id]
+  var stop:float=[0,385,385,416,420][id]
+  for k:int in range(96):
+   var row:=472.0*k/96
+   var weight:=smoothstep(start,start+40,row)*(1-smoothstep(stop-35,stop,row))
+   var tint:=Color.WHITE.lerp(DYES[legs],0.56*weight)
+   draw_texture_rect_region(body,Rect2(0,row,300,472.0/96+0.15),Rect2(0,k*1573.0/96,1000,1573.0/96),tint)
+ else:
+  draw_texture_rect_region(body,Rect2(0,0,300,472),Rect2(Vector2.ZERO,body.get_size()))
+ if boots and id!=4: fitting_pair(id,5,boots,base)
+ if chest: gear_icon(id,2,chest,PLATE_FIT[id])
+ if hood: gear_icon(id,1,hood,COWL_FIT[id])
+ if gloves: fitting_pair(id,4,gloves,base)
+ if weapon and id==1:
+  draw_set_transform_matrix(base*Transform2D(-0.025,Vector2(175,197)))
+  gear_icon(id,0,weapon,Rect2(49,274,-98,-279))
+ elif weapon and id>1:
+  var left:float=[0,0,188,222,211][id]
+  gear_icon(id,0,weapon,Rect2(left,97,77 if id==4 else 64,313))
+ draw_set_transform(Vector2.ZERO)
+
+# Outlines in a 32-unit square, shared by category tabs and base equipment.
+const SIGILS:=[
+ [[-7,5,8,-11,13,-13,11,-7,-4,8,-7,5],[-10,1,0,11],[-6,6,-12,12],[-14,10,-10,14]],
+ [[-13,11,-10,-6,-5,-11,0,-13,5,-11,10,-6,13,11,5,7,0,12,-5,7,-13,11],[-5,7,-6,-2,0,-8,6,-2,5,7]],
+ [[-5,-12,-12,-9,-14,-2,-9,0,-8,10,0,13,8,10,9,0,14,-2,12,-9,5,-12,3,-7,0,-5,-3,-7,-5,-12],[-8,2,0,6,8,2],[0,-4,0,5]],
+ [[-9,-12,9,-12,11,12,4,12,0,-1,-4,12,-11,12,-9,-12],[-9,-7,9,-7],[-2,-10,2,-10]],
+ [[-8,12,-8,5,-14,-3,-12,-5,-7,-2,-8,-10,-5,-11,-3,-4,-3,-13,0,-13,1,-4,3,-12,6,-11,5,-3,8,-9,11,-7,8,4,6,7,6,12,-8,12],[-8,7,6,7]],
+ [[-10,-12,4,-12,1,2,5,6,12,8,13,12,-10,12,-8,2,-10,-12],[-9,-7,3,-7],[-8,3,1,1],[-9,9,8,9]],
+ [[-10,13,6,-12],[2,-10,12,-6,13,3,5,1,-2,-5,-9,-6,-5,-13,2,-10]],
+ [[0,14,0,-3],[-1,-3,-7,-8,-6,-13,0,-10,6,-13,7,-8,1,-3],[0,-10,0,-6]]
+]
+
+func sigil(slot:int,p:Vector2,h:float,col:Color)->void:
+ for path:Array in SIGILS[slot]:
+  var line:=PackedVector2Array()
+  for i:int in range(0,path.size(),2):
+   line.append(p+Vector2(path[i],path[i+1])*h/32)
+  draw_polyline(line,col,clampf(h/21,1.35,3.2),true)
+
+func gear_tile(r:Rect2,accent:Color,selected:bool)->void:
+ wash(r,Color(accent,0.14 if selected else 0.045),Color("04050588"))
+ draw_rect(r,Color(accent,0.42 if selected else 0.14),false,1,true)
+ if selected:
+  for dx:int in [-1,1]:
+   for dy:int in [-1,1]:
+    var corner:=r.get_center()+r.size*Vector2(dx,dy)*0.5
+    draw_polyline(PackedVector2Array([corner-Vector2(dx*13,0),corner,corner-Vector2(0,dy*13)]),accent,1.8,true)
+
+func sample_icon(id:int,slot:int,n:int,p:Vector2,h:float)->void:
+ if id==0 and slot>0:
+  var clip:Rect2=ICON_AREA[slot]
+  var scale_px:=h/maxf(clip.size.x,clip.size.y)
+  draw_set_transform(p-clip.get_center()*scale_px,0,Vector2.ONE*scale_px)
+  skin_piece(10 if slot==4 and n==0 else slot,n,Color.WHITE,clip)
+  if slot==2: skin_piece(7,n,Color.WHITE,clip)
+  if slot==5: skin_piece(8,n,Color.WHITE,clip)
+  if slot==1: skin_piece(0,n,Color.WHITE,clip)
+  draw_set_transform(Vector2.ZERO)
+  return
+ if n==0:
+  var shape:=slot if slot!=0 or id==1 else (6 if id==0 else 7)
+  sigil(shape,p,h*0.86,PEARL)
+  return
+ var ratio:float=[0.6,0.71,0.86,0.41,0.39,0.27][slot]
+ if slot==0: ratio=[0.64,0.41,0.25,0.27,0.38][id]
+ var size:=Vector2(h*ratio,h)
+ if slot>=4:
+  size.x*=2
+  var rect:=Rect2(p-size/2,size)
+  if slot==4: icon(20,Rect2(184,(n-1)*156.75,114,151),rect)
+  else: icon(19,Rect2(448,(n-1)*209,112,205),rect)
+ else: gear_icon(id,slot,n,Rect2(p-size/2,size))
+
+func shop_panel()->void:
+ var g:=game
+ g.boxes.clear()
+ if g.panel=="weather":
+  veil(Rect2(798,103,682,693),0.69,116)
+  eclipse(Vector2(1133,96),17)
+  middle("Clima del refugio",Vector2(1133,168),35,WHITE,true)
+  rule(Vector2(1133,190),554,BRASS)
+  for i:int in range(g.options.size()): choice(i,Rect2(840,211+i*64,586,55))
+  middle("↑ ↓   Vista previa      E   Aplicar      Esc   Cancelar",Vector2(1133,755),17,GOLD)
+  return
+ var id:=g.hero
+ var slot:=g.slot
+ var inventory:=g.panel=="inventory"
+ var n:=g.equipment_ids[g.focus]
+ var who:String=g.hero_name(id)
+ var category:String=Game.WEAPONS[id] if slot==0 else Game.SLOTS[slot]
+ var variants:=["Original","Carmesí","Escarcha","Amatista"]
+ var equipped:=g.item(id,slot)
+ var amount:=[0,8,1,2,1,45]
+ var suffix:String=["","",""," / s",""," ms"][slot]
+ var stat:int=maxi(0,n-1) if slot==0 else n*int(amount[slot])
+ var old:int=maxi(0,equipped-1) if slot==0 else equipped*int(amount[slot])
+ box(FULL,Color("06080d26"))
+ wash(FULL,Color("05050719"),Color("05050861"))
+ shine(Vector2(365,412),338,Color("decca129"))
+ draw_set_transform(Vector2(361,753),0,Vector2(1,0.14))
+ shine(Vector2.ZERO,220,Color("060509ec"))
+ draw_set_transform(Vector2.ZERO)
+ previewing=true
+ fitting(id)
+ previewing=false
+ rule(Vector2(364,781),407,BRASS)
+ middle(who,Vector2(364,831),34,WHITE,true)
+ veil(Rect2(680,0,920,900),0.70,144)
+ txt("E Q U I P O     /     "+who.to_upper() if inventory else "O S A R I O     /     M E R C A D E R",Vector2(716,112),15,GOLD)
+ txt("Inventario" if inventory else "Armería",Vector2(713,165),46,WHITE,0,-1,true)
+ txt(g.balance()+" almas",Vector2(1173,143),26,WHITE,2,278,true)
+ diamond(Vector2(1470,135),7,GOLD)
+ var mouse:=get_viewport().get_mouse_position()
+ for j:int in range(6):
+  var tab:=Game.store_tab(j)
+  var active:=j==slot
+  var col:=GOLD if active else WHITE if tab.has_point(mouse) else SILVER
+  if active or tab.has_point(mouse):
+   wash(tab,Color(col,0),Color(col,0.13 if active else 0.055))
+  sigil(j,tab.get_center()-Vector2(0,15),29,col)
+  middle(Game.SLOTS[j],tab.get_center()+Vector2(0,24),16,col)
+  if active: draw_line(Vector2(tab.position.x,tab.end.y),tab.end,GOLD,2,true)
+ rule(Vector2(1099,262),960,STROKE)
+ var tones:=[PEARL,Color("e09283"),Color("94cee9"),Color("c4a4ed")]
+ txt(category.to_upper(),Vector2(712,314),16,GOLD)
+ txt("%d / %d"%[g.focus+1,g.equipment_ids.size()],Vector2(1377,314),16,SILVER,2,110)
+ for index:int in range(g.equipment_ids.size()):
+  var i:=g.equipment_ids[index]
+  var tile:=Rect2(711+198*index,337,181,190)
+  g.boxes.append(tile)
+  var selected:=n==i
+  var accent:Color=tones[i]
+  gear_tile(tile,accent,selected)
+  var point:=tile.get_center()-Vector2(0,15)
+  shine(point,86,Color(accent,0.18 if selected else 0.07))
+  sample_icon(id,slot,i,point,122)
+  middle(variants[i],tile.get_center()+Vector2(0,74),18,accent if selected else WHITE,true)
+  if equipped==i:
+   var check:=tile.position+Vector2(158,22)
+   draw_polyline(PackedVector2Array([check+Vector2(-7,0),check+Vector2(-2,5),check+Vector2(7,-6)]),GOLD,2.3,true)
+  elif not inventory and g.cost(i)>0 and not g.unlimited_souls:
+   txt(str(g.cost(i)),tile.position+Vector2(12,24),15,GOLD)
+ var action:="Equipado" if equipped==n else ("Comprar y equipar  ·  %d almas"%g.cost(n) if not inventory and not g.unlimited_souls and g.cost(n)>0 else "Equipar")
+ txt(variants[n],Vector2(712,598),37,tones[n],0,-1,true)
+ txt(action,Vector2(1060,592),18,GOLD,2,427)
+ rule(Vector2(1099,624),930,STROKE)
+ txt(Game.BOONS[slot],Vector2(713,668),19,SILVER)
+ var comparison:="+%d%s"%[stat,suffix]
+ if stat!=old: comparison="+%d%s   →   "%[old,suffix]+comparison
+ txt(comparison,Vector2(1118,668),21,AQUA if stat>old else Color("ee9d8b") if stat<old else WHITE,2,370)
+ if inventory and g.equipment_ids.size()==1:
+  txt("Osario vende más variantes en la armería.",Vector2(713,727),17,SILVER)
+ if not inventory and id==0 and g.profile.is_empty():
+  middle("B    Cuerpo   ·   "+("Femenino" if g.female else "Masculino"),Vector2(364,864),17,GOLD)
+ var hint:="A / D    Categoría        ← →    Objeto        E    Confirmar        Esc    Salir"
+ if g.line.begins_with("Te faltan"): hint=g.line
+ middle(hint,Vector2(1098,805),17,GOLD)
+
+func sip_lift(t:float)->float:
+ return smoothstep(0,0.42,t)*(1-smoothstep(0.7,1,t))
+
+func sip_path(t:float)->Vector2:
+ var f:=sip_lift(t)
+ return Vector2(game.side*(0.29+0.29*sin(PI*f)),-1.03-1.08*f)
+
+func drink_fx(p:Vector2)->void:
+ var t:=1-game.remaining("heal")/0.94
+ var f:=sip_lift(t)
+ var h:=p+sip_path(t)*u
+ var side:=game.side
+ shine(h,46,Color("ff7b496b"))
+ draw_set_transform(h,side*1.98*smoothstep(0.31,0.59,t)*(1-smoothstep(0.7,0.9,t)))
+ icon(18,BOTTLE,Rect2(-9,-14,18,28))
+ draw_set_transform(Vector2.ZERO)
+ for i:int in range(10):
+  var q:=fposmod(t*1.4+i*0.1,1)
+  diamond(p+Vector2(38*sin(i*8+q),-q*135),3*sin(PI*q),Color(GOLD,f))
+
+var creator_view:=false
+var head_sources:Dictionary={}
+var face_cache:Dictionary={}
+
+func appearance()->Array:
+ if creator_view: return Game.upgrade(game.draft.look)
+ return game.profile.look if game.profile else Game.BASE_LOOK
+
+var origins:Image
+# Atlas-space mattes. Red is skin, green is eyebrow and blue is facial hair.
+# Each profile has its own temple, ear and hairline. Undyed highlights stay
+# inside the same material as the shadows around them.
+var materials:Image
+const FACE_PATHS:=[
+ "M123 315 L123 281 L159 264 Q133 260 139 231 Q148 247 164 237 Q137 234 141 210 Q116 174 148 157 L168 169 L143 177 L184 176 L159 190 L183 189 Q191 215 220 219 Q202 208 209 189 Q232 164 242 132 Q239 179 211 193 Q250 173 258 98 Q281 98 291 108 L305 154 L298 171 L325 208 L313 319Z",
+ "M464 315 L464 265 Q498 220 488 207 Q472 153 505 157 Q537 162 546 207 Q550 186 553 164 Q554 143 578 128 L573 118 Q575 95 608 98 Q635 96 655 110 L701 200 L690 321Z",
+ "M839 312 L839 280 Q872 230 865 199 Q852 151 891 164 L911 183 L918 217 L928 221 L925 191 L955 146 Q949 201 928 214 Q962 194 966 132 Q960 216 942 234 Q971 222 973 148 L985 99 Q1000 96 1019 107 L1037 151 L1029 173 L1054 207 L1055 312Z",
+ "M1221 315 L1221 277 Q1243 269 1225 248 L1249 245 Q1222 243 1227 207 Q1202 171 1231 157 L1265 202 Q1267 220 1252 225 L1270 221 Q1278 241 1258 254 Q1282 243 1285 214 L1281 190 Q1302 221 1278 245 Q1302 235 1301 205 Q1308 232 1329 240 Q1306 222 1325 171 L1331 201 L1330 162 L1363 101 Q1379 117 1389 155 L1383 169 L1406 204 L1393 222 L1388 248 L1403 316Z",
+ "M135 682 L135 646 L167 639 Q145 628 150 602 Q159 622 179 603 L161 609 L156 588 Q183 580 207 564 L196 594 L173 606 Q218 598 237 537 Q235 565 211 589 Q249 551 254 455 Q282 443 301 478 L308 512 L301 530 L329 570 L316 673Z M150 568 Q130 524 162 521 L183 543Z M158 576 L176 555 L209 548 Q184 568 158 576Z",
+ "M482 677 L482 635 L510 573 Q480 532 511 519 Q536 517 559 575 Q551 528 579 504 L576 495 L606 469 L588 468 Q619 441 654 461 L696 550 L688 676Z",
+ "M850 678 L850 647 L881 561 Q854 516 888 519 Q901 519 914 544 L941 530 L951 506 L968 502 L987 453 Q1025 448 1033 484 L1039 512 L1032 531 L1058 565 L1048 684Z",
+ "M1230 682 L1230 648 L1247 625 Q1227 606 1235 564 Q1206 533 1244 521 L1264 544 L1236 565 Q1277 563 1321 517 L1301 558 L1261 571 L1272 609 L1277 586 Q1269 633 1296 645 Q1273 609 1304 561 L1296 612 Q1313 600 1315 557 Q1325 590 1302 615 Q1330 600 1316 553 L1320 528 L1366 453 L1384 507 L1381 532 L1410 572 L1397 675Z"]
+const BROW_PATHS:=[
+ "M248 141 Q260 137 297 155 L293 162 Q268 148 247 147Z",
+ "M579 146 Q603 131 652 155 L648 162 Q605 144 579 146Z",
+ "M975 141 Q981 137 1026 155 L1024 162 L975 147Z",
+ "M1337 140 Q1352 139 1378 154 L1377 161 L1333 147Z",
+ "M247 499 Q269 494 297 508 L294 513 Q268 501 249 503Z",
+ "M582 505 Q611 487 653 507 L651 513 Q609 497 582 505Z",
+ "M971 500 Q998 493 1026 507 L1024 512 Q996 501 971 505Z",
+ "M1337 498 Q1354 496 1377 507 L1376 512 L1334 502Z"]
+const BEARD_PATHS:=[
+ "M245 998 L260 984 Q272 996 284 991 L290 981 L302 992 L301 1023 L248 1019Z",
+ "M602 949 Q610 956 627 944 L655 938 Q673 936 672 957 L665 960 L657 956 Q618 972 602 949Z",
+ "M906 938 L913 903 L923 904 Q919 952 961 965 L979 976 L991 954 Q1008 943 1034 939 L1046 954 L1037 962 L1025 959 Q993 958 992 980 L1010 988 L1019 983 L1026 969 L1034 1008 L1021 1026 L917 987Z",
+ "M1257 986 L1267 932 L1271 915 L1288 895 L1300 921 Q1307 961 1336 960 Q1351 941 1390 939 L1406 955 L1400 971 L1384 962 Q1358 962 1357 977 L1373 971 L1385 972 L1413 1017 L1406 1081 L1302 1068Z"]
+
+func prepare_mattes()->void:
+ origins=source_pixels(ART.find("origins"))
+ var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="1448" height="1086">'
+ for path:String in FACE_PATHS: svg+='<path fill="red" d="'+path+'"/>'
+ # Loose locks cross the ears in the longer cuts.
+ svg+='<path fill="#000001" d="M150 582 Q166 554 195 550 L227 535 Q199 586 150 582Z M891 562 Q932 543 960 500 L976 492 Q963 523 965 545 Q965 561 941 593 Q920 625 947 654 Q916 635 925 607 L934 568 L928 585 L928 556 Q907 566 891 562Z M1236 565 Q1279 558 1322 517 L1307 552 Q1275 573 1236 565Z M148 178 Q175 180 190 166 Q184 189 166 192 L166 182Z"/>'
+ for path:String in BROW_PATHS: svg+='<path fill="#00ff00" d="'+path+'"/>'
+ for path:String in BEARD_PATHS: svg+='<path fill="blue" d="'+path+'"/>'
+ materials=Image.new()
+ var error:=materials.load_svg_from_string(svg+"</svg>")
+ assert(error==OK)
+ # Precompute a soft boundary field registered to the original matte.
+ var field:=materials.duplicate() as Image
+ field.resize(181,136,Image.INTERPOLATE_LANCZOS)
+ field.resize(1448,1086,Image.INTERPOLATE_BILINEAR)
+ # Store it separately to preserve transparent values in the SVG.
+ root_field=field
+
+var root_field:Image
+const EYES:=[Vector2(269,167),Vector2(623,167),Vector2(998,167),Vector2(1354,167),Vector2(272,531),Vector2(627,530),Vector2(1002,530),Vector2(1354,530)]
+const JAWS:=[Vector2(269,885),Vector2(623,885),Vector2(998,886),Vector2(1354,886)]
+
+static func painted_face(root_field:Image,origins:Image,materials:Image,style:int,d:Vector2,a:Array,skin:Color,hair:Color,brow:Color,iris:Color)->Color:
+ var uv:Vector2=EYES[style]+d
+ if uv.x<362*(style%4)-7 or uv.x>=362*(style%4+1) or uv.y<362*(style/4) or uv.y>=362*(style/4+1): return Color.TRANSPARENT
+ # Fade shape displacement to zero on all sides before the temples and eyelids.
+ var weight:float=(1-smoothstep(9,24,absf(d.x)))*(1-smoothstep(3,10,absf(d.y)))
+ uv.y+=d.y*float([0,0.27,-0.16][a[6]])*weight
+ var axis:=d.y+float(22 if style<4 else 27)-d.x*0.26
+ var falloff:float=(1-smoothstep(9,26,absf(d.x)))*(1-smoothstep(4,12,absf(axis)))
+ if a[8]==1: uv.y+=d.x*0.18*falloff
+ if a[8]==2: uv.y-=d.x*0.14*falloff
+ if a[8]==3: uv.y-=axis*0.24*falloff
+ var p:=Vector2i(uv.round())
+ if p.x<0 or p.x>=1448: return Color.TRANSPARENT
+ var c:=origins.get_pixelv(p)
+ if c.a==0: return c
+ var m:=materials.get_pixelv(p)
+ # Sample subpixel eyebrow and eyelid offsets without quantizing curves.
+ if falloff>0 or weight>0:
+  var next:=p+Vector2i(0,1 if uv.y>p.y else -1)
+  var frac:=absf(uv.y-p.y)
+  c=c.lerp(origins.get_pixelv(next),frac)
+  m=m.lerp(materials.get_pixelv(next),frac)
+ var face:=c*skin
+ if absf(d.x)<14 and absf(d.y)<10:
+  if c.g>c.r and c.b>c.r: face=Color(iris*clampf(c.g*1.25,0.23,1.0),c.a)
+  else:
+   # The sclera follows the painted eyelids, including the eye shape warp.
+   # Warm highlights on the cheek must inherit the selected skin tone.
+   var local:Vector2=uv-EYES[style]
+   var lid:=local.y-local.x*0.25
+   var aperture:=1.0-smoothstep(0.73,1.08,Vector2((local.x+3.0)/13.5,lid/(7.3 if style>=4 else 5.3)).length())
+   var white:=smoothstep(0.48,0.72,c.g)*(1.0-smoothstep(0.16,0.34,c.r-c.b))
+   face=face.lerp(c,white*aperture)
+ var coverage:=minf(m.r+m.g,1.0)*m.a
+ var edge:=root_field.get_pixelv(p)
+ var soft:=edge.r*edge.a
+ # Let the painted strands define the edge, including individual flyaways.
+ # Avoid tinting bright skin as hair or lifting the shadow at the roots.
+ var border:=smoothstep(0.005,0.20,soft)*(1-smoothstep(0.75,0.995,soft))
+ if absf(d.x)<31 and d.y> -38 and d.y<10: border=0
+ var warmth:=smoothstep(0.40,0.69,c.g)*smoothstep(0.53,0.76,c.r)
+ if style==6 and d.y>0 and d.y<66 and d.x> -74 and d.x< -24:
+  warmth=maxf(warmth,smoothstep(0.38,0.61,c.g))
+ if coverage<1:
+  coverage=lerpf(coverage,1.0,warmth*smoothstep(0.012,0.20,soft))
+ if m.g>0:
+  var strength:float=(1-smoothstep(0.28,0.60,c.g))*m.g*m.a
+  var taper:=smoothstep(-36,-12,d.x)*(1-smoothstep(17,29,d.x))
+  var fibre:=smoothstep(0.04,0.42,c.r)
+  var pigment:=Color(brow*lerpf(0.19,0.86,fibre),c.a)
+  pigment=Color(pigment.lerp(c,0.19),c.a)
+  face=face.lerp(pigment,strength*(0.51+0.49*taper))
+ if a[25]>0: hair=hair.lightened(float(a[25])*0.006*smoothstep(0.34,0.87,c.r))
+ var dyed:=strand_color(c,hair)
+ dyed=dyed.darkened(0.25*border)
+ return dyed.lerp(face,coverage)
+
+static func strand_color(p:Color,dye:Color)->Color:
+ # Preserve the inked occlusion shadows even for platinum dye.
+ var v:=p.r*0.59+p.g*0.33+p.b*0.08
+ var tone:=smoothstep(0.015,0.66,v)
+ var mid:=dye*lerpf(0.085,0.98,pow(tone,0.72))
+ var sheen:=smoothstep(0.52,1.0,v)
+ return Color(mid.lerp(dye.lightened(0.68),sheen),p.a)
+
+var portrait_job:=Thread.new()
+var pending_face:=""
+var pending_head:Vector3i
+var last_face:Dictionary={}
+var preview_face:Array=[]
+
+func _exit_tree()->void:
+ if portrait_job.is_started(): portrait_job.wait_to_finish()
+
+func publish_face(signature:String,data:Array)->void:
+ if face_cache.size()>=36: face_cache.erase(face_cache.keys()[0])
+ face_cache[signature]=[ImageTexture.create_from_image(data[0]),data[1],data[2],data[3]]
+
+func face_layer(key:Vector3i,a:Array)->Array:
+ var signature:=str(key,a.slice(3,13),a.slice(20))
+ if portrait_job.is_started() and not portrait_job.is_alive():
+  publish_face(pending_face,portrait_job.wait_to_finish())
+  if creator_view: last_face[pending_head]=face_cache[pending_face]
+  pending_face=""
+ if not origins: prepare_mattes()
+ if not face_cache.has(signature):
+  var source:Image=head_sources[key]
+  if creator_view and last_face.has(key):
+   if portrait_job.is_started(): return last_face[key]
+   if portrait_job.start(compose_face.bind(key,a.duplicate(),source,origins,materials,root_field,true))==OK:
+    pending_head=key
+    pending_face=signature
+    return last_face[key]
+  # First appearance and gameplay always get the correct profile immediately.
+  if pending_face==signature:
+   publish_face(signature,portrait_job.wait_to_finish())
+   pending_face=""
+  else:
+   publish_face(signature,compose_face(key,a,source,origins,materials,root_field,true))
+ last_face[key]=face_cache[signature]
+ return last_face[key]
+
+# Only private image data crosses the worker boundary. Textures stay on the main thread.
+# The same head-space landmarks follow the neck through the entire animation.
+# Pull the painted helix outward. The lobe and the concha stay fixed.
+static func shape_ear(dst:Image,eye:Vector2i,density:float,body:int,kind:int)->void:
+ var origin:=(Vector2(eye)+Vector2(-95 if body==0 else -84,14))*density
+ var params:Vector3=[Vector3.ZERO,Vector3(32,.70,.50),Vector3(29,.32,.94),Vector3(29,1.02,.46),Vector3(51,.61,.41),Vector3(14,.56,1.04)][kind]
+ var radius:=20.0 if body==0 else 17.5
+ var extent:=ceili((radius+params.x+6)*density)
+ var rect:=Rect2i(Vector2i(origin)-Vector2i(extent,extent),Vector2i.ONE*extent*2)
+ var src:=dst.get_region(rect)
+ for y:int in range(rect.position.y,rect.end.y):
+  for x:int in range(rect.position.x,rect.end.x):
+   var d:=(Vector2(x,y)-origin)/density
+   var r:=d.length()
+   if r<6 or r>radius+params.x+5: continue
+   var angle:=wrapf(atan2(-d.y,-d.x)-params.y,-PI,PI)
+   var t:=absf(angle)/params.z
+   if t>1.8: continue
+   var bulge:=exp(-pow(t,1.24)*1.7)
+   if kind==2 or kind==5: bulge=exp(-pow(t,1.22)*1.6)
+   if kind==3: bulge*=1-.37*smoothstep(.12,.34,-angle)
+   var lift:=params.x*bulge
+   var rim:=radius+lift
+   var strength:=1-smoothstep(rim+1,rim+5,r)
+   if strength<.001 or lift<.02: continue
+   var v:=clampf((r-6)/(rim-6),0,1)
+   var pull:=lift*v*(1.0+minf(.42,9.0/maxf(lift,1))*(1-v))
+   var uv:=origin-Vector2(rect.position)+d*density*((r-pull)/r)
+   var k:=Vector2i(uv.floor())
+   var f:=uv-Vector2(k)
+   var top:=src.get_pixelv(k).lerp(src.get_pixelv(k+Vector2i.RIGHT),f.x)
+   var low:=src.get_pixelv(k+Vector2i.DOWN).lerp(src.get_pixelv(k+Vector2i.ONE),f.x)
+   var painted:=top.lerp(low,f.y)
+   var cavity:=smoothstep(4,21,lift)*sin(PI*v)*smoothstep(.15,.55,v)
+   painted=painted.darkened(.24*cavity)
+   dst.set_pixel(x,y,dst.get_pixel(x,y).lerp(painted,strength))
+
+static func draw_traits(dst:Image,eye:Vector2i,a:Array,density:float,hood:bool)->void:
+ var ears:int=a[30]
+ var horns:int=a[31]
+ if not ears and not horns: return
+ if ears: shape_ear(dst,eye,density,a[0],ears)
+ if not horns: return
+ var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="360" height="300" viewBox="-270 -220 360 300">'
+ # Longitudinal bands share a continuous silhouette from root to tip.
+ var root:=Vector2(-85 if hood else -68,-54 if hood else -60)
+ var start:=Vector2(-39,-30)
+ var mid:Vector2=[Vector2.ZERO,Vector2(-58,-74),Vector2(-15,-96),Vector2(-24,-104)][horns]
+ var tip_offset:Vector2=[Vector2.ZERO,Vector2(9,-123),Vector2(-86,-119),Vector2(34,-120)][horns]
+ var bone:Color=[Color.WHITE,Color("766064"),Color("934a34"),Color("ddc39c")][horns]
+ var bands:=[0.0,.07,.19,.32,.49,.62,.68,.76,.9,1.0]
+ var shades:=[.12,.28,.44,.67,.91,1.14,1.35,.96,.53,.18]
+ var keys:=bands
+ var levels:=shades
+ bands=[]
+ shades=[]
+ for j:int in range(9):
+  for step:int in range(5):
+   bands.append(lerpf(keys[j],keys[j+1],step*.2))
+   shades.append(lerpf(levels[j],levels[j+1],step*.2))
+ bands.append(1.0)
+ shades.append(.16)
+ var strips:Array=[]
+ for u:float in bands:
+  var strip:=PackedVector2Array()
+  for i:int in range(41):
+   var t:=i/40.0
+   var center:=Vector2.ZERO.bezier_interpolate(start,mid,tip_offset,t)
+   var axis:=Vector2.ZERO.bezier_derivative(start,mid,tip_offset,t).normalized()
+   var radius:=24*pow(1-t,1.13)*(1+.045*cos(t*TAU*7)*(1-t))
+   strip.append(root+center+axis.orthogonal()*radius*(2*u-1)-axis*5.0*sin(PI*u)*(1-t))
+  strips.append(strip)
+ for j:int in range(1,bands.size()):
+  var path:=""
+  for i:int in range(82):
+   var p:Vector2=strips[j-1][i] if i<=40 else strips[j][81-i]
+   path+="%.2f,%.2f "%[p.x,p.y]
+  var shade:Color=bone*float(shades[j])*(.97+.045*sin(j*4.5))
+  svg+='<polygon points="%s" fill="#%s" stroke="#%s" stroke-width="1.1" stroke-linejoin="round"/>'%[path,shade.to_html(false),shade.to_html(false)]
+ for i:int in range(0,32,3 if horns==2 else 6):
+  var path:=""
+  for j:int in range(bands.size()):
+   var p:Vector2=strips[j][i]
+   path+="%.2f,%.2f "%[p.x,p.y]
+  svg+='<polyline points="%s" fill="none" stroke="#170e13" stroke-width="%s" opacity=".65"/>'%[path,3.8 if i==0 else 1.6-i*.035]
+  svg+='<polyline points="%s" transform="translate(0 -1.5)" fill="none" stroke="#ffe8c8" stroke-width=".8" opacity=".28"/>'%path
+ var overlay:=Image.new()
+ if overlay.load_svg_from_string(svg+"</svg>",density)==OK:
+  # Recess the horn beneath the fringe, using the existing hair as foreground.
+  var covered:bool=not hood and a[4] not in [8,9]
+  var center:=Vector2(270,220)+root
+  var offset:=Vector2i(Vector2(eye-Vector2i(270,220))*density)
+  for y:int in range(int((center.y-46)*density),int((center.y+23)*density)):
+   for x:int in range(int((center.x-49)*density),int((center.x+32)*density)):
+    var p:=Vector2(x,y)/density-center
+    var u:=p.dot(Vector2(.61,-.79))
+    var v:=p.dot(Vector2(-.79,-.61))
+    var at:=Vector2i(x,y)+offset
+    var base:=dst.get_pixelv(at)
+    var strand:=sin(u*.19)+.32*sin(u*.41+.7)
+    var edge:=v-(14.0+3.0*strand+.13*u+.012*u*u if covered else 5.0+.016*u*u)+.009*u*u
+    var shade:float=(1-smoothstep(16,30,absf(u)))*(1-smoothstep(0,12,absf(edge)))
+    dst.set_pixelv(at,base.darkened(shade*.46))
+    var pigment:=overlay.get_pixel(x,y)
+    pigment= pigment.darkened(.5*(1-smoothstep(0,22,edge)))
+    var coverage:=0.0
+    for sample:Vector2 in [Vector2(-.25,-.25),Vector2(.25,-.25),Vector2(-.25,.25),Vector2(.25,.25)]:
+     var du:=sample.x/density
+     var slope:=.13+.006*u+ .57*cos(u*.19)+.394*cos(u*.41+.7) if covered else .014*u
+     coverage+=smoothstep(-2.8,2.8,edge+sample.y/density-slope*du)
+    pigment.a*=coverage*.25
+    overlay.set_pixel(x,y,pigment)
+  dst.blend_rect(overlay,overlay.get_used_rect(),Vector2i(Vector2(eye-Vector2i(270,220))*density)+overlay.get_used_rect().position)
+
+# Head-space outline. Separate the brow, crown and occipital slope from the neck.
+# A broken silhouette of tapered locks, behind the painted forelock.
+static func crest_locks(dst:Image,eye:Vector2i,density:float,unit:float,dye:Color)->void:
+ var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="-128 -110 160 120">'
+ var ink:=dye.darkened(.78).to_html(false)
+ var light:=dye.lightened(.39).to_html(false)
+ var mid:=dye.darkened(.19).to_html(false)
+ var shadow:=dye.darkened(.58).to_html(false)
+ svg+='<defs><linearGradient id="lock" x2="0.4" y2="1"><stop stop-color="#%s"/><stop offset=".42" stop-color="#%s"/><stop offset=".58" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs>'%[ink,mid,shadow,ink]
+ for l:Vector4 in [Vector4(-78,-37,-66,.52),Vector4(-72,-44,-47,.56),Vector4(-65,-47,-58,.68),Vector4(-59,-51,-32,.56),Vector4(-53,-52,-38,.81),Vector4(-43,-55,-46,.78),Vector4(-38,-54,-21,.89),Vector4(-30,-56,-29,.94),Vector4(-22,-55,-12,.85),Vector4(-10,-52,-14,.81)]:
+  svg+='<g transform="translate(%s %s) rotate(%s) scale(%s)">'%[l.x,l.y,l.z,l.w]
+  svg+='<path d="M-12 0 Q-16 -14 -9 -24 L-12 -17 Q-10 -31 -14 -39 C-4 -28 10 -30 12 0Z" fill="url(#lock)" stroke="#%s" stroke-width="1"/>'%ink
+  svg+='<path d="M-12 -36 Q4 -25 6 -8 Q-1 -27 -12 -36 M-9 -29 Q-4 -23 -4 -16Z" fill="#%s" opacity=".8"/>'%shadow
+  svg+='<path d="M-8 -31 Q0 -24 2 -17 Q-2 -24 -8 -31 M-8 -27 Q-4 -22 -3 -18Z" fill="#%s" opacity=".32"/></g>'%light
+ var locks:=Image.new()
+ var scale_px:=density*unit
+ if locks.load_svg_from_string(svg+"</svg>",scale_px)==OK:
+  var bounds:=locks.get_used_rect()
+  dst.blend_rect(locks,bounds,Vector2i(Vector2(eye)*density-Vector2(128,110)*scale_px)+bounds.position)
+
+static func cropped_head(d:Vector2,c:Color,skin:Color,hair:Color,cut:int,body:int)->Color:
+ var x:=d.x
+ var y:=d.y
+ var q:=(d-Vector2(-39,-12))/Vector2(56,53)
+ var rear:=smoothstep(4,31,y)*smoothstep(53,83,-x)
+ var brow:=smoothstep(-34,-15,y)*smoothstep(-2,16,x)
+ var dist:=(1-pow(pow(absf(q.x),2.08)+pow(absf(q.y),2.08),1/2.08))*54
+ dist-=rear*5.5+1.9*smoothstep(35,62,-y)*smoothstep(26,55,-x)
+ dist+=1.25*exp(-pow((y-1)/7,2))*smoothstep(60,82,-x)
+ dist+=brow*(4.2 if body else 3.4)+2.5*smoothstep(-53,-16,y)*smoothstep(1,14,x)
+ dist+=1.1*smoothstep(-39,-10,x)*smoothstep(40,63,-y)
+ var neck_edge:=(74 if body else 85)+.32*(y-30)
+ var neck:=minf(neck_edge+x,y-7)
+ if x< -49:
+  var h:=maxf(0,5-absf(dist-neck))/5
+  dist=maxf(dist,neck)+h*h*1.25
+ # Follow the tilted rim independently of the scalp shading.
+ var ear:=Vector2((x+59.5-.29*(y-12))/14.3,(y-12)/19.5)
+ var blend:=maxf(1-smoothstep(-31,-16,y),smoothstep(8,24,-x)*(1-smoothstep(18,30,y)))
+ blend=maxf(blend,smoothstep(48,65,-x))*smoothstep(.98,1.065,ear.length())
+ if blend<=0: return c
+ var noise:=fposmod(sin(d.dot(Vector2(23.1,81.7)))*465.2,1.0)-.5
+ # Trace the temporal line from the brow and break the light at the skull ridge.
+ var ridge_x:=x+24+.42*y+.009*y*y
+ var light_edge:=ridge_x+18*smoothstep(27,56,-y)+.009*pow(maxf(0,-x-48),2)
+ var side:=1-smoothstep(-2.2,1.7,light_edge)
+ var occiput:=1-smoothstep(-1.4,1.2,x+73-.30*y+.01*y*y)
+ var recess:=smoothstep(-36,-21,y)*(1-smoothstep(-8,1,y))
+ var brush:=noise*.039+.012*sin(.67*x+.41*y)*sin(.43*y-.2*x)
+ var light:=.97+.08*q.x-.035*q.y+brush-.09*smoothstep(.78,1.0,q.length())
+ var head:=Color(1,.80,.62)*skin*light
+ head=head.lerp(skin*Color(.76,.49,.35)*(.99+brush+.1*q.x),side*(.18+.23*recess))
+ head=head.lerp(skin*Color(.48,.28,.21),.18*occiput)
+ var edge_light:=smoothstep(.2,1.6,dist)*(1-smoothstep(2.0,4.2,dist))
+ var highlight:=Vector2((x+44+.44*y)/15,(y+53+.17*x)/2.3).length()
+ head=head.lightened(.085*(1-smoothstep(.55,1.18,highlight))+.17*edge_light*smoothstep(45,76,-x))
+ var ear_shadow:=(1-smoothstep(1.03,1.26,ear.length()))*smoothstep(41,66,-x)
+ head=head.darkened(.14*ear_shadow+.09*recess*(1-smoothstep(.1,1.1,absf(ridge_x))))
+ if cut==10:
+  var line:=y+39+minf(x,0)*.43+2*sin(x*.09)
+  var fade:=(1-smoothstep(-5,5,line+noise*1.6))*(1-smoothstep(-8,12,y))
+  head=head.lerp(hair*(.44+.32*light),fade*(.38+.065*noise))
+ var muscle:=x+68+.33*(y-24)+.011*pow(y-37,2)
+ var tendon:=smoothstep(20,29,y)*(1-smoothstep(43,54,y))
+ var neck_tone:=.78-.18*(1-smoothstep(-5,-2,muscle))+.7*brush
+ var under:=smoothstep(19,23,y+.28*(x+65))*smoothstep(40,56,-x)
+ head=head.lerp(skin*Color(1,.71,.54)*neck_tone,under)
+ head=head.darkened(.16*tendon*(1-smoothstep(.3,1.5,absf(muscle-3))))
+ head=head.darkened(.83*(1-smoothstep(.95,1.8,dist)))
+ head.a=smoothstep(-.46,.44,dist)
+ if y>28:
+  if x< -64 and y>37: head.a*=1-smoothstep(39,51,y)
+  else: blend*=1-smoothstep(37,54,y)
+ if x>0 and y> -37:
+  blend*=1-smoothstep(-29,-16,y)*smoothstep(4,16,x)
+  if cut==8 and x>12: blend=lerpf(blend,1-smoothstep(-23,-14,y),smoothstep(12,17,x))
+ if cut==10:
+  var ridge:=-38-10*smoothstep(8,51,-x)+9*smoothstep(57,95,-x)
+  # Vary the length and taper of the short locks along the hairline.
+  var along:=x+.42*y
+  var strand:=.88*sin(along*.33)+.45*sin(along*.81)+.28*sin(along*1.47)
+  var border:=y-ridge-strand
+  head=head.darkened(.29*(1-smoothstep(0,2.1,border))*smoothstep(10,32,-x))
+  blend*=smoothstep(-1.05,1.05,border)*smoothstep(4,20,-x)
+ return c.lerp(head,blend)
+
+static func scalp(d:Vector2,c:Color,skin:Color,hair:Color,cut:int,body:int)->Color:
+ var q:=(d-Vector2(-42,-15))/Vector2(60,55)
+ var r:=q.length()
+ var ear:=Vector2((d.x+60)/13.5,(d.y-13)/19.0)
+ var temple:=smoothstep(9,24,-d.x)
+ var blend:=maxf(1-smoothstep(-31,-17,d.y),temple*(1-smoothstep(12,30,d.y)))
+ blend=maxf(blend,smoothstep(50,66,-d.x))
+ blend*=smoothstep(.78,.97,ear.length())
+ if cut==10 and d.y< -23:
+  var ridge:=21+smoothstep(30,77,-d.y)*65+sin(d.y*.47)*4
+  blend*=lerpf(1,smoothstep(ridge-2,ridge+3,-d.x),smoothstep(23,39,-d.y))
+ if blend<=0: return c
+ var light:=.92-.28*r+.20*q.x-.17*q.y+.13*exp(-6*(q-Vector2(.33,-.55)).length_squared())
+ var head:=Color(1,.82,.67)*skin*light
+ if cut!=8:
+  var noise:=fposmod(sin(d.dot(Vector2(23.1,81.7)))*465.2,1.0)
+  var hairline:=d.y+39-maxf(0,-d.x-8)*.58-3*sin(d.x*.084)
+  var fade:=(1-smoothstep(-5,17,hairline))*smoothstep(-52,-16,-d.x)
+  var length:=clampf(.60+.19*noise-.26*q.y,0,.96)*fade
+  head=head.lerp(hair*(.63+.28*light),length)
+ var neck_edge:=(74 if body else 85)+.32*(d.y-30)
+ var neck:=minf(neck_edge+d.x,d.y-9)
+ var dist:=maxf((1-r)*60,neck if d.x< -48 else -100)
+ head=head.lerp(skin*Color(.69,.50,.40),smoothstep(14,43,d.y))
+ head=head.darkened(.68*(1-smoothstep(0,3,dist)))
+ head.a=smoothstep(-.8,.8,dist)
+ if d.y>28:
+  if d.x< -64 and d.y>37:
+   head.a*=1-smoothstep(39,51,d.y)
+  else: blend*=1-smoothstep(37,54,d.y)
+ if d.x>0 and d.y> -38:
+  if d.x>16 and d.y< -15: return head.lerp(c,smoothstep(-24,-15,d.y))
+  head.a=maxf(head.a,c.a*smoothstep(-38,-31,d.y))
+  head=head.darkened(.34*smoothstep(14,19,d.x))
+ return c.lerp(head,blend)
+
+static func compose_face(key:Vector3i,a:Array,source:Image,origins:Image,materials:Image,root_field:Image,native:bool=false)->Array:
+ var skin:=Game.complexion(a)*Color(1.0,1.22,1.49)
+ var hair:=Color(Game.HAIR[a[5]])
+ var beard:=Color(Game.HAIR[a[11]])
+ var brow:=Color(Game.HAIR[a[12] if a.size()>12 else a[5]])
+ var iris:=Color(Game.VALUES[7][a[7]])
+ var eye:=Vector2i(508,170) if key.x else Vector2i(561,162)
+ # Composite at native atlas density before generating the display mipmaps.
+ var density:=1.81/(1.40 if key.x else 1.49)
+ var dst:=Image.create(853,450,false,Image.FORMAT_RGBA8)
+ var style:int=int([0,1,2,3,2,2,0,1,1,1,1][a[4]])+4*key.x
+ var scale_factor:=1.40 if key.x else 1.49
+
+ var rim:=[0,610,38,592,61,545,99,510,166,463,219,424,243,421,258,435,280,484,307,505,338,529]
+ if key.x: rim=[0,545,51,530,75,483,125,428,204,367,244,346,264,355,285,378,314,430,350,472]
+ var region:=source.get_used_rect()
+ for y:int in range(eye.y+40,region.end.y):
+  for x:int in range(region.position.x,region.end.x):
+   if x>eye.x-23 and y<eye.y+100: continue
+   var neck:=source.get_pixel(x,y)
+   var original_neck:=neck
+   if a[4] in [8,9,10] and x<eye.x-88 and y<eye.y+112 and not key.y:
+    var border:=(104 if key.x else 127)+.32*(y-eye.y-42)
+    var inside:=border+x-eye.x
+    if inside<0: continue
+    var sample:=source.get_pixel(eye.x-90,maxi(eye.y+76,y))
+    neck=neck.lerp(sample,1-smoothstep(12,30,inside))
+    neck=neck.darkened(.62*(1-smoothstep(0,4,inside)))
+    neck.a=smoothstep(0,1.5,inside)
+    neck=neck.lerp(original_neck,smoothstep(84,112,y-eye.y))
+   elif y>=eye.y+65 and y<eye.y+112 and x<eye.x-100:
+    var extent:=int(125+(y-eye.y-65)*0.43) if not key.x else int(106+(y-eye.y-65)*0.41)
+    if x>=eye.x-extent and (neck.a<0.7 or neck.g<neck.r*0.56):
+     neck=source.get_pixel(eye.x-93,y).darkened(0.17)
+   if x<eye.x-70 and y<eye.y+105 and (key.y or a[4]<8):
+    var back_limit:=eye.x-(120 if key.x else 129)-int((y-eye.y-40)*0.30)
+    if x<back_limit or neck.g<neck.r*0.55 or (y<eye.y+65 and x<eye.x-97-int(clampf(y-eye.y-50,0,56)*0.84)): continue
+   # Neutralise the cooler neck highlights before applying the face dye.
+   var value:=clampf(neck.r*0.49+neck.g*0.41+neck.b*0.10,0,1)
+   var shade:=Color(minf(1.0,value*1.10),value*0.82,value*0.61,neck.a)
+   if key.y and x<seam(rim, y): continue
+   if key.x and key.y and y>=255 and x>=seam([255,476,266,472,300,461,318,467,346,507],y): continue
+   dst.set_pixel(x,y,shade*skin)
+ dst.resize(roundi(853*density),roundi(450*density),Image.INTERPOLATE_BILINEAR)
+ if a[4]==10 and not key.y: crest_locks(dst,eye,density,scale_factor,hair)
+ for y:int in range(6,roundi((eye.y+160)*density)):
+  var py:=roundi(y/density)
+  var edge:=seam(rim,py) if key.y else 0.0
+  var peak:=46 if key.x else 36
+  var brim:=536 if key.x else 592
+  if key.y and py>=peak and py<313:
+   var through:=int(lerpf(brim,469 if key.x else 530,smoothstep(peak,266,py)))
+   if key.x:
+    if py<100: through=mini(through,roundi(seam([46,531,56,530,71,522,90,516,100,515],py)))
+    if py>=228: through=roundi(seam([228,479,244,495,257,491,267,487,300,462,313,466],py))
+   var start:=int((edge-1)*density)
+   if start<through*density:
+    for px:int in range(start,int(through*density)):
+     if dst.get_pixel(px,y).a<0.2:
+      var depth:=px/density-edge
+      var fold:=sin(depth*0.21+py*0.065)*0.024+exp(-depth*0.08)*0.09
+      dst.set_pixel(px,y,Color(0.10+fold,0.062+fold*0.42,0.098+fold*0.7))
+
+  for x:int in range(roundi((eye.x-235)*density),roundi((eye.x+73)*density)):
+   var d:=(Vector2(x,y)/density-Vector2(eye))/scale_factor
+   var ear_edge:=edge
+   if key.y and a[30] and py<eye.y+18:
+    var room:=1-smoothstep(14,32,absf(py-eye.y-12))
+    ear_edge-=room*(1-smoothstep(4,18,py-eye.y))*(10 if key.x else 17)
+   if key.y:
+    if x/density<ear_edge or py<peak+maxf(0,x/density-brim)*0.43: continue
+   if a[4]==4: d.y+=smoothstep(87,110,-d.x)*(0.6*d.y+16)
+   var shape:=d
+   if a[4]==5: shape.y-=smoothstep(88,118,-d.x)*(0.27*d.y+9)
+   if a[4]==6: shape.y-=smoothstep(68,96,-d.x)*smoothstep(0,66,d.y)*18
+   if a[4]==10:
+    var lift:=smoothstep(28,61,-d.y)
+    shape.x+=lift*(d.x*.50-2)
+    shape.y-=lift*(1+smoothstep(40,84,-d.x)*4)
+   if a[4]==7: shape.y*=1-smoothstep(28,78,-d.y)*0.16
+   shape.x-=(a[20]-50)*0.10*smoothstep(28,60,d.y)*smoothstep(-39,-6,d.x)
+   shape.x-=(a[21]-50)*0.10*(1-smoothstep(0,16,absf(d.y-23)))*smoothstep(7,24,d.x)
+   var lens:=1-smoothstep(2,13,d.length())
+   shape*=1-(a[22]-50)*0.004*lens
+   var base_dye:=hair
+   if a[4]==8 or (a[4]==10 and d.y> -31):
+    base_dye=skin*Color(.76,.55,.42)
+   var c:=painted_face(root_field,origins,materials,style,shape*1.81,a,skin,base_dye,brow,iris)
+   if a[4] in [8,10]: c=cropped_head(d,c,skin,hair,a[4],key.x)
+   elif a[4]==9:
+    c=scalp(d,c,skin,hair,a[4],key.x)
+   if key.y:
+    var inset:=minf(x/density-ear_edge+ (12 if ear_edge<edge else 0),py-peak-maxf(0,x/density-brim)*0.43)
+    c=c.darkened(0.52*(1-smoothstep(0,27,inset)))
+   var facial:=false
+   if a[10] and d.y>4 and d.x> -60 and d.x<32:
+    var jaw:=shape*Vector2(1.81,1.98 if key.x else 1.81)
+    var cut:int=a[10]
+    var beard_mix:=1.0
+    if cut>=8:
+     if cut==8: beard_mix=.39
+     if cut==9: beard_mix=smoothstep(-29,-18,d.x)
+     if cut==10: beard_mix=1-smoothstep(-46,-33,d.x)
+     if cut==11:
+      jaw.x+=smoothstep(56,102,d.y)*(d.x+8)*.72
+      jaw.y-=smoothstep(40,95,d.y)*32
+     cut=4 if cut==11 else 3
+    if cut==5: cut=2 if jaw.y<84 else 1
+    if cut>=6:
+     jaw.y+=smoothstep(52,143,jaw.y)*(40 if cut==6 else 15)
+     cut=4
+    var at:=Vector2i((JAWS[cut-1]+jaw).round())
+    var mask:=materials.get_pixelv(at) if materials.get_size().x>at.x+3 and at.y<materials.get_height() else Color.TRANSPARENT
+    if mask.b>0 and mask.a>0:
+     var patch:=origins.get_pixelv(at)
+     # Preserve fine tips where stubble meets the cheek.
+     var nearby:=0.0
+     for delta:Vector2i in [Vector2i(-3,-3),Vector2i(3,-3),Vector2i(0,-5),Vector2i(-2,0),Vector2i(2,0)]:
+      nearby+=materials.get_pixelv(at+delta).a*0.2
+     var fibre:=1.0-smoothstep(0.32,0.70,patch.g)
+     var density_at_edge:=lerpf(fibre,1.0,smoothstep(0.48,1.0,nearby))
+     patch.a*=mask.a*density_at_edge*beard_mix
+     if cut>=3 and jaw.x< -42: patch.a*=smoothstep(14,49,jaw.y)
+     facial=patch.a>0.0
+     var strand:=strand_color(patch,beard)
+     strand=strand.darkened(0.22*(1-nearby))
+     c=c.blend(strand)
+   if c.a<0.015: continue
+   if a[9]>=4 and not facial and d.y>5 and d.x> -35 and d.x<12:
+    var opacity:=mark_strength(a[9],d)*float(a[24])/100.0
+    opacity*=smoothstep(5,9,d.y)*(1-smoothstep(31,40,d.y))
+    c=Color(c.lerp(Color(Game.VALUES[23][a[23]]),opacity),c.a)
+   elif a[9]>0 and a[9]<4:
+    var sy:=d.y+22 if a[9]==1 else d.y-9
+    var sx:=d.x+sy*0.49
+    if a[9]==3: sx=minf(absf(sx),absf(sx+6))
+    if sy>0 and sy<21: c=Color(c.lerp(Color(Game.VALUES[23][a[23]]),a[24]*0.01*maxf(0,1-absf(sx))*sin(sy*PI/21)),c.a)
+   var base:=dst.get_pixel(x,y)
+   if d.y>32 and base.a>0.5 and not facial:
+    var neck_mix:=smoothstep(32,54,d.y)*(1-smoothstep(-47,-22,d.x))*smoothstep(-83,-55,d.x)
+    # Match the jaw to the neck independently of the selected skin luminance.
+    if a[4] in [8,10]:
+     var jaw_fade:=smoothstep(36,52,d.y)*(1-smoothstep(-43,-20,d.x))
+     c.a*=1-jaw_fade
+    else:
+     c.a*=1-neck_mix*smoothstep(0.13,0.54,c.g)
+   dst.set_pixel(x,y,base.blend(c))
+ var extra:=68 if a[31] else 0
+ if extra:
+  var raised:=Image.create(dst.get_width(),roundi((450+extra)*density),false,Image.FORMAT_RGBA8)
+  raised.blit_rect(dst,Rect2i(Vector2i.ZERO,dst.get_size()),Vector2i(0,roundi(extra*density)))
+  dst=raised
+ draw_traits(dst,eye+Vector2i(0,extra),a,density,key.y!=0)
+ # Preserve authored texels for the close-up. The rig always uses logical units.
+ var ratio:=density if native and a[4] in [8,10] else 1.0
+ if ratio==1.0: dst.resize(853,450+extra,Image.INTERPOLATE_LANCZOS)
+ var bounds:=dst.get_used_rect()
+ var tile:=dst.get_region(bounds)
+ tile.fix_alpha_edges()
+ tile.generate_mipmaps()
+ var logical:=Rect2(Vector2(bounds.position)/ratio,Vector2(bounds.size)/ratio)
+ logical.position.y-=extra
+ return [tile,logical,Game.complexion(a),ratio]
+
+# Piece coordinates stay in the rig's original units. The deformation tapers
+# to zero at the joints so wrist sockets and foot contacts remain unchanged.
+var body_cache:Dictionary={}
+func body_bands(index:int,layer:Array,dst:Rect2,tint:Color,a:Array)->void:
+ var area:Rect2=layer[1]
+ var cache_key:=str(index,area,dst,a[0],a[1],a.slice(14,20),tint)
+ if body_cache.has(cache_key):
+  var cached:Array=body_cache[cache_key]
+  submit_body(layer,cached[0],cached[1],cached[2],cached[3],tint)
+  return
+ var build:Vector4=[Vector4.ZERO,Vector4(-17,-14,-12,-12),Vector4(-10,6,-6,-3),Vector4(21,23,14,15)][a[1]]
+ var points:=PackedVector2Array()
+ var uv:=PackedVector2Array()
+ var colors:=PackedColorArray()
+ var triangles:=PackedInt32Array()
+ var steps:=ceili(dst.size.y/14.0)
+ for j:int in range(steps+1):
+  var mid:=lerpf(dst.position.y,dst.end.y,float(j)/steps)
+  var left:=0.0
+  var right:=0.0
+  var shade:=1.0
+  if index==2:
+   var chest:=1-smoothstep(0,164,absf(mid-485))
+   var waist:=1-smoothstep(0,151,absf(mid-697))
+   var hip:=1-smoothstep(0,150,absf(mid-885))
+   var rib:=smoothstep(322,438,mid)*(1-smoothstep(516,744,mid))
+   if game.female:
+    chest*=0.68
+    right-=rib*10
+    left+=rib*7
+   var belt:=build.y*waist+build.z*hip*0.68
+   right+=chest*(a[14]-50)*(1.04 if game.female else 0.65)+waist*(a[15]-50)*0.46+rib*build.x+belt
+   left-=waist*(a[15]-50)*0.48-hip*(a[16]-50)*0.61-rib*build.x*0.76-belt
+  elif index in [3,13]:
+   var thigh:=1-smoothstep(0,190,absf(mid-1065))
+   var hip:=1-smoothstep(0,140,absf(mid-913))
+   var volume:=thigh*clampf((a[18]-50)*0.36+build.z-(8 if game.female else 0),-26,25)
+   left=-volume-hip*((a[16]-50)*0.62+build.z*0.72)
+   right=volume*0.91+hip*build.z*0.51
+  else:
+   var bicep:=1-smoothstep(0,197,absf(mid-513))
+   var forearm:=1-smoothstep(0,142,absf(mid-732))
+   var definition:float=(a[19]-50)/50.0
+   var muscle:=clampf((a[17]-50)*0.34+definition*6+build.w,-21,28)
+   var joint:=smoothstep(0,68,absf(mid-641))*smoothstep(0,85,absf(mid-766))
+   right=muscle*(bicep+forearm*0.63)*joint
+   if index==7: right+=build.x*0.56*(1-smoothstep(0,116,absf(mid-390)))
+   left=-right
+   shade+=definition*(0.14*bicep+0.08*forearm-0.18*(1-smoothstep(0,77,absf(mid-641))))
+  for sx:float in [dst.position.x,dst.end.x]:
+   var coord:=(Vector2(sx,mid)-area.position)/area.size
+   points.append(Vector2(sx+lerpf(left,right,coord.x),mid))
+   uv.append(coord)
+   colors.append(Color(tint*shade,tint.a))
+  if j>0:
+   var n:=j*2
+   triangles.append_array(PackedInt32Array([n-2,n-1,n,n,n-1,n+1]))
+ if body_cache.size()>=128: body_cache.erase(body_cache.keys()[0])
+ body_cache[cache_key]=[triangles,points,colors,uv]
+ submit_body(layer,triangles,points,colors,uv,tint)
+
+func submit_body(layer:Array,triangles:PackedInt32Array,points:PackedVector2Array,colors:PackedColorArray,uv:PackedVector2Array,tint:Color)->void:
+ RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),triangles,points,colors,uv,PackedInt32Array(),PackedFloat32Array(),layer[0].get_rid())
+
+static func mark_strength(id:int,d:Vector2)->float:
+ var q:=d-Vector2(-9,18)
+ match id:
+  4: return (1-smoothstep(5,6.5,absf(q.x+q.y*0.41)))*smoothstep(4,11,d.y)
+  5: return (1-smoothstep(4,6,absf(d.y-14+d.x*0.15)))*smoothstep(-36,-20,d.x)
+  6:
+   var cell:=(q/4).floor()
+   var seed_val:=sin(cell.dot(Vector2(17,91)))*391.31
+   var off:=Vector2(sin(seed_val),cos(seed_val))*1.28
+   return (1-smoothstep(0.35,1.14,(q.posmod(4)-Vector2(2,2)-off).length()))*(1-smoothstep(7,22,q.length()))
+  7: return 1-smoothstep(1.0,1.6,(q-Vector2(7,-4)).length())
+  8: return (1-smoothstep(0.5,1.6,minf(absf(q.x),absf(q.y))))*(1-smoothstep(5,9,q.length()))
+  9: return (1-smoothstep(0.5,1.55,absf(q.x+4)))*(1-smoothstep(4,13,absf(q.y)))
+  11: return (1-smoothstep(6,7,q.length()))*smoothstep(5,6,(q-Vector2(3,-2)).length())
+  12: return 1-smoothstep(.5,1.4,absf(absf(q.x)+absf(q.y)*.65-5))
+  13: return (1-smoothstep(.3,1.25,absf(fposmod(q.x+q.y*.43+2.5,5)-2.5)))*(1-smoothstep(6,10,q.length()))
+  14: return 1-smoothstep(.4,1.1,minf(absf(q.length()-6),absf(q.x)+maxf(0,absf(q.y)-10)))
+  15: return 1-smoothstep(1,2,minf(q.length(),minf((q-Vector2(5,-3)).length(),(q+Vector2(5,3)).length())))
+  16: return (1-smoothstep(.5,1.6,absf(q.x+q.y*.55-(2 if q.y>0 else -2))))*(1-smoothstep(8,11,absf(q.y)))
+  10:
+   var star:=maxf(absf(q.x),absf(q.y))*0.21+minf(absf(q.x),absf(q.y))
+   return 1-smoothstep(1,1.55,minf(star,minf((q-Vector2(7,4)).length(),(q+Vector2(8,3)).length())))
+ return 0
+func draw_creator()->void:
+ var g:=game
+ box(FULL,Color("04091633"))
+ wash(FULL,Color("03030423"),Color("03030688"))
+ shine(Vector2(350,380),433,Color("decca129"))
+ var prior:=g.female
+ creator_view=true
+ previewing=true
+ g.female=g.draft.look[0]==1
+ var head_key:=Vector3i(int(g.female),int(worn(0,1)>0),0)
+ if not skins.has(head_key): bind_skin(g.female,head_key.y>0)
+ preview_face=face_layer(head_key,appearance())
+ var zoom:=g.closeup
+ var h:float=2250 if zoom else 576
+ var height_factor:float=Game.upgrade(g.draft.look)[13]/175.0
+ if zoom: h/=height_factor
+ var foot:=Vector2(350,738)
+ if zoom: foot=Vector2(318 if g.female else 249,(129 if g.draft.look[31] else 100)+h*height_factor)
+ else:
+  draw_set_transform(foot,0,Vector2(1,0.14))
+  shine(Vector2.ZERO,224,Color("060509ec"))
+  draw_set_transform(Vector2.ZERO)
+ if g.mirror_preview: foot.x=700-foot.x
+ cayn_pose(foot,h,-1 if g.mirror_preview else 1,breathing(0,clock),Color.WHITE)
+ g.female=prior
+ creator_view=false
+ previewing=false
+ wash(Rect2(0,597,1600,303),Color("060b1400"),Color("050910a8"))
+ var ice:=GOLD
+ var grey:=SILVER
+ var line:=STROKE
+ var m:=get_viewport().get_mouse_position()
+ middle("R    Girar personaje",Vector2(350,870),16,ice if Rect2(206,844,300,48).has_point(m) else grey)
+ if not zoom:
+  for cm:int in range(0,211,5):
+   var y:=738-cm*576.0/175
+   var major:=cm%25==0
+   draw_line(Vector2(82 if major else 91,y),Vector2(103,y),Color(ice,0.46 if major else 0.21),1)
+   if major: txt(str(cm),Vector2(28,y+5),14,grey,2,43)
+  var level_y:=738-h*height_factor
+  var hot:=Game.RULER.has_point(m) or (g.ruler_drag and g.dragging==13)
+  draw_line(Vector2(103,63),Vector2(103,244),Color(ice,0.62 if hot else 0.3),2)
+  draw_line(Vector2(91,level_y),Vector2(194,level_y),ice,1)
+  diamond(Vector2(103,level_y),8 if hot else 6,ice)
+  if hot: txt("Arrastra para ajustar",Vector2(49,765),14,WHITE)
+  txt(str(g.draft.look[13])+" cm",Vector2(114,level_y-8),17,ice)
+ for i:int in range(3):
+  var sel:=i==int(zoom) if i<2 else g.bare_preview
+  var r:=Rect2(85+180*i+(10 if i==2 else 0),780,170,56)
+  underline(r,sel)
+  middle(["Cuerpo","Rostro","Ropa base" if g.bare_preview else "Con equipo"][i],r.get_center()+Vector2(0,7),18,WHITE if sel else grey)
+ veil(Rect2(686,0,914,900),0.72,132)
+ rule(Vector2(1103,738),774,STROKE)
+ rule(Vector2(1103,827),774,STROKE)
+ txt("V I G I L I A     /     O R I G E N",Vector2(714,58),13,ice)
+ txt("Editar personaje" if g.profile else "Crear personaje",Vector2(711,103),38,WHITE,0,-1,true)
+ underline(Rect2(1340,55,154,50),false)
+ middle("Restablecer",Vector2(1417,88),17,WHITE if Rect2(1340,55,154,50).has_point(m) else grey)
+ rule(Vector2(1103,176),780,ice if g.typing else line)
+ txt("Nombre",Vector2(735,155),17,grey)
+ var label:String=g.draft.label
+ if g.select_name and g.typing: box(Rect2(856,130,450,36),Color("54432a"))
+ if g.typing and sin(clock*6)>0: label+="│"
+ txt(("Escribe un nombre" if label.is_empty() else label),Vector2(862,157),23,WHITE if label else grey,0,426,true)
+ txt("N",Vector2(1456,154),15,grey)
+ for j:int in range(Game.PAGES.size()):
+  var r:=Rect2(713+j*780.0/7,196,780.0/7,56)
+  var sel:=g.page==j
+  underline(r,sel)
+  middle(Game.PAGES[j],r.get_center()+Vector2(0,6),18,WHITE if sel else grey)
+
+ for i:int in range(Game.FIELDS[g.page].size()):
+  var k:int=Game.FIELDS[g.page][i]
+  var v:int=g.draft.look[k]
+  var r:=Rect2(713,270+i*75,780,70)
+  var y:=r.get_center().y
+  underline(r,i==g.row)
+  if i==g.row: diamond(Vector2(719,y),5,ice)
+  txt(Game.LABELS[k],Vector2(734,y+7),19,WHITE if i==g.row else grey)
+  if k in Game.PALETTES:
+   for j:int in range(Game.VALUES[k].size()):
+    var p:=Vector2(965+j*48,y)
+    draw_circle(p,15,Color(Game.SKIN_SWATCHES[j] if k==3 else Game.VALUES[k][j]),true,-1,true)
+    draw_arc(p,15,0,TAU,48,Color("ffffff38"),1,true)
+    if (v==j and (k!=3 or Game.complexion(g.draft.look).to_html(false)==Game.SKIN_SWATCHES[j])) or p.distance_to(m)<18: draw_arc(p,19,0,TAU,48,ice,2,true)
+  elif Game.LIMITS.has(k):
+   var limits:Array=Game.LIMITS[k]
+   var amount:=inverse_lerp(limits[0],limits[1],v)
+   var at:=Vector2(959+414*amount,y)
+   draw_line(Vector2(959,y),Vector2(1373,y),line,3)
+   draw_line(Vector2(959,y),at,ice,3)
+   shine(at,20,Color("f6c48444"))
+   diamond(at,10,ice)
+   diamond(at,5,INK)
+   txt(str(v)+(" cm" if k==13 else ""),Vector2(1384,y+6),17,WHITE,2,93)
+  else:
+   middle("‹",Vector2(965,y+8),28,ice,true)
+   middle(Game.VALUES[k][v],Vector2(1210,y+7),22,WHITE,true)
+   middle("›",Vector2(1445,y+8),28,ice,true)
+
+ if g.page==0:
+  var sample:=Game.complexion(g.draft.look)
+  var chip:=Vector2(1325,530)
+  if Game.skin_chip(g.page).has_point(m): box(Game.skin_chip(g.page).grow(-3),Color("ffffff0b"),line)
+  box(Rect2(chip-Vector2(12,12),Vector2(24,24)),sample,ice)
+  txt("#"+sample.to_html(false).to_upper()+"  ›",chip+Vector2(24,6),17,WHITE)
+ if g.page==6:
+  var lore:Array=["Rasgos humanos y orejas redondeadas.","Orejas finas con una punta elevada.","Orejas anchas con pliegues profundos.","Cuernos curvos y orejas afiladas.","Orejas largas y delicadas de perfil alto.","Orejas robustas de punta corta."]
+  txt(lore[g.draft.look[26]],Vector2(735,552),20,WHITE,0,-1,true)
+  txt("Combina las orejas y los cuernos de cualquier linaje.",Vector2(735,588),16,grey)
+ if g.page in [0,2,4]:
+  if g.page==0:
+   txt("Estilos iniciales",Vector2(714,588),16,grey)
+
+  if g.page==4: txt("Vello facial",Vector2(714,447),16,grey)
+  for i:int in range(Game.gallery_count(g.page)):
+   var rect:=Game.gallery_cell(g.page,i)
+   var sel:bool=g.draft.look[4 if g.page==2 else 10]==i if g.page else (g.draft.look[4]==Game.DESIGNS[i][0] and g.draft.look[5]==Game.DESIGNS[i][1] and g.draft.look[26]==Game.STYLE_LINEAGE[i])
+   var hot:=rect.has_point(m)
+   underline(rect,sel)
+   var tile:=art[ART.find("choices")].get_height()/6
+   var origin:=Vector2(i,3*g.draft.look[0]+int(g.page/2))*tile
+   var center_tile:=rect.get_center()
+   var span:=minf(rect.size.x,rect.size.y-18)
+   var crop:=Vector2(tile,tile)
+
+   var src:=Rect2(origin,crop)
+   var size:=Vector2(span,span*crop.y/crop.x)
+   var target:=Rect2(Vector2(center_tile.x-size.x/2,rect.end.y-24-size.y),size)
+   if g.page==4: target.position.y+=1
+   if g.page==2:
+    target.position=rect.position+Vector2(1,6)
+    target.size=Vector2(57,57)
+   draw_texture_rect_region(art[ART.find("choices")],target,src,Color.WHITE)
+
+   var caption:String=Game.DESIGN_NAMES[i] if g.page==0 else Game.VALUES[4 if g.page==2 else 10][i]
+   middle(caption,Vector2(center_tile.x+27,center_tile.y+4) if g.page==2 else Vector2(center_tile.x,rect.end.y-9),12 if g.page==2 else 16,ice if sel or hot else WHITE,g.page!=2)
+ if g.missing_name: middle("Elige un nombre para continuar",Vector2(1096,737),17,Color("fcb9a6"))
+ for j:int in range(4):
+  var r:=Rect2(713+167*j,756,280 if j==3 else 155,56)
+  underline(r,j==3)
+  middle(["Cancelar","Al azar","Deshacer","Guardar" if g.profile else "Crear personaje"][j],r.get_center()+Vector2(0,6),18,PEARL if j==3 else grey if j==2 and not g.previous_looks else WHITE)
+ middle("Q / E    Pestaña       ↑ ↓ ← →    Ajustar       Z    Vista       Intro    Confirmar",Vector2(1096,848),15,grey)
+
+var skin_dialog:PanelContainer
+var skin_before:Color
+var skin_hex:LineEdit
+var wheel:Control
+var hsv:Vector3
+var drag_zone:int=0
+var accept_skin:Button
+
+func wheel_update(sync_text:bool=true)->void:
+ var tone:=Color.from_hsv(hsv.x,hsv.y,hsv.z)
+ Game.set_skin(game.draft.look,tone.to_html(false))
+ if sync_text: skin_hex.text="#"+tone.to_html(false).to_upper()
+ accept_skin.disabled=false
+ skin_hex.modulate=WHITE
+ wheel.queue_redraw()
+
+func wheel_input(e:InputEvent)->void:
+ if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT: return
+ if not (e is InputEventMouseButton or e is InputEventMouseMotion): return
+ var p:Vector2=e.position-Vector2(210,160)
+ if e is InputEventMouseButton:
+  drag_zone=0
+  if not e.pressed: return
+  if absf(p.length()-139)<16: drag_zone=1
+  elif maxf(absf(p.x),absf(p.y))<=83: drag_zone=2
+ if drag_zone==1: hsv.x=fposmod(p.angle()/TAU,1)
+ elif drag_zone==2:
+  hsv.y=clampf(p.x/166+0.5,0,1)
+  hsv.z=clampf(0.5-p.y/166,0,1)
+ else: return
+ wheel_update()
+
+func paint_wheel()->void:
+ var c:=Vector2(210,160)
+ for i:int in range(240):
+  wheel.draw_arc(c,139,i*TAU/240,(i+1.25)*TAU/240,3,Color.from_hsv(i/240.0,0.84,0.92),18,true)
+ for r:int in [126,152]: wheel.draw_arc(c,r,0,TAU,180,Color("897656"),1,true)
+ var corners:=PackedVector2Array([c+Vector2(-83,-83),c+Vector2(83,-83),c+Vector2(83,83),c+Vector2(-83,83)])
+ wheel.draw_polygon(corners,PackedColorArray([Color.WHITE,Color.from_hsv(hsv.x,1,1),Color.from_hsv(hsv.x,1,1),Color.WHITE]))
+ wheel.draw_polygon(corners,PackedColorArray([Color("00000000"),Color("00000000"),Color.BLACK,Color.BLACK]))
+ for p:Vector2 in [c+Vector2.from_angle(hsv.x*TAU)*139,c+Vector2(hsv.y-0.5,0.5-hsv.z)*166]:
+  wheel.draw_arc(p,6,0,TAU,32,Color.BLACK,4,true)
+  wheel.draw_arc(p,6,0,TAU,32,WHITE,2,true)
+ for i:int in range(2):
+  var at:=Vector2(10+210*i,342)
+  wheel.draw_string(serif,at,"Anterior" if i==0 else "Nuevo",0,-1,18,WHITE)
+  wheel.draw_rect(Rect2(at+Vector2(86,-18),Vector2(98,22)),skin_before if i==0 else Game.complexion(game.draft.look))
+
+func skin_style(fill:String,edge:String)->StyleBoxFlat:
+ var style:=StyleBoxFlat.new()
+ style.set_corner_radius_all(0)
+ style.bg_color=Color(fill)
+ style.border_color=Color(edge)
+ style.border_width_bottom=1
+ style.border_width_top=1
+ style.set_content_margin_all(9)
+ return style
+
+func open_skin_dialog()->void:
+ if skin_dialog: return
+ drag_zone=0
+ skin_before=Game.complexion(game.draft.look)
+ hsv=Vector3(skin_before.h,skin_before.s,skin_before.v)
+ skin_dialog=PanelContainer.new()
+ add_child(skin_dialog)
+ var bg:=skin_style("070708ed","cfbb8866")
+ bg.set_content_margin_all(26)
+ bg.shadow_size=0
+ bg.shadow_color=Color("000000aa")
+ skin_dialog.add_theme_stylebox_override("panel",bg)
+ var list:=VBoxContainer.new()
+ list.add_theme_constant_override("separation",14)
+ skin_dialog.add_child(list)
+ var title:=Label.new()
+ title.text="Tono de piel"
+ title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ title.add_theme_font_override("font",serif)
+ title.add_theme_font_size_override("font_size",28)
+ title.add_theme_color_override("font_color",WHITE)
+ list.add_child(title)
+ wheel=Control.new()
+ wheel.name="Wheel"
+ wheel.custom_minimum_size=Vector2(420,354)
+ wheel.draw.connect(paint_wheel)
+ wheel.gui_input.connect(wheel_input)
+ list.add_child(wheel)
+ skin_hex=LineEdit.new()
+ skin_hex.alignment=HORIZONTAL_ALIGNMENT_CENTER
+ skin_hex.text="#"+skin_before.to_html(false).to_upper()
+ skin_hex.select_all_on_focus=true
+ skin_hex.add_theme_stylebox_override("normal",skin_style("050505bb","c9b88c55"))
+ skin_hex.add_theme_stylebox_override("focus",skin_style("050505dd","dbbf90"))
+ skin_hex.text_changed.connect(func(value:String):
+  var code:=value.strip_edges().trim_prefix("#")
+  if code.length()!=6 or not code.is_valid_hex_number(false):
+   accept_skin.disabled=true
+   skin_hex.modulate=Color("ef9684")
+   return
+  var tone:=Color(code)
+  hsv=Vector3(tone.h,tone.s,tone.v)
+  wheel_update(false))
+ list.add_child(skin_hex)
+ var actions:=HBoxContainer.new()
+ actions.add_theme_constant_override("separation",12)
+ list.add_child(actions)
+ for save:bool in [false,true]:
+  var button:=Button.new()
+  if save: accept_skin=button
+  button.text="Aplicar" if save else "Cancelar"
+  button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  button.custom_minimum_size.y=46
+  button.add_theme_stylebox_override("normal",skin_style("59422ecc","dbbf9080") if save else skin_style("0e0e1099","c9b88c45"))
+  button.add_theme_stylebox_override("hover",skin_style("3c342a","dbbf90"))
+  button.add_theme_stylebox_override("pressed",skin_style("2a241f","dbbf90"))
+  button.add_theme_color_override("font_color",GOLD if save else WHITE)
+  button.pressed.connect(close_skin_dialog.bind(save))
+  actions.add_child(button)
+ skin_dialog.reset_size()
+ skin_dialog.position=Vector2(1100,450)-skin_dialog.size/2
+
+func close_skin_dialog(apply:bool)->void:
+ var chosen:=Game.complexion(game.draft.look)
+ Game.set_skin(game.draft.look,skin_before.to_html(false))
+ if apply and chosen!=skin_before:
+  game.remember()
+  Game.set_skin(game.draft.look,chosen.to_html(false))
+ skin_dialog.hide()
+ skin_dialog.queue_free()
+ skin_dialog=null

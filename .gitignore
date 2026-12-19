@@ -1,0 +1,12 @@
+.godot/
+.lemon/
+.DS_Store
+*.log
+*.tmp
+*.pck
+export_credentials.cfg
+.env*
+*.key
+*.pem
+*.p12
+*.keystore
