@@ -37,8 +37,32 @@ var grounded := true
 var tile := 0
 var moving := 0
 var elapsed := 0.0
-const CYCLE:=3.50
+const DAY_START := 360.0
+const DAY_LENGTH := 1440.0
+const DAY_PHASES := ["Temprano","Día","Mediodía","Tarde","Noche"]
+const PHASE_HOURS := [6,9,12,18,22]
+var day_offset:float=0.0
+
+func day_minutes()->float:
+ return fposmod(DAY_START+elapsed+day_offset,DAY_LENGTH)
+
+func day_phase()->int:
+ var minutes:float=day_minutes()
+ if minutes<300 or minutes>=1200: return 4
+ if minutes<480: return 0
+ if minutes<720: return 1
+ if minutes<900: return 2
+ return 3
+const CYCLE:=2.08
+const WALK_SPEED:=CYCLE*112.0/120.0
 const RUN_SPEED:=8.40
+const RUN_CYCLE:=3.50
+const TOGGLE_GAIT:=&"toggle_gait"
+var running:bool=true
+var run_blend:float=1.0
+
+func stride_length()->float:
+ return lerpf(CYCLE,RUN_CYCLE,run_blend)
 var follow_attack:=false
 var buffered_heavy:=false
 const LAUNCH_TIME:=0.22
@@ -97,6 +121,8 @@ func settle()->void:
  stride=0
 
 func travel_step(dt:float)->float:
+ if grounded:
+  run_blend=move_toward(run_blend,1.0 if running else 0.0,dt*6.0)
  if parrying(): return 0.0
  if remaining("dash")>0:
   settle()
@@ -119,17 +145,18 @@ func travel_step(dt:float)->float:
  elif pace==0 and gait==0 and (focus_enemy.is_empty() or moving==side):
   push_time=LAUNCH_TIME
  push_time=maxf(0,push_time-dt)
- var rate:=29.0 if pivot else 24.0
+ var rate:float=11.0 if pivot or moving==0 else 6.5
  pace=move_toward(pace,moving,dt*rate)
  if moving and focus_enemy.is_empty() and pace*moving>=0: side=moving
  gait=move_toward(gait,1.0 if moving and not pivot else 0.0,dt*(15.0 if pivot else (10.2 if moving else 8.5)))
- var dx:=pace*RUN_SPEED*(1.0+0.18*launch_drive())*dt
+ var dx:float=pace*lerpf(WALK_SPEED,6.3,run_blend)*dt
  # One step per half cycle. Preserve the support leg through a stop.
- if gait>0: stride=fposmod(stride+dx*side/CYCLE,1.0)
+ if gait>0: stride=fposmod(stride+dx*side/stride_length(),1.0)
  else: stride=0.0
  return dx
 
 var cam := Vector2(0,2.05)
+var camera_lead:float=0.65
 const REFUGE_UNIT:=84.0
 var unit:=REFUGE_UNIT
 
@@ -164,7 +191,43 @@ var boxes: Array[Rect2] = []
 var test_mode := false
 var auto_move := 0
 
+func _bind_direction(action:StringName,letter:Key,arrow:Key,button:JoyButton,axis_value:float)->void:
+ if InputMap.has_action(action): return
+ InputMap.add_action(action)
+ for code:Key in [letter,arrow]:
+  var key:=InputEventKey.new()
+  key.keycode=code
+  InputMap.action_add_event(action,key)
+ var pad:=InputEventJoypadButton.new()
+ pad.button_index=button
+ InputMap.action_add_event(action,pad)
+ var axis:=InputEventJoypadMotion.new()
+ axis.axis=JOY_AXIS_LEFT_X
+ axis.axis_value=axis_value
+ InputMap.action_add_event(action,axis)
+
 func _ready() -> void:
+ if not InputMap.has_action(&"pause_game"):
+  InputMap.add_action(&"pause_game")
+  var start:=InputEventJoypadButton.new()
+  start.button_index=JOY_BUTTON_START
+  InputMap.action_add_event(&"pause_game",start)
+ _bind_direction(&"move_left",KEY_A,KEY_LEFT,JOY_BUTTON_DPAD_LEFT,-1.0)
+ _bind_direction(&"move_right",KEY_D,KEY_RIGHT,JOY_BUTTON_DPAD_RIGHT,1.0)
+ if not InputMap.has_action(TOGGLE_GAIT):
+  InputMap.add_action(TOGGLE_GAIT)
+  var control:=InputEventKey.new()
+  control.keycode=KEY_CTRL
+  InputMap.action_add_event(TOGGLE_GAIT,control)
+  var stick:=InputEventJoypadButton.new()
+  stick.button_index=JOY_BUTTON_LEFT_STICK
+  InputMap.action_add_event(TOGGLE_GAIT,stick)
+ var window:Window=get_window()
+ if DisplayServer.get_name()!="headless" and window.mode==Window.MODE_WINDOWED and not window.is_embedded() and window.size==Vector2i(1280,720):
+  var available:Rect2i=DisplayServer.screen_get_usable_rect(window.current_screen)
+  var units:int=clampi(floori(minf(available.size.x/16.0,available.size.y/9.0)*0.95),80,240)
+  window.size=Vector2i(16,9)*units
+  window.position=available.get_center()-window.size/2
  Engine.physics_ticks_per_second=120
  if profile: upgrade(profile.look)
  if draft:
@@ -233,6 +296,7 @@ func spawn()->void:
  side=1
  unit=REFUGE_UNIT
  cam=Vector2(x+0.9,y+camera_height())
+ camera_lead=0.65
  grounded=true
  energy=100
  life=max_life
@@ -324,6 +388,15 @@ func interact()->void:
 func pause_game()->void:
  menu("pause","Refugio","A D   Mover      Espacio   Saltar      E   Interactuar      I   Inventario      H   Héroe\nJ   Combo      K   Fuerte      F   Desvío      Mayús   Esquivar      L   Fijar      Q   Curar\nC   Hacha      V   Clima      T   Rival      M   Mapa      F6   Probar HUD",["Continuar","Editar personaje" if profile else "Crear personaje"])
 
+ options.append(tr("Cambiar hora"))
+
+func close_pause_panel()->void:
+ if panel=="day_phase":
+  pause_game()
+  focus=2
+ else:
+  panel=""
+
 var answer:=0
 func choose(n:int)->void:
  if n<0 or n>=options.size(): return
@@ -365,9 +438,36 @@ func choose(n:int)->void:
   "pause":
    if n==0: panel=""
    elif n==1: edit_profile()
+   elif n==2:
+    var labels:Array[String]=[]
+    for i:int in range(DAY_PHASES.size()):
+     labels.append("%02d:00   ·   %s"%[PHASE_HOURS[i],tr(DAY_PHASES[i])])
+    menu("day_phase",tr("Cambiar hora"),"",labels)
+    focus=day_phase()
+  "day_phase":
+   day_offset=PHASE_HOURS[n]*60.0-DAY_START-elapsed
+   panel=""
 
 static func store_tab(j:int)->Rect2:
  return Rect2(710+j*130,179,128,82)
+
+func _unhandled_input(event:InputEvent)->void:
+ if panel.is_empty() and event.is_action_pressed(&"pause_game"):
+  pause_game()
+  get_viewport().set_input_as_handled()
+  return
+ if event is InputEventJoypadButton and panel in ["pause","day_phase"]:
+  if event.is_action_pressed(&"ui_down"): focus=(focus+1)%options.size()
+  elif event.is_action_pressed(&"ui_up"): focus=posmod(focus-1,options.size())
+  elif event.is_action_pressed(&"ui_accept"): choose(focus)
+  elif event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"): close_pause_panel()
+  else: return
+  get_viewport().set_input_as_handled()
+  return
+ if panel.is_empty() and event.is_action_pressed(TOGGLE_GAIT,false):
+  running=not running
+  if gait==0.0: run_blend=1.0 if running else 0.0
+  get_viewport().set_input_as_handled()
 
 func _input(event:InputEvent)->void:
  if panel=="map":
@@ -396,7 +496,7 @@ func _input(event:InputEvent)->void:
   return
  if panel!="":
   if key==KEY_ESCAPE or key==KEY_P or (panel=="inventory" and key==KEY_I):
-   panel=""
+   close_pause_panel()
   elif panel=="shop" and hero==0 and profile.is_empty() and key==KEY_B:
    female=not female
    save_progress()
@@ -461,7 +561,7 @@ func _input(event:InputEvent)->void:
 
 func direction()->int:
  if test_mode: return auto_move
- return int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
+ return int(Input.is_action_pressed(&"move_right"))-int(Input.is_action_pressed(&"move_left"))
 
 func spend(cost:int)->bool:
  if remaining("flinch")>0 or energy<cost or remaining("broken")>0 or remaining("heal")>0: return false
@@ -680,13 +780,71 @@ func _physics_process(dt:float)->void:
  if idle_now and not close and remaining("attack")+remaining("dash")+remaining("flinch")+remaining("guard_raise")+remaining("heal")==0:
   rest_time+=dt
  else: rest_time=0.0
- var aim:=x+side*0.65+(0.0 if close else 1.21*pace)
+ var lead_target:float=side*0.65+(0.0 if close else lerpf(0.36,1.13,run_blend)*pace)
+ camera_lead=lerpf(camera_lead,lead_target,1.0-exp(-6.5*dt))
+ var aim:float=x+camera_lead
  if not focus_enemy.is_empty(): aim=lerpf(x,focus_enemy.x,0.42)
- cam.x=lerpf(cam.x,clampf(aim,-6.0,13.0),1-exp(-5.4*dt))
- cam.y=lerpf(cam.y,0.0+camera_height()+maxf(0,y-0.0)*0.37,1-exp(-4.4*dt))
+ cam.x=lerpf(cam.x,clampf(aim,-6.0,13.0),1-exp(-6.2*dt))
+ var rise:float=maxf(0.0,y-0.18)*0.37
+ cam.y=lerpf(cam.y,camera_height()+rise,1-exp(-4.4*dt))
  unit=REFUGE_UNIT
 
 func verify()->void:
+ var original_time:float=elapsed
+ var original_panel:String=panel
+ for minute:int in [300,480,720,900,1200]:
+  elapsed=minute-DAY_START+DAY_LENGTH
+  assert(day_phase()==[300,480,720,900,1200].find(minute))
+ elapsed=DAY_LENGTH-DAY_START
+ panel="map"
+ _physics_process(1.0)
+ assert(day_minutes()==0.0 and day_phase()==4)
+ panel=original_panel
+ elapsed=original_time
+ for i:int in range(DAY_PHASES.size()):
+  pause_game()
+  choose(2)
+  assert(panel=="day_phase" and focus==day_phase())
+  choose(i)
+  assert(panel.is_empty() and day_phase()==i and elapsed==original_time)
+ pause_game()
+ choose(2)
+ close_pause_panel()
+ assert(panel=="pause" and focus==2 and day_phase()==4)
+ day_offset=0.0
+ panel=original_panel
+ var toggle:=InputEventKey.new()
+ toggle.keycode=KEY_CTRL
+ toggle.pressed=true
+ toggle.ctrl_pressed=true
+ assert(running)
+ _unhandled_input(toggle)
+ assert(not running)
+ toggle.echo=true
+ _unhandled_input(toggle)
+ assert(not running)
+ for hz:int in [60,120]:
+  settle()
+  moving=1
+  for tick:int in range(hz): travel_step(1.0/hz)
+  var start_phase:float=stride
+  var distance:float=0.0
+  for tick:int in range(hz): distance+=travel_step(1.0/hz)
+  assert(is_equal_approx(distance,WALK_SPEED))
+  assert(absf(stride-fposmod(start_phase+distance/CYCLE,1.0))<0.0001)
+  moving=0
+  for tick:int in range(hz): travel_step(1.0/hz)
+  assert(pace==0.0 and gait==0.0 and stride==0.0)
+ var stick:=InputEventJoypadButton.new()
+ stick.button_index=JOY_BUTTON_LEFT_STICK
+ stick.pressed=true
+ _unhandled_input(stick)
+ assert(running)
+ moving=1
+ for tick:int in range(120): travel_step(1.0/120.0)
+ assert(is_equal_approx(travel_step(1.0/120.0)*120.0,6.3))
+ moving=0
+ settle()
  var key:=InputEventKey.new()
  key.pressed=true
  key.keycode=KEY_F6
@@ -829,6 +987,11 @@ func verify()->void:
   assert(weather==i)
  pause_game()
  await get_tree().process_frame
+ choose(2)
+ await get_tree().process_frame
+ await get_tree().process_frame
+ assert(boxes.size()==DAY_PHASES.size())
+ close_pause_panel()
  choose(1)
  assert(panel=="creator")
  for i:int in range(PAGES.size()):
