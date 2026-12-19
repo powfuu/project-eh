@@ -46,13 +46,19 @@ var day_offset:float=0.0
 func day_minutes()->float:
  return fposmod(DAY_START+elapsed+day_offset,DAY_LENGTH)
 
+const PHASE_STARTS := [300.0,480.0,720.0,900.0,1200.0]
+
 func day_phase()->int:
  var minutes:float=day_minutes()
- if minutes<300 or minutes>=1200: return 4
- if minutes<480: return 0
- if minutes<720: return 1
- if minutes<900: return 2
- return 3
+ for i:int in range(PHASE_STARTS.size()-1,-1,-1):
+  if minutes>=PHASE_STARTS[i]: return i
+ return PHASE_STARTS.size()-1
+
+func phase_progress(phase:int)->float:
+ var start:float=PHASE_STARTS[phase]
+ var finish:float=PHASE_STARTS[(phase+1)%PHASE_STARTS.size()]
+ return fposmod(day_minutes()-start,DAY_LENGTH)/fposmod(finish-start,DAY_LENGTH)
+
 const CYCLE:=2.08
 const WALK_SPEED:=CYCLE*112.0/120.0
 const RUN_SPEED:=8.40
@@ -180,7 +186,15 @@ var combo := 0
 var hits := 0
 var serial := 0
 var status := ""
-var panel := ""
+var panel := "":
+ set(value):
+  if (panel=="map") != (value=="map") and is_inside_tree():
+   get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND if value=="map" else Window.CONTENT_SCALE_ASPECT_KEEP
+  panel=value
+
+func atlas_offset()->Vector2:
+ return (get_viewport().get_visible_rect().size-Vector2(1600,900)).max(Vector2.ZERO)*0.5
+
 var title := ""
 var line := ""
 var options: Array = []
@@ -206,7 +220,46 @@ func _bind_direction(action:StringName,letter:Key,arrow:Key,button:JoyButton,axi
  axis.axis_value=axis_value
  InputMap.action_add_event(action,axis)
 
+func _bind_preview(action:StringName,code:Key,axis:JoyAxis,direction:float)->void:
+ if InputMap.has_action(action): return
+ InputMap.add_action(action)
+ var key:=InputEventKey.new()
+ key.keycode=code
+ InputMap.action_add_event(action,key)
+ var stick:=InputEventJoypadMotion.new()
+ stick.axis=axis
+ stick.axis_value=direction
+ InputMap.action_add_event(action,stick)
+
 func _ready() -> void:
+ _bind_preview(&"preview_in",KEY_EQUAL,JOY_AXIS_RIGHT_X,1.)
+ _bind_preview(&"preview_out",KEY_MINUS,JOY_AXIS_RIGHT_X,-1.)
+ _bind_preview(&"preview_up",KEY_PAGEUP,JOY_AXIS_RIGHT_Y,-1.)
+ _bind_preview(&"preview_down",KEY_PAGEDOWN,JOY_AXIS_RIGHT_Y,1.)
+ if not InputMap.has_action(&"creator_color"):
+  InputMap.add_action(&"creator_color")
+  var color_key:=InputEventKey.new()
+  color_key.keycode=KEY_SPACE
+  InputMap.action_add_event(&"creator_color",color_key)
+  var color_pad:=InputEventJoypadButton.new()
+  color_pad.button_index=JOY_BUTTON_Y
+  InputMap.action_add_event(&"creator_color",color_pad)
+ if not InputMap.has_action(&"creator_outfit"):
+  InputMap.add_action(&"creator_outfit")
+  var outfit_key:=InputEventKey.new()
+  outfit_key.keycode=KEY_V
+  InputMap.action_add_event(&"creator_outfit",outfit_key)
+  var outfit_pad:=InputEventJoypadButton.new()
+  outfit_pad.button_index=JOY_BUTTON_LEFT_SHOULDER
+  InputMap.action_add_event(&"creator_outfit",outfit_pad)
+ if not InputMap.has_action(&"rotate_creator"):
+  InputMap.add_action(&"rotate_creator")
+  var turn_key:=InputEventKey.new()
+  turn_key.keycode=KEY_R
+  InputMap.action_add_event(&"rotate_creator",turn_key)
+  var turn_pad:=InputEventJoypadButton.new()
+  turn_pad.button_index=JOY_BUTTON_RIGHT_SHOULDER
+  InputMap.action_add_event(&"rotate_creator",turn_pad)
  if not InputMap.has_action(&"pause_game"):
   InputMap.add_action(&"pause_game")
   var start:=InputEventJoypadButton.new()
@@ -386,9 +439,7 @@ func interact()->void:
   cam.x=x
 
 func pause_game()->void:
- menu("pause","Refugio","A D   Mover      Espacio   Saltar      E   Interactuar      I   Inventario      H   Héroe\nJ   Combo      K   Fuerte      F   Desvío      Mayús   Esquivar      L   Fijar      Q   Curar\nC   Hacha      V   Clima      T   Rival      M   Mapa      F6   Probar HUD",["Continuar","Editar personaje" if profile else "Crear personaje"])
-
- options.append(tr("Cambiar hora"))
+ menu("pause",tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Cambiar hora")])
 
 func close_pause_panel()->void:
  if panel=="day_phase":
@@ -452,8 +503,31 @@ static func store_tab(j:int)->Rect2:
  return Rect2(710+j*130,179,128,82)
 
 func _unhandled_input(event:InputEvent)->void:
+ if panel=="creator" and typing:
+  name_input(event)
+  get_viewport().set_input_as_handled()
+  return
+ if panel=="creator" and not typing and event.is_action_pressed(&"creator_outfit") and not get_node("Stage").skin_dialog:
+  bare_preview=not bare_preview
+  get_viewport().set_input_as_handled()
+  return
+ if panel=="creator" and not typing and event.is_action_pressed(&"rotate_creator") and not get_node("Stage").skin_dialog:
+  rotate_preview()
+  get_viewport().set_input_as_handled()
+  return
  if panel.is_empty() and event.is_action_pressed(&"pause_game"):
   pause_game()
+  get_viewport().set_input_as_handled()
+  return
+ if event is InputEventJoypadButton and panel=="creator" and not get_node("Stage").skin_dialog:
+  if event.is_action_pressed(&"ui_left"): adjust_feature(-1)
+  elif event.is_action_pressed(&"ui_right"): adjust_feature(1)
+  elif event.is_action_pressed(&"ui_up"): row=posmod(row-1,creator_fields().size())
+  elif event.is_action_pressed(&"ui_down"): row=posmod(row+1,creator_fields().size())
+  elif event.is_action_pressed(&"ui_accept"): creator_step(1,true)
+  elif event.is_action_pressed(&"ui_cancel"): creator_step(-1)
+  elif event.is_action_pressed(&"pause_game"): creator_step(1,true)
+  else: return
   get_viewport().set_input_as_handled()
   return
  if event is InputEventJoypadButton and panel in ["pause","day_phase"]:
@@ -471,10 +545,14 @@ func _unhandled_input(event:InputEvent)->void:
 
 func _input(event:InputEvent)->void:
  if panel=="map":
+  if event is InputEventMouse:
+   event=event.xformed_by(Transform2D(0.0,-atlas_offset()))
   if atlas.handle(event,x): panel=""
   return
  if panel=="creator":
-  creator_input(event)
+  if not typing:
+   creator_input(event)
+   if typing: get_viewport().set_input_as_handled()
   return
  if event is InputEventMouseMotion or event is InputEventMouseButton:
   if panel.is_empty(): return
@@ -570,7 +648,7 @@ func spend(cost:int)->bool:
  return true
 
 func attack(big:bool)->void:
- if parrying() or remaining("attack")>0 or remaining("dash")>0 or not spend(34 if big else 16): return
+ if parrying() or remaining("attack")>0 or remaining("dash")>0 or not spend(attack_cost(big)): return
  follow_attack=hero==0 and (remaining("armed")>0.31 or (axe_out and remaining("draw")<DRAW_TIME*0.62))
  timers.draw=0
  strong=big
@@ -686,7 +764,7 @@ func update_enemy(e:Dictionary,dt:float)->void:
    e.guard=0.0
   elif e.clock<0.26: e.stun=maxf(e.stun,0.16)
   if crit:
-   energy=minf(100,energy+14)
+   energy=minf(100,energy+14+3*arm_points().z)
    timers.rest_energy=0.12
    e.opened=0.0
    notify("Golpe por la espalda" if back else "Contraataque crítico")
@@ -714,6 +792,10 @@ func update_enemy(e:Dictionary,dt:float)->void:
   else: hurt(3 if e.kind==2 else 2)
 
 func _physics_process(dt:float)->void:
+ if panel=="creator" and not typing and not get_viewport().gui_get_focus_owner() is LineEdit:
+  var magnify:float=Input.get_axis(&"preview_out",&"preview_in")
+  var shift:float=Input.get_axis(&"preview_down",&"preview_up")
+  if magnify!=0. or shift!=0.: move_preview(exp(magnify*dt*1.35),380.,shift*dt*760.)
  if panel!="": return
  if remaining("freeze")>0:
   timers.freeze-=dt
@@ -739,7 +821,7 @@ func _physics_process(dt:float)->void:
 
  guarding=remaining("parry")>0
  if remaining("rest_energy")+remaining("attack")+remaining("broken")<=0:
-  energy=minf(100,energy+dt*(35+item(hero,3)*2))
+  energy=minf(100,energy+dt*(35+item(hero,3)*2+2*arm_points().w))
  moving=0 if parrying() or remaining("broken")+remaining("heal")>0 else direction()
  if not parrying(): target_lock()
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
@@ -794,10 +876,12 @@ func verify()->void:
  var original_panel:String=panel
  for minute:int in [300,480,720,900,1200]:
   elapsed=minute-DAY_START+DAY_LENGTH
+  assert(is_zero_approx(phase_progress(day_phase())))
   assert(day_phase()==[300,480,720,900,1200].find(minute))
  elapsed=DAY_LENGTH-DAY_START
  panel="map"
  _physics_process(1.0)
+ assert(is_equal_approx(phase_progress(day_phase()),4.0/9.0))
  assert(day_minutes()==0.0 and day_phase()==4)
  panel=original_panel
  elapsed=original_time
@@ -870,7 +954,7 @@ func verify()->void:
  assert(panel=="map" and life==100)
  await get_tree().process_frame
  var click:=InputEventMouseButton.new()
- click.position=Vector2(atlas.screen_x(MERCHANT),430)
+ click.position=Vector2(atlas.screen_x(MERCHANT),430)+atlas_offset()
  click.button_index=MOUSE_BUTTON_LEFT
  click.pressed=true
  _input(click)
@@ -987,6 +1071,10 @@ func verify()->void:
   assert(weather==i)
  pause_game()
  await get_tree().process_frame
+ await get_tree().process_frame
+ assert(boxes.size()==3 and line.is_empty())
+ for i:int in range(1,boxes.size()):
+  assert(not boxes[i-1].intersects(boxes[i]))
  choose(2)
  await get_tree().process_frame
  await get_tree().process_frame
@@ -994,14 +1082,369 @@ func verify()->void:
  close_pause_panel()
  choose(1)
  assert(panel=="creator")
+ var saved_look:Array=draft.look.duplicate()
+ draft.look[0]=1
+ apply_design(2,false)
+ assert(draft.look[7]==4 and draft.look[1]==1 and draft.look[4]==3 and draft.look[5]==7)
+ assert(draft.look[33]==1 and draft.look[34]==1 and draft.look[25]==100)
+ var bruma:Array=design_look(0,draft.look)
+ assert(bruma[5]==BRUMA_ORANGE and bruma[33]==7 and bruma[34]==0 and bruma[25]==0)
+ assert(complexion(bruma)==Color(SKIN_SWATCHES[1]))
+ assert(design_look(4,bruma)[5]==8)
+ var stage:=get_node("Stage")
+ var cuts:Dictionary={}
+ for cut:int in range(VALUES[4].size()):
+  draft.look[4]=cut
+  for hood:int in range(2):
+   var face:Array=stage.face_layer(Vector3i(1,hood,0),draft.look)
+   assert(face[1].size.x>40 and face[1].size.y>120)
+   if hood==0: cuts[hash(face[0].get_image().get_data())]=true
+ assert(cuts.size()==VALUES[4].size())
+ var blue:Array=upgrade(draft.look.slice(0,33))
+ assert(blue[33]==AUTO_STREAK)
+ blue[4]=5
+ blue[5]=8
+ blue[25]=100
+ var key_streak:=Vector3i(1,0,0)
+ var plain:int=hash(stage.face_layer(key_streak,blue)[0].get_image().get_data())
+ blue[33]=1
+ assert(hash(stage.face_layer(key_streak,blue)[0].get_image().get_data())!=plain)
+ stage.front.present(blue,true,VALUES)
+ assert(stage.front.ink.get_shader_parameter("streak")==Color(HAIR[1]))
+ assert(upgrade(blue.slice(0,34))[34]==0)
+ var streak_hash:int=hash(stage.face_layer(key_streak,blue)[0].get_image().get_data())
+ blue[34]=1
+ assert(hash(stage.face_layer(key_streak,blue)[0].get_image().get_data())!=streak_hash)
+ stage.front.present(blue,true,VALUES)
+ assert(stage.front.ink.get_shader_parameter("roots"))
+ for preset:int in range(DESIGNS.size()):
+  apply_design(preset,false)
+  stage.front_details(draft.look,stage.front)
+  stage.front.present(draft.look,true,VALUES)
+  assert(stage.front.ink.get_shader_parameter("eye_origin")==stage.front.EYES[draft.look[4]])
+  var portrait:Array=stage.face_layer(Vector3i(1,0,0),draft.look)
+  assert(portrait[2]==complexion(draft.look))
+ for armored:bool in [false,true]:
+  stage.bind_skin(true,armored)
+  for piece:int in [2,3,5,6,7,8,9,10,11,14]:
+   assert(stage.skins.has(Vector3i(1,int(armored),piece)))
+  var boot:Rect2=stage.skins[Vector3i(1,int(armored),8)][1]
+  assert(boot.has_point(Vector2(219,1635)) and absf(boot.end.y-1790)<=5)
+  var fist:Rect2=stage.skins[Vector3i(1,int(armored),14)][1]
+  assert(fist.has_point(Vector2(356,918)))
+ assert(creator_tabs()==[0,6,5,1,3,2,7])
+ select_page(0)
+ assert(closeup and creator_fields()==[0,CLOTHING,4])
+ assert(feature_rect(0,1).end.y<gallery(0,true).position.y)
+ assert(gallery(0,true).end.y<NEXT_BUTTON.position.y)
+ var saved_clothing:int=draft.look[CLOTHING]
+ row=creator_fields().find(CLOTHING)
+ draft.look[CLOTHING]=0
+ for next_style:int in [1,2,3,0]:
+  adjust_feature(1)
+  assert(draft.look[CLOTHING]==next_style and not closeup and not bare_preview)
+ draft.look[CLOTHING]=saved_clothing
+ select_page(1)
+ assert(not closeup and bare_preview and 13 in creator_fields() and 1 in creator_fields())
+ var saved_height:int=draft.look[13]
+ ruler_value(RULER.position.y)
+ assert(draft.look[13]==200)
+ ruler_value(RULER.end.y)
+ assert(draft.look[13]==140)
+ draft.look[13]=saved_height
+ var wheel_event:=InputEventMouseButton.new()
+ wheel_event.position=Vector2(350,400)
+ wheel_event.button_index=MOUSE_BUTTON_WHEEL_UP
+ wheel_event.pressed=true
+ creator_input(wheel_event)
+ assert(preview_scale>1. and is_equal_approx(preview_foot,400.+338.*preview_scale))
+ wheel_event.button_index=MOUSE_BUTTON_LEFT
+ creator_input(wheel_event)
+ var motion:=InputEventMouseMotion.new()
+ motion.relative=Vector2(0,-24)
+ motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+ var start_foot:float=preview_foot
+ creator_input(motion)
+ assert(is_equal_approx(preview_foot,start_foot-24.))
+ wheel_event.position=Vector2(1100,450)
+ wheel_event.pressed=false
+ creator_input(wheel_event)
+ assert(not preview_drag)
+ move_preview(1.,0.,-5000.)
+ assert(preview_foot<=738.)
+ move_preview(.01,400.,0.)
+ assert(is_equal_approx(preview_scale,.7))
+ select_page(1)
+ assert(not custom_view())
+ var style_click:=InputEventMouseButton.new()
+ style_click.button_index=MOUSE_BUTTON_LEFT
+ style_click.pressed=true
+ for button:Rect2 in [VIEW_BUTTON,OUTFIT_BUTTON]:
+  style_click.position=button.get_center()
+  creator_input(style_click)
+  assert(closeup==(button==VIEW_BUTTON) and bare_preview==(button==VIEW_BUTTON))
+  creator_input(style_click)
+  assert(not closeup and bare_preview)
+ style_click.position=VIEW_BUTTON.get_center()
+ creator_input(style_click)
+ var outfit_action:=InputEventAction.new()
+ outfit_action.action=&"creator_outfit"
+ outfit_action.pressed=true
+ for base_view:bool in [false,true]:
+  style_click.position=OUTFIT_BUTTON.get_center()
+  creator_input(style_click)
+  assert(closeup and bare_preview==base_view)
+ for base_view:bool in [false,true]:
+  _unhandled_input(outfit_action)
+  assert(closeup and bare_preview==base_view)
+ style_click.position=VIEW_BUTTON.get_center()
+ creator_input(style_click)
+ select_page(0)
+ assert(not bare_preview)
+ assert(RANDOM_BUTTON.position.x>RESET_BUTTON.end.x)
+ assert(ROTATE_BUTTON.position.x>OUTFIT_BUTTON.end.x)
+ for i:int in range(DESIGN_NAMES.size()):
+  style_click.position=gallery_cell(0,i,true).get_center()
+  creator_input(style_click)
+  assert(selected_design()==i and row==2)
+ style_click.position=NEXT_BUTTON.get_center()
+ creator_input(style_click)
+ assert(page==6)
+ style_click.position=PREVIOUS_BUTTON.get_center()
+ creator_input(style_click)
+ assert(page==0 and selected_design()==5)
+ assert(skin_chip(5).has_point(Vector2(1325,feature_rect(5,0).get_center().y)))
+ for tab:int in MALE_TABS:
+  assert(feature_rect(tab,0).position.y==CREATOR_CONTENT_TOP)
+  assert(feature_rect(tab,0).position.y>step_rect(0,MALE_TABS.size()).end.y)
+ for step:int in [6,5,1,3,2,7]:
+  creator_step(1)
+  assert(page==step and not typing)
+ creator_step(-1)
+ assert(page==2)
+ draft.look[0]=0
+ select_page(4)
+ assert(page==4 and creator_tabs().size()==8)
+ draft.look[0]=1
+ restore_visible_page()
+ assert(page==2)
+ for tab:int in [0,2,4]:
+  for index:int in range(gallery_count(tab)):
+   var icon:Texture2D=stage.anime_icon(tab,index)
+   assert(icon==stage.anime_icon(tab,index) and icon.get_width()==160)
+  select_page(tab)
+  await get_tree().process_frame
+ apply_design(2,false)
+ closeup=true
+ await get_tree().process_frame
+ await get_tree().process_frame
+ assert(stage.front.visible and stage.front.zoomed)
+ assert(stage.front.texture==(preload("res://art/BaseSaten.png") if draft.look[CLOTHING]<4 else preload("res://art/TunicaFrontal.png")))
+ closeup=false
+ await get_tree().process_frame
+ await get_tree().process_frame
+ assert(stage.front.visible and not stage.front.zoomed)
+ var previous_arm:int=draft.look[17]
+ for view:int in [0,1,-1]:
+  for amount:int in [0,50,100]:
+   draft.look[17]=amount
+   stage.front.present(draft.look,false,VALUES,view)
+   var limbs:Vector3=stage.front.ink.get_shader_parameter("limbs")
+   assert(is_equal_approx(limbs.x,(amount-50)*.005))
+ draft.look[17]=previous_arm
+ stage.front.present(draft.look,false,VALUES)
+ assert(upgrade(draft.look.slice(0,35))[35]==0)
+ var legacy_clothes:Array=upgrade(draft.look.slice(0,CLOTHING))
+ assert(legacy_clothes[CLOTHING]==4 and choice_count(CLOTHING)==4)
+ for style:int in range(4):
+  legacy_clothes[CLOTHING]=style
+  stage.front.present(legacy_clothes,false,VALUES)
+  assert(stage.front.ink.get_shader_parameter("garb")==style)
+  assert(stage.front.texture==preload("res://art/BaseSaten.png"))
+  assert(stage.front.ink.get_shader_parameter("travel")==preload("res://scripts/travel_clothes.gd").sheet(style))
+ stage.front.present(draft.look,false,VALUES)
+ draft.look[9]=2
+ var face_key:=Vector3i(1,0,0)
+ var marked:Texture2D=stage.face_layer(face_key,draft.look,1)[0]
+ var clear_face:Texture2D=stage.face_layer(face_key,draft.look,-1)[0]
+ assert(hash(marked.get_image().get_data())!=hash(clear_face.get_image().get_data()))
+ draft.look[35]=1
+ assert(stage.face_layer(face_key,draft.look,-1)[0]==marked)
+ assert(stage.face_layer(face_key,draft.look,1)[0]==clear_face)
+ for direction:int in [1,-1,0]:
+  rotate_preview()
+  stage._process(0.)
+  assert(stage.preview_side==direction)
+  assert(stage.front.visible and stage.front.direction==direction)
+  assert(stage.front.profile.visible==(direction!=0))
+  assert(stage.front.ink.get_shader_parameter("mark_right"))
+  bare_preview=true
+  await get_tree().process_frame
+  await get_tree().process_frame
+  assert(stage.front.texture==preload("res://art/BaseSaten.png"))
+  assert(stage.front.ink.get_shader_parameter("fitted"))
+  bare_preview=false
+  await get_tree().process_frame
+  await get_tree().process_frame
+  assert(not stage.front.fitted)
+  assert((stage.front.transform.x.x<0)==(direction<0))
+ rotate_preview()
+ rotate_preview()
+ stage._process(0.)
+ assert(stage.front.direction==-1)
+ rotate_preview()
+ stage._process(0.)
+ assert(stage.front.direction==0)
+ draft.look=saved_look
  for i:int in range(PAGES.size()):
   select_page(i)
   await get_tree().process_frame
+ select_page(7)
+ assert(upgrade(BASE_LOOK.slice(0,32))[32]==1)
+ draft.look[0]=1
+ assert(stage.ARM_GUIDE.size()==ARMS.size())
+ assert(ARM_ORDER.size()==ARMS.size() and ARM_ORDER[0]==9)
+ for i:int in range(ARMS.size()):
+  var arm:int=ARM_ORDER[i]
+  assert(ARM_ORDER.find(arm)==i)
+  var points:Vector4i=ARM_POINTS[arm]
+  assert(points.x+points.y+points.z+points.w==3)
+  draft.look[32]=ARM_ORDER[i-1]
+  adjust_feature(1)
+  apply_design(2,false)
+  assert(draft.look[32]==arm and draft.look[4]==3)
+  roll_look()
+  assert(draft.look[32]==arm)
+  draft.look=previous_looks.pop_back()
+  assert(Rect2(Vector2.ZERO,stage.ORIGIN_ARMS.get_size()).encloses(stage.ARM_REGIONS[arm]))
+  await get_tree().process_frame
  select_page(0)
- var stage:=get_node("Stage")
  stage.open_skin_dialog()
  await get_tree().process_frame
+ assert(Rect2(700,0,900,900).encloses(stage.skin_dialog.get_rect()))
+ var prior_skin:Color=complexion(draft.look)
+ var prior_side:int=preview_direction
+ var prior_zoom:bool=closeup
+ var prior_outfit:bool=bare_preview
+ stage.skin_hex.text_changed.emit("#47B6E9")
+ for control:Rect2 in [VIEW_BUTTON,OUTFIT_BUTTON,ROTATE_BUTTON]:
+  style_click.position=control.get_center()
+  creator_input(style_click)
+  assert(stage.skin_dialog and stage.dialog_color().to_html(false)=="47b6e9")
+ assert(closeup!=prior_zoom and bare_preview!=prior_outfit and preview_direction!=prior_side)
+ closeup=prior_zoom
+ bare_preview=prior_outfit
+ preview_direction=prior_side
  stage.close_skin_dialog(false)
+ assert(complexion(draft.look)==prior_skin)
+ for field:int in CUSTOM_DYES:
+  var previous:int=draft.look[field]
+  stage.open_skin_dialog(field)
+  stage.skin_hex.text_changed.emit("#47B6E9")
+  assert(stage.dialog_color().to_html(false)=="47b6e9")
+  stage.close_skin_dialog(false)
+  assert(draft.look[field]==previous)
+  stage.open_skin_dialog(field)
+  stage.skin_hex.text_changed.emit("#000000")
+  stage.close_skin_dialog(true)
+  assert(draft.look[field]==-1)
+  var saved:=ConfigFile.new()
+  saved.set_value("vigilia","profile",draft)
+  var loaded:=ConfigFile.new()
+  assert(loaded.parse(saved.encode_to_text())==OK)
+  assert(upgrade(loaded.get_value("vigilia","profile").look)[field]==-1)
+  draft.look=previous_looks.pop_back()
+  assert(draft.look[field]==previous)
+ draft.look[0]=1
+ apply_design(2,false)
+ draft.look[INITIAL_WEAPON_INDEX]=-1
+ draft.label=" "
+ var count:int=creator_tabs().size()
+ style_click.position=step_rect(count,count).get_center()
+ creator_input(style_click)
+ assert(page==0 and not typing)
+ select_page(7)
+ roll_look()
+ assert(not arm_ready())
+ draft.look=previous_looks.pop_back()
+ creator_input(style_click)
+ creator_step(1,true)
+ assert(page==7 and not typing and not arm_ready())
+ await get_tree().process_frame
+ adjust_feature(-1)
+ assert(draft.look[32]==ARM_ORDER.back())
+ draft.look=previous_looks.pop_back()
+ assert(not arm_ready())
+ adjust_feature(1)
+ assert(draft.look[32]==ARM_ORDER.front())
+ creator_input(style_click)
+ assert(typing and arm_ready() and not can_save_profile())
+ draft.label="Vigilia"
+ var steps:Array=creator_tabs()
+ for i:int in range(steps.size()):
+  style_click.position=step_rect(i,steps.size()).get_center()+Vector2(0,19)
+  if typing: name_input(style_click)
+  else: creator_input(style_click)
+  assert(not typing and page==steps[i] and draft.label=="Vigilia")
+ style_click.position=step_rect(steps.size(),steps.size()).get_center()
+ creator_input(style_click)
+ assert(typing and draft.label=="Vigilia")
+ draft.label=" "
+ var hidden_click:=InputEventMouseButton.new()
+ hidden_click.button_index=MOUSE_BUTTON_LEFT
+ hidden_click.pressed=true
+ hidden_click.position=NAME_SAVE.get_center()
+ name_input(hidden_click)
+ assert(typing and not missing_name)
+ await get_tree().process_frame
+ commit_profile()
+ assert(typing and missing_name and panel=="creator")
+ var back:=InputEventAction.new()
+ back.action=&"ui_cancel"
+ back.pressed=true
+ name_input(back)
+ assert(not typing and panel=="creator" and page==7 and arm_ready())
+ draft.label=DESIGN_NAMES[2]
+ outfit.clear()
+ var enter:=InputEventKey.new()
+ enter.keycode=KEY_ENTER
+ enter.pressed=true
+ get_viewport().push_input(enter)
+ assert(typing and panel=="creator" and can_save_profile())
+ await get_tree().process_frame
+ var submit:=InputEventAction.new()
+ submit.action=&"ui_text_submit"
+ submit.pressed=true
+ name_input(submit)
+ assert(not typing and profile.label==DESIGN_NAMES[2])
+ assert(hero==0 and female)
+ for inventory:bool in [true,false]:
+  shop(0,inventory)
+  await get_tree().process_frame
+  await get_tree().process_frame
+  assert(stage.fitting_front.visible and stage.fitting_front.direction==0)
+  assert(stage.fitting_front.last==profile.look and not stage.fitting_front.zoomed)
+ panel=""
+ await get_tree().process_frame
+ await get_tree().process_frame
+ assert(not stage.fitting_front.visible)
+ var saved_arm:int=profile.look[32]
+ profile.look[32]=5
+ assert(arm_points().y==3 and attack_cost(false)==13 and attack_cost(true)==34)
+ profile.look[32]=9
+ assert(attack_cost(false)==14 and attack_cost(true)==32)
+ profile.look[32]=saved_arm
+ auto_move=1
+ for tick:int in range(12): _physics_process(1.0/120.0)
+ assert(gait>0)
+ await get_tree().process_frame
+ auto_move=0
+ attack(false)
+ await get_tree().process_frame
+ assert(profile.look[0]==1)
+ assert(stage.hud_face.visible and stage.hud_face.direction==0 and stage.hud_face.last==profile.look)
+ profile.look[4]=1
+ await get_tree().process_frame
  print("PASS Pausa, clima, editor y selector de piel")
  print("PASS Refugio")
  get_tree().quit()
@@ -1047,25 +1490,61 @@ func shop(s:int,inventory:bool=false)->void:
  focus=maxi(0,equipment_ids.find(item(hero,s)))
 
 # One appearance slot. Indices correspond to the selectors below.
-const PAGES:=["Base","Cuerpo","Cabello","Rostro","Barba","Marcas","Linaje"]
-const FIELDS:=[[0,1,13,3],[14,15,16,17,18,19],[4,5,12,25],[6,7,8,20,21,22],[10,11],[9,23,24],[26,30,31]]
-const LABELS:=["Sexo","Complexión","Estatura","Piel","Peinado","Color","Ojos","Iris","Cejas","Diseño","Estilo","Color","Tono de cejas","Altura","Pecho","Cintura","Glúteos","Brazos","Muslos","Definición","Mandíbula","Nariz","Tamaño de ojos","Pigmento","Intensidad","Mechas","Linaje","","","","Orejas","Cuernos"]
+# Presentation order is independent of the IDs stored in look[32].
+const ARM_ORDER:=[9,2,5,7,4,10,3,1,11,8,6,0]
+# Strength, dexterity, intelligence, endurance. Indexed by saved weapon ID.
+const ARM_POINTS:=[
+ Vector4i(1,0,0,2),Vector4i(3,0,0,0),Vector4i(2,0,0,1),Vector4i(0,2,1,0),
+ Vector4i(1,1,0,1),Vector4i(0,3,0,0),Vector4i(0,0,3,0),Vector4i(0,0,0,3),
+ Vector4i(0,1,2,0),Vector4i(1,2,0,0),Vector4i(0,0,2,1),Vector4i(1,0,2,0)]
+const ARM_ATTRIBUTES:=["FUE","DEX","INT","RES"]
+
+func arm_points()->Vector4i:
+ if hero!=0 or profile.is_empty(): return Vector4i.ZERO
+ return ARM_POINTS[profile.look[INITIAL_WEAPON_INDEX]]
+
+func attack_cost(big:bool)->int:
+ var points:Vector4i=arm_points()
+ return 34-2*points.x if big else 16-points.y
+
+const ARMS:=["Puños con guantes","Hacha a dos manos","Espadón gigante","Daga a una mano","Espada a una mano","Arco","Libro de hechicería","Espada y escudo","Revólver y daga","Katana","Magia oscura","Hechicería de sangre"]
+const PAGES:=["Estilo inicial","Cuerpo","Cabello","Rostro","Barba","Piel","Linaje","Arma principal"]
+const CLOTHING:=36
+const CLOTH_FIELDS:=[0,CLOTHING,4]
+
+func creator_fields()->Array:
+ return CLOTH_FIELDS if page==0 and draft.look[0]==1 else FIELDS[page]
+
+const FIELDS:=[[0,4],[1,13,14,15,16,17,18,19],[4,5,34,33,25,12],[6,7,8,20,21,22],[10,11],[3,9,23,24,35],[26,30,31],[32]]
+const LABELS:=["Sexo","Complexión","Estatura","Piel","Peinado","Color del pelo","Ojos","Iris","Cejas","Marcas","Estilo","Color","Color de cejas","Altura","Pecho","Cintura","Glúteos","Brazos","Muslos","Definición","Mandíbula","Nariz","Tamaño de ojos","Pigmento","Intensidad","Intensidad","Linaje","","","","Orejas","Cuernos","Arma principal","Color de mechas","Distribución","Lado","Ropa inicial"]
 const HAIR:=["802222","201c24","51332b","99502b","dca65e","f3dfb2","b9bdcc","e0edfa","364877","683a74","32615b"]
+const AUTO_STREAK:=11
+const CUSTOM_DYES:=[5,33,12,7,23]
+const DYE_START:=951.
+const DYE_STEP:=39.
+
+static func dye_button(y:float)->Rect2:
+ return Rect2(1406,y-21,87,42)
+
 const VALUES:=[
  ["Masculino","Femenino"],["Atlética","Esbelta","Media","Robusta"],["Media","Baja","Alta"],
  ["fffefa","ffe5ce","efc39d","d29470","ac7154","805345","5c3933"],
  ["Ondas","Degradado","Coleta","Melena","Recogido","Coleta larga","Ondas largas","Corte alto","Calvo","Rapado","Cresta"],HAIR,
- ["Naturales","Almendrados","Abiertos"],["614332","7caeee","5ecca1","ffbf53","a492fa","e54b43","cceaff"],
+ ["Naturales","Almendrados","Abiertos"],["614332","7caeee","5ecca1","ffbf53","a492fa","e54b43","cceaff","82cdd0"],
  ["Naturales","Rectas","Angulares","Pobladas"],["Ninguna","Ceja","Mejilla","Doble","Banda de guerra","Ceniza","Pecas","Lunares","Cruz","Lágrimas","Constelación","Media luna","Diamante","Garras","Eclipse","Tríada","Rayo"],
  ["Sin barba","Perilla","Bigote","Recortada","Larga","Bigote y perilla","Barba media","Barba tupida","Sombra","Candado","Patillas","Punta"],HAIR,HAIR,
- [],[],[],[],[],[],[],[],[],[],["752825","c3423d","282535","ebdab9","456a94","749688","87517f","e39845"],[],[],["Humano","Elfo","Goblin","Demonio","Elfo lunar","Orco"],[],[],[],["Humanas","Élficas","Goblin","Infernales","Largas","Orcas"],["Ninguno","Curvos","Estriados","Marfil"]]
-const LIMITS:={13:[150,205],14:[0,100],15:[0,100],16:[0,100],17:[0,100],18:[0,100],19:[0,100],20:[0,100],21:[0,100],22:[0,100],24:[0,100],25:[0,100],27:[0,255],28:[0,255],29:[0,255]}
-const PALETTES:=[3,5,7,11,12,23]
+ [],[],[],[],[],[],[],[],[],[],["752825","c3423d","282535","ebdab9","456a94","749688","87517f","e39845"],[],[],["Humano","Elfo","Goblin","Demonio","Elfo lunar","Orco"],[],[],[],["Humanas","Élficas","Goblin","Infernales","Largas","Orcas"],["Ninguno","Curvos","Estriados","Marfil"],ARMS,HAIR,["Mechas","Raíces"],["Izquierda","Derecha"],["Rastreadora","Curtidora","Caminante","Vigía","Original"]]
+const MIN_HEIGHT_CM:=140
+const MAX_HEIGHT_CM:=200
+const LIMITS:={13:[MIN_HEIGHT_CM,MAX_HEIGHT_CM],14:[0,100],15:[0,100],16:[0,100],17:[0,100],18:[0,100],19:[0,100],20:[0,100],21:[0,100],22:[0,100],24:[0,100],25:[0,100],27:[0,255],28:[0,255],29:[0,255]}
+const PALETTES:=[3,5,7,11,12,23,33]
 var profile:Dictionary={}
-const BASE_LOOK:=[0,0,0,0,0,2,0,2,0,0,0,2,2,175,50,50,50,50,50,50,50,50,50,0,80,0,0,255,209,171,0,0]
+const BASE_LOOK:=[0,0,0,0,0,2,0,2,0,0,0,2,2,175,50,50,50,50,50,50,50,50,50,0,80,0,0,255,209,171,0,0,1,AUTO_STREAK,0,0,4]
 var draft:Dictionary={}
 const DESIGN_NAMES:=["Bruma","Ascua","Noche","Alba","Umbral","Acero"]
 # Hair, dye, iris, marking, height, chest, waist, hip, arms, thighs, definition.
+const BRUMA_ORANGE:=-1-0xd57638
+const FEMALE_DYES:=[BRUMA_ORANGE,0,7,5,8,6]
 const STYLE_LINEAGE:=[4,3,0,0,1,5]
 const DESIGNS:=[
  [2,7,5,4,190,84,48,57,88,68,95],
@@ -1074,41 +1553,78 @@ const DESIGNS:=[
  [5,5,1,6,171,61,42,63,38,53,52],
  [6,9,6,10,183,47,38,54,49,56,61],
  [1,6,2,2,196,74,69,67,81,76,88]]
-var mirror_preview:=false
+var preview_direction:int=0
+
+func rotate_preview()->void:
+ if draft.look[0]==1 and draft.look[10]==0:
+  preview_direction=1 if preview_direction==0 else (-1 if preview_direction==1 else 0)
+ else:
+  preview_direction=-1 if preview_direction>=0 else 1
+
+func choice_count(k:int)->int:
+ if k==CLOTHING: return VALUES[CLOTHING].size()-1
+ if k==33: return AUTO_STREAK+1
+ return VALUES[k].size()-int(k==7 and draft.look[0]==0)
+
+const ICON_LOOK:=[1,1,0,0,3,1,0,7,0,0,0,1,1,171,61,37,58,24,52,37,50,50,50,4,80,15,0,255,209,171,0,0,1,AUTO_STREAK,0,0,4]
+
 func apply_design(i:int,record:bool=true)->void:
  if record: remember()
+ draft.look=design_look(i,draft.look)
+
+static func design_look(i:int,base:Array)->Array:
+ var look:=base.duplicate()
  var ids:=[4,5,7,9,13,14,15,16,17,18,19]
- for j:int in range(ids.size()): draft.look[ids[j]]=DESIGNS[i][j]
- draft.look[1]=[0,0,1,2,2,3][i]
- draft.look[10]=0 if draft.look[0] else [4,1,0,0,2,3][i]
- draft.look[11]=draft.look[5]
- draft.look[12]=1 if i==0 else draft.look[5]
- draft.look[23]=[1,0,4,0,3,2][i]
- draft.look[24]=80
- draft.look[25]=15
- draft.look[26]=STYLE_LINEAGE[i]
- lineage_changed()
+ for j:int in range(ids.size()): look[ids[j]]=DESIGNS[i][j]
+ look[1]=[0,0,1,2,2,3][i]
+ look[10]=0 if look[0] else [4,1,0,0,2,3][i]
+ look[11]=look[5]
+ if look[0]==1:
+  look[5]=FEMALE_DYES[i]
+  look[33]=AUTO_STREAK
+  look[34]=0
+  if i==2:
+   look[9]=0
+   look[33]=1
+   look[34]=1
+  elif i==0:
+   look[3]=1
+   look[33]=7
+ look[12]=1 if i==0 else look[5]
+ look[23]=[1,0,4,0,3,2][i]
+ look[24]=80
+ look[25]=100 if i==2 and look[0]==1 else 15
+ look[26]=STYLE_LINEAGE[i]
+ apply_lineage(look)
+ if i==0 and look[0]==1: set_skin(look,SKIN_SWATCHES[1])
  # Silhouette, facial structure and hair highlights for each portrait.
  var variants:Array=[
-  [[186,72,48,53,75,64,78,66,56,46,24],[180,59,46,56,62,64,69,57,51,48,26]],
+  [[186,72,48,53,75,64,78,66,56,46,24],[180,61,36,64,36,57,39,57,51,48,0]],
   [[179,62,43,51,66,64,75,57,53,49,21],[172,54,41,57,53,59,69,48,46,53,24]],
   [],[],
-  [[181,50,43,48,45,48,49,44,52,54,32],[178,52,43,55,43,51,50,42,49,56,30]],
+  [[181,50,43,48,45,48,49,44,52,54,32],[178,56,34,62,31,54,34,42,49,56,30]],
   [[193,74,63,59,81,73,83,72,59,45,18],[184,65,56,62,72,70,80,61,55,47,19]]]
  if variants[i]:
-  var values:Array=variants[i][draft.look[0]]
-  for j:int in range(10): draft.look[13+j]=values[j]
-  draft.look[25]=values[10]
-  draft.look[8]=[3,2,0,0,1,2][i]
-  draft.look[6]=[0,1,0,0,2,1][i]
+  var values:Array=variants[i][look[0]]
+  for j:int in range(10): look[13+j]=values[j]
+  look[25]=values[10]
+  look[8]=[3,2,0,0,1,2][i]
+  look[6]=[0,1,0,0,2,1][i]
  else:
-  for k:int in [6,8,20,21,22]: draft.look[k]=BASE_LOOK[k]
+  for k:int in [6,8,20,21,22]: look[k]=BASE_LOOK[k]
+  if i==3 and look[0]==1:
+   look[15]=34
+   look[16]=66
+   look[17]=30
+   look[19]=32
+ return look
 
+const PREVIEW_HEIGHT:float=preload("res://scripts/creator_front.gd").PREVIEW_HEIGHT
 const RULER:=Rect2(24,32,184,706)
 var ruler_drag:=false
 
 func ruler_value(y_pos:float)->void:
- draft.look[13]=clampi(roundi((738-y_pos)*175/576),150,205)
+ draft.look[13]=clampi(roundi((738-y_pos)*175/PREVIEW_HEIGHT),MIN_HEIGHT_CM,MAX_HEIGHT_CM)
 
 var dragging:=-1
 var bare_preview:=false
@@ -1126,7 +1642,9 @@ static func complexion(a:Array)->Color:
  return Color8(a[27],a[28],a[29])
 
 func lineage_changed()->void:
- var a:Array=draft.look
+ apply_lineage(draft.look)
+
+static func apply_lineage(a:Array)->void:
  var id:int=a[26]
  a[30]=[0,1,2,3,4,5][id]
  a[31]=1 if id==3 else 0
@@ -1137,6 +1655,7 @@ static func upgrade(a:Array)->Array:
  if a.size()==12: a.append(a[5])
  if a.size()==13: a.append([175,165,182][a[2]])
  while a.size()<BASE_LOOK.size(): a.append(BASE_LOOK[a.size()])
+ if a[CLOTHING]<0 or a[CLOTHING]>4: a[CLOTHING]=4
  if a[4]==11: a[4]=2 # Retired half ponytail.
  if legacy: set_skin(a,SKIN_SWATCHES[a[3]])
  return a
@@ -1146,26 +1665,82 @@ func remember()->void:
  previous_looks.append(draft.look.duplicate())
  if previous_looks.size()>64: previous_looks.pop_front()
 
+const CREATOR_CONTENT_TOP:=222
+
+static func feature_rect(tab:int,i:int)->Rect2:
+ if tab==2:
+  if i==0: return gallery(tab)
+  return Rect2(713,CREATOR_CONTENT_TOP+199+(i-1)*52,780,48)
+ var spacing:int=65 if tab==1 else 75
+ return Rect2(713,CREATOR_CONTENT_TOP+i*spacing,780,spacing-5)
+
 func slide_value(k:int,x_pos:float)->void:
  var lim:Array=LIMITS[k]
  draft.look[k]=roundi(lerpf(lim[0],lim[1],clampf((x_pos-959)/414,0,1)))
 
+const INITIAL_WEAPON_INDEX:=32
+
 func roll_look()->void:
  remember()
  for k:int in range(VALUES.size()):
+  if k==INITIAL_WEAPON_INDEX: continue
   if LIMITS.has(k):
    draft.look[k]=randi_range(LIMITS[k][0],LIMITS[k][1])
-  else: draft.look[k]=randi_range(0,VALUES[k].size()-1)
+  else: draft.look[k]=randi_range(0,choice_count(k)-1)
  lineage_changed()
  draft.look[12]=draft.look[5]
  if draft.look[0]==1: draft.look[10]=0
+ restore_visible_page()
  dragging=-1
 
 var page:=0
 var row:=0
 var typing:=false
 var select_name:=false
-var closeup:=false
+const PREVIEW_AREA:=Rect2(0,0,700,770)
+var preview_scale:float=1.
+var preview_foot:float=738.
+var preview_drag:bool=false
+var closeup:=false:
+ set(value):
+  closeup=value
+  preview_scale=1.
+  preview_foot=738.
+  preview_drag=false
+
+func custom_view()->bool:
+ return preview_scale!=1. or preview_foot!=738.
+
+func move_preview(factor:float,anchor:float,shift:float)->void:
+ var height:float=PREVIEW_HEIGHT*draft.look[13]/175.
+ var frontal:bool=draft.look[0]==1 and draft.look[10]==0
+ var limit:float=(.77*3120. if frontal else 2250.)/height
+ if closeup and not custom_view():
+  preview_scale=limit
+  preview_foot=622.+2580.*.77 if frontal else 2250.+(129. if draft.look[31] else 100.)
+ var previous:float=preview_scale
+ preview_scale=clampf(previous*factor,.7,limit)
+ var span:float=height*preview_scale
+ var target:float=anchor+(preview_foot-anchor)*preview_scale/previous+shift
+ preview_foot=clampf(target,minf(738.,span+90.),maxf(738.,span+170.))
+ if closeup and not custom_view(): closeup=false
+
+func preview_mouse(event:InputEvent)->bool:
+ if event is InputEventMouseMotion and preview_drag:
+  preview_drag=bool(event.button_mask&MOUSE_BUTTON_MASK_LEFT)
+  if preview_drag: move_preview(1.,0.,event.relative.y)
+  return true
+ if not event is InputEventMouseButton: return false
+ if event.button_index==MOUSE_BUTTON_LEFT: preview_drag=false
+ if not event.pressed or not PREVIEW_AREA.has_point(event.position): return false
+ if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  var steps:float=event.factor if event.factor>0 else 1.
+  move_preview(pow(1.14,steps if event.button_index==MOUSE_BUTTON_WHEEL_UP else -steps),event.position.y,0.)
+  return true
+ if event.button_index==MOUSE_BUTTON_LEFT and (closeup or custom_view() or not RULER.has_point(event.position)):
+  preview_drag=true
+  return true
+ return false
 var missing_name:=false
 
 func hero_name(id:int)->String:
@@ -1174,13 +1749,16 @@ func hero_name(id:int)->String:
 func edit_profile()->void:
  draft=profile.duplicate(true) if profile else {"label":"","look":BASE_LOOK.duplicate()}
  upgrade(draft.look)
+ draft.look[13]=clampi(draft.look[13],MIN_HEIGHT_CM,MAX_HEIGHT_CM)
  if not profile:
+  draft.look[CLOTHING]=0
   draft.look[0]=int(female)
-  apply_design(2+draft.look[0])
+  draft.look[INITIAL_WEAPON_INDEX]=-1
+  apply_design(2)
  baseline=draft.look.duplicate()
  previous_looks.clear()
  bare_preview=false
- mirror_preview=false
+ preview_direction=0
  dragging=-1
  panel="creator"
  boxes.clear()
@@ -1188,14 +1766,81 @@ func edit_profile()->void:
  row=0
  typing=false
  missing_name=false
- closeup=false
+ closeup=true
+
+const NAME_BACK:=Rect2(815,500,220,56)
+const NAME_SAVE:=Rect2(1100,500,300,56)
+const NAME_CHARS:="ABCDEFGHIJKLMNOPQRSTUVWXYZÑÁÉÍÓÚabcdefghijklmnopqrstuvwxyzñáéíóú0123456789 "
+var name_index:int=-1
+
+const UNDO_BUTTON:=Rect2(1124,55,116,50)
+const RESET_BUTTON:=Rect2(1248,55,136,50)
+const RANDOM_BUTTON:=Rect2(1392,55,102,50)
+const VIEW_BUTTON:=Rect2(85,780,150,56)
+const OUTFIT_BUTTON:=Rect2(245,780,170,56)
+const ROTATE_BUTTON:=Rect2(425,780,200,56)
+const PREVIOUS_BUTTON:=Rect2(713,756,180,56)
+const NEXT_BUTTON:=Rect2(1214,756,280,56)
+
+func arm_ready()->bool:
+ var arm:int=draft.look[INITIAL_WEAPON_INDEX]
+ return arm>=0 and arm<ARMS.size()
+
+func can_save_profile()->bool:
+ return arm_ready() and not draft.label.strip_edges().is_empty()
+
+func begin_name(pad:bool=false)->void:
+ if not arm_ready(): return
+ if page==1: bare_preview=false
+ typing=true
+ dragging=-1
+ ruler_drag=false
+ missing_name=false
+ select_name=not draft.label.is_empty()
+ name_index=0 if pad else -1
+
+func name_input(event:InputEvent)->void:
+ var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+ if click and navigate_creator(event.position): return
+ var pad:=event is InputEventJoypadButton
+ if event.is_action_pressed(&"ui_cancel") or (click and NAME_BACK.has_point(event.position)):
+  typing=false
+  if page==1: bare_preview=true
+  missing_name=false
+  select_name=false
+  return
+ if event.is_action_pressed(&"ui_text_submit") or (pad and event.is_action_pressed(&"ui_accept")) or (click and NAME_SAVE.has_point(event.position) and can_save_profile()):
+  commit_profile()
+  return
+ var letter:String=""
+ var erase:=event.is_action_pressed(&"ui_text_backspace",true)
+ if pad and event.pressed:
+  name_index=maxi(name_index,0)
+  if event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"ui_down"):
+   name_index=posmod(name_index+(1 if event.is_action_pressed(&"ui_down") else -1),NAME_CHARS.length())
+  elif event.is_action_pressed(&"ui_right"): letter=NAME_CHARS[name_index]
+  elif event.is_action_pressed(&"ui_left"): erase=true
+ elif event is InputEventKey and event.pressed:
+  name_index=-1
+  if event.is_action_pressed(&"ui_text_select_all"): select_name=true
+  elif event.unicode>=32 and not event.ctrl_pressed and not event.meta_pressed and not event.echo:
+   letter=String.chr(event.unicode)
+ if erase or not letter.is_empty():
+  if select_name: draft.label=""
+  select_name=false
+  if erase: draft.label=draft.label.left(-1)
+  elif draft.label.length()<16: draft.label+=letter
+  missing_name=false
 
 func commit_profile()->void:
+ if not typing or not arm_ready(): return
  draft.label=draft.label.strip_edges()
  if draft.label.is_empty():
   typing=true
   missing_name=true
   return
+ typing=false
+ select_name=false
  profile=draft.duplicate(true)
  female=profile.look[0]==1
  if hero!=0:
@@ -1205,48 +1850,136 @@ func commit_profile()->void:
  save_progress()
  notify("Perfil guardado  ·  "+profile.label)
 
+const FEMALE_TABS:=[0,6,5,1,3,2,7]
+const MALE_TABS:=[0,6,5,1,3,2,4,7]
+
+func creator_tabs()->Array:
+ return FEMALE_TABS if draft.look[0]==1 else MALE_TABS
+
+func restore_visible_page()->void:
+ if page not in creator_tabs(): select_page(2)
+ row=mini(row,creator_fields().size()-1)
+
+const STEP_LABELS:=["Estilo","Cuerpo","Cabello","Rostro","Barba","Piel","Linaje","Arma"]
+
+static func step_rect(index:int,count:int)->Rect2:
+ var spacing:float=780./count
+ return Rect2(713.+(index-.5)*spacing,137.,spacing,76.)
+
+func navigate_creator(point:Vector2)->bool:
+ var steps:Array=creator_tabs()
+ for i:int in range(steps.size()+1):
+  if not step_rect(i,steps.size()).has_point(point): continue
+  if i==steps.size():
+   if not typing: begin_name()
+  elif typing or page!=steps[i]:
+   missing_name=false
+   select_name=false
+   select_page(steps[i])
+  return true
+ return false
+
+func creator_step(delta:int,pad:bool=false)->void:
+ var steps:Array=creator_tabs()
+ var next:int=steps.find(page)+delta
+ if next<0:
+  pause_game()
+ elif next>=steps.size():
+  begin_name(pad)
+ else:
+  select_page(steps[next])
+
 func select_page(j:int)->void:
- page=posmod(j,PAGES.size())
+ var target:=posmod(j,PAGES.size())
+ if target not in creator_tabs(): target=2
+ if target==1 and (page!=1 or typing): bare_preview=true
+ elif page==1 and target!=1: bare_preview=false
+ page=target
  row=0
  dragging=-1
- closeup=page>=2
+ closeup=page not in [1,7]
  typing=false
 
+func selected_design()->int:
+ for i:int in range(DESIGN_NAMES.size()):
+  var dye:int=FEMALE_DYES[i] if draft.look[0]==1 else DESIGNS[i][1]
+  if draft.look[4]==DESIGNS[i][0] and draft.look[5]==dye and draft.look[26]==STYLE_LINEAGE[i]:
+   return i
+ return -1
+
 func adjust_feature(step:int)->void:
- var k:int=FIELDS[page][row]
+ if page==0 and creator_fields()[row]==4:
+  apply_design(posmod(maxi(0,selected_design())+step,DESIGN_NAMES.size()))
+  return
+ var k:int=creator_fields()[row]
  remember()
  if LIMITS.has(k):
   draft.look[k]=clampi(draft.look[k]+step,LIMITS[k][0],LIMITS[k][1])
   return
- draft.look[k]=posmod(draft.look[k]+step,VALUES[k].size())
+ if k==INITIAL_WEAPON_INDEX:
+  var position:int=ARM_ORDER.find(draft.look[k])
+  if position<0 and step<0: position=0
+  draft.look[k]=ARM_ORDER[posmod(position+step,ARM_ORDER.size())]
+  return
+ if k in CUSTOM_DYES and draft.look[k]<0:
+  draft.look[k]=0 if step>0 else choice_count(k)-1
+  return
+ if k==CLOTHING and draft.look[k]==4:
+  draft.look[k]=0 if step>0 else 3
+ else:
+  draft.look[k]=posmod(draft.look[k]+step,choice_count(k))
+ if k==CLOTHING:
+  bare_preview=false
+  closeup=false
  if k==0:
-  apply_design(2+draft.look[0],false)
+  apply_design(2,false)
  if k==26: lineage_changed()
  if k==3: set_skin(draft.look,SKIN_SWATCHES[draft.look[3]])
 
-static func gallery(tab:int)->Rect2:
- if tab==0: return Rect2(713,596,780,126)
- return Rect2(713,456,780,266) if tab==4 else Rect2(713,572,780,150)
+static func gallery(tab:int,with_clothing:bool=false)->Rect2:
+ if tab==2: return Rect2(713,CREATOR_CONTENT_TOP,780,194)
+ if tab==0: return Rect2(713,CREATOR_CONTENT_TOP+(158 if with_clothing else 92),780,364)
+ return Rect2(713,CREATOR_CONTENT_TOP+186,780,266) if tab==4 else Rect2(713,572,780,150)
 
 static func gallery_count(tab:int)->int:
  return DESIGN_NAMES.size() if tab==0 else VALUES[4 if tab==2 else 10].size()
 
-static func gallery_cell(tab:int,i:int)->Rect2:
- var area:=gallery(tab)
- var h:=area.size.y/(1 if tab==0 else 2)
+static func gallery_cell(tab:int,i:int,with_clothing:bool=false)->Rect2:
+ var area:=gallery(tab,with_clothing)
+ if tab==0: return Rect2(area.position+Vector2(260*(i%3),182*(i/3)),Vector2(256,177))
+ var h:=area.size.y/2
  var w:=area.size.x/mini(6,gallery_count(tab)-6*(i/6))
  return Rect2(area.position+Vector2(w*(i%6),h*(i/6)),Vector2(w-4,h-5))
 
 static func skin_chip(tab:int)->Rect2:
- if tab==0: return Rect2(1300,493,191,70)
+ if tab==5: return Rect2(1300,feature_rect(tab,0).position.y,191,70)
  return Rect2()
 
 func creator_input(event:InputEvent)->void:
+ if dragging<0 and preview_mouse(event):
+  get_viewport().set_input_as_handled()
+  return
  var stage:=get_node("Stage")
+ if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not typing:
+  var point:Vector2=event.position
+  if VIEW_BUTTON.has_point(point) or OUTFIT_BUTTON.has_point(point) or ROTATE_BUTTON.has_point(point):
+   dragging=-1
+   ruler_drag=false
+   if VIEW_BUTTON.has_point(point): closeup=not closeup
+   elif OUTFIT_BUTTON.has_point(point): bare_preview=not bare_preview
+   else: rotate_preview()
+   get_viewport().set_input_as_handled()
+   return
  if stage.skin_dialog:
-  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+  if event.is_action_pressed(&"ui_cancel"):
    stage.close_skin_dialog(false)
    get_viewport().set_input_as_handled()
+  elif stage.color_navigation(event):
+   get_viewport().set_input_as_handled()
+  return
+ if event.is_action_pressed(&"creator_color") and creator_fields()[row] in CUSTOM_DYES:
+  stage.open_skin_dialog(creator_fields()[row])
+  get_viewport().set_input_as_handled()
   return
  upgrade(draft.look)
  if event is InputEventMouseMotion and dragging>=0:
@@ -1261,48 +1994,57 @@ func creator_input(event:InputEvent)->void:
   ruler_drag=false
   if not event.pressed: return
   var p:Vector2=event.position
+  if navigate_creator(p): return
   if skin_chip(page).has_point(p):
    typing=false
    select_name=false
    stage.open_skin_dialog()
    get_viewport().set_input_as_handled()
    return
-  typing=Rect2(713,121,781,54).has_point(p)
-  select_name=false
-  if typing: return
-  if not closeup and RULER.has_point(p):
+  if not closeup and not custom_view() and RULER.has_point(p):
    remember()
    dragging=13
    ruler_drag=true
    ruler_value(p.y)
    return
-  if Rect2(206,844,300,48).has_point(p): mirror_preview=not mirror_preview
-  if page in [0,2,4] and gallery(page).has_point(p):
+  if page in [0,2,4] and gallery(page,draft.look[0]==1).has_point(p):
    for i:int in range(gallery_count(page)):
-    if not gallery_cell(page,i).has_point(p): continue
-    if page==0: apply_design(i)
+    if not gallery_cell(page,i,draft.look[0]==1).has_point(p): continue
+    if page!=0: row=0
+    if page==0:
+     row=creator_fields().find(4)
+     apply_design(i)
     else:
      remember()
      draft.look[4 if page==2 else 10]=i
     return
-  if Rect2(85,780,360,56).has_point(p): closeup=p.x>=265
-  if Rect2(455,780,170,56).has_point(p): bare_preview=not bare_preview; closeup=false
-  if Rect2(713,196,780,56).has_point(p): select_page(int((p.x-713)*7/780))
-  if Rect2(713,756,155,56).has_point(p): pause_game()
-  if Rect2(880,756,155,56).has_point(p): roll_look()
-  if Rect2(1047,756,155,56).has_point(p):
+   return
+  if PREVIOUS_BUTTON.has_point(p):
+   creator_step(-1)
+   return
+  if RANDOM_BUTTON.has_point(p): roll_look()
+  if UNDO_BUTTON.has_point(p):
    if previous_looks: draft.look=previous_looks.pop_back()
-  if Rect2(1214,756,280,56).has_point(p): commit_profile()
-  if Rect2(1340,55,154,50).has_point(p):
+   restore_visible_page()
+  if NEXT_BUTTON.has_point(p):
+   creator_step(1)
+   return
+  if RESET_BUTTON.has_point(p):
    remember()
    draft.look=baseline.duplicate()
-  for i:int in range(FIELDS[page].size()):
-   if Rect2(713,270+i*75,780,70).has_point(p):
+   restore_visible_page()
+  for i:int in range(creator_fields().size()):
+   if page==0 and creator_fields()[i]==4: continue
+   if feature_rect(page,i).has_point(p):
     row=i
-    var k:int=FIELDS[page][i]
+    var k:int=creator_fields()[i]
     if k in PALETTES:
-     var j:=roundi((p.x-965)/48)
-     if j>=0 and j<VALUES[k].size():
+     if k in CUSTOM_DYES and dye_button(feature_rect(page,i).get_center().y).has_point(p):
+      stage.open_skin_dialog(k)
+      get_viewport().set_input_as_handled()
+      return
+     var j:=roundi((p.x-DYE_START)/DYE_STEP) if k in CUSTOM_DYES else roundi((p.x-965)/48)
+     if j>=0 and j<choice_count(k):
       remember()
       draft.look[k]=j
       if k==3: set_skin(draft.look,SKIN_SWATCHES[j])
@@ -1316,31 +2058,16 @@ func creator_input(event:InputEvent)->void:
  if not event is InputEventKey or not event.pressed: return
  var key:int=event.keycode
  if event.echo and key not in [KEY_BACKSPACE,KEY_LEFT,KEY_RIGHT]: return
- if typing:
-  if key in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE,KEY_TAB]: typing=false; select_name=false
-  elif key==KEY_A and (event.ctrl_pressed or event.meta_pressed): select_name=true
-  elif key==KEY_BACKSPACE:
-   draft.label="" if select_name else draft.label.left(-1)
-   select_name=false
-  elif event.unicode>=32 and not event.ctrl_pressed and not event.meta_pressed:
-   if select_name: draft.label=""
-   select_name=false
-   if draft.label.length()<16: draft.label+=String.chr(event.unicode)
-  missing_name=false
-  return
  match key:
-  KEY_N:
-   typing=true
-   select_name=true
   KEY_ESCAPE: pause_game()
-  KEY_Q: select_page(page-1)
-  KEY_E,KEY_TAB: select_page(page+1)
-  KEY_UP,KEY_DOWN: row=posmod(row+(1 if key==KEY_DOWN else -1),FIELDS[page].size())
+  KEY_Q: creator_step(-1)
+  KEY_E,KEY_TAB: creator_step(1)
+  KEY_UP,KEY_DOWN: row=posmod(row+(1 if key==KEY_DOWN else -1),creator_fields().size())
   KEY_A,KEY_LEFT: adjust_feature(-1)
   KEY_D,KEY_RIGHT: adjust_feature(1)
-  KEY_R: mirror_preview=not mirror_preview
   KEY_Z:
    if event.ctrl_pressed or event.meta_pressed:
     if previous_looks: draft.look=previous_looks.pop_back()
+    restore_visible_page()
    else: closeup=not closeup
-  KEY_ENTER,KEY_KP_ENTER: commit_profile()
+  KEY_ENTER,KEY_KP_ENTER: creator_step(1)

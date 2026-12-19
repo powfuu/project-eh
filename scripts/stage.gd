@@ -1,9 +1,10 @@
 extends Node2D
 const Game=preload("res://scripts/game.gd")
+const TravelClothes:=preload("res://scripts/travel_clothes.gd")
 
 const GOLD:=Color("dbbf90")
 const WHITE:=Color("efece3")
-const INK:=Color("080e1ad9")
+const INK:=Color("000000d9")
 const AQUA:=Color("a5d9d4")
 const ART:=["","","","","","","","cel2","cel3","cel4","deflect","","","limbs","","","","","caravan","regalia","armory","","","hd2","hd3","hd4","cayn_plate","cayn_plain","cayn_f","origins","choices"]
 const CELS:=[
@@ -30,17 +31,37 @@ var clock:=0.0
 var u:=100.0
 var center:=Vector2.ZERO
 var glow:Texture2D
+var stage_ink:=ShaderMaterial.new()
 
+
+const CreatorPortrait:=preload("res://scripts/creator_front.gd")
+var fitting_front:=CreatorPortrait.new()
+var hud_face:=CreatorPortrait.new()
+var front:=CreatorPortrait.new()
+var preview_mount:=Node2D.new()
 
 func _ready()->void:
  tracks.resize(16)
- var ink:=ShaderMaterial.new()
+ var ink:=stage_ink
  ink.shader=preload("res://scripts/tinta.gdshader")
  ink.set_shader_parameter("paving_art",preload("res://art/chapel_paving.png"))
  material=ink
  chapel.name="ChapelLayers"
  add_child(chapel)
  chapel.build(CHAPEL,ink)
+ add_child(fitting_front)
+ fitting_front.name="RetratoEquipo"
+ var frame:=Control.new()
+ frame.name="PreviewFrame"
+ frame.size=Game.PREVIEW_AREA.size
+ frame.clip_contents=true
+ frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ add_child(frame)
+ preview_mount.name="PreviewMount"
+ frame.add_child(preview_mount)
+ preview_mount.add_child(front)
+ add_child(hud_face)
+ hud_face.name="RetratoHUD"
  serif.font_names=PackedStringArray(["Georgia","Times New Roman","DejaVu Serif"])
  for id:String in ART:
   if id.is_empty():
@@ -79,15 +100,136 @@ func _ready()->void:
 
 @onready var vitals:=game.vitals
 
+var frontal_marks:Dictionary={}
+var frontal_horns:Dictionary={}
+
+# Cheek positions in the same local coordinates as the other facial marks.
+const FRECKLES:=[
+ Vector4(-5,12,.57,.45),Vector4(-1,15,.84,.59),Vector4(4,11,.48,.42),
+ Vector4(8,14,.62,.56),Vector4(11,12,.40,.34),Vector4(3,17,.51,.47),
+ Vector4(-3,19,.65,.53),Vector4(6,20,.78,.62),Vector4(10,18,.44,.49),
+ Vector4(14,16,.63,.47),Vector4(16,13,.42,.29),Vector4(12,21,.51,.37),
+ Vector4(1,23,.46,.39),Vector4(7,25,.51,.32),Vector4(-6,16,.40,.32),
+ Vector4(17,18,.37,.31),Vector4(5,14,.36,.33),Vector4(-2,11,.38,.35)]
+
+static func freckle_mask()->Image:
+ var result:=Image.create(288,320,false,Image.FORMAT_RGBA8)
+ for spot:Vector4 in FRECKLES:
+  var center:Vector2=(Vector2(spot.x,spot.y)+Vector2(44,35))*4.
+  for y:int in range(int(center.y)-5,int(center.y)+6):
+   for x:int in range(int(center.x)-5,int(center.x)+6):
+    var distance:=Vector2(x+.5,y+.5).distance_to(center)*.25
+    var strength:=spot.w*(1.-smoothstep(spot.z*.36,spot.z+.24,distance))
+    if strength>0.: result.set_pixel(x,y,Color(WHITE,strength))
+ return result
+
+func front_details(a:Array,portrait:CreatorPortrait)->void:
+ var mark:int=a[9]
+ if mark:
+  if mark==6 and not frontal_marks.has(mark):
+   frontal_marks[mark]=ImageTexture.create_from_image(freckle_mask())
+  if not frontal_marks.has(mark):
+   var mask:=Image.create(144,160,false,Image.FORMAT_RGBA8)
+   for y:int in range(160):
+    for x:int in range(144):
+     var d:=Vector2(x,y)*.5-Vector2(44,35)
+     var opacity:=0.0
+     if mark<4:
+      var sy:=d.y+22 if mark==1 else d.y-9
+      var sx:=d.x+sy*.49
+      if mark==3: sx=minf(absf(sx),absf(sx+6))
+      if sy>0 and sy<21: opacity=maxf(0,1-absf(sx))*sin(sy*PI/21)
+     elif d.y>6: opacity=mark_strength(mark,d)*smoothstep(6,11,d.y)*(1-smoothstep(31,40,d.y))
+     if opacity>0: mask.set_pixel(x,y,Color(Color.WHITE,opacity))
+   frontal_marks[mark]=ImageTexture.create_from_image(mask)
+  portrait.ink.set_shader_parameter("mark_mask",frontal_marks[mark])
+ if a[31]:
+  var key:=Vector2i(a[31],int(a[4] in [8,9]))
+  if not frontal_horns.has(key):
+   var layer:=Image.create(720,600,false,Image.FORMAT_RGBA8)
+   var traits:=a.duplicate()
+   traits[30]=0
+   draw_traits(layer,Vector2i(270,220),traits,2.,false,true)
+   # Crop around the root at (404,320), retaining both the tip and contact shadow.
+   layer=layer.get_region(Rect2i(180,40,312,360))
+   layer.fix_alpha_edges()
+   frontal_horns[key]=ImageTexture.create_from_image(layer)
+  for horn:Sprite2D in portrait.horns: horn.texture=frontal_horns[key]
+
+var preview_side:int=0
+
+const TAB_SECONDS:=.32
+var tab_origin:float=0.
+var tab_target:float=-1.
+var tab_x:float=0.
+var tab_progress:float=1.
+
+func advance_tab(dt:float)->void:
+ var steps:Array=game.creator_tabs()
+ var index:int=steps.size() if game.typing else steps.find(game.page)
+ var destination:float=Game.step_rect(index,steps.size()).get_center().x
+ if tab_target<0.:
+  tab_origin=destination
+  tab_target=destination
+  tab_progress=1.
+ elif destination!=tab_target:
+  tab_origin=tab_x
+  tab_target=destination
+  tab_progress=0.
+ tab_progress=minf(1.,tab_progress+dt/TAB_SECONDS)
+ tab_x=lerpf(tab_origin,tab_target,smoothstep(0.,1.,tab_progress))
+
+func reveal_tab()->void:
+ if tab_progress<1.:
+  veil(Rect2(713,264,780,430),.65*(1.-smoothstep(0.,1.,tab_progress)),48.)
+
 func _process(dt:float)->void:
  clock+=dt
+ var frontal:bool=game.panel=="creator" and game.draft.look[0]==1 and game.draft.look[10]==0
+ if game.panel=="creator":
+  preview_side=game.preview_direction
+  if not frontal and preview_side==0: preview_side=1
+  advance_tab(dt)
+ else:
+  tab_target=-1.
+ if frontal:
+  if game.draft.look!=front.last: front_details(game.draft.look,front)
+  var direction:int=preview_side
+  if direction!=0 and (front.direction!=direction or front.last!=game.draft.look or not front.visible):
+   front.set_profile(face_layer(Vector3i(1,0,0),game.draft.look,direction))
+  front.present(game.draft.look,game.closeup and not game.custom_view(),Game.VALUES,direction,game.bare_preview)
+  preview_mount.scale=Vector2.ONE*game.preview_scale
+  preview_mount.position=Vector2(350,game.preview_foot)-Vector2(350,738)*game.preview_scale
+ else:
+  if front.visible: front.hide()
+ if game.hero==0 and game.female and not game.profile.is_empty() and game.panel in ["inventory","shop"]:
+  var traits:Array=appearance()
+  if fitting_front.last!=traits:
+   front_details(traits,fitting_front)
+   fitting_front.present(traits,false,Game.VALUES)
+   var ratio:float=626./CreatorPortrait.PREVIEW_HEIGHT
+   fitting_front.scale*=ratio
+   fitting_front.position=Vector2(364,752)+(fitting_front.position-Vector2(350,738))*ratio
+  fitting_front.show()
+ elif fitting_front.visible:
+  fitting_front.hide()
+ if game.panel=="" and game.hero==0 and game.female:
+  var look:Array=appearance()
+  if hud_face.last!=look:
+   front_details(look,hud_face)
+   hud_face.present(look,true,Game.VALUES)
+   hud_face.scale=Vector2.ONE*.11*Vector2(2222,3333)/hud_face.texture.get_size()
+  if not hud_face.visible: hud_face.show()
+ elif hud_face.visible:
+  hud_face.hide()
  if game.panel=="": vitals.advance(dt,float(game.life)/game.max_life,game.energy/100.0)
  queue_redraw()
 
 func pos(x:float,y:float)->Vector2:
  return center+Vector2(x,-y)*u
 
-const STROKE:=Color("d9d4c457")
+const UI_ACCENT:=Color("e6e5e2")
+const STROKE:=Color("ffffff38")
 
 # Feather the perimeter in both axes while keeping the text area dark.
 func veil(r:Rect2,opacity:float=0.86,fade:float=80.0)->void:
@@ -95,7 +237,7 @@ func veil(r:Rect2,opacity:float=0.86,fade:float=80.0)->void:
  var y:float=minf(r.size.y*0.32,fade)
  var xs:=[r.position.x-x,r.position.x,r.end.x,r.end.x+x]
  var ys:=[r.position.y-y,r.position.y,r.end.y,r.end.y+y]
- var dark:=Color(0.012,0.015,0.021,opacity)
+ var dark:=Color(0,0,0,opacity)
  for i:int in range(3):
   for j:int in range(3):
    var points:=PackedVector2Array()
@@ -108,14 +250,14 @@ func veil(r:Rect2,opacity:float=0.86,fade:float=80.0)->void:
    draw_polygon(points,colors)
 
 func eclipse(at:Vector2,r:float)->void:
- shine(at,r*3.2,Color("ffdba33e"))
- draw_circle(at,r,Color("07070a"))
- draw_arc(at,r,0,TAU,56,GOLD,1.3,true)
+ shine(at,r*3.2,Color("ffffff26"))
+ draw_circle(at,r,Color("000000aa"))
+ draw_arc(at,r,0,TAU,56,UI_ACCENT,1.3,true)
  draw_arc(at,r+3.0,PI*1.04,PI*1.96,32,Color(PEARL,0.68),1,true)
  for side:int in [-1,1]:
   var tip:=at+Vector2(0,side*(r+5))
   diamond(tip,3,PEARL)
-  draw_line(tip,tip+Vector2(0,side*r*0.64),GOLD,1,true)
+  draw_line(tip,tip+Vector2(0,side*r*0.64),UI_ACCENT,1,true)
 
 func focus_mark(at:Vector2,side:int)->void:
  var d:=Vector2(side,0)
@@ -123,18 +265,8 @@ func focus_mark(at:Vector2,side:int)->void:
  for h:int in [-1,1]:
   var wing:=at-d*12+Vector2(0,h*7)
   draw_colored_polygon(PackedVector2Array([wing,tip,at-d*3+Vector2(0,h*3)]),PEARL)
- diamond(at-d*6,3,GOLD)
- shine(at,17,Color("fff0bc47"))
-
-func underline(r:Rect2,active:bool)->void:
- var hot:=r.has_point(get_viewport().get_mouse_position())
- if not active and not hot: return
- var p:=Vector2(r.get_center().x,r.end.y-3)
- rule(p,r.size.x*0.9,GOLD if active else STROKE)
- if active: diamond(p,4,PEARL)
- draw_set_transform(r.get_center(),0,Vector2(r.size.x/r.size.y,1))
- shine(Vector2.ZERO,r.size.y*0.78,Color("f4dbae30" if active else "f4dbae17"))
- draw_set_transform(Vector2.ZERO)
+ diamond(at-d*6,3,UI_ACCENT)
+ shine(at,17,Color("ffffff38"))
 
 func box(r:Rect2,c:Color,edge:Color=Color.TRANSPARENT)->void:
  draw_rect(r,c)
@@ -179,8 +311,6 @@ const SUN_COLORS:=[Color("526299"),Color("67729c"),Color("ffcca9"),Color("f7f4ef
 var daylight:Color=Color.WHITE
 var dusk:float=0.0
 var shadow_shift:float=0.0
-var shown_minute:int=-1
-var hour_label:String=""
 
 func update_sun()->void:
  var minutes:float=game.day_minutes()
@@ -191,9 +321,6 @@ func update_sun()->void:
    break
  dusk=1.0-smoothstep(0.43,0.95,daylight.g)
  shadow_shift=54.0*cos(PI*clampf((hour-5.0)/15.0,0.0,1.0))*(1.0-dusk)
- if shown_minute!=int(minutes):
-  shown_minute=int(minutes)
-  hour_label="%02d:%02d"%[floori(hour),shown_minute%60]
 
 func shadow(p:Vector2)->void:
  for light:Vector2 in chapel.LIGHTS:
@@ -212,10 +339,15 @@ func _draw()->void:
  u=game.unit
  var shake:=game.remaining("shake")*21
  center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
- environment()
- if game.panel=="map":
+ # The chapel shader also matches the atlas texture dimensions.
+ var mapping:bool=game.panel=="map"
+ if chapel.visible==mapping:
+  chapel.visible=not mapping
+  material=null if mapping else stage_ink
+ if mapping:
   world_plan()
   return
+ environment()
  if game.panel=="creator":
   draw_creator()
   return
@@ -708,11 +840,11 @@ func speaker_prompt()->void:
  var p:=pos(x,0)-Vector2(0,maxf(height,SIZE[g.hero])*u+58)
  var w:=serif.get_string_size(label,0,-1,21).x
  var start:=p-Vector2(w*0.5,0)
- draw_string_outline(serif,start,label,0,-1,21,3,Color("110f10ae"))
+ draw_string_outline(serif,start,label,0,-1,21,3,Color("000000ae"))
  draw_string(serif,start,label,0,-1,21,PEARL)
  var key:=p+Vector2(-28,21)
- draw_polyline(PackedVector2Array([key+Vector2(-6,-9),key+Vector2(-10,-9),key+Vector2(-10,9),key+Vector2(-6,9)]),GOLD,1,true)
- draw_polyline(PackedVector2Array([key+Vector2(6,-9),key+Vector2(10,-9),key+Vector2(10,9),key+Vector2(6,9)]),GOLD,1,true)
+ draw_polyline(PackedVector2Array([key+Vector2(-6,-9),key+Vector2(-10,-9),key+Vector2(-10,9),key+Vector2(-6,9)]),UI_ACCENT,1,true)
+ draw_polyline(PackedVector2Array([key+Vector2(6,-9),key+Vector2(10,-9),key+Vector2(10,9),key+Vector2(6,9)]),UI_ACCENT,1,true)
  middle("E",key+Vector2(0,5),14,PEARL)
  txt(action,key+Vector2(17,5),14,WHITE)
 
@@ -969,7 +1101,7 @@ func effects()->void:
   middle(o.text,loc+Vector2(1,3),size,Color(INK,fade),true)
   middle(o.text,loc,size,Color(GOLD if heavy else o.color,fade),true)
 
-const BRASS:=Color("c9b88c80")
+const BRASS:=Color("ffffff48")
 const BLOOD:=Color("af3942")
 const JADE:=Color("739b86")
 
@@ -981,11 +1113,11 @@ func rule(p:Vector2,length:float,col:Color)->void:
 func gauge(r:Rect2,fill:float,tone:Color,trail:float=-1.0,focused:bool=false)->void:
  var ratio:float=clampf(fill,0.0,1.0)
  var length:float=r.size.x*ratio
- draw_rect(r.grow(1),Color("070608dd"))
+ draw_rect(r.grow(1),Color("000000ad"))
  if trail<0.0:
   if length>0.0: draw_rect(Rect2(r.position,Vector2(length,r.size.y)),tone)
   return
- var rim:=Color(GOLD,0.86 if focused else 0.4)
+ var rim:=Color(UI_ACCENT,0.86 if focused else 0.4)
  draw_rect(r.grow(1.5),rim,false,1.0)
  var delayed:float=r.size.x*clampf(trail,ratio,1.0)
  if delayed>length:
@@ -1000,28 +1132,28 @@ func gauge(r:Rect2,fill:float,tone:Color,trail:float=-1.0,focused:bool=false)->v
   draw_line(notch,notch+Vector2(0,3),INK,1.0,true)
  for side:int in [-1,1]:
   var point:=r.get_center()+Vector2(side*(r.size.x*0.5+5),0)
-  if focused: shine(point,14,Color(GOLD,0.42+0.12*sin(clock*4)))
-  diamond(point,5 if focused else 4,GOLD)
+  if focused: shine(point,14,Color(UI_ACCENT,0.42+0.12*sin(clock*4)))
+  diamond(point,5 if focused else 4,UI_ACCENT)
   diamond(point,2,WHITE if focused else INK)
 
 func marker(p:Vector2,kind:String,k:float=1.0)->void:
- draw_circle(p,8*k,Color("08080af2"))
+ draw_circle(p,8*k,Color("000000bc"))
  match kind:
   "player":
    var d:=Vector2(game.side,0)*k
    var normal:=Vector2(0,7)*k
-   shine(p,21*k,Color("a7eaff77"))
-   draw_colored_polygon(PackedVector2Array([p+d*10,p-d*7+normal,p-d*4,p-d*7-normal]),AQUA)
+   shine(p,21*k,Color("ffffff66"))
+   draw_colored_polygon(PackedVector2Array([p+d*10,p-d*7+normal,p-d*4,p-d*7-normal]),PEARL)
   "merchant":
-   draw_arc(p,7*k,0,TAU,32,GOLD,1.5,true)
-   diamond(p,5*k,GOLD)
+   draw_arc(p,7*k,0,TAU,32,UI_ACCENT,1.5,true)
+   diamond(p,5*k,UI_ACCENT)
   "rival":
    for i:int in [-1,1]:
     var v:=Vector2(4*i,5)*k
     draw_line(p-v,p+v,Color("f38379"),2*k,true)
   "pin":
-   draw_line(p,p-Vector2(0,14*k),GOLD,1.5,true)
-   diamond(p-Vector2(0,15*k),7*k,GOLD)
+   draw_line(p,p-Vector2(0,14*k),UI_ACCENT,1.5,true)
+   diamond(p-Vector2(0,15*k),7*k,UI_ACCENT)
   "resident":
    diamond(p,6*k,WHITE)
 
@@ -1031,12 +1163,12 @@ func minimap()->void:
  var a:=g.atlas
  var limits:=a.bounds()
  var reach:=minf(16.0,(limits.y-limits.x)*0.5)
- var mid:=clampf(g.x,limits.x+reach,limits.y-reach)
+ var mid:float=g.x
  var unit:=172.0/reach
  var c:=Vector2(800,51)
  var origin:=c.x-mid*unit
- rule(c+Vector2.DOWN,406,Color("060709a0"))
- rule(c,406,Color("eae2ccdf"))
+ rule(c+Vector2.DOWN,406,Color("000000a0"))
+ rule(c,406,Color("ffffffcc"))
  for side:int in [-1,1]:
   middle("O" if side<0 else "E",c+Vector2(side*207,5),16,PEARL if side==g.side else SILVER,true)
  for area:Array in Game.Atlas.REGIONS[a.region].areas:
@@ -1047,7 +1179,7 @@ func minimap()->void:
   var dx:float=(Game.PEOPLE[i]-mid)*unit
   if absf(dx)>173: continue
   var point:=c+Vector2(dx,-10)
-  diamond(point,5,Color("241f1dbb"))
+  diamond(point,5,Color("000000bb"))
   diamond(point,3.4,PEARL)
  for enemy:Dictionary in g.foes:
   var dx:float=(enemy.x-mid)*unit
@@ -1056,20 +1188,20 @@ func minimap()->void:
   draw_polyline(PackedVector2Array([point+Vector2(-4,3),point+Vector2(0,-2),point+Vector2(4,3)]),Color("ef897c"),2,true)
  var shop:=Vector2(origin+Game.MERCHANT*unit,40)
  if absf(shop.x-c.x)<=173:
-  draw_arc(shop,6,0,TAU,28,GOLD,1.3,true)
-  diamond(shop,3,GOLD)
- var here:=Vector2(origin+g.x*unit,c.y)
+  draw_arc(shop,6,0,TAU,28,UI_ACCENT,1.3,true)
+  diamond(shop,3,UI_ACCENT)
+ var here:=c
  var dir:=Vector2.RIGHT*g.side
  var arrow:=PackedVector2Array([here+dir*8,here-dir*6+Vector2(0,5),here-dir*3,here-dir*6-Vector2(0,5)])
- draw_colored_polygon(arrow,AQUA)
- draw_polyline(PackedVector2Array([arrow[0],arrow[1],arrow[2],arrow[3],arrow[0]]),Color("101819"),1,true)
+ draw_colored_polygon(arrow,PEARL)
+ draw_polyline(PackedVector2Array([arrow[0],arrow[1],arrow[2],arrow[3],arrow[0]]),Color("000000"),1,true)
  if a.pins.has(a.region):
   var target:float=a.pins[a.region]
   var pin:=Vector2(clampf(origin+target*unit,628,972),23)
-  diamond(pin,6,GOLD)
-  draw_line(pin+Vector2.DOWN*6,Vector2(pin.x,48),Color(GOLD,0.64),1)
+  diamond(pin,6,UI_ACCENT)
+  draw_line(pin+Vector2.DOWN*6,Vector2(pin.x,48),Color(UI_ACCENT,0.64),1)
   var distance:=absf(target-g.x)
-  if distance>Game.Atlas.ARRIVAL_RADIUS: middle("%.1f m"%distance,Vector2(800,87),16,GOLD,true)
+  if distance>Game.Atlas.ARRIVAL_RADIUS: middle("%.1f m"%distance,Vector2(800,87),16,UI_ACCENT,true)
 
 const REFUGE_PLATE:=preload("res://art/AtlasRefugio.png")
 const PATH_Y:=[530.0,533.0,526.0,518.0,521.0,523.0,525.0,520.0,515.0,510.0,512.0,521.0,523.0,528.0,538.0,533.0]
@@ -1086,7 +1218,7 @@ func atlas_point(x:float)->Vector2:
 func atlas_caption(label:String,p:Vector2,size:int,tone:Color)->void:
  var width:=serif.get_string_size(label,0,-1,size).x
  var start:=Vector2(clampf(p.x-width/2,24,1576-width),p.y)
- draw_string_outline(serif,start,label,0,-1,size,5,Color("090806da"))
+ draw_string_outline(serif,start,label,0,-1,size,5,Color("000000da"))
  draw_string(serif,start,label,0,-1,size,tone)
 
 func world_plan()->void:
@@ -1094,15 +1226,25 @@ func world_plan()->void:
  var a:=g.atlas
  var plan:=Game.Atlas.PLAN
  var region:Dictionary=Game.Atlas.REGIONS[a.region]
- var mouse:=get_viewport().get_mouse_position()
+ var offset:=g.atlas_offset()
+ draw_set_transform(offset)
+ var mouse:=get_viewport().get_mouse_position()-offset
  var magnification:=a.zoom*Game.Atlas.PLATE_SCALE
  var origin:=Vector2(a.screen_x(a.bounds().x)-180*magnification,520*(1-magnification))
- draw_texture_rect(REFUGE_PLATE,Rect2(origin,FULL.size*magnification),false)
- wash(Rect2(0,0,1600,200),Color("080808f5"),Color("08080800"))
- wash(Rect2(0,580,1600,320),Color("08080800"),Color("080808fa"))
+ var frame:=Rect2(-offset,FULL.size+offset*2.0)
+ var plate:=Rect2(origin,FULL.size*magnification)
+ # Extend the outermost painted pixels under the vignette beyond 16:9.
+ var source:=Rect2((frame.position-origin)/plate.size,frame.size/plate.size)
+ draw_texture_rect_region(REFUGE_PLATE,frame,Rect2(source.position*REFUGE_PLATE.get_size(),source.size*REFUGE_PLATE.get_size()),Color.WHITE,false,false)
+ wash(Rect2(frame.position,Vector2(frame.size.x,200+offset.y)),Color.BLACK,Color("00000000"))
+ wash(Rect2(frame.position.x,580,frame.size.x,320+offset.y),Color("00000000"),Color.BLACK)
+ if offset.x>0:
+  var edge:=Vector2(offset.x+64,frame.size.y)
+  wash(Rect2(frame.position,edge),Color.BLACK,Color("00000000"),false)
+  wash(Rect2(Vector2(1536,frame.position.y),edge),Color("00000000"),Color.BLACK,false)
  rule(Vector2(478,91),360,STROKE)
  rule(Vector2(1122,91),360,STROKE)
- middle("A T L A S    /    V I G I L I A",Vector2(800,52),14,GOLD)
+ middle("A T L A S    /    V I G I L I A",Vector2(800,52),14,UI_ACCENT)
  atlas_caption(region.name,Vector2(800,111),49,PEARL)
  txt("× %.1f"%a.zoom,Vector2(80,84),16,SILVER)
  txt("M  /  Esc     Cerrar",Vector2(1260,84),16,SILVER,2,260)
@@ -1112,10 +1254,10 @@ func world_plan()->void:
   if right-left<155: continue
   var x:float=(left+right)*0.5
   var active:bool=g.x>=area[0] and g.x<area[1]+(0.01 if area[1]==a.bounds().y else 0.0)
-  atlas_caption(area[2],Vector2(x,679),26,GOLD if active else PEARL)
+  atlas_caption(area[2],Vector2(x,679),26,UI_ACCENT if active else PEARL)
   if active:
-   rule(Vector2(x,700),164,GOLD)
-   diamond(Vector2(x,699),5,GOLD)
+   rule(Vector2(x,700),164,UI_ACCENT)
+   diamond(Vector2(x,699),5,UI_ACCENT)
  var sites:Array[Array]=[]
  for i:int in range(Game.PEOPLE.size()):
   if i==g.hero and i!=0: continue
@@ -1136,10 +1278,10 @@ func world_plan()->void:
    hovered=site[2]
    cursor=foot
   if site[3]!=0:
-   draw_line(foot,point,Color("251b14bd"),2,true)
-   draw_line(foot,point,Color("f4d9a780"),1,true)
+   draw_line(foot,point,Color("000000bd"),2,true)
+   draw_line(foot,point,Color("ffffff80"),1,true)
   if site[1]=="player":
-   draw_arc(point,16+sin(clock*3),0,TAU,48,AQUA,1.4,true)
+   draw_arc(point,16+sin(clock*3),0,TAU,48,PEARL,1.4,true)
   marker(point,site[1],1.6 if hot or site[1]=="player" else 1.24)
  if a.on_plate(mouse) and not a.dragged:
   if hovered.is_empty():
@@ -1167,13 +1309,18 @@ func blade_meter(p:Vector2,width:float,h:float,fill:float,top:Color,base:Color)-
  var shape:=PackedVector2Array([p,edge,edge+Vector2(-bevel,h),p+Vector2(0,h)])
  draw_polygon(shape,PackedColorArray([top,top,base,base]))
 
-func hud_portrait(center_at:Vector2,tint:Color)->void:
+func hud_portrait(center_at:Vector2,tint:Color,origin_at:Vector2)->void:
  var id:=game.hero
+ if hud_face.visible:
+  # Align the eye midpoint with the HUD anchor, retaining the collar fade.
+  hud_face.position=origin_at+center_at-Vector2(415,456)*.11
+  hud_face.modulate=tint
+  return
  var tex:Texture2D=EVA_ICON if id==1 else cast_art
  var src:Rect2=FACE[id]
  if id==0 and (game.female or not game.profile.is_empty()):
   var key:=Vector3i(int(game.female),0,0)
-  if not skins.has(key): bind_skin(game.female,false)
+  if not bound_sets.has(Vector2i(key.x,0)): bind_skin(game.female,false)
   var head:=face_layer(key,appearance())
   tex=head[0]
   var offset:Vector2=Vector2(294 if game.female else 350,0)-head[1].position
@@ -1205,7 +1352,8 @@ func draw_vitals()->void:
  var beat:=critical*pow(0.5+0.5*sin(t*8.4),4)
  var kick:=v.hit*v.hit*v.hit
  var shake:=Vector2(sin(t*81)*5,cos(t*63)*3)*kick
- draw_set_transform(Vector2(68,32)+shake,0,Vector2.ONE)
+ var hud_origin:Vector2=Vector2(68,32)+shake
+ draw_set_transform(hud_origin,0,Vector2.ONE)
  var hp:=Vector2(44,30)
  var energy:=hp+Vector2(0,17)
  var ruby:=Color("e95062").lerp(Color("ff975c"),beat)
@@ -1217,15 +1365,15 @@ func draw_vitals()->void:
   var loc:=Vector2(266+i*18,11)
   var full:=i<game.drinks
   var pulse:=0.5+0.5*sin(t*2.7-i*0.65)
-  if full: shine(loc,10+pulse*5,Color("ffd78a4c"))
-  diamond(loc,7,Color("dfc389"))
-  diamond(loc,5,Color("ffcc7b") if full else INK)
+  if full: shine(loc,10+pulse*5,Color("ffffff44"))
+  diamond(loc,7,Color("bdbdbd"))
+  diamond(loc,5,Color("ffffff") if full else INK)
   if full: diamond(loc+Vector2(0,-1),2+pulse,PEARL)
- blade_meter(hp-Vector2(1,2),273,15,1,Color("100c11ba"),Color("17081380"))
+ blade_meter(hp-Vector2(1,2),273,15,1,Color("000000ba"),Color("00000080"))
  blade_meter(hp,267,11,v.trail,Color("ffede0"),Color("eb885a"))
  blade_meter(hp,267,11,v.hp,ruby.lerp(WHITE,kick),Color("79102f").lerp(ruby,beat))
  blade_meter(hp,267,2,v.hp,Color("ffc1acbb"),Color("ffbdb532"))
- blade_meter(energy-Vector2(1,0),226,6,1,Color("101c1ead"),Color("08090791"))
+ blade_meter(energy-Vector2(1,0),226,6,1,Color("000000ad"),Color("00000091"))
  blade_meter(energy,221,5,v.echo,Color("fff1bf"),Color("cf9d5a"))
  blade_meter(energy,221,5,v.stamina,jade.lerp(WHITE,v.recharge),Color("32736e"))
  if v.heal>0:
@@ -1255,19 +1403,22 @@ func draw_vitals()->void:
  var tint:=Color.WHITE.lerp(Color("ff908c"),kick+0.18*beat).lerp(Color("acffeb"),flash*0.42)
  if flash>0 or beat>0:
   shine(face_center,54,Color(jade if flash>0 else ruby,0.45*maxf(flash,beat)))
- hud_portrait(face_center,tint)
+ hud_portrait(face_center,tint,hud_origin)
  if game.remaining("parry_cd")>0:
   var progress:=1-game.remaining("parry_cd")/Game.PARRY_COOLDOWN
   if progress>0: draw_line(energy+Vector2(0,10),energy+Vector2(221*progress,10),AQUA,1.5,true)
- diamond(Vector2(60,70),5,GOLD)
+ diamond(Vector2(60,70),5,UI_ACCENT)
  txt("%s almas"%game.balance(),Vector2(73,76),16,WHITE,0,135,true)
- if v.demo>=0: txt("F6   ·   PRUEBA",Vector2(200,76),13,GOLD)
+ if v.demo>=0: txt("F6   ·   PRUEBA",Vector2(200,76),13,UI_ACCENT)
  draw_set_transform(Vector2.ZERO)
 
 func phase_icon(p:Vector2,phase:int)->void:
- var ink:Color=SILVER if phase==4 else GOLD
- draw_circle(p,21,Color("08091177"),true,-1,true)
+ var ink:Color=SILVER if phase==4 else UI_ACCENT
+ draw_circle(p,21,Color("00000077"),true,-1,true)
  draw_arc(p,21,0,TAU,48,Color(ink,0.42),1,true)
+ phase_symbol(p,phase,ink)
+
+func phase_symbol(p:Vector2,phase:int,ink:Color)->void:
  if phase==4:
   draw_arc(p,11,0.45,4.27,32,ink,2,true)
   draw_arc(p+Vector2(6,-5),10.7,1.19,3.65,24,ink,1.6,true)
@@ -1288,20 +1439,89 @@ func phase_icon(p:Vector2,phase:int)->void:
   for side:int in [-1,1]:
    draw_line(tip,tip+Vector2(side*5,5 if phase==0 else -5),ink,1.6,true)
 
+const SKY_TONES: Array[Color] = [Color("604037bf"),Color("354553bf"),Color("655136bf"),Color("512c32bf"),Color("151d36bf")]
+const SKY_LIGHTS: Array[Color] = [Color("ffcd92"),Color("ffe2aa"),Color("fff1c8"),Color("ed996a"),Color("c9e7ff")]
+
+func celestial_sky(p:Vector2,phase:int,side:float)->void:
+ var normal:Vector2=Vector2.ONE.normalized()*side
+ var tangent:Vector2=normal.orthogonal()
+ var center_point:Vector2=p+normal*22
+ var light:Color=SKY_LIGHTS[phase]
+ var start:float=normal.angle()-PI/2
+ draw_arc(p,22,start,start+PI,64,SKY_TONES[phase],44,true)
+ var pulse:float=0.5+0.5*sin(clock*1.6+phase)
+ shine(center_point,29,Color(light,0.09+pulse*0.06))
+ for i:int in range(6):
+  var drift:float=19+i%3*5+sin(clock*0.45+i)*2
+  var point:Vector2=p+normal*(6+i%3*8)+tangent*drift*(-1 if i<3 else 1)
+  diamond(point,1.2+0.65*sin(clock*2+i*4),Color(light,0.72))
+ if phase==4:
+  phase_symbol(center_point,phase,light)
+  return
+ if phase==0 or phase==3:
+  var dawn:bool=phase==0
+  var horizon:Vector2=center_point+Vector2.DOWN*3
+  var radius:float=7.5 if dawn else 5.0
+  draw_arc(horizon,radius/2,PI,TAU,32,light,radius,true)
+  if dawn:
+   for i:int in range(1,6):
+    var ray:Vector2=Vector2.LEFT.rotated(i*PI/6)
+    draw_line(horizon+ray*9,horizon+ray*(12+pulse),light,1.25,true)
+  else:
+   diamond(center_point+Vector2(6,-7),2.6,WHITE)
+  draw_line(horizon-Vector2(12,0),horizon+Vector2(12,0),light,1.3,true)
+  for i:int in range(2):
+   var span:float=7-i*4
+   var reflection:Vector2=horizon+Vector2(sin(clock*1.5+i),3+i*3)
+   draw_line(reflection-Vector2(span,0),reflection+Vector2(span,0),light,1,true)
+  return
+ var noon:bool=phase==2
+ draw_circle(center_point,6,light,noon,1.5,true)
+ draw_circle(center_point,3.8,WHITE,true,-1,true)
+ for i:int in range(16 if noon else 8):
+  var ray:Vector2=Vector2.UP.rotated(i*PI/(8 if noon else 4)+clock*0.055)
+  var length:float=13+pulse if i%2==0 else 10
+  draw_line(center_point+ray*8,center_point+ray*length,light,1.25,true)
+
+func day_medallion(p:Vector2)->void:
+ var phase:int=game.day_phase()
+ var upcoming:int=(phase+1)%Game.DAY_PHASES.size()
+ var progress:float=game.phase_progress(phase)
+ var light:Color=SKY_LIGHTS[phase].lerp(SKY_LIGHTS[upcoming],progress)
+ draw_circle(p,54,Color("000000bf"),true,-1,true)
+ celestial_sky(p,phase,-1.0)
+ celestial_sky(p,upcoming,1.0)
+ var diagonal:Vector2=Vector2(31,-31)
+ draw_line(p-diagonal,p+diagonal,STROKE,1,true)
+ diamond(p,2.4,WHITE)
+ draw_arc(p,44,0,TAU,96,STROKE,1,true)
+ draw_arc(p,53,0,TAU,96,STROKE,1.2,true)
+ draw_arc(p,48.5,0,TAU,96,Color(UI_ACCENT,0.12),3,true)
+ var origin:float=-PI/2
+ var end_angle:float=origin+TAU*progress
+ if progress>0.0:
+  draw_arc(p,48.5,origin,end_angle,ceili(96*progress)+1,light,3,true)
+  var gleam:float=origin+TAU*fposmod(clock*0.16,1.0)
+  if gleam<end_angle:
+   var strength:float=minf(1.0,minf(gleam-origin,end_angle-gleam)*6)
+   shine(p+Vector2.RIGHT.rotated(gleam)*48.5,8,Color(WHITE,strength))
+ var tip:Vector2=p+Vector2.RIGHT.rotated(end_angle)*48.5
+ shine(tip,11+2*sin(clock*3),light)
+ diamond(tip,4.2,WHITE)
+
 func hud()->void:
  var g:=game
  if g.panel!="": return
  draw_set_transform(Vector2(-144,0),0,Vector2.ONE*1.18)
  minimap()
  draw_vitals()
- phase_icon(Vector2(1208,56),g.day_phase())
- middle(hour_label,Vector2(1290,55),22,WHITE,true)
- middle(tr(Game.DAY_PHASES[g.day_phase()]),Vector2(1290,78),16,GOLD,true)
+ var show_hits:bool=g.remaining("hits")>0 and g.hits>1
+ day_medallion(Vector2(1528,174 if show_hits or g.x < -5 else 72))
  if g.x < -5:
-  middle("%d daño"%g.practice,Vector2(1464,58),17,GOLD,true)
+  middle("%d daño"%g.practice,Vector2(1464,58),17,UI_ACCENT,true)
  if g.remaining("perfect")>0 or g.remaining("riposte")>0:
-  middle("CONTRAATACA",Vector2(800,685),19,GOLD,true)
- if g.remaining("hits")>0 and g.hits>1: middle("%d   ×   GOLPES"%g.hits,Vector2(1464,95),26,GOLD,true)
+  middle("CONTRAATACA",Vector2(800,685),19,UI_ACCENT,true)
+ if show_hits: middle("%d   ×   GOLPES"%g.hits,Vector2(1464,95),26,UI_ACCENT,true)
  speaker_prompt()
  var hint:=g.hint()
  var remaining:=g.atlas.arrival_time
@@ -1315,7 +1535,7 @@ func hud()->void:
   draw_string_outline(serif,at,message,0,-1,24,3,Color(INK,0.7*alpha))
   draw_string(serif,at,message,0,-1,24,Color(PEARL,alpha))
   for side:int in [-1,1]:
-   diamond(Vector2(800+side*(width/2+21),y-8),5,Color(GOLD,alpha))
+   diamond(Vector2(800+side*(width/2+21),y-8),5,Color(UI_ACCENT,alpha))
  elif hint!="": middle(hint,Vector2(800,811),17,PEARL,true)
  txt("M   Mapa       P   Menú",Vector2(1320,858),15,SILVER,2,232,true)
 
@@ -1346,23 +1566,18 @@ func choice(i:int,r:Rect2)->void:
  var size:=24 if selected else 22
  while size>16 and serif.get_string_size(label,0,-1,size).x>r.size.x-90: size-=1
  var c:=r.get_center()
- if selected:
-  var offset:=minf(r.size.x/2-13,serif.get_string_size(label,0,-1,size).x*0.5+32+2.5*sin(clock*3))
-  for side:int in [-1,1]: focus_mark(c+Vector2(side*offset,0),-side)
-  draw_set_transform(c,0,Vector2(5,0.64))
-  shine(Vector2.ZERO,62,Color("d7c09d32"))
-  draw_set_transform(Vector2.ZERO)
+ ui_tile(r,selected,r.has_point(get_viewport().get_mouse_position()))
  middle(label,c+Vector2(0,7),size,PEARL if selected else SILVER,true)
 
-const PEARL:=Color("fff5e3")
-const SILVER:=Color("c0bdb5")
+const PEARL:=Color("f5f5f5")
+const SILVER:=Color("bdbdbd")
 var last_voice:=-1
 var entered:=0.0
 
 func talk()->void:
  var g:=game
  g.boxes.clear()
- box(FULL,Color("03071432"))
+ box(FULL,Color("00000032"))
  var lead:=g.hero
  var actor:int=lead if g.speaker==0 else [0,4,1,2,3,0][g.speaker]
  if last_voice!=actor:
@@ -1372,8 +1587,8 @@ func talk()->void:
  if actor==0 and g.speaker==0:
   cayn_pose(Vector2(257-18*slide,1120),966,1,breathing(0,clock),Color.WHITE)
  else: full_figure(actor,Vector2(295-18*slide,164-2.2*sin(clock*1.83+actor)))
- veil(Rect2(493,473,1107,427),0.76,125)
- middle(g.title,Vector2(1026,525),32,GOLD,true)
+ veil(Rect2(493,473,1107,427),0.68,160)
+ middle(g.title,Vector2(1026,525),32,UI_ACCENT,true)
  txt("Esc    Salir",Vector2(1330,525),15,SILVER,2,170)
  rule(Vector2(1026,551),864,STROKE)
  eclipse(Vector2(1026,551),6)
@@ -1383,23 +1598,54 @@ func talk()->void:
  for i:int in range(g.options.size()):
   choice(i,Rect2(548,830-(g.options.size()-i)*54,956,47))
 
+func refuge_choices(phases:bool)->void:
+ var step:int=68 if phases else 80
+ var first:int=399 if phases else 421
+ var count:int=game.options.size()
+ veil(Rect2(615,377,370,step*count),.39,115)
+ for i:int in range(count):
+  var center:=Vector2(800,first+i*step)
+  var row:=Rect2(center-Vector2(274,step*.5),Vector2(548,step))
+  game.boxes.append(row)
+  var selected:bool=game.focus==i
+  var label:String=game.options[i]
+  var size:int=23 if phases else 27
+  var limit:float=350. if phases else 436.
+  while size>16 and serif.get_string_size(label,0,-1,size).x>limit:
+   size-=1
+  if selected:
+   draw_texture_rect(glow,row,false,INK)
+   for side:int in [-1,1]:
+    rule(center+Vector2(0,side*(step*.5-7)),548,Color(Color.WHITE,.76))
+    var tip:=center+Vector2(side*239,0)
+    diamond(tip,6,Color.WHITE)
+    rule(tip+Vector2(side*24,0),42,Color(Color.WHITE,.7))
+  if phases: phase_icon(center-Vector2(201,0),i)
+  var baseline:float=(serif.get_ascent(size)-serif.get_descent(size))*.5
+  middle(label,center+Vector2(0,baseline),size,WHITE if selected else SILVER,true)
+ var end_mark:=Vector2(800,first+(count-1)*step+step)
+ rule(end_mark,380,STROKE)
+ diamond(end_mark,4,UI_ACCENT)
+
 func popup()->void:
  var g:=game
  g.boxes.clear()
- box(FULL,Color("03030672"))
- veil(Rect2(359,132,882,640),0.46,200)
+ box(FULL,Color("00000060"))
+ veil(Rect2(359,132,882,640),0.58,220)
  eclipse(Vector2(800,156),26)
- middle("V I G I L I A",Vector2(800,232),17,GOLD,true)
+ middle("V I G I L I A",Vector2(800,232),17,UI_ACCENT,true)
  middle(g.title,Vector2(800,305),54,WHITE,true)
- rule(Vector2(800,339),660,GOLD)
- var spacing:int=57 if g.panel=="pause" else 75
+ rule(Vector2(800,339),660,UI_ACCENT)
+ if g.panel in ["pause","day_phase"]:
+  refuge_choices(g.panel=="day_phase")
+  return
+ var spacing:int=75
  for i:int in range(g.options.size()):
   var row:=Rect2(455,368+i*spacing,690,mini(65,spacing))
   choice(i,row)
-  if g.panel=="day_phase": phase_icon(row.get_center()-Vector2(200,0),i)
- rule(Vector2(800,746 if g.panel=="day_phase" else 553),640,STROKE)
+ rule(Vector2(800,553),640,STROKE)
  draw_multiline_string(font,Vector2(300,607),g.line,HORIZONTAL_ALIGNMENT_CENTER,1000,17,6,SILVER)
- middle("↑ ↓    Elegir         Intro    Confirmar         Esc    Volver",Vector2(800,782),16,GOLD)
+ middle("↑ ↓    Elegir         Intro    Confirmar         Esc    Volver",Vector2(800,782),16,UI_ACCENT)
 
 func climate()->int:
  return game.focus if game.panel=="weather" else game.weather
@@ -1811,10 +2057,94 @@ func shirt_cowl(src:Image,cloth:Image,female:bool)->void:
    var alpha:=smoothstep(0,5,y-upper)*(1-smoothstep(lower-2,lower,y))
    cloth.set_pixel(x,y,Color(color.r*light,color.g*light,color.b*light,alpha))
 
+func bind_anime_cloth(armor:bool)->void:
+ if armor:
+  for index:int in [3,5,8,10,14,15]:
+   skins[Vector3i(1,1,index)]=skins[Vector3i(1,0,index)]
+  skins[Vector3i(1,1,13)]=skins[Vector3i(1,0,3)]
+  return
+ var atlas:=preload("res://art/PlieguesAnime.png").get_image()
+ var leg:=preload("res://art/CalzadoAnime.png").get_image()
+ var regions:Dictionary={
+  3:Rect2i(7,40,704,1186),5:Rect2i(210,78,350,1040),8:Rect2i(210,1050,590,382),
+  10:Rect2i(765,758,185,412),14:Rect2i(1026,758,196,342)
+ }
+ var anchors:Dictionary={
+  3:Rect2(125,790,528,668),5:Rect2(245,1185,162,481),8:Rect2(154,1613,273,177),
+  10:Rect2(308,828,110,211),14:Rect2(306,831,106,166)
+ }
+ for index:int in regions:
+  var key:=Vector3i(1,int(armor),index)
+  var piece:Image=(leg if index in [5,8] else atlas).get_region(regions[index])
+  if index==8:
+   # Separate the exposed instep from the dark leather straps once on binding.
+   var instep:=Image.create(piece.get_width(),piece.get_height(),false,Image.FORMAT_RGBA8)
+   for y:int in range(300):
+    for x:int in range(400):
+     var pixel:=piece.get_pixel(x,y)
+     if pixel.a>0 and pixel.r>.59 and pixel.g>.38 and pixel.r-pixel.b>.09:
+      instep.set_pixel(x,y,pixel)
+      piece.set_pixel(x,y,Color.TRANSPARENT)
+   instep.fix_alpha_edges()
+   instep.generate_mipmaps()
+   skins[Vector3i(1,0,15)]=[ImageTexture.create_from_image(instep),anchors[8]]
+  piece.fix_alpha_edges()
+  piece.generate_mipmaps()
+  skins[key]=[ImageTexture.create_from_image(piece),anchors[index]]
+
+func bind_anime_layers(armor:bool)->void:
+ if armor and not bound_sets.has(Vector2i(1,0)): bind_anime_layers(false)
+ bind_anime_cloth(armor)
+ var parts:=AnimeProfile.clothes(armor)
+ var kit:=preload("res://art/AtuendoAnime.png").get_image()
+ for index:int in parts:
+  var top:int=[0,0,270,760,560,1180,455,290,1560,570,820,220,236,760][index]
+  var height:int=[0,380,660,580,450,520,250,310,240,340,190,210,200,580][index]
+  var svg:String='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="%s" viewBox="0 %s 640 %s">'%[height,top,height]+parts[index]+'</svg>'
+  var sheet:=Image.new()
+  var error:=sheet.load_svg_from_string(svg)
+  assert(error==OK)
+  if index==2 and not armor:
+   top=261
+   sheet=kit.get_region(Rect2i(106,39,610,1202))
+   sheet.resize(356,652,Image.INTERPOLATE_LANCZOS)
+   # Cover the armhole behind the articulated sleeve during overhead swings.
+   var lining:=Image.new()
+   var ok:=lining.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="356" height="652"><ellipse cx="87" cy="214" rx="72" ry="92" fill="#432b34"/></svg>')
+   assert(ok==OK)
+   lining.blend_rect(sheet,Rect2i(Vector2i.ZERO,sheet.get_size()),Vector2i.ZERO)
+   sheet=lining
+  elif index==11 and not armor:
+   top=261
+   sheet=kit.get_region(Rect2i(106,39,610,244))
+   sheet.resize(356,132,Image.INTERPOLATE_LANCZOS)
+  elif index==7:
+   var plate:=kit.get_region(Rect2i(792,69,396,402))
+   plate.resize(230,179,Image.INTERPOLATE_LANCZOS)
+   sheet.blend_rect(plate,Rect2i(Vector2i.ZERO,plate.get_size()),Vector2i(220,13))
+  elif index==9 or index==4:
+   if index==9: sheet.fill(Color.TRANSPARENT)
+   var guard:=kit.get_region(Rect2i(847,561,288,578))
+   guard.resize(145,276,Image.INTERPOLATE_LANCZOS)
+   for row:int in range(guard.get_height()):
+    var x:=244+roundi(row*.16)
+    sheet.blend_rect(guard,Rect2i(0,row,145,1),Vector2i(x,612-top+row))
+  var rect:=sheet.get_used_rect()
+  var tile:=sheet.get_region(rect)
+  tile.fix_alpha_edges()
+  tile.generate_mipmaps()
+  rect.position.y+=top
+  if index in [2,11] and not armor: rect.position.x+=252
+  skins[Vector3i(1,int(armor),index)]=[ImageTexture.create_from_image(tile),Rect2(rect)]
+ bound_sets[Vector2i(1,int(armor))]=true
+
 func bind_skin(female:bool,armor:bool)->void:
  # Keep textures alive for queued draw commands even if an optional piece is absent.
  var set_id:=Vector2i(int(female),int(armor))
  if bound_sets.has(set_id): return
+ if female:
+  bind_anime_layers(armor)
+  return
  var src:=source_pixels(26 if armor else 27)
  if female:
   src=source_pixels(28).get_region(Rect2i(659 if armor else 51,0,568,1239))
@@ -1985,40 +2315,71 @@ func bind_skin(female:bool,armor:bool)->void:
   skins[Vector3i(int(female),int(armor),j)]=[ImageTexture.create_from_image(tile),Rect2(bounds)]
  bound_sets[set_id]=true
 
-func skin_piece(index:int,n:int,tint:Color,clip:Rect2=FULL_BODY)->void:
+func skin_piece(index:int,n:int,tint:Color,clip:Rect2=FULL_BODY,direction:int=1)->void:
  if index==3 and n>1:
   index=13
   tint*=Color("6399dc") if n==2 else Color("ad75d5")
  if index==12: tint*=METAL[n] if n!=3 else Color.WHITE
  var key:=Vector3i(int(game.female),int(n>0),index)
- if not skins.has(key): bind_skin(game.female,n>0)
- if not skins.has(key): return
- var layer:Array=skins[key]
+ if not bound_sets.has(Vector2i(key.x,key.y)): bind_skin(game.female,n>0)
+ if index!=0 and not skins.has(key): return
+ var layer:Array
+ if index!=0: layer=skins[key]
  var traits:=appearance()
  if traits:
-  if index==0: layer=preview_face if creator_view else face_layer(key,traits)
+  if index==0: layer=preview_face if creator_view else face_layer(key,traits,direction)
+  elif game.female:
+   if index in [5,15]: tint*=(preview_face[2] if creator_view else Game.complexion(traits))/Color("f8d1bc")
+   if index in [10,14]: tint*=(preview_face[2] if creator_view else Game.complexion(traits))/Color("ffd1ab")
+   if index==3 and n==1: tint*=Color("8e4950")
   elif n==0 and index in [2,7,11]: tint*=Color("96ccdf")
   elif index in [6,9,10]: tint*=(preview_face[2] if creator_view else Game.complexion(traits))*Color(0.98,1.19,1.38)
  var area:Rect2=layer[1]
  var dst:=area if index==0 and clip==FULL_BODY else area.intersection(clip)
  if not dst.has_area(): return
- if n and index in [1,2,4,5,7,8,11]:
+ if n and index in [1,2,4,5,7,8,11] and not (game.female and index==5):
   var original:int=[0,3,2,1,3,2,0,2,2,0,0,2][index]
   if original!=n: tint*=METAL[n]
- if ((traits[1]!=0 or game.female) and index in [2,3,13,4,6,7,9,10]) or (index==2 and (traits[14]!=50 or traits[15]!=50 or traits[16]!=50)) or (index in [3,13] and (traits[16]!=50 or traits[18]!=50)) or (index in [4,6,7,9,10] and (traits[17]!=50 or traits[19]!=50)):
+ if ((traits[1]!=0 or game.female) and index in [2,3,13,4,6,7,9,10]) or (index==2 and (traits[14]!=50 or traits[15]!=50 or traits[16]!=50)) or (index in [3,13] and (traits[16]!=50 or traits[18]!=50 or traits[19]!=50)) or (index in [4,6,7,9,10] and (traits[17]!=50 or traits[19]!=50)):
   body_bands(index,layer,dst,tint,traits)
   return
  var ratio:float=layer[3] if index==0 and traits else 1.0
- actor_region(layer[0],dst,Rect2((dst.position-area.position)*ratio,dst.size*ratio),tint)
+ if game.female and index in [5,8,14,15]:
+  var density:Vector2=layer[0].get_size()/area.size
+  actor_region(layer[0],dst,Rect2((dst.position-area.position)*density,dst.size*density),tint)
+ else:
+  actor_region(layer[0],dst,Rect2((dst.position-area.position)*ratio,dst.size*ratio),tint)
 
 func mount(base:Transform2D,source:Vector2,target:Vector2,angle:float=0,scale_xy:Vector2=Vector2.ONE)->Transform2D:
  return base*Transform2D(angle,scale_xy,0,target)*Transform2D(0,-source)
 
+const ORIGIN_ARMS:=preload("res://art/ArmasOrigenAnime.png")
+const ARM_REGIONS:=[Rect2(64,81,197,318),Rect2(350,13,243,394),Rect2(703,3,160,415),Rect2(1025,41,141,343),
+ Rect2(70,418,175,407),Rect2(375,420,169,395),Rect2(631,510,305,245),Rect2(989,415,213,404),
+ Rect2(22,859,255,361),Rect2(417,829,87,421),Rect2(641,864,278,346),Rect2(955,870,288,344)]
+const ARM_HEIGHT:=[195.,1055.,1240.,435.,780.,900.,335.,670.,390.,935.,300.,325.]
+
 func axe_socket(anchor:Transform2D,n:int,tint:Color)->void:
+ if creator_view: return
  # Positive destination sizes, rotation about the grip rather than the texture corner.
+ var arm:int=appearance()[32]
  draw_set_transform_matrix(anchor)
- if n: icon(20,Rect2(493,(n-1)*156.75,105,155),Rect2(-332,-814,664,1055),tint)
- else: icon(18,Rect2(213,352,103,254),Rect2(-214,-814,428,1055),tint)
+ if arm==1 and n:
+  icon(20,Rect2(493,(n-1)*156.75,105,155),Rect2(-332,-814,664,1055),tint)
+  return
+ var src:Rect2=ARM_REGIONS[arm]
+ var extent:Vector2=src.size*(ARM_HEIGHT[arm]/src.size.y)
+ var grip:Vector2=Vector2(.5,.5) if arm in [0,6,7,10,11] else Vector2(.5,.84)
+ match arm:
+  1: grip.y=.77
+  2:
+   draw_set_transform_matrix(anchor*Transform2D(PI,Vector2.ZERO))
+   grip.y=.10
+  5: grip.x=.38
+  8: grip=Vector2(.21,.81)
+  9: grip.x=.28
+ var shade:Color=[Color.WHITE,Color("ffb0ac"),Color("b1dcff"),Color("e0bcff")][n]
+ draw_texture_rect_region(ORIGIN_ARMS,Rect2(-extent*grip,extent),src,tint*shade)
 
 func joint(row:Array)->Vector2:
  return Vector2(row[1],row[2])
@@ -2088,6 +2449,11 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
  var base:=Transform2D(0,Vector2(scale_px*dir,scale_px),0,at)
  var equipment:Array[int]=[]
  for s:int in range(6): equipment.append(worn(0,s))
+ var travel:Texture2D
+ if g.female and traits[Game.CLOTHING]<4:
+  travel=TravelClothes.sheet(traits[Game.CLOTHING])
+ var pants:bool=travel!=null and equipment[3]==0
+ var jacket:bool=travel!=null and equipment[2]==0
  var moving:=frame==28 or (frame!=0 and (g.gait>0 or not g.grounded))
  var pose:=locomotion(0) if moving else []
  var mix:float=pose[0][2] if moving else 0.0
@@ -2212,7 +2578,7 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
  var trunk:=mount(base,pelvis,hip+Vector2(breath.x*3,-breath.y*4)*(1-mix),bend)
  var carry:=PI+0.255+0.038*run_weight*sin(beat-1.6)+0.012*sway-0.11*slide+0.09*pain
  var back:=trunk*Transform2D(carry,Vector2(316,384))
- if not drawn: axe_socket(back,equipment[0],tint)
+ if not drawn and appearance()[32]!=0: axe_socket(back,equipment[0],tint)
  if attack: cayn_arc(trunk,phase,hit,heavy,g.combo,g.follow_attack,equipment[0])
  var support_arm:=Transform2D.IDENTITY
  for side:int in range(2):
@@ -2227,6 +2593,9 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
     var relaxed:=rest*(1.0 if g.female else 0.62)
     var knee:=Vector2(sign_x*(146-31*relaxed)+action*75,-545)
     var ankle:=Vector2(sign_x*(192-37*relaxed+action*127+crouch*135),-155)
+    if g.female:
+     ankle.x=sign_x*(98+action*127+crouch*135)-40
+     knee.x=sign_x*74-45+action*75
     var angle:=0.0
     if moving:
      var k:=3+leg*3
@@ -2244,21 +2613,50 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
      knee=knee.lerp(folded,brace)
     var up:=knee-start
     var down:=ankle-knee
-    draw_set_transform_matrix(mount(base,Vector2(385,895),start,Vector2(-74,366).angle_to(up),Vector2(1-0.09*relaxed,up.length()/370)))
-    skin_piece(3,equipment[3],leg_tint)
-    var shin:=mount(base,Vector2(310,1250),knee,Vector2(-93,386).angle_to(down),Vector2(1,down.length()/385))
-    draw_set_transform_matrix(shin*Transform2D(0,Vector2(0,-7)))
-    skin_piece(5,equipment[5],Color(0.04,0.02,0.03,0.48*tint.a),Rect2(190,1190,230,130))
-    draw_set_transform_matrix(shin)
-    skin_piece(5,equipment[5],leg_tint)
-    draw_set_transform_matrix(mount(base,Vector2(219,1635),ankle,angle))
-    skin_piece(8,equipment[5],leg_tint)
+    if pants:
+     draw_set_transform_matrix(base*Transform2D(Vector2.DOWN.angle_to(up),Vector2(1,up.length()/375.),0,start))
+     actor_region(travel,Rect2(-119,-100,238,551),TravelClothes.THIGH,leg_tint)
+    elif g.female:
+     draw_set_transform_matrix(base)
+     draw_line(start.lerp(knee,.22),knee,leg_tint*Color("291d25"),119,true)
+     draw_line(start.lerp(knee,.22),knee,leg_tint*Color("47303b"),101,true)
+    else:
+     draw_set_transform_matrix(mount(base,Vector2(385,895),start,Vector2(-74,366).angle_to(up),Vector2(1-0.09*relaxed,up.length()/370)))
+     skin_piece(3,equipment[3],leg_tint)
+    var axis_down:=Vector2.DOWN if g.female else Vector2(-93,386)
+    var shin:=mount(base,Vector2(310,1250),knee,axis_down.angle_to(down),Vector2(1,down.length()/385))
+    if pants and equipment[5]==0:
+     draw_set_transform_matrix(shin)
+     actor_region(travel,Rect2(205,1193,210,489),TravelClothes.SHIN,leg_tint)
+     draw_set_transform_matrix(mount(base,Vector2(219,1635),ankle,angle))
+     actor_region(travel,Rect2(120,1577,281,229),TravelClothes.FOOT,leg_tint)
+    else:
+     draw_set_transform_matrix(shin*Transform2D(0,Vector2(0,-7)))
+     skin_piece(5,equipment[5],Color(0.04,0.02,0.03,0.48*tint.a),Rect2(190,1190,230,130))
+     draw_set_transform_matrix(shin)
+     skin_piece(5,equipment[5],leg_tint)
+     draw_set_transform_matrix(mount(base,Vector2(219,1635),ankle,angle))
+     if g.female: skin_piece(15,equipment[5],leg_tint)
+     skin_piece(8,equipment[5],leg_tint)
+   if g.female and not pants:
+    # One garment suspended from the belt, independent of either thigh.
+    var waist:=trunk*Vector2(389,830)
+    var swing:=.025*sway+mix*(.12+.09*sin(beat-.5))-.115*action
+    var skirt:=Transform2D(bend,Vector2(1,1-.28*crouch-.12*action),swing-bend,Vector2.ZERO)
+    var drape:=base*skirt
+    drape.origin=waist-drape.basis_xform(Vector2(389,830))
+    draw_set_transform_matrix(drape)
+    skin_piece(3,equipment[3],tint)
   if near:
-   draw_set_transform_matrix(trunk*Transform2D(0,Vector2(0,10)))
-   skin_piece(2,equipment[2],Color(0.08,0.04,0.03,0.44*tint.a),Rect2(250,779,440,220))
-   draw_set_transform_matrix(trunk)
-   skin_piece(2,equipment[2],tint)
-   skin_piece(11,equipment[2],tint)
+   if jacket:
+    draw_set_transform_matrix(trunk)
+    actor_region(travel,Rect2(218,248,440,738),TravelClothes.CHEST,tint)
+   else:
+    draw_set_transform_matrix(trunk*Transform2D(0,Vector2(0,10)))
+    skin_piece(2,equipment[2],Color(0.08,0.04,0.03,0.44*tint.a),Rect2(250,779,440,220))
+    draw_set_transform_matrix(trunk)
+    skin_piece(2,equipment[2],tint)
+    if not g.female: skin_piece(11,equipment[2],tint)
    # Counter the spine pitch at the base of the neck. The collar stays
    # attached to the chest, while the face and hood share a pivot.
    var neck:=Vector2(430 if g.female else 486,298)
@@ -2269,7 +2667,10 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
    stabilize+=0.08*load-0.12*follow_through-0.06*snap
    draw_set_transform_matrix(mount(trunk,neck,neck,stabilize))
    skin_piece(1,equipment[1],tint)
-   skin_piece(0,equipment[1],tint)
+   skin_piece(0,equipment[1],tint,FULL_BODY,dir)
+   if g.female and not jacket:
+    draw_set_transform_matrix(trunk)
+    skin_piece(11,equipment[2],tint)
    if equipment[1] and not equipment[2]:
     draw_set_transform_matrix(trunk*Transform2D(0,Vector2(0,6)))
     skin_piece(12,equipment[1],Color(0.05,0.03,0.04,0.55*tint.a))
@@ -2352,17 +2753,23 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
   if drawn and not (drinking and near):
    assert((lower*grasp).distance_to(trunk*axe_grip(blade,near))<0.01*maxf(1,scale_px))
   draw_set_transform_matrix(upper)
-  skin_piece(7,equipment[2],arm_color)
-  skin_piece(6,equipment[2],arm_color)
+  if jacket:
+   actor_region(travel,Rect2(229,286,226,394),TravelClothes.SLEEVE,arm_color)
+  else:
+   if g.female: skin_piece(6,equipment[2],arm_color)
+   skin_piece(7,equipment[2],arm_color)
+   if not g.female: skin_piece(6,equipment[2],arm_color)
   if not near: support_arm=lower
   if near and drawn:
    axe_socket(trunk*Transform2D(blade.z,Vector2(blade.x,blade.y)),equipment[0],tint)
    # The shaft passes behind the knuckles on both sides.
    draw_set_transform_matrix(support_arm)
-   skin_piece(4 if equipment[4] else 10,equipment[4],tint*Color(0.77,0.77,0.82),Rect2(grasp-Vector2(69,60),Vector2(138,128)))
+   skin_piece(4 if equipment[4] else (14 if g.female else 10),equipment[4],tint*Color(0.77,0.77,0.82),Rect2(grasp-Vector2(69,60),Vector2(138,128)))
   draw_set_transform_matrix(lower)
-  if equipment[4]: skin_piece(9,equipment[2],arm_color)
-  skin_piece(4 if equipment[4] else 10,equipment[4],arm_color)
+  if jacket and not equipment[4]:
+   actor_region(travel,Rect2(233,590,209,291),TravelClothes.GUARD,arm_color)
+  elif equipment[4] or g.female: skin_piece(9,equipment[2],arm_color)
+  skin_piece(4 if equipment[4] else (14 if g.female and (drawn or drinking) else 10),equipment[4],arm_color)
   if near and drinking:
    var tip:=smoothstep(0.19,0.33,sip)*(1-smoothstep(0.59,0.78,sip))
    var hand:=lower*Vector2(369,943)
@@ -2375,6 +2782,13 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
 
 
 func fitting(id:int)->void:
+ if id==0 and fitting_front.visible:
+  if appearance()[32]!=0:
+   var unit:float=626./1790.*appearance()[13]/175.
+   var grip:=Vector2(364,752)+Vector2(-218,-1290)*unit
+   axe_socket(Transform2D(PI+.48,Vector2.ONE*unit,0.,grip),worn(0,0),Color.WHITE)
+   draw_set_transform(Vector2.ZERO)
+  return
  if id==1:
   eva_pose(Vector2(362,752),626,0,Color.WHITE)
   return
@@ -2433,17 +2847,18 @@ func sigil(slot:int,p:Vector2,h:float,col:Color)->void:
    line.append(p+Vector2(path[i],path[i+1])*h/32)
   draw_polyline(line,col,clampf(h/21,1.35,3.2),true)
 
-func gear_tile(r:Rect2,accent:Color,selected:bool)->void:
- wash(r,Color(accent,0.14 if selected else 0.045),Color("04050588"))
- draw_rect(r,Color(accent,0.42 if selected else 0.14),false,1,true)
- if selected:
-  for dx:int in [-1,1]:
-   for dy:int in [-1,1]:
-    var corner:=r.get_center()+r.size*Vector2(dx,dy)*0.5
-    draw_polyline(PackedVector2Array([corner-Vector2(dx*13,0),corner,corner-Vector2(0,dy*13)]),accent,1.8,true)
-
 func sample_icon(id:int,slot:int,n:int,p:Vector2,h:float)->void:
  if id==0 and slot>0:
+  if game.female and n==0 and slot in [2,3,4,5]:
+   var style:int=appearance()[Game.CLOTHING]
+   if style<4:
+    var region:Rect2=TravelClothes.CHEST
+    if slot==3: region=TravelClothes.THIGH
+    if slot==4: region=TravelClothes.GUARD
+    if slot==5: region=TravelClothes.FOOT
+    var extent:Vector2=region.size*h/maxf(region.size.x,region.size.y)
+    draw_texture_rect_region(TravelClothes.sheet(style),Rect2(p-extent*.5,extent),region)
+    return
   var clip:Rect2=ICON_AREA[slot]
   var scale_px:=h/maxf(clip.size.x,clip.size.y)
   draw_set_transform(p-clip.get_center()*scale_px,0,Vector2.ONE*scale_px)
@@ -2476,7 +2891,7 @@ func shop_panel()->void:
   middle("Clima del refugio",Vector2(1133,168),35,WHITE,true)
   rule(Vector2(1133,190),554,BRASS)
   for i:int in range(g.options.size()): choice(i,Rect2(840,211+i*64,586,55))
-  middle("↑ ↓   Vista previa      E   Aplicar      Esc   Cancelar",Vector2(1133,755),17,GOLD)
+  middle("↑ ↓   Vista previa      E   Aplicar      Esc   Cancelar",Vector2(1133,755),17,UI_ACCENT)
   return
  var id:=g.hero
  var slot:=g.slot
@@ -2484,61 +2899,57 @@ func shop_panel()->void:
  var n:=g.equipment_ids[g.focus]
  var who:String=g.hero_name(id)
  var category:String=Game.WEAPONS[id] if slot==0 else Game.SLOTS[slot]
+ if slot==0 and id==0: category=tr(Game.ARMS[appearance()[32]])
  var variants:=["Original","Carmesí","Escarcha","Amatista"]
  var equipped:=g.item(id,slot)
  var amount:=[0,8,1,2,1,45]
  var suffix:String=["","",""," / s",""," ms"][slot]
  var stat:int=maxi(0,n-1) if slot==0 else n*int(amount[slot])
  var old:int=maxi(0,equipped-1) if slot==0 else equipped*int(amount[slot])
- box(FULL,Color("06080d26"))
- wash(FULL,Color("05050719"),Color("05050861"))
- shine(Vector2(365,412),338,Color("decca129"))
+ box(FULL,Color("00000033"))
+ wash(FULL,Color("00000023"),Color("00000060"))
+ shine(Vector2(365,412),338,Color("ffffff16"))
  draw_set_transform(Vector2(361,753),0,Vector2(1,0.14))
- shine(Vector2.ZERO,220,Color("060509ec"))
+ shine(Vector2.ZERO,220,Color("030303ec"))
  draw_set_transform(Vector2.ZERO)
  previewing=true
  fitting(id)
  previewing=false
  rule(Vector2(364,781),407,BRASS)
  middle(who,Vector2(364,831),34,WHITE,true)
- veil(Rect2(680,0,920,900),0.70,144)
- txt("E Q U I P O     /     "+who.to_upper() if inventory else "O S A R I O     /     M E R C A D E R",Vector2(716,112),15,GOLD)
+ ui_backdrop()
+ txt("E Q U I P O     /     "+who.to_upper() if inventory else "O S A R I O     /     M E R C A D E R",Vector2(716,112),15,UI_ACCENT)
  txt("Inventario" if inventory else "Armería",Vector2(713,165),46,WHITE,0,-1,true)
  txt(g.balance()+" almas",Vector2(1173,143),26,WHITE,2,278,true)
- diamond(Vector2(1470,135),7,GOLD)
+ diamond(Vector2(1470,135),7,UI_ACCENT)
  var mouse:=get_viewport().get_mouse_position()
  for j:int in range(6):
   var tab:=Game.store_tab(j)
   var active:=j==slot
-  var col:=GOLD if active else WHITE if tab.has_point(mouse) else SILVER
-  if active or tab.has_point(mouse):
-   wash(tab,Color(col,0),Color(col,0.13 if active else 0.055))
+  var col:=UI_ACCENT if active else WHITE if tab.has_point(mouse) else SILVER
+  ui_tile(tab,active,tab.has_point(mouse))
   sigil(j,tab.get_center()-Vector2(0,15),29,col)
   middle(Game.SLOTS[j],tab.get_center()+Vector2(0,24),16,col)
-  if active: draw_line(Vector2(tab.position.x,tab.end.y),tab.end,GOLD,2,true)
  rule(Vector2(1099,262),960,STROKE)
- var tones:=[PEARL,Color("e09283"),Color("94cee9"),Color("c4a4ed")]
- txt(category.to_upper(),Vector2(712,314),16,GOLD)
+ txt(category.to_upper(),Vector2(712,314),16,UI_ACCENT)
  txt("%d / %d"%[g.focus+1,g.equipment_ids.size()],Vector2(1377,314),16,SILVER,2,110)
  for index:int in range(g.equipment_ids.size()):
   var i:=g.equipment_ids[index]
   var tile:=Rect2(711+198*index,337,181,190)
   g.boxes.append(tile)
   var selected:=n==i
-  var accent:Color=tones[i]
-  gear_tile(tile,accent,selected)
+  ui_tile(tile,selected,tile.has_point(mouse))
   var point:=tile.get_center()-Vector2(0,15)
-  shine(point,86,Color(accent,0.18 if selected else 0.07))
   sample_icon(id,slot,i,point,122)
-  middle(variants[i],tile.get_center()+Vector2(0,74),18,accent if selected else WHITE,true)
+  middle(variants[i],tile.get_center()+Vector2(0,74),18,PEARL if selected else SILVER,true)
   if equipped==i:
    var check:=tile.position+Vector2(158,22)
-   draw_polyline(PackedVector2Array([check+Vector2(-7,0),check+Vector2(-2,5),check+Vector2(7,-6)]),GOLD,2.3,true)
+   draw_polyline(PackedVector2Array([check+Vector2(-7,0),check+Vector2(-2,5),check+Vector2(7,-6)]),UI_ACCENT,2.3,true)
   elif not inventory and g.cost(i)>0 and not g.unlimited_souls:
-   txt(str(g.cost(i)),tile.position+Vector2(12,24),15,GOLD)
+   txt(str(g.cost(i)),tile.position+Vector2(12,24),15,UI_ACCENT)
  var action:="Equipado" if equipped==n else ("Comprar y equipar  ·  %d almas"%g.cost(n) if not inventory and not g.unlimited_souls and g.cost(n)>0 else "Equipar")
- txt(variants[n],Vector2(712,598),37,tones[n],0,-1,true)
- txt(action,Vector2(1060,592),18,GOLD,2,427)
+ txt(variants[n],Vector2(712,598),37,PEARL,0,-1,true)
+ txt(action,Vector2(1060,592),18,UI_ACCENT,2,427)
  rule(Vector2(1099,624),930,STROKE)
  txt(Game.BOONS[slot],Vector2(713,668),19,SILVER)
  var comparison:="+%d%s"%[stat,suffix]
@@ -2547,10 +2958,10 @@ func shop_panel()->void:
  if inventory and g.equipment_ids.size()==1:
   txt("Osario vende más variantes en la armería.",Vector2(713,727),17,SILVER)
  if not inventory and id==0 and g.profile.is_empty():
-  middle("B    Cuerpo   ·   "+("Femenino" if g.female else "Masculino"),Vector2(364,864),17,GOLD)
+  middle("B    Cuerpo   ·   "+("Femenino" if g.female else "Masculino"),Vector2(364,864),17,UI_ACCENT)
  var hint:="A / D    Categoría        ← →    Objeto        E    Confirmar        Esc    Salir"
  if g.line.begins_with("Te faltan"): hint=g.line
- middle(hint,Vector2(1098,805),17,GOLD)
+ middle(hint,Vector2(1098,805),17,UI_ACCENT)
 
 func sip_lift(t:float)->float:
  return smoothstep(0,0.42,t)*(1-smoothstep(0.7,1,t))
@@ -2683,7 +3094,13 @@ static func painted_face(root_field:Image,origins:Image,materials:Image,style:in
   var pigment:=Color(brow*lerpf(0.19,0.86,fibre),c.a)
   pigment=Color(pigment.lerp(c,0.19),c.a)
   face=face.lerp(pigment,strength*(0.51+0.49*taper))
- if a[25]>0: hair=hair.lightened(float(a[25])*0.006*smoothstep(0.34,0.87,c.r))
+ if a[25]>0:
+  var highlight:float=a[25]*.01*smoothstep(.34,.87,c.r)
+  if a[34]==1:
+   var root_mix:float=1.-smoothstep(18.,74.,(d-Vector2(-28,-92)).length())
+   hair=hair.lerp(CreatorPortrait.hair_color(Game.HAIR,a[33]),root_mix*a[25]*.01)
+  else:
+   hair=hair.lightened(highlight*.6) if a[33]==Game.AUTO_STREAK else hair.lerp(CreatorPortrait.hair_color(Game.HAIR,a[33]),highlight)
  var dyed:=strand_color(c,hair)
  dyed=dyed.darkened(0.25*border)
  return dyed.lerp(face,coverage)
@@ -2709,15 +3126,22 @@ func publish_face(signature:String,data:Array)->void:
  if face_cache.size()>=36: face_cache.erase(face_cache.keys()[0])
  face_cache[signature]=[ImageTexture.create_from_image(data[0]),data[1],data[2],data[3]]
 
-func face_layer(key:Vector3i,a:Array)->Array:
- var signature:=str(key,a.slice(3,13),a.slice(20))
+func face_layer(key:Vector3i,a:Array,direction:int=1)->Array:
+ # The left cheek on the frontal preview is visible when facing right.
+ var hidden:bool=a[9]!=0 and (direction<0)!=(a[35]==1)
+ var features:Array=a.slice(3,13)
+ if hidden: features[6]=0
+ var signature:=str(key,features,a.slice(20,32),a[33],a[34])
  if portrait_job.is_started() and not portrait_job.is_alive():
   publish_face(pending_face,portrait_job.wait_to_finish())
   if creator_view: last_face[pending_head]=face_cache[pending_face]
   pending_face=""
- if not origins: prepare_mattes()
+ if not key.x and not origins: prepare_mattes()
  if not face_cache.has(signature):
-  var source:Image=head_sources[key]
+  if hidden:
+   a=a.duplicate()
+   a[9]=0
+  var source:Image=anime_atlas if key.x else head_sources.get(key)
   if creator_view and last_face.has(key):
    if portrait_job.is_started(): return last_face[key]
    if portrait_job.start(compose_face.bind(key,a.duplicate(),source,origins,materials,root_field,true))==OK:
@@ -2770,7 +3194,7 @@ static func shape_ear(dst:Image,eye:Vector2i,density:float,body:int,kind:int)->v
    painted=painted.darkened(.24*cavity)
    dst.set_pixel(x,y,dst.get_pixel(x,y).lerp(painted,strength))
 
-static func draw_traits(dst:Image,eye:Vector2i,a:Array,density:float,hood:bool)->void:
+static func draw_traits(dst:Image,eye:Vector2i,a:Array,density:float,hood:bool,frontal:bool=false)->void:
  var ears:int=a[30]
  var horns:int=a[31]
  if not ears and not horns: return
@@ -2779,9 +3203,13 @@ static func draw_traits(dst:Image,eye:Vector2i,a:Array,density:float,hood:bool)-
  var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="360" height="300" viewBox="-270 -220 360 300">'
  # Longitudinal bands share a continuous silhouette from root to tip.
  var root:=Vector2(-85 if hood else -68,-54 if hood else -60)
+ if a[0]==1 and not frontal and not hood: root=Vector2(-83,-82)
  var start:=Vector2(-39,-30)
  var mid:Vector2=[Vector2.ZERO,Vector2(-58,-74),Vector2(-15,-96),Vector2(-24,-104)][horns]
  var tip_offset:Vector2=[Vector2.ZERO,Vector2(9,-123),Vector2(-86,-119),Vector2(34,-120)][horns]
+ if frontal:
+  start=Vector2(-27,-34)
+  mid=[Vector2.ZERO,Vector2(-52,-83),Vector2(-26,-88),Vector2(-21,-98)][horns]
  var bone:Color=[Color.WHITE,Color("766064"),Color("934a34"),Color("ddc39c")][horns]
  var bands:=[0.0,.07,.19,.32,.49,.62,.68,.76,.9,1.0]
  var shades:=[.12,.28,.44,.67,.91,1.14,1.35,.96,.53,.18]
@@ -2834,8 +3262,17 @@ static func draw_traits(dst:Image,eye:Vector2i,a:Array,density:float,hood:bool)-
     var base:=dst.get_pixelv(at)
     var strand:=sin(u*.19)+.32*sin(u*.41+.7)
     var edge:=v-(14.0+3.0*strand+.13*u+.012*u*u if covered else 5.0+.016*u*u)+.009*u*u
+    if frontal:
+     # A rounded socket with fine, uneven locks crossing its lower rim.
+     var rim:float=9.+.019*u*u
+     if covered: rim+=3.+2.4*strand+1.6*sin(.62*u)
+     edge=v-rim
     var shade:float=(1-smoothstep(16,30,absf(u)))*(1-smoothstep(0,12,absf(edge)))
-    dst.set_pixelv(at,base.darkened(shade*.46))
+    if frontal:
+     var contact:=shade*(1.-smoothstep(19.,25.,absf(u)))
+     dst.set_pixelv(at,Color(.095,.045,.065,contact*(.62 if covered else .36)))
+    else:
+     dst.set_pixelv(at,base.darkened(shade*.46))
     var pigment:=overlay.get_pixel(x,y)
     pigment= pigment.darkened(.5*(1-smoothstep(0,22,edge)))
     var coverage:=0.0
@@ -2843,7 +3280,7 @@ static func draw_traits(dst:Image,eye:Vector2i,a:Array,density:float,hood:bool)-
      var du:=sample.x/density
      var slope:=.13+.006*u+ .57*cos(u*.19)+.394*cos(u*.41+.7) if covered else .014*u
      coverage+=smoothstep(-2.8,2.8,edge+sample.y/density-slope*du)
-    pigment.a*=coverage*.25
+    pigment.a*=smoothstep(-.85,.85,edge) if frontal else coverage*.25
     overlay.set_pixel(x,y,pigment)
   dst.blend_rect(overlay,overlay.get_used_rect(),Vector2i(Vector2(eye-Vector2i(270,220))*density)+overlay.get_used_rect().position)
 
@@ -2969,12 +3406,57 @@ static func scalp(d:Vector2,c:Color,skin:Color,hair:Color,cut:int,body:int)->Col
   head=head.darkened(.34*smoothstep(14,19,d.x))
  return c.lerp(head,blend)
 
+@onready var anime_atlas:Image=preload("res://art/PerfilesAnime.png").get_image()
+const AnimeProfile:=preload("res://scripts/anime_profile.gd")
+
+static func female_head(atlas:Image,a:Array,hood:bool,hair:Color,brow:Color,iris:Color,beard:Color)->Array:
+ var skin:=Game.complexion(a)
+ var eye:=Vector2i(464,174)
+ var density:=2.0
+ var extra:=68 if a[31] else 0
+ var image:=AnimeProfile.portrait(atlas,a,skin,hair,brow,iris,beard,hood,density)
+ var offset:=eye-Vector2i(270,170)
+ if a[9]:
+  var dye:=CreatorPortrait.hair_color(Game.VALUES[23],a[23])
+  for y:int in range(273,455):
+   for x:int in range(442,574):
+    var d:=(Vector2(x,y)*0.5-Vector2(270,170))/1.4
+    var opacity:=0.0
+    if a[9]<4:
+     var sy:=d.y+22 if a[9]==1 else d.y-9
+     var sx:=d.x+sy*0.49
+     if a[9]==3: sx=minf(absf(sx),absf(sx+6))
+     if sy>0 and sy<21: opacity=maxf(0,1-absf(sx))*sin(sy*PI/21)
+    elif d.y>6: opacity=mark_strength(a[9],d)*smoothstep(6,11,d.y)*(1-smoothstep(31,40,d.y))
+    if opacity>0:
+     var source:Vector2i=AnimeProfile.EYES[a[4]]+Vector2i((d*1.4/.76).round())
+     var original:=atlas.get_pixelv(source)
+     opacity*=original.a*smoothstep(.48,.75,original.r)*smoothstep(.035,.12,original.r-original.b)
+     if a[9]==6:
+      opacity*=.55*(1.-smoothstep(10.,19.,(d-Vector2(-9,18)).length()))
+     var pixel:=image.get_pixel(x,y)
+     image.set_pixel(x,y,Color(pixel.lerp(dye,opacity*a[24]*.01),pixel.a))
+ if hood:
+  var opening:=[0,537,51,503,75,452,125,389,204,338,244,326,264,335,285,362,314,430]
+  for y:int in range(606):
+   var edge:=seam(opening,y/2)
+   image.fill_rect(Rect2i(0,y,roundi((edge-offset.x)*2),1),Color.TRANSPARENT)
+ var dst:=Image.create(720,840+extra*2,false,Image.FORMAT_RGBA8)
+ dst.blit_rect(image,Rect2i(Vector2i.ZERO,image.get_size()),Vector2i(0,extra*2))
+ draw_traits(dst,Vector2i(270,170+extra),a,density,hood)
+ var bounds:=dst.get_used_rect()
+ var tile:=dst.get_region(bounds)
+ tile.fix_alpha_edges()
+ tile.generate_mipmaps()
+ return [tile,Rect2(Vector2(bounds.position)/density+Vector2(offset)-Vector2(0,extra),Vector2(bounds.size)/density),skin,density]
+
 static func compose_face(key:Vector3i,a:Array,source:Image,origins:Image,materials:Image,root_field:Image,native:bool=false)->Array:
  var skin:=Game.complexion(a)*Color(1.0,1.22,1.49)
- var hair:=Color(Game.HAIR[a[5]])
+ var hair:=CreatorPortrait.hair_color(Game.HAIR,a[5])
  var beard:=Color(Game.HAIR[a[11]])
- var brow:=Color(Game.HAIR[a[12] if a.size()>12 else a[5]])
- var iris:=Color(Game.VALUES[7][a[7]])
+ var brow:=CreatorPortrait.hair_color(Game.HAIR,a[12] if a.size()>12 else a[5])
+ var iris:=CreatorPortrait.hair_color(Game.VALUES[7],a[7])
+ if key.x: return female_head(source,a,key.y!=0,hair,brow,iris,beard)
  var eye:=Vector2i(508,170) if key.x else Vector2i(561,162)
  # Composite at native atlas density before generating the display mipmaps.
  var density:=1.81/(1.40 if key.x else 1.49)
@@ -3100,12 +3582,12 @@ static func compose_face(key:Vector3i,a:Array,source:Image,origins:Image,materia
    if a[9]>=4 and not facial and d.y>5 and d.x> -35 and d.x<12:
     var opacity:=mark_strength(a[9],d)*float(a[24])/100.0
     opacity*=smoothstep(5,9,d.y)*(1-smoothstep(31,40,d.y))
-    c=Color(c.lerp(Color(Game.VALUES[23][a[23]]),opacity),c.a)
+    c=Color(c.lerp(CreatorPortrait.hair_color(Game.VALUES[23],a[23]),opacity),c.a)
    elif a[9]>0 and a[9]<4:
     var sy:=d.y+22 if a[9]==1 else d.y-9
     var sx:=d.x+sy*0.49
     if a[9]==3: sx=minf(absf(sx),absf(sx+6))
-    if sy>0 and sy<21: c=Color(c.lerp(Color(Game.VALUES[23][a[23]]),a[24]*0.01*maxf(0,1-absf(sx))*sin(sy*PI/21)),c.a)
+    if sy>0 and sy<21: c=Color(c.lerp(CreatorPortrait.hair_color(Game.VALUES[23],a[23]),a[24]*0.01*maxf(0,1-absf(sx))*sin(sy*PI/21)),c.a)
    var base:=dst.get_pixel(x,y)
    if d.y>32 and base.a>0.5 and not facial:
     var neck_mix:=smoothstep(32,54,d.y)*(1-smoothstep(-47,-22,d.x))*smoothstep(-83,-55,d.x)
@@ -3160,8 +3642,8 @@ func body_bands(index:int,layer:Array,dst:Rect2,tint:Color,a:Array)->void:
    var hip:=1-smoothstep(0,150,absf(mid-885))
    var rib:=smoothstep(322,438,mid)*(1-smoothstep(516,744,mid))
    if game.female:
-    chest*=0.68
-    right-=rib*10
+    chest*=0.48
+    right-=rib*19+chest*44
     left+=rib*7
    var belt:=build.y*waist+build.z*hip*0.68
    right+=chest*(a[14]-50)*(1.04 if game.female else 0.65)+waist*(a[15]-50)*0.46+rib*build.x+belt
@@ -3170,13 +3652,16 @@ func body_bands(index:int,layer:Array,dst:Rect2,tint:Color,a:Array)->void:
    var thigh:=1-smoothstep(0,190,absf(mid-1065))
    var hip:=1-smoothstep(0,140,absf(mid-913))
    var volume:=thigh*clampf((a[18]-50)*0.36+build.z-(8 if game.female else 0),-26,25)
+   var definition:float=(a[19]-50)/50.0
+   volume+=definition*9.*thigh
+   shade+=definition*(.09*thigh-.11*(1.-smoothstep(0.,75.,absf(mid-1190.))))
    left=-volume-hip*((a[16]-50)*0.62+build.z*0.72)
    right=volume*0.91+hip*build.z*0.51
   else:
    var bicep:=1-smoothstep(0,197,absf(mid-513))
    var forearm:=1-smoothstep(0,142,absf(mid-732))
    var definition:float=(a[19]-50)/50.0
-   var muscle:=clampf((a[17]-50)*0.34+definition*6+build.w,-21,28)
+   var muscle:=clampf((a[17]-50)*0.34+definition*10+build.w,-21,28)
    var joint:=smoothstep(0,68,absf(mid-641))*smoothstep(0,85,absf(mid-766))
    right=muscle*(bicep+forearm*0.63)*joint
    if index==7: right+=build.x*0.56*(1-smoothstep(0,116,absf(mid-390)))
@@ -3222,130 +3707,330 @@ static func mark_strength(id:int,d:Vector2)->float:
    var star:=maxf(absf(q.x),absf(q.y))*0.21+minf(absf(q.x),absf(q.y))
    return 1-smoothstep(1,1.55,minf(star,minf((q-Vector2(7,4)).length(),(q+Vector2(8,3)).length())))
  return 0
+var anime_icons:Dictionary={}
+
+func initial_portrait(look:Array)->Image:
+ var cut:int=look[4]
+ var cell:Vector4=front.CELLS[cut]
+ var crop:=Rect2i(int(cell.x),int(cell.y),int(cell.z-cell.x),int(cell.w-cell.y))
+ var pic:Image=front.ATLAS.get_image().get_region(crop)
+ var origin:Vector2=front.EYES[cut]-Vector2(crop.position)
+ const factor:=.31
+ var size:=Vector2i((Vector2(crop.size)*factor).round())
+ pic.resize(size.x,size.y,Image.INTERPOLATE_BILINEAR)
+ var dye:=CreatorPortrait.hair_color(Game.HAIR,look[5])
+ var root_color:=CreatorPortrait.hair_color(Game.HAIR,look[33]) if look[34]==1 else dye
+ var iris:=CreatorPortrait.hair_color(Game.VALUES[7],look[7])
+ var tint:=Game.complexion(look)/Color("ffd1ab")
+ for y:int in range(size.y):
+  for x:int in range(size.x):
+   var pixel:=pic.get_pixel(x,y)
+   if pixel.a<.01: continue
+   var local:=Vector2(x,y)/factor
+   if cut==5 and local.y+cell.y>=760 and local.x+cell.x<970:
+    pic.set_pixel(x,y,Color.TRANSPARENT)
+    continue
+   var d:=local-origin
+   var eye:bool=absf(absf(d.x)-41.)<32. and absf(d.y)<16.
+   var tone:=pixel
+   if eye and pixel.g>pixel.r+.025 and pixel.b>pixel.r:
+    tone=iris*minf(1.35,pixel.g*1.35)
+   elif pixel.r-pixel.b>.09:
+    tone=pixel*tint
+   elif not eye and pixel.g<.52:
+    var strand:Color=dye
+    if look[34]==1:
+     var radius:float=((d+Vector2(0,151))*Vector2(.82,1)).length()
+     strand=dye.lerp(root_color,(1.-smoothstep(32.,134.,radius))*look[25]*.01)
+    tone=strand.darkened(.87).lerp(strand,smoothstep(.02,.185,pixel.g)).lerp(strand.lightened(.45),smoothstep(.17,.5,pixel.g))
+   pic.set_pixel(x,y,Color(tone,pixel.a))
+ var result:=Image.create(160,160,false,Image.FORMAT_RGBA8)
+ # Match the eye and collar anchors in creator_front.gdshader.
+ var eyes:=Vector2(80,73)
+ var bust:Image=preload("res://art/TunicaFrontal.png").get_image().get_region(Rect2i(328,55,368,202))
+ bust.resize(160,88,Image.INTERPOLATE_LANCZOS)
+ for y:int in range(88):
+  for x:int in range(160):
+   var lateral:=absf(x-79.5)/.435
+   var depth:=55.+y/.435
+   if depth<110. and lateral<31.:
+    bust.set_pixel(x,y,bust.get_pixel(x,24))
+   var pixel:=bust.get_pixel(x,y)
+   var neck:=lateral<lerpf(31.,3.,smoothstep(122.,184.,depth))
+   var chest:=depth>184.+.44*lateral
+   if (neck or chest) and pixel.r-pixel.b>.14:
+    pixel=Color(pixel*tint,pixel.a)
+    pixel=pixel.darkened(.32*(1.-smoothstep(102.,132.,depth)))
+   pixel.a*=1.-smoothstep(66.,87.,y)
+   bust.set_pixel(x,y,pixel)
+ result.blit_rect(bust,bust.get_used_rect(),Vector2i(0,72)+bust.get_used_rect().position)
+ result.blend_rect(pic,Rect2i(Vector2i.ZERO,size),Vector2i((eyes-origin*factor).round()))
+ return result
+
+func anime_icon(page:int,index:int)->Texture2D:
+ var key:=Vector2i(page,index)
+ if anime_icons.has(key): return anime_icons[key]
+ var look:Array=Game.design_look(index,Game.ICON_LOOK) if page==0 else Game.ICON_LOOK.duplicate()
+ if page==2: look[4]=index
+ if page==4: look[10]=index
+ var icon:Image
+ if page==0:
+  icon=initial_portrait(look)
+ else:
+  var pic:=AnimeProfile.portrait(anime_atlas,look,Game.complexion(look),CreatorPortrait.hair_color(Game.HAIR,look[5]),CreatorPortrait.hair_color(Game.HAIR,look[12]),CreatorPortrait.hair_color(Game.VALUES[7],look[7]),Color(Game.HAIR[look[11]]),false,.5)
+  icon=pic.get_region(Rect2i(16,0,160,160))
+ icon.fix_alpha_edges()
+ icon.generate_mipmaps()
+ anime_icons[key]=ImageTexture.create_from_image(icon)
+ return anime_icons[key]
+
+func ui_backdrop()->void:
+ # Keep both gradient endpoints black so interpolation cannot produce a pale seam.
+ wash(Rect2(420,0,460,900),Color("00000000"),Color("00000091"),false)
+ wash(Rect2(880,0,720,900),Color("00000091"),Color("000000aa"),false)
+
+func ui_tile(rect:Rect2,selected:bool,hovered:bool)->void:
+ if not selected and not hovered: return
+ draw_texture_rect(glow,rect,false,Color("ffffff24" if selected else "ffffff14"))
+ var marker:=Vector2(rect.get_center().x,rect.end.y-3)
+ rule(marker,rect.size.x*.78,UI_ACCENT if selected else Color("ffffff70"))
+ if selected: diamond(marker,3.5,UI_ACCENT)
+
+const ARM_GUIDE:=[
+ ["Cuerpo a cuerpo · Presión","Acorta la distancia y encadena golpes breves. Sal de su alcance antes de la respuesta."],
+ ["Cuerpo a cuerpo · Impacto","Espera a que termine el ataque rival. Aprovecha la abertura para descargar el filo a dos manos."],
+ ["Alcance medio · Barridos","Deja espacio para el arco de la hoja. Anticipa el avance enemigo y corta su trayectoria."],
+ ["Distancia corta · Precisión","Busca el flanco tras esquivar. Entra, asesta una estocada y retírate."],
+ ["Cuerpo a cuerpo · Equilibrio","Alterna tajos y pasos laterales. Mantén al rival justo al alcance de la punta."],
+ ["A distancia · Puntería","Busca una línea de tiro despejada. Dispara y cambia de posición antes de que te rodeen."],
+ ["A distancia · Hechicería","Lee los movimientos del enemigo y reserva espacio para conjurar desde una posición segura."],
+ ["Cuerpo a cuerpo · Defensa","Recibe la ofensiva tras el escudo. Responde con la espada cuando el rival baje la guardia."],
+ ["Distancia mixta · Alternancia","Abre el duelo con el revólver. Recurre a la daga cuando el enemigo cierre la distancia."],
+ ["Cuerpo a cuerpo · Ritmo","Espera el instante en que el rival se expone. Entra con un corte preciso y recupera la distancia."],
+ ["A distancia · Magia oscura","Hostiga desde el límite del combate. Guía al rival hacia espacios abiertos para lanzar tus conjuros."],
+ ["Distancia media · Sangre","Mantente cerca del peligro para conjurar. Elige bien cuándo avanzar y cuándo romper el contacto."]
+]
+
+func draw_arm_guide(index:int)->void:
+ var source:Rect2=ARM_REGIONS[index]
+ var extent:=source.size*minf(254./source.size.x,320./source.size.y)
+ var at:=Vector2(864,478)
+ shine(at,176,Color("ffffff19"))
+ draw_texture_rect_region(ORIGIN_ARMS,Rect2(at-extent*.5,extent),source)
+ txt("%02d   /   %02d"%[Game.ARM_ORDER.find(index)+1,Game.ARMS.size()],Vector2(1042,367),16,SILVER)
+ txt(tr(ARM_GUIDE[index][0]),Vector2(1042,416),23,WHITE,0,448,true)
+ rule(Vector2(1245,439),410,STROKE)
+ draw_multiline_string(font,Vector2(1042,481),tr(ARM_GUIDE[index][1]),HORIZONTAL_ALIGNMENT_LEFT,430,19,-1,SILVER)
+ var points:Vector4i=Game.ARM_POINTS[index]
+ var bonuses:PackedStringArray=[]
+ for i:int in range(4):
+  if points[i]>0: bonuses.append("+%d %s"%[points[i],tr(Game.ARM_ATTRIBUTES[i])])
+ txt("   ·   ".join(bonuses),Vector2(1042,570),22,GOLD,0,440,true)
+ rule(Vector2(1245,593),410,STROKE)
+ draw_multiline_string(font,Vector2(1042,623),tr("Puedes cambiar tu arma principal al editar tu personaje en el Refugio. Los puntos cambian con el arma."),HORIZONTAL_ALIGNMENT_LEFT,446,17,-1,SILVER)
+
 func draw_creator()->void:
  var g:=game
- box(FULL,Color("04091633"))
- wash(FULL,Color("03030423"),Color("03030688"))
- shine(Vector2(350,380),433,Color("decca129"))
+ box(FULL,Color("00000033"))
+ wash(FULL,Color("00000023"),Color("00000060"))
+ shine(Vector2(350,380),433,Color("ffffff16"))
  var prior:=g.female
  creator_view=true
  previewing=true
  g.female=g.draft.look[0]==1
  var head_key:=Vector3i(int(g.female),int(worn(0,1)>0),0)
- if not skins.has(head_key): bind_skin(g.female,head_key.y>0)
- preview_face=face_layer(head_key,appearance())
+ if not front.visible:
+  if not bound_sets.has(Vector2i(head_key.x,head_key.y)): bind_skin(g.female,head_key.y>0)
+  preview_face=face_layer(head_key,appearance(),preview_side)
  var zoom:=g.closeup
- var h:float=2250 if zoom else 576
+ var h:float=2250 if zoom else Game.PREVIEW_HEIGHT
  var height_factor:float=Game.upgrade(g.draft.look)[13]/175.0
  if zoom: h/=height_factor
  var foot:=Vector2(350,738)
- if zoom: foot=Vector2(318 if g.female else 249,(129 if g.draft.look[31] else 100)+h*height_factor)
+ if g.custom_view():
+  h=Game.PREVIEW_HEIGHT*g.preview_scale
+  foot.y=g.preview_foot
+  foot.x+=((318. if g.female else 249.)-350.)*smoothstep(1.,2250./(Game.PREVIEW_HEIGHT*height_factor),g.preview_scale)
+ elif zoom: foot=Vector2(318 if g.female else 249,(129 if g.draft.look[31] else 100)+h*height_factor)
  else:
   draw_set_transform(foot,0,Vector2(1,0.14))
-  shine(Vector2.ZERO,224,Color("060509ec"))
+  shine(Vector2.ZERO,224,Color("030303ec"))
   draw_set_transform(Vector2.ZERO)
- if g.mirror_preview: foot.x=700-foot.x
- cayn_pose(foot,h,-1 if g.mirror_preview else 1,breathing(0,clock),Color.WHITE)
+ if preview_side<0: foot.x=700-foot.x
+ if not front.visible: cayn_pose(foot,h,preview_side,breathing(0,clock),Color.WHITE)
  g.female=prior
  creator_view=false
  previewing=false
- wash(Rect2(0,597,1600,303),Color("060b1400"),Color("050910a8"))
- var ice:=GOLD
- var grey:=SILVER
- var line:=STROKE
+ wash(Rect2(0,597,1600,303),Color("00000000"),Color("00000075"))
+ var ice:=UI_ACCENT
+ var grey:=Color("bdbdbd")
+ var line:=Color("bcbcbc54")
  var m:=get_viewport().get_mouse_position()
- middle("R    Girar personaje",Vector2(350,870),16,ice if Rect2(206,844,300,48).has_point(m) else grey)
- if not zoom:
-  for cm:int in range(0,211,5):
-   var y:=738-cm*576.0/175
-   var major:=cm%25==0
+ if not zoom and not g.custom_view():
+  for cm:int in range(0,Game.MAX_HEIGHT_CM+1,5):
+   var y:=738-cm*Game.PREVIEW_HEIGHT/175
+   var major:=cm%25==0 or cm==Game.MIN_HEIGHT_CM
    draw_line(Vector2(82 if major else 91,y),Vector2(103,y),Color(ice,0.46 if major else 0.21),1)
    if major: txt(str(cm),Vector2(28,y+5),14,grey,2,43)
   var level_y:=738-h*height_factor
   var hot:=Game.RULER.has_point(m) or (g.ruler_drag and g.dragging==13)
-  draw_line(Vector2(103,63),Vector2(103,244),Color(ice,0.62 if hot else 0.3),2)
+  draw_line(Vector2(103,738-Game.MAX_HEIGHT_CM*Game.PREVIEW_HEIGHT/175),Vector2(103,738-Game.MIN_HEIGHT_CM*Game.PREVIEW_HEIGHT/175),Color(ice,0.62 if hot else 0.3),2)
   draw_line(Vector2(91,level_y),Vector2(194,level_y),ice,1)
   diamond(Vector2(103,level_y),8 if hot else 6,ice)
   if hot: txt("Arrastra para ajustar",Vector2(49,765),14,WHITE)
   txt(str(g.draft.look[13])+" cm",Vector2(114,level_y-8),17,ice)
- for i:int in range(3):
-  var sel:=i==int(zoom) if i<2 else g.bare_preview
-  var r:=Rect2(85+180*i+(10 if i==2 else 0),780,170,56)
-  underline(r,sel)
-  middle(["Cuerpo","Rostro","Ropa base" if g.bare_preview else "Con equipo"][i],r.get_center()+Vector2(0,7),18,WHITE if sel else grey)
- veil(Rect2(686,0,914,900),0.72,132)
- rule(Vector2(1103,738),774,STROKE)
- rule(Vector2(1103,827),774,STROKE)
- txt("V I G I L I A     /     O R I G E N",Vector2(714,58),13,ice)
- txt("Editar personaje" if g.profile else "Crear personaje",Vector2(711,103),38,WHITE,0,-1,true)
- underline(Rect2(1340,55,154,50),false)
- middle("Restablecer",Vector2(1417,88),17,WHITE if Rect2(1340,55,154,50).has_point(m) else grey)
- rule(Vector2(1103,176),780,ice if g.typing else line)
- txt("Nombre",Vector2(735,155),17,grey)
- var label:String=g.draft.label
- if g.select_name and g.typing: box(Rect2(856,130,450,36),Color("54432a"))
- if g.typing and sin(clock*6)>0: label+="│"
- txt(("Escribe un nombre" if label.is_empty() else label),Vector2(862,157),23,WHITE if label else grey,0,426,true)
- txt("N",Vector2(1456,154),15,grey)
- for j:int in range(Game.PAGES.size()):
-  var r:=Rect2(713+j*780.0/7,196,780.0/7,56)
-  var sel:=g.page==j
-  underline(r,sel)
-  middle(Game.PAGES[j],r.get_center()+Vector2(0,6),18,WHITE if sel else grey)
-
- for i:int in range(Game.FIELDS[g.page].size()):
-  var k:int=Game.FIELDS[g.page][i]
+ ui_tile(Game.VIEW_BUTTON.grow(-2),zoom,Game.VIEW_BUTTON.has_point(m))
+ middle(tr("Rostro") if zoom else tr("Cuerpo"),Game.VIEW_BUTTON.get_center()+Vector2(0,7),18,WHITE if zoom else grey)
+ ui_tile(Game.OUTFIT_BUTTON.grow(-2),g.bare_preview,Game.OUTFIT_BUTTON.has_point(m))
+ middle(tr("Ropa base") if g.bare_preview else tr("Con equipo"),Game.OUTFIT_BUTTON.get_center()+Vector2(0,7),18,WHITE if g.bare_preview else grey)
+ ui_tile(Game.ROTATE_BUTTON.grow(-2),false,Game.ROTATE_BUTTON.has_point(m))
+ middle(tr("R    Girar personaje"),Game.ROTATE_BUTTON.get_center()+Vector2(0,7),16,ice if Game.ROTATE_BUTTON.has_point(m) else grey)
+ if skin_dialog:
+  var bounds:=skin_dialog.get_rect()
+  for edge:float in [bounds.position.y,bounds.end.y]:
+   var at:=Vector2(bounds.get_center().x,edge)
+   rule(at,bounds.size.x+64,PEARL)
+   shine(at,22,Color(Color.WHITE,.3))
+   diamond(at,6,PEARL)
+  return
+ ui_backdrop()
+ var steps:Array=g.creator_tabs()
+ var current:int=steps.size() if g.typing else steps.find(g.page)
+ var heading:String=tr("Editar personaje") if g.profile else tr("Personalización")
+ txt("%s    /    %02d   ·   %02d"%[heading.to_upper(),current+1,steps.size()+1],Vector2(714,58),13,ice)
+ rule(Vector2(1103,160),780,STROKE)
+ for i:int in range(steps.size()+1):
+  var cell:Rect2=Game.step_rect(i,steps.size())
+  var point:=Vector2(cell.get_center().x,160)
+  var active:bool=i==current
+  var hovered:bool=cell.has_point(m)
+  var caption:String=tr("Nombre") if i==steps.size() else tr(Game.STEP_LABELS[steps[i]])
+  var size:int=17 if active else 15
+  while size>12 and font.get_string_size(caption,0,-1,size).x>cell.size.x-6: size-=1
+  if i==steps.size() and not g.arm_ready():
+   draw_arc(point+Vector2.UP,4.,PI,TAU,16,grey,1.5,true)
+   draw_rect(Rect2(point-Vector2(6,1),Vector2(12,9)),grey)
+   diamond(point+Vector2(0,3),2,INK)
+   middle(caption,point+Vector2(0,34),size,Color(grey,.65))
+   if hovered: txt(tr("Primero elige tu arma principal"),Vector2(713,853),15,grey,2,780)
+   continue
+  if hovered and not active: shine(point,21,Color(GOLD,.28))
+  var weight:=1.-smoothstep(0.,cell.size.x,absf(point.x-tab_x))
+  diamond(point,6 if hovered else 4,GOLD if point.x<tab_x or hovered else grey)
+  middle(caption,point+Vector2(0,34),size,(WHITE if hovered else grey).lerp(GOLD,weight))
+ var marker:=Vector2(tab_x,160)
+ shine(marker,31,Color(GOLD,.44))
+ diamond(marker,11,GOLD)
+ diamond(marker,8,INK)
+ diamond(marker,6,WHITE)
+ rule(Vector2(tab_x,207),Game.step_rect(current,steps.size()).size.x*.88,GOLD)
+ var offset_x:=signf(tab_target-tab_origin)*14.*pow(1.-tab_progress,3.)
+ if g.typing:
+  middle(tr("Nombre del personaje"),Vector2(1103+offset_x,260),36,WHITE,true)
+  var label:String=g.draft.label
+  var field:=Rect2(820,308,566,70)
+  if g.select_name: draw_texture_rect(glow,field,false,Color("ffffff40"))
+  var value:String=tr("Escribe un nombre") if label.is_empty() else label
+  middle(value,Vector2(1103,353),28,grey if label.is_empty() else WHITE,true)
+  if not g.select_name and sin(clock*6)>0:
+   var cursor:float=1103+serif.get_string_size(value,0,-1,28).x*.5+4
+   draw_line(Vector2(cursor,329),Vector2(cursor,357),ice,1.5)
+  rule(Vector2(1103,378),566,ice)
+  if g.missing_name: middle(tr("Elige un nombre para continuar"),Vector2(1103,411),17,Color("fcb9a6"))
+  if g.name_index>=0:
+   var letter:String=Game.NAME_CHARS[g.name_index]
+   middle(tr("Espacio") if letter==" " else letter,Vector2(1103,443),22,ice)
+   middle(tr("Arriba y abajo para elegir · Derecha para añadir · Izquierda para borrar"),Vector2(1103,476),16,grey)
+  ui_tile(Game.NAME_BACK,false,Game.NAME_BACK.has_point(m))
+  middle(tr("Volver"),Game.NAME_BACK.get_center()+Vector2(0,6),18,grey)
+  if g.can_save_profile():
+   ui_tile(Game.NAME_SAVE,true,Game.NAME_SAVE.has_point(m))
+   middle(tr("Guardar") if g.profile else tr("Crear personaje"),Game.NAME_SAVE.get_center()+Vector2(0,6),18,WHITE)
+  reveal_tab()
+  return
+ rule(Vector2(1103,738),660,Color("ffffff30"))
+ txt(tr(Game.PAGES[g.page]),Vector2(711+offset_x,110),34,Color(WHITE,.35+.65*smoothstep(0.,1.,tab_progress)),0,450,true)
+ ui_tile(Game.RESET_BUTTON,false,Game.RESET_BUTTON.has_point(m))
+ middle(tr("Restablecer"),Game.RESET_BUTTON.get_center()+Vector2(0,8),17,WHITE if Game.RESET_BUTTON.has_point(m) else grey)
+ var design:int=g.selected_design() if g.page==0 else -1
+ for i:int in range(g.creator_fields().size()):
+  var k:int=g.creator_fields()[i]
   var v:int=g.draft.look[k]
-  var r:=Rect2(713,270+i*75,780,70)
+  var r:=Game.feature_rect(g.page,i)
   var y:=r.get_center().y
-  underline(r,i==g.row)
-  if i==g.row: diamond(Vector2(719,y),5,ice)
-  txt(Game.LABELS[k],Vector2(734,y+7),19,WHITE if i==g.row else grey)
+  if k==4: continue
+  var focused:bool=i==g.row and not g.typing
+  if focused or r.has_point(m):
+   draw_texture_rect(glow,Rect2(620,r.position.y,490,r.size.y),false,Color("ffffff21" if focused else "ffffff12"))
+  if focused: diamond(Vector2(719,y),4.5,ice)
+  txt(tr(Game.LABELS[k]),Vector2(734,y+7),18,ice if focused else grey)
   if k in Game.PALETTES:
-   for j:int in range(Game.VALUES[k].size()):
-    var p:=Vector2(965+j*48,y)
-    draw_circle(p,15,Color(Game.SKIN_SWATCHES[j] if k==3 else Game.VALUES[k][j]),true,-1,true)
-    draw_arc(p,15,0,TAU,48,Color("ffffff38"),1,true)
-    if (v==j and (k!=3 or Game.complexion(g.draft.look).to_html(false)==Game.SKIN_SWATCHES[j])) or p.distance_to(m)<18: draw_arc(p,19,0,TAU,48,ice,2,true)
+   var can_mix:bool=k in Game.CUSTOM_DYES
+   if can_mix:
+    var button:Rect2=Game.dye_button(y)
+    var tone:=CreatorPortrait.hair_color(Game.VALUES[k],v)
+    var chip:=button.get_center()-Vector2(23,0)
+    ui_tile(button,v<0,button.has_point(m))
+    draw_circle(chip,12,tone,true,-1,true)
+    draw_arc(chip,13,0,TAU,32,Color.WHITE if v<0 else SILVER,1.5,true)
+    middle("+",button.get_center()+Vector2(13,6),21,WHITE)
+   for j:int in range(g.choice_count(k)):
+    var p:=Vector2(Game.DYE_START+j*Game.DYE_STEP,y) if can_mix else Vector2(965+j*48,y)
+    if k==33 and j==Game.AUTO_STREAK:
+     middle(tr("Auto"),p+Vector2(0,5),15,ice if v==j else grey)
+     if v==j: diamond(p+Vector2(0,15),3,ice)
+     continue
+    draw_circle(p,13 if can_mix else 15,Color(Game.SKIN_SWATCHES[j] if k==3 else Game.VALUES[k][j]),true,-1,true)
+    draw_arc(p,13 if can_mix else 15,0,TAU,48,Color("ffffff38"),1,true)
+    if (v==j and (k!=3 or Game.complexion(g.draft.look).to_html(false)==Game.SKIN_SWATCHES[j])): draw_arc(p,17 if can_mix else 19,0,TAU,48,Color.WHITE if can_mix else ice,2.5,true)
+    elif p.distance_to(m)<20: draw_arc(p,18,0,TAU,48,grey,1,true)
   elif Game.LIMITS.has(k):
    var limits:Array=Game.LIMITS[k]
    var amount:=inverse_lerp(limits[0],limits[1],v)
    var at:=Vector2(959+414*amount,y)
    draw_line(Vector2(959,y),Vector2(1373,y),line,3)
    draw_line(Vector2(959,y),at,ice,3)
-   shine(at,20,Color("f6c48444"))
+   shine(at,20,Color("ffffff21"))
    diamond(at,10,ice)
-   diamond(at,5,INK)
+   diamond(at,5,Color.BLACK)
    txt(str(v)+(" cm" if k==13 else ""),Vector2(1384,y+6),17,WHITE,2,93)
   else:
    middle("‹",Vector2(965,y+8),28,ice,true)
-   middle(Game.VALUES[k][v],Vector2(1210,y+7),22,WHITE,true)
+   var value_label:String=tr("Sin seleccionar") if k==Game.INITIAL_WEAPON_INDEX and not g.arm_ready() else tr(Game.VALUES[k][v])
+   middle(value_label,Vector2(1210,y+7),22,WHITE,true)
    middle("›",Vector2(1445,y+8),28,ice,true)
 
- if g.page==0:
+ if g.page==5:
   var sample:=Game.complexion(g.draft.look)
-  var chip:=Vector2(1325,530)
-  if Game.skin_chip(g.page).has_point(m): box(Game.skin_chip(g.page).grow(-3),Color("ffffff0b"),line)
+  var chip:=Vector2(1325,Game.skin_chip(g.page).get_center().y)
+  if Game.skin_chip(g.page).has_point(m): draw_texture_rect(glow,Game.skin_chip(g.page),false,Color("ffffff20"))
   box(Rect2(chip-Vector2(12,12),Vector2(24,24)),sample,ice)
   txt("#"+sample.to_html(false).to_upper()+"  ›",chip+Vector2(24,6),17,WHITE)
  if g.page==6:
   var lore:Array=["Rasgos humanos y orejas redondeadas.","Orejas finas con una punta elevada.","Orejas anchas con pliegues profundos.","Cuernos curvos y orejas afiladas.","Orejas largas y delicadas de perfil alto.","Orejas robustas de punta corta."]
-  txt(lore[g.draft.look[26]],Vector2(735,552),20,WHITE,0,-1,true)
-  txt("Combina las orejas y los cuernos de cualquier linaje.",Vector2(735,588),16,grey)
+  txt(lore[g.draft.look[26]],Vector2(735,504),20,WHITE,0,-1,true)
+  txt("Combina las orejas y los cuernos de cualquier linaje.",Vector2(735,540),16,grey)
+ if g.page==7:
+  if g.arm_ready():
+   draw_arm_guide(g.draft.look[32])
+  else:
+   middle(tr("Elige un arma con las flechas para desbloquear el nombre."),Vector2(1103,402),19,WHITE,true)
+   middle(tr("Podrás cambiarla en el Refugio."),Vector2(1103,444),17,grey)
  if g.page in [0,2,4]:
-  if g.page==0:
-   txt("Estilos iniciales",Vector2(714,588),16,grey)
 
-  if g.page==4: txt("Vello facial",Vector2(714,447),16,grey)
+
+  if g.page==4: txt("Vello facial",Vector2(714,Game.gallery(4).position.y-9),16,grey)
   for i:int in range(Game.gallery_count(g.page)):
-   var rect:=Game.gallery_cell(g.page,i)
-   var sel:bool=g.draft.look[4 if g.page==2 else 10]==i if g.page else (g.draft.look[4]==Game.DESIGNS[i][0] and g.draft.look[5]==Game.DESIGNS[i][1] and g.draft.look[26]==Game.STYLE_LINEAGE[i])
+   var rect:=Game.gallery_cell(g.page,i,g.draft.look[0]==1)
+   var sel:bool=design==i if g.page==0 else g.draft.look[4 if g.page==2 else 10]==i
    var hot:=rect.has_point(m)
-   underline(rect,sel)
+   ui_tile(rect,sel,hot)
+   if sel and g.row==(g.creator_fields().find(4) if g.page==0 else 0): diamond(rect.position+Vector2(11,11),4,ice)
    var tile:=art[ART.find("choices")].get_height()/6
    var origin:=Vector2(i,3*g.draft.look[0]+int(g.page/2))*tile
    var center_tile:=rect.get_center()
    var span:=minf(rect.size.x,rect.size.y-18)
+   if g.page==0: span=144.
    var crop:=Vector2(tile,tile)
 
    var src:=Rect2(origin,crop)
@@ -3353,21 +4038,48 @@ func draw_creator()->void:
    var target:=Rect2(Vector2(center_tile.x-size.x/2,rect.end.y-24-size.y),size)
    if g.page==4: target.position.y+=1
    if g.page==2:
-    target.position=rect.position+Vector2(1,6)
-    target.size=Vector2(57,57)
-   draw_texture_rect_region(art[ART.find("choices")],target,src,Color.WHITE)
+    target=Rect2(center_tile.x-32,rect.position.y+2,64,64)
+   if g.draft.look[0]==1 and g.page==2:
+    var crop_center:Vector2=front.EYES[i]-Vector2(0,39)
+    var cut_rect:=Rect2(crop_center-Vector2(156,156),Vector2(312,312))
+    var cell:Vector4=front.CELLS[i]
+    var clipped:=cut_rect.intersection(Rect2(cell.x,cell.y,cell.z-cell.x,cell.w-cell.y))
+    var factor:=target.size.x/312.
+    draw_texture_rect_region(front.ATLAS,Rect2(target.position+(clipped.position-cut_rect.position)*factor,clipped.size*factor),clipped)
+   elif g.draft.look[0]==1:
+    draw_texture_rect(anime_icon(g.page,i),target,false)
+   else:
+    draw_texture_rect_region(art[ART.find("choices")],target,src,Color.WHITE)
 
    var caption:String=Game.DESIGN_NAMES[i] if g.page==0 else Game.VALUES[4 if g.page==2 else 10][i]
-   middle(caption,Vector2(center_tile.x+27,center_tile.y+4) if g.page==2 else Vector2(center_tile.x,rect.end.y-9),12 if g.page==2 else 16,ice if sel or hot else WHITE,g.page!=2)
- if g.missing_name: middle("Elige un nombre para continuar",Vector2(1096,737),17,Color("fcb9a6"))
- for j:int in range(4):
-  var r:=Rect2(713+167*j,756,280 if j==3 else 155,56)
-  underline(r,j==3)
-  middle(["Cancelar","Al azar","Deshacer","Guardar" if g.profile else "Crear personaje"][j],r.get_center()+Vector2(0,6),18,PEARL if j==3 else grey if j==2 and not g.previous_looks else WHITE)
- middle("Q / E    Pestaña       ↑ ↓ ← →    Ajustar       Z    Vista       Intro    Confirmar",Vector2(1096,848),15,grey)
+   middle(tr(caption),Vector2(center_tile.x,rect.end.y-10),15 if g.page==2 else 16,ice if sel else WHITE)
+ reveal_tab()
+ ui_tile(Game.RANDOM_BUTTON,false,Game.RANDOM_BUTTON.has_point(m))
+ ui_tile(Game.UNDO_BUTTON,false,not g.previous_looks.is_empty() and Game.UNDO_BUTTON.has_point(m))
+ var locked:bool=g.page==7 and not g.arm_ready()
+ if not locked: ui_tile(Game.NEXT_BUTTON,true,Game.NEXT_BUTTON.has_point(m))
+ middle(tr("Al azar"),Game.RANDOM_BUTTON.get_center()+Vector2(0,8),17,WHITE)
+ middle(tr("Deshacer"),Game.UNDO_BUTTON.get_center()+Vector2(0,8),17,WHITE if g.previous_looks else grey)
+ ui_tile(Game.PREVIOUS_BUTTON,false,Game.PREVIOUS_BUTTON.has_point(m))
+ middle(tr("Volver") if current==0 else tr("Anterior"),Game.PREVIOUS_BUTTON.get_center()+Vector2(0,6),18,grey)
+ var next_label:String=tr("Elegir nombre") if g.page==7 else tr("Siguiente") + "   ·   " + tr(Game.PAGES[steps[current+1]])
+ var next_size:int=18
+ while next_size>14 and font.get_string_size(next_label,0,-1,next_size).x>274: next_size-=1
+ middle(next_label,Game.NEXT_BUTTON.get_center()+Vector2(0,6),next_size,Color(grey,.65) if locked else WHITE)
 
 var skin_dialog:PanelContainer
 var skin_before:Color
+var color_field:int=3
+var previous_dye:int=0
+
+func dialog_color()->Color:
+ if color_field==3: return Game.complexion(game.draft.look)
+ return CreatorPortrait.hair_color(Game.VALUES[color_field],game.draft.look[color_field])
+
+func preview_color(tone:Color)->void:
+ if color_field==3: Game.set_skin(game.draft.look,tone.to_html(false))
+ else: game.draft.look[color_field]=-1-(tone.to_rgba32()>>8)
+
 var skin_hex:LineEdit
 var wheel:Control
 var hsv:Vector3
@@ -3376,11 +4088,31 @@ var accept_skin:Button
 
 func wheel_update(sync_text:bool=true)->void:
  var tone:=Color.from_hsv(hsv.x,hsv.y,hsv.z)
- Game.set_skin(game.draft.look,tone.to_html(false))
+ preview_color(tone)
  if sync_text: skin_hex.text="#"+tone.to_html(false).to_upper()
  accept_skin.disabled=false
  skin_hex.modulate=WHITE
  wheel.queue_redraw()
+
+func color_navigation(event:InputEvent)->bool:
+ if not (event is InputEventJoypadButton or event is InputEventKey): return false
+ if event is InputEventKey and skin_hex.has_focus() and not event.is_action_pressed(&"ui_text_submit"): return false
+ if event.is_action_pressed(&"creator_color"):
+  drag_zone=1 if drag_zone!=1 else 2
+  wheel.queue_redraw()
+  return true
+ if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"ui_text_submit"):
+  if not accept_skin.disabled: close_skin_dialog(true)
+  return true
+ var x:float=float(event.is_action_pressed(&"ui_right",true))-float(event.is_action_pressed(&"ui_left",true))
+ var y:float=float(event.is_action_pressed(&"ui_up",true))-float(event.is_action_pressed(&"ui_down",true))
+ if x==0. and y==0.: return false
+ if drag_zone==1: hsv.x=fposmod(hsv.x+(x+y)/48.,1.)
+ else:
+  hsv.y=clampf(hsv.y+x*.04,0.,1.)
+  hsv.z=clampf(hsv.z+y*.04,0.,1.)
+ wheel_update()
+ return true
 
 func wheel_input(e:InputEvent)->void:
  if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT: return
@@ -3391,6 +4123,7 @@ func wheel_input(e:InputEvent)->void:
   if not e.pressed: return
   if absf(p.length()-139)<16: drag_zone=1
   elif maxf(absf(p.x),absf(p.y))<=83: drag_zone=2
+ if e is InputEventMouseMotion and not (e.button_mask&MOUSE_BUTTON_MASK_LEFT): return
  if drag_zone==1: hsv.x=fposmod(p.angle()/TAU,1)
  elif drag_zone==2:
   hsv.y=clampf(p.x/166+0.5,0,1)
@@ -3400,47 +4133,65 @@ func wheel_input(e:InputEvent)->void:
 
 func paint_wheel()->void:
  var c:=Vector2(210,160)
+ wheel.draw_circle(c,151,Color("00000080"),true,-1,true)
  for i:int in range(240):
-  wheel.draw_arc(c,139,i*TAU/240,(i+1.25)*TAU/240,3,Color.from_hsv(i/240.0,0.84,0.92),18,true)
- for r:int in [126,152]: wheel.draw_arc(c,r,0,TAU,180,Color("897656"),1,true)
+  wheel.draw_arc(c,139,i*TAU/240,(i+1.25)*TAU/240,3,Color.from_hsv(i/240.0,.76,.9),16,true)
+ for radius:int in [128,150]:
+  wheel.draw_arc(c,radius,0,TAU,180,Color(PEARL,.65),1,true)
+ for i:int in range(48):
+  var axis:=Vector2.from_angle(i*TAU/48.)
+  var major:bool=i%4==0
+  wheel.draw_line(c+axis*153,c+axis*(160 if major else 156),PEARL if major else Color(PEARL,.38),1,true)
+ for side:float in [-1.,1.]:
+  var tip:=c+Vector2(side*174.,0)
+  wheel.draw_line(tip,tip+Vector2(side*36,0),Color(PEARL,.45),1,true)
+  wheel.draw_colored_polygon(PackedVector2Array([tip+Vector2.UP*5,tip+Vector2.RIGHT*3,tip+Vector2.DOWN*5,tip+Vector2.LEFT*3]),PEARL)
+ wheel.draw_rect(Rect2(c-Vector2(87,87),Vector2(174,174)),Color(PEARL,.48),false,1)
  var corners:=PackedVector2Array([c+Vector2(-83,-83),c+Vector2(83,-83),c+Vector2(83,83),c+Vector2(-83,83)])
  wheel.draw_polygon(corners,PackedColorArray([Color.WHITE,Color.from_hsv(hsv.x,1,1),Color.from_hsv(hsv.x,1,1),Color.WHITE]))
  wheel.draw_polygon(corners,PackedColorArray([Color("00000000"),Color("00000000"),Color.BLACK,Color.BLACK]))
+ wheel.draw_rect(Rect2(c-Vector2(83,83),Vector2(166,166)),Color(WHITE,.45),false,1)
  for p:Vector2 in [c+Vector2.from_angle(hsv.x*TAU)*139,c+Vector2(hsv.y-0.5,0.5-hsv.z)*166]:
+  if (drag_zone==1)==(p.distance_to(c)>120.): wheel.draw_arc(p,10,0,TAU,32,Color.WHITE,1.5,true)
   wheel.draw_arc(p,6,0,TAU,32,Color.BLACK,4,true)
   wheel.draw_arc(p,6,0,TAU,32,WHITE,2,true)
  for i:int in range(2):
-  var at:=Vector2(10+210*i,342)
-  wheel.draw_string(serif,at,"Anterior" if i==0 else "Nuevo",0,-1,18,WHITE)
-  wheel.draw_rect(Rect2(at+Vector2(86,-18),Vector2(98,22)),skin_before if i==0 else Game.complexion(game.draft.look))
+  var swatch:=Rect2(222*i,365,198,34)
+  var accent:Color=SILVER if i==0 else PEARL
+  wheel.draw_string(serif,swatch.position-Vector2(0,12),tr("Anterior") if i==0 else tr("Nuevo"),HORIZONTAL_ALIGNMENT_CENTER,198,17,accent)
+  wheel.draw_rect(swatch,skin_before if i==0 else dialog_color())
+  wheel.draw_rect(swatch.grow(3),Color(accent,.65),false,1)
+ wheel.draw_polyline(PackedVector2Array([Vector2(206,376),Vector2(213,382),Vector2(206,388)]),PEARL,1.5,true)
 
 func skin_style(fill:String,edge:String)->StyleBoxFlat:
  var style:=StyleBoxFlat.new()
  style.set_corner_radius_all(0)
  style.bg_color=Color(fill)
  style.border_color=Color(edge)
- style.border_width_bottom=1
- style.border_width_top=1
+ style.set_border_width_all(1)
  style.set_content_margin_all(9)
  return style
 
-func open_skin_dialog()->void:
+func open_skin_dialog(field:int=3)->void:
  if skin_dialog: return
  drag_zone=0
- skin_before=Game.complexion(game.draft.look)
+ color_field=field
+ previous_dye=game.draft.look[field]
+ skin_before=dialog_color()
  hsv=Vector3(skin_before.h,skin_before.s,skin_before.v)
  skin_dialog=PanelContainer.new()
+ skin_dialog.name="ColorPalette"
  add_child(skin_dialog)
- var bg:=skin_style("070708ed","cfbb8866")
- bg.set_content_margin_all(26)
- bg.shadow_size=0
- bg.shadow_color=Color("000000aa")
+ var bg:=skin_style("000000c9","ffffff42")
+ bg.set_content_margin_all(34)
+ bg.shadow_size=18
+ bg.shadow_color=Color("00000099")
  skin_dialog.add_theme_stylebox_override("panel",bg)
  var list:=VBoxContainer.new()
  list.add_theme_constant_override("separation",14)
  skin_dialog.add_child(list)
  var title:=Label.new()
- title.text="Tono de piel"
+ title.text=tr("Tono de piel") if field==3 else tr(Game.LABELS[field])
  title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  title.add_theme_font_override("font",serif)
  title.add_theme_font_size_override("font_size",28)
@@ -3448,16 +4199,20 @@ func open_skin_dialog()->void:
  list.add_child(title)
  wheel=Control.new()
  wheel.name="Wheel"
- wheel.custom_minimum_size=Vector2(420,354)
+ wheel.custom_minimum_size=Vector2(420,408)
  wheel.draw.connect(paint_wheel)
  wheel.gui_input.connect(wheel_input)
  list.add_child(wheel)
  skin_hex=LineEdit.new()
  skin_hex.alignment=HORIZONTAL_ALIGNMENT_CENTER
+ skin_hex.add_theme_font_size_override("font_size",18)
  skin_hex.text="#"+skin_before.to_html(false).to_upper()
  skin_hex.select_all_on_focus=true
- skin_hex.add_theme_stylebox_override("normal",skin_style("050505bb","c9b88c55"))
- skin_hex.add_theme_stylebox_override("focus",skin_style("050505dd","dbbf90"))
+ skin_hex.add_theme_font_override("font",font)
+ skin_hex.add_theme_color_override("font_color",WHITE)
+ skin_hex.add_theme_color_override("caret_color",Color.WHITE)
+ skin_hex.add_theme_stylebox_override("normal",skin_style("00000080","ffffff38"))
+ skin_hex.add_theme_stylebox_override("focus",skin_style("00000080","ffffff99"))
  skin_hex.text_changed.connect(func(value:String):
   var code:=value.strip_edges().trim_prefix("#")
   if code.length()!=6 or not code.is_valid_hex_number(false):
@@ -3474,24 +4229,28 @@ func open_skin_dialog()->void:
  for save:bool in [false,true]:
   var button:=Button.new()
   if save: accept_skin=button
-  button.text="Aplicar" if save else "Cancelar"
+  button.text=tr("Aplicar") if save else tr("Cancelar")
   button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   button.custom_minimum_size.y=46
-  button.add_theme_stylebox_override("normal",skin_style("59422ecc","dbbf9080") if save else skin_style("0e0e1099","c9b88c45"))
-  button.add_theme_stylebox_override("hover",skin_style("3c342a","dbbf90"))
-  button.add_theme_stylebox_override("pressed",skin_style("2a241f","dbbf90"))
-  button.add_theme_color_override("font_color",GOLD if save else WHITE)
+  button.add_theme_stylebox_override("normal",skin_style("ffffff1c","ffffff99") if save else skin_style("00000044","ffffff40"))
+  button.add_theme_stylebox_override("hover",skin_style("ffffff30","ffffffbb") if save else skin_style("ffffff13","ffffff99"))
+  button.add_theme_stylebox_override("pressed",skin_style("00000066","ffffffaa"))
+  button.add_theme_font_override("font",serif)
+  button.add_theme_font_size_override("font_size",18)
+  button.add_theme_color_override("font_color",Color.WHITE if save else SILVER)
+  button.add_theme_color_override("font_hover_color",WHITE)
   button.pressed.connect(close_skin_dialog.bind(save))
   actions.add_child(button)
  skin_dialog.reset_size()
  skin_dialog.position=Vector2(1100,450)-skin_dialog.size/2
 
 func close_skin_dialog(apply:bool)->void:
- var chosen:=Game.complexion(game.draft.look)
- Game.set_skin(game.draft.look,skin_before.to_html(false))
+ var chosen:=dialog_color()
+ if color_field==3: preview_color(skin_before)
+ else: game.draft.look[color_field]=previous_dye
  if apply and chosen!=skin_before:
   game.remember()
-  Game.set_skin(game.draft.look,chosen.to_html(false))
+  preview_color(chosen)
  skin_dialog.hide()
  skin_dialog.queue_free()
  skin_dialog=null
