@@ -1,0 +1,198 @@
+extends SceneTree
+
+const Game=preload("res://scripts/game.gd")
+const Duel=Game.Duel
+var g:=Game.new()
+var foe:Dictionary
+var dt:float
+var cues:Array[StringName]=[]
+
+func _init()->void:
+ g.test_mode=true
+ g.combat_sound.connect(func(cue:StringName,_pitch:float)->void: cues.append(cue))
+ for hz:int in [30,60,120]:
+  dt=1./hz
+  for facing:int in [-1,1]:
+   for id:int in range(Game.CREATURES.size()):
+    duel(id,facing)
+    parry_at(.033)
+    assert(g.remaining("precision")>0. and g.energy==100.)
+    assert(cues.count(&"perfect")==1 and cues.count(&"warn")==1)
+    assert(foe.clock==0. and foe.opened>0. and g.life==100)
+    g.request_attack(true)
+    assert(g.remaining("buffer")>0.)
+    tick(hz*2)
+    assert(g.duel.cut==Duel.Cut.ECLIPSE and g.energy<=100.)
+    assert(foe.hp==maxi(0,foe.max-12))
+    assert(g.hits==(1 if foe.max<=9 else 2))
+   for hero:int in range(Game.FORMS.size()):
+    g.hero=hero
+    routes(facing)
+  responses()
+  defenses()
+  weapons()
+  print("PASS Duelo, %d Hz"%hz)
+ g.free()
+ quit()
+
+func duel(id:int=15,facing:int=-1)->void:
+ g.spawn()
+ g.x=-13.-facing*.8
+ g.side=facing
+ g.foes.clear()
+ g.add_minion(int(id/3),0,g.x+facing*1.6)
+ foe=g.foes[0]
+ foe.form=id%3
+ foe.side=-facing
+ foe.arrival=0.
+ foe.cool=0.
+ cues.clear()
+
+func tick(count:int=1)->void:
+ for i:int in range(count): g._physics_process(dt)
+
+func parry_at(seconds:float)->void:
+ for i:int in range(200):
+  tick()
+  if foe.clock>0. and foe.wind*(1.-foe.clock/Game.CLAW_START)<=seconds+.0001: break
+ g.start_parry()
+ for i:int in range(30):
+  tick()
+  if g.life<100 or g.remaining("counter")>0.: return
+ assert(false,"El rival no ha llegado al contacto")
+
+func contact(big:bool)->void:
+ var previous:int=g.hits
+ g.request_attack(big)
+ for i:int in range(180):
+  tick()
+  if g.hits==previous+1: return
+ assert(false,"El corte no ha conectado")
+
+func routes(facing:int)->void:
+ duel(21,facing)
+ foe.cool=8.
+ contact(false)
+ assert(g.combo==1 and foe.hp==58)
+ contact(false)
+ assert(g.combo==2 and foe.hp==55 and foe.brace>0.)
+ contact(true)
+ assert(g.duel.cut==Duel.Cut.SUNDER and foe.hp==48 and foe.opened>0.)
+ assert(foe.guard==0. and foe.clock==0. and cues.count(&"break")==1)
+ assert(is_equal_approx(g.energy,44.))
+ tick(ceili(.54/dt))
+ contact(false)
+ assert(foe.hp==42 and foe.opened==0.)
+ duel(21,facing)
+ foe.cool=8.
+ contact(false)
+ foe.x=g.x+g.side*2.7
+ contact(true)
+ assert(g.duel.cut==Duel.Cut.LUNGE and g.hits==2 and foe.hp==53)
+ duel(21,facing)
+ foe.cool=8.
+ for i:int in range(3): contact(false)
+ assert(g.duel.cut==Duel.Cut.THIRD and foe.hp==51 and foe.opened>0.)
+
+func responses()->void:
+ duel()
+ parry_at(.128)
+ assert(g.life==100 and g.remaining("precision")==0. and g.energy==90.)
+ contact(false)
+ assert(g.duel.cut==Duel.Cut.REPLY and foe.hp==30)
+ contact(false)
+ assert(g.combo==2 and foe.hp==27)
+ duel()
+ parry_at(.2)
+ assert(g.life<100 and g.remaining("counter")==0.)
+ duel()
+ g.side=1
+ parry_at(.055)
+ assert(g.life<100 and foe.stun==0.)
+ duel()
+ foe.cool=4.
+ contact(false)
+ g.start_parry()
+ assert(g.parrying() and g.remaining("attack")==0.)
+ duel()
+ foe.cool=4.
+ contact(false)
+ g.dodge_roll()
+ assert(g.remaining("dash")>0. and g.remaining("attack")==0.)
+ duel()
+ tick()
+ foe.clock=Game.CLAW_START-.055
+ g.dodge_roll()
+ tick(ceili(.09/dt))
+ assert(foe.evaded and g.remaining("perfect")>0.)
+ contact(true)
+ assert(g.side==1 and g.duel.cut==Duel.Cut.ECLIPSE and foe.hp==27)
+
+func defenses()->void:
+ duel()
+ foe.cool=4.
+ contact(false)
+ contact(false)
+ tick(ceili(.2/dt))
+ g.request_attack(false)
+ tick(ceili(.4/dt))
+ assert(g.hits==0 and foe.hp==31 and foe.clock>0.)
+ assert(foe.wind<=.55 and g.remaining("chain")==0.)
+ duel()
+ foe.cool=4.
+ contact(false)
+ g.energy=0.
+ g.request_attack(true)
+ tick(ceili(.46/dt))
+ assert(g.combo==1 and g.remaining("attack")==0. and foe.hp==34)
+ duel()
+ parry_at(.033)
+ g.request_attack(true)
+ g.next_rival()
+ tick(ceili(.6/dt))
+ assert(g.duel.target.is_empty() and g.remaining("attack")==0.)
+ duel()
+ parry_at(.033)
+ contact(true)
+ assert(foe.echo>0.)
+ g.panel="pause"
+ tick(80)
+ assert(foe.hp==27)
+ g.panel=""
+ tick(ceili(.57/dt))
+ assert(foe.hp==24 and foe.echo==0.)
+
+func weapons()->void:
+ g.hero=0
+ g.profile={"look":Game.BASE_LOOK.duplicate()}
+ assert(Duel.STYLE.size()==Game.ARMS.size())
+ for arm:int in range(Game.ARMS.size()):
+  g.profile.look[Game.INITIAL_WEAPON_INDEX]=arm
+  for heavy:bool in [false,true]:
+   duel(21)
+   foe.cool=2.
+   contact(heavy)
+   assert(g.duel.weapon==arm and g.duel.connected)
+   var fired:bool=arm in [5,6,10,11] or (arm==8 and not heavy)
+   assert(g.duel.ranged==fired and g.duel.released==fired)
+   var hp:int=foe.hp
+   tick(ceili(1./dt))
+   assert(foe.hp==hp and cues.count(&"shot")==int(fired))
+  if arm==7:
+   duel()
+   g.start_parry()
+   assert(g.energy==84.)
+ g.profile.look[Game.INITIAL_WEAPON_INDEX]=5
+ duel()
+ foe.x=-15.82
+ g.add_minion(3,0,-14.35)
+ var nearer:Dictionary=g.foes[1]
+ nearer.arrival=0.
+ contact(false)
+ assert(foe.hp==foe.max and nearer.hp==nearer.max-2)
+ duel()
+ g.side=1
+ g.attack(false)
+ tick(ceili(.74/dt))
+ assert(g.duel.released and not g.duel.connected and foe.hp==foe.max)
+ g.profile={}

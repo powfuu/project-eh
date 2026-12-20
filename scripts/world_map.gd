@@ -1,12 +1,13 @@
 extends RefCounted
 
 # World coordinates are independent of screen size and camera zoom.
+const WEST_EDGE:=-17.5
 const REFUGE := {
  "name":"Refugio",
- "limits":Vector2(-12.5,18.5),
+ "limits":Vector2(WEST_EDGE,18.5),
  "merchant":16.5,
  "people":[-7.15,4.95,8.45,12.85,-4.10],
- "areas":[[-12.5,-5.15,"Patio de las voces"],[-5.15,12.5,"Capilla"],[12.5,18.5,"Armería"]]
+ "areas":[[WEST_EDGE,-5.15,"Patio de las voces"],[-5.15,12.5,"Capilla"],[12.5,18.5,"Armería"]]
 }
 const REGIONS := {"refugio":REFUGE}
 const PLATE_SCALE:=1.06
@@ -42,7 +43,7 @@ func clear_pin()->void:
  arrival_time=0.0
 
 var zoom:float=1.0
-var center_x:float=3.0
+var center_x:float=(REFUGE.limits.x+REFUGE.limits.y)*.5
 var held:=false
 var dragged:=false
 var origin:=Vector2.ZERO

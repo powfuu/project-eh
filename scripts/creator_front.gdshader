@@ -16,10 +16,10 @@ uniform vec4 brow : source_color;
 uniform vec3 complexion;
 uniform vec4 figure;
 uniform vec3 limbs;
-uniform vec4 features;
+uniform vec2 features;
+uniform int lineage;
+uniform vec4 bones;
 uniform vec3 detail;
-uniform vec3 ear_shape;
-uniform vec2 ear_reference;
 uniform bool close_view;
 uniform bool dialogue_view;
 uniform float idle_lift=0.;
@@ -78,12 +78,24 @@ void fragment(){
  vec2 d=p-eye_anchor;
  vec2 eye=vec2(abs(d.x)-58.,d.y+sign(d.x)*5.);
  float lens=band(eye.x,49.)*band(eye.y,36.);
- p.x-=sign(d.x)*eye.x*features.x*lens;
- p.y-=eye.y*(features.x+features.y)*lens;
- p.x-=d.x*features.z*band(d.y-92.,58.)*band(d.x,150.);
- p.y-=features.w*band(d.x,28.)*band(d.y-55.,28.);
+ p.x-=sign(d.x)*eye.x*bones.y*lens;
+ p.y-=(eye.y*(bones.y+features.x)-bones.x*eye.x)*lens;
+ p.x-=d.x*bones.z*band(d.y-92.,58.)*band(d.x,150.);
+ p.y-=features.y*band(d.x,28.)*band(d.y-55.,28.);
  float brow_zone=band(eye.y+47.,23.)*band(eye.x,49.);
- p.y+=brow_zone*(detail.y*eye.x-detail.z*(eye.y+47.));
+ p.y+=brow_zone*((detail.y+bones.x)*eye.x-detail.z*(eye.y+47.));
+ if(lineage!=0 && !lateral_view){
+  float chin=smoothstep(56.,122.,d.y)*(1.-smoothstep(134.,171.,d.y));
+  p.x-=d.x*bones.z*chin*band(d.x,147.);
+  float bridge=band(d.y-53.,32.)*band(d.x,37.);
+  if(lineage==2){
+   p.y+=10.*chin-6.*bridge;
+   p.x-=d.x*(.28*bridge+.21*band(d.y-80.,26.)*band(d.x,63.));
+  }else if(lineage==5){
+   p.x-=d.x*.48*bridge;
+   p.y-=4.*chin;
+  }
+ }
  vec2 body=(p-vec2(1145.,550.))*.51+vec2(512.,91.);
  if(lateral_view){
   body=(p-vec2(1145.,550.))*.504+vec2(499.,84.);
@@ -155,8 +167,8 @@ void fragment(){
    // Extend clean skin above the painted rim to overlap the portrait.
    point.y=max(point.y,78.);
    float join=1.-smoothstep(102.,156.,body.y);
-   float throat_x=body.x;
-   point.x+=.69*(throat_x-body.x+(.50*max(throat_x-470.,0.)-2.)*join);
+   float nape=1.-smoothstep(473.,485.,body.x);
+   point.x+=.69*(.50*max(body.x-470.,0.)-2.+10.5*nape)*join;
   }
   if(!lateral_view && lateral<39. && body.y<115.){
    point.y=max(point.y,76.);
@@ -240,30 +252,6 @@ void fragment(){
   float shadow=neck*(.52*contact+.35*shade+.13*side_shade);
   c.rgb*=mix(vec3(1.),vec3(.78,.60,.55),shadow);
   vec2 q=eye_origin+(p-eye_anchor)/1.40;
-  // Stretch the painted helix along its diagonal, leaving the lobe fixed.
-  vec2 local=(p-eye_anchor)/1.40;
-  float side=sign(local.x);
-  float outward=abs(local.x)+.36*local.y-84.;
-  vec4 helix=vec4(0.);
-  if(ear_shape.x>0. && outward>0. && outward<ear_shape.x+23.
-      && local.y> -17.-ear_shape.y && local.y<40.){
-   float reach=ear_shape.x-.36*ear_shape.y;
-   float t=clamp(outward/(reach+8.),0.,1.);
-   float lift=ear_shape.y*t;
-   float height=local.y+lift;
-   float taper=smoothstep(-16.,-8.,height)*pow(1.-smoothstep(-9.,36.,height),ear_shape.z);
-   float source_x=abs(local.x)-ear_shape.x*t*taper;
-   float source_y=local.y+lift*taper;
-   vec2 source=vec2(source_x*side,source_y);
-   // Short cuts expose the complete ear. Long cuts hide its root under locks.
-   if(haircut>=8 || (haircut==1 && side>0.)){
-    q=eye_origin+source;
-   }else{
-    helix=textureLod(heads,(ear_reference+source)/vec2(1086.,1448.),0.);
-    helix.a*=smoothstep(0.,4.,outward)*smoothstep(-15.,-8.,source_y)
-      *(1.-smoothstep(28.,38.,source_y));
-   }
-  }
   // Exclude adjacent crowns without clipping the long locks on either side.
   bool neighbor=(haircut==5 && q.y>=760. && q.x<970.) ||
                 (haircut==6 && q.y>=1108. && q.x>125. && q.x<255.) ||
@@ -271,8 +259,6 @@ void fragment(){
   if(!neighbor && all(greaterThan(q,bounds.xy)) && all(lessThan(q,bounds.zw))){
    vec4 layer=texture(heads,q/vec2(1086.,1448.));
    vec3 base=layer.rgb;
-   float lock=1.-smoothstep(.02,.10,base.r-base.b);
-   helix.a*=1.-lock*layer.a*(1.-smoothstep(88.,101.,abs(local.x)));
    float flesh=smoothstep(.018,.105,base.r-base.b)*smoothstep(.25,.55,base.r);
    float socket=1.-smoothstep(.72,1.12,length(eye/vec2(45.,23.)));
    float sclera=smoothstep(.56,.85,base.g)*(1.-smoothstep(.02,.12,base.r-base.b));
@@ -312,6 +298,21 @@ void fragment(){
    float pupil=socket*smoothstep(.006,.045,min(base.g,base.b)-base.r);
    vec3 lens_color=mix(iris.rgb*min(1.35,base.g*1.35),vec3(1.),smoothstep(.76,1.,base.g));
    dyed=mix(dyed,lens_color,iris.a*pupil);
+   if(lineage==2 || lineage==3 || lineage==4){
+    // Retain the painted rim, reflections and selected iris hue.
+    vec2 pupil_xy=eye/1.4;
+    float glint=smoothstep(.72,.96,base.g);
+    vec3 gleam=mix(iris.rgb*(.54+base.g),vec3(1.),glint);
+    if(lineage==4){
+     gleam=mix(gleam,vec3(.76,.97,1.),.38);
+    }else{
+     float slit=abs(pupil_xy.x)+.20*abs(pupil_xy.y);
+     gleam=mix(vec3(.08,.035,.075),gleam,smoothstep(1.3,3.8,slit)+glint*.25);
+     vec3 white=lineage==3 ? vec3(.16,.065,.115) : vec3(.98,.85,.46);
+     dyed=mix(dyed,white,socket*sclera*(1.-pupil)*(1.-glint*.18));
+    }
+    dyed=mix(dyed,gleam,pupil);
+   }
    if(pigment.a>0.){
     vec2 mark_offset=vec2(mark_right ? -d.x : d.x,d.y);
     vec2 uv_mark=((mark_offset-vec2(-58.,5.))/3.1+vec2(44.,35.))/vec2(72.,80.);
@@ -321,10 +322,6 @@ void fragment(){
    }
    float alpha=layer.a+c.a*(1.-layer.a);
    c=vec4(mix(c.rgb*c.a,dyed,layer.a)/max(alpha,.00001),alpha);
-  }
-  if(helix.a>0.){
-   float alpha=helix.a+c.a*(1.-helix.a);
-   c=vec4(mix(c.rgb*c.a,helix.rgb*complexion,helix.a)/max(alpha,.00001),alpha);
   }
  }
  c.rgb*=1.+tone*relief;

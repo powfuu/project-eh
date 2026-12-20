@@ -5,6 +5,8 @@ uniform float floor_scroll;
 uniform float wall_x;
 uniform float wall_y;
 uniform float candle_pulse;
+uniform vec3 combat_light;
+uniform vec4 combat_tint : source_color;
 uniform int weather;
 uniform float weather_strength;
 uniform float weather_time;
@@ -17,6 +19,7 @@ varying float travel_piece;
 varying float eva;
 varying float rival;
 varying float hearth;
+varying float flask;
 varying float ash_age;
 varying vec2 ash_uv;
 varying float ash_rank;
@@ -35,6 +38,8 @@ void vertex() {
   ash_age = COLOR.a;
   COLOR.a = 1.0;
  }
+ flask = step(11.9,UV.y);
+ UV.y -= flask*12.0;
  hearth = step(7.9,UV.y);
  UV.y -= hearth*8.0;
  travel_piece = step(3.9,UV.y);
@@ -139,41 +144,22 @@ vec3 paving(vec2 pixel) {
  return max(surface(stone,vec2(world,depth),pixel.x,light,ridge)-0.045*seam,vec3(0.0));
 }
 
-// Sample the silhouette in screen directions, including flipped and rotated frames.
-vec3 illuminate(sampler2D atlas, vec2 uv, vec2 pos, vec2 dx, vec2 dy, vec3 paint) {
- vec3 result = paint*vec3(0.83,0.84,0.89);
- for (int i=0;i<5;i++) {
-  vec2 delta = sources[i]-pos;
-  bool fire = i==3;
-  float energy = 1.0-smoothstep(fire ? 20.0 : 55.0,fire ? 235.0 : 318.0,abs(delta.x));
-  if (energy<=0.0) continue;
-  vec2 dir = normalize(vec2(delta.x,delta.y*0.52-0.01));
-  vec2 step_uv = dx*dir.x+dy*dir.y;
-  float rim = 1.0-texture(atlas,uv+step_uv*2.0).a;
-  float wrap = 1.0-texture(atlas,uv+step_uv*7.0).a;
-  vec3 color = fire ? vec3(1.0,0.54,0.22) : vec3(0.74,0.86,1.0);
-  float falloff = fire ? candle_pulse*(1.0-smoothstep(45.0,220.0,abs(delta.y))) : 1.0-smoothstep(340.0,510.0,abs(delta.y));
-  result += color*energy*falloff*(paint*(fire ? 0.53 : 0.32)+(1.0-eva)*(0.16*rim+0.055*wrap));
+vec3 weather_light(vec3 result, vec2 pos, float top, vec3 paint) {
+ vec3 dry = result;
+ float t = weather_time;
+ if (weather==1) {
+  float sheen = pow(max(0.0,sin(pos.x*0.32+pos.y*0.08-t*3.8)),12.0);
+  result = result*vec3(0.78,0.83,0.91)+vec3(0.6,0.8,1.0)*(top*0.13+sheen*paint.g*0.18);
+ } else if (weather==4 || weather==6) {
+  result += vec3(0.68,0.84,1.0)*top*(weather==4 ? 0.36 : 0.23);
+ } else if (weather==5) {
+  result += vec3(1.0,0.36,0.09)*(0.06+0.035*sin(t*4.0+pos.x*0.05))*(1.0+top);
+ } else if (weather==7) {
+  result += mix(vec3(0.48,0.22,0.95),vec3(0.2,0.76,1.0),0.5+0.5*sin(pos.y*0.04+t))*top*0.34;
+ } else {
+  result *= 1.0+0.065*sin(t*(weather==3 ? 3.8 : 1.5)-pos.x*0.023);
  }
- if (weather!=0) {
-  vec3 dry = result;
-  float top = 1.0-texture(atlas,uv-dy*2.2).a;
-  float t = weather_time;
-  if (weather==1) {
-   float sheen = pow(max(0.0,sin(pos.x*0.32+pos.y*0.08-t*3.8)),12.0);
-   result = result*vec3(0.78,0.83,0.91)+vec3(0.6,0.8,1.0)*(top*0.13+sheen*paint.g*0.18);
-  } else if (weather==4 || weather==6) {
-   result += vec3(0.68,0.84,1.0)*top*(weather==4 ? 0.36 : 0.23);
-  } else if (weather==5) {
-   result += vec3(1.0,0.36,0.09)*(0.06+0.035*sin(t*4.0+pos.x*0.05))*(1.0+top);
-  } else if (weather==7) {
-   result += mix(vec3(0.48,0.22,0.95),vec3(0.2,0.76,1.0),0.5+0.5*sin(pos.y*0.04+t))*top*0.34;
-  } else {
-   result *= 1.0+0.065*sin(t*(weather==3 ? 3.8 : 1.5)-pos.x*0.023);
-  }
-  result = mix(dry,result,weather_strength);
- }
- return result;
+ return mix(dry,result,weather_strength);
 }
 
 // Keep authored scenery and Eva's illustrations untouched. Apply ink to
@@ -207,6 +193,15 @@ void fragment() {
                 size.x == 853.0 || size.x == 1122.0 || size.x == 1000.0 ||
                 size.x == 2560.0 || size.x == 1920.0 ||
                 (size.x == 1024.0 && size.y == 1536.0));
+ if (flask > 0.5) {
+  // Retain the glass, metalwork and specular highlights of the four fill levels.
+  vec3 glass = texture(TEXTURE,UV).rgb;
+  float liquid = smoothstep(.055,.24,glass.r-max(glass.g,glass.b));
+  float light = clamp(glass.r*.88+glass.g*.55,0.,1.);
+  vec3 amber = mix(vec3(.39,.17,.035),vec3(1.,.69,.13),smoothstep(.15,.64,light));
+  amber = mix(amber,vec3(1.,.97,.72),smoothstep(.64,.99,light));
+  COLOR.rgb = mix(glass,amber,liquid)*paint_tint.rgb;
+ }
  if (hearth > 0.5) {
   float t = weather_time*5.2;
   vec2 p = vec2(UV.x-0.5,0.76-UV.y);
@@ -232,8 +227,12 @@ void fragment() {
   vec3 shade = mix(vec3(0.99,0.94,1.01),vec3(1.05,1.02,0.99),light);
   vec3 paint = COLOR.rgb * shade + vec3(0.025,0.009,0.018)*(1.0-light);
   if (rival > 0.5) {
-   float band = 0.14 + 0.21*smoothstep(0.21,0.27,lum) + 0.30*smoothstep(0.43,0.51,lum);
-   paint *= mix(1.0,clamp(band/max(lum,0.01),0.70,1.22),0.68);
+   // Sombras frías, planos de luz limpios y reflejos reservados al filo.
+   float band = 0.115 + 0.19*smoothstep(0.19,0.235,lum) + 0.31*smoothstep(0.4,0.46,lum);
+   float accent = smoothstep(0.58,0.79,max(COLOR.r,max(COLOR.g,COLOR.b)));
+   vec3 cel = COLOR.rgb*clamp(band/max(lum,0.015),0.68,1.28);
+   cel = mix(vec3(0.063,0.047,0.094),cel,smoothstep(0.025,0.12,lum));
+   paint = mix(cel,paint,0.18+0.78*accent);
   }
   COLOR.rgb = mix(paint,vec3(0.105,0.05,0.08),0.64*(1.0-smoothstep(0.0,0.65,edge)));
  }
@@ -245,7 +244,38 @@ void fragment() {
    COLOR.a *= 1.0-smoothstep(668.0,894.0,canvas.y+86.0*x*x);
   } else {
    vec2 pos = (canvas-vec2(wall_x,wall_y))/1.14;
-   COLOR.rgb = illuminate(TEXTURE,UV,pos,dFdx(UV)*scale,dFdy(UV)*scale*sign(dFdy(SCREEN_UV.y)),COLOR.rgb);
+   // Use the same screen-space silhouette for the chapel and the impact light.
+   vec2 dx = dFdx(UV)*scale;
+   vec2 dy = dFdy(UV)*scale*sign(dFdy(SCREEN_UV.y));
+   vec3 paint = COLOR.rgb;
+   vec3 result = paint*vec3(0.83,0.84,0.89);
+   for (int i=0;i<5;i++) {
+    vec2 delta = sources[i]-pos;
+    bool fire = i==3;
+    float energy = 1.0-smoothstep(fire ? 20.0 : 55.0,fire ? 235.0 : 318.0,abs(delta.x));
+    if (energy<=0.0) continue;
+    vec2 dir = normalize(vec2(delta.x,delta.y*0.52-0.01));
+    vec2 step_uv = dx*dir.x+dy*dir.y;
+    float rim = 1.0-texture(TEXTURE,UV+step_uv*2.0).a;
+    float wrap = 1.0-texture(TEXTURE,UV+step_uv*7.0).a;
+    vec3 color = fire ? vec3(1.0,0.54,0.22) : vec3(0.74,0.86,1.0);
+    float falloff = fire ? candle_pulse*(1.0-smoothstep(45.0,220.0,abs(delta.y))) : 1.0-smoothstep(340.0,510.0,abs(delta.y));
+    result += color*energy*falloff*(paint*(fire ? 0.53 : 0.32)+(1.0-eva)*(0.16*rim+0.055*wrap));
+   }
+   if (weather!=0) {
+    float top = 1.0-texture(TEXTURE,UV-dy*2.2).a;
+    result = weather_light(result,pos,top,paint);
+   }
+   COLOR.rgb = result;
+   if (combat_light.z > 0.001) {
+    vec2 ray = combat_light.xy-canvas;
+    float reach = length(ray);
+    vec2 dir = ray/max(reach,1.0);
+    vec2 offset = dx*dir.x+dy*dir.y;
+    float edge = 1.0-texture(TEXTURE,UV+offset*3.0).a;
+    float energy = combat_light.z*(1.0-smoothstep(12.0,224.0,reach));
+    COLOR.rgb += combat_tint.rgb*energy*(0.5*edge+0.46*COLOR.rgb+0.075);
+   }
   }
  }
  if (ash_age >= 0.0) {

@@ -1,8 +1,41 @@
 extends Node
+signal combat_sound(cue:StringName,pitch:float)
+const Duel=preload("res://scripts/duel.gd")
+var duel:=Duel.new()
 const Book = preload("res://scripts/content.gd")
 const SAVE := "user://refugio.cfg"
 const NAMES := ["Errante","La Enmascarada","Eva","Sélene","Nara","Cayn"]
 const ENEMY := ["Ratero de la cripta","Homúnculo","Viuda del velo","Verdugo de hierro","Devorador de escarcha","Caballero del ocaso","Serafín caído","Rey de las cenizas"]
+const CREATURES:=[
+ [ENEMY[0],"Roía los sellos de las tumbas hasta que aprendió a abrirlas con su daga."],
+ ["Roedor del osario","Lleva al cinto la cuchilla del sepulturero. Aún vuelve a afilarla contra su lápida."],
+ ["Vigía sin carne","La mortaja verde es lo último que queda de la guardia del camino."],
+ [ENEMY[1],"Le dieron un corazón de vidrio. Cada latido abre un poco más la grieta de su pecho."],
+ ["Lobo de la vigilia","Aprendió a seguir el repique de las campanas hasta las puertas de los refugios."],
+ ["Murciélago de sangre","Anida en las bóvedas. Sus alas desgarradas apenas le sirven para impulsarse."],
+ [ENEMY[2],"Bajo la capucha arde la última luz de quienes acudieron a escuchar su plegaria."],
+ ["Hiladora de luto","Con la punta de su guadaña recoge los hilos que aún atan a los muertos."],
+ ["Oráculo del fango","Las voces ahogadas del pantano hablan por sus muchas lenguas."],
+ [ENEMY[3],"Cada muesca de su hacha recuerda una sentencia que nadie se atrevió a leer."],
+ ["Toro del bronce","A golpes de maza abrió la puerta del laberinto. Desde entonces custodia sus ruinas."],
+ ["Carnicero del pozo","Las cadenas se rompieron hace siglos. Aún arrastra el peso de sus eslabones."],
+ [ENEMY[4],"Un hambre antigua late bajo su piel helada. Hasta el aliento de los vivos le da calor."],
+ ["Coloso de sal","Creció en el lecho de un mar muerto. Sus puños guardan el frío de las profundidades."],
+ ["Ciervo del hambre","En las noches sin luna cuelgan de sus astas las ofrendas que el bosque rechazó."],
+ [ENEMY[5],"Juró guardar el paso hasta el alba. En su torre el sol lleva siglos poniéndose."],
+ ["Cuervo de la lanza","Desciende cuando callan los ejércitos y reclama el hierro de los vencidos."],
+ ["Custodio hueco","Una llama cautiva sostiene la armadura. El roce de la cadena delata su paso."],
+ [ENEMY[6],"De sus alas quedan dos cicatrices. Todavía alza los hombros cuando escucha el coro."],
+ ["Ángel del sudario","Se vendó los ojos para cruzar el umbral. Su lanza sigue buscando la luz perdida."],
+ ["Pontífice de la muda","Cada piel que abandona conserva la memoria de una fe extinguida."],
+ [ENEMY[7],"Su reino cabe en un puñado de polvo. Aun así exige que los vivos doblen la rodilla."],
+ ["Draco de la caldera","La piedra se agrieta al ritmo de su pulso. Bajo las escamas duerme un volcán."],
+ ["Soberano sin sepulcro","La corona flota sobre huesos sin nombre. Solo el filo carmesí recuerda al rey."]]
+var folio:int=0
+
+static func creature_id(foe:Dictionary)->int:
+ return foe.kind*3+foe.form
+
 const RANKS := ["F","C","B","A","A+","S","S+","S++"]
 const ENEMY_HP := [7,12,16,22,28,36,46,60]
 const ENEMY_POWER := [1,2,3,5,6,8,10,12]
@@ -10,6 +43,9 @@ const ENEMY_HEIGHT := [1.72,2.38,2.26,2.65,2.57,2.62,2.82,2.93]
 const LOCK_RANGE := 10.0
 const FORMS:=[0,2,3,4,1]
 const Atlas=preload("res://scripts/world_map.gd")
+const PRACTICE_WEST:=Atlas.WEST_EDGE+1.6
+const PRACTICE_EAST:=-10.2
+const CAMERA_WEST:=Atlas.WEST_EDGE+6.5
 const PEOPLE:=Atlas.REFUGE.people
 const MERCHANT:=Atlas.REFUGE.merchant
 var atlas:=Atlas.new()
@@ -167,6 +203,7 @@ func stride_length()->float:
  return lerpf(CYCLE,RUN_CYCLE,run_blend)
 var follow_attack:=false
 var buffered_heavy:=false
+var jump_pending:bool=false
 const LAUNCH_TIME:=0.22
 var push_time:=0.0
 
@@ -184,8 +221,52 @@ var rest_time:=2.0
 func parrying()->bool:
  return remaining("guard_raise")>0 or remaining("riposte")>0
 
+func action_ready()->bool:
+ return grounded and not jump_pending and not parrying() and remaining("land")+remaining("dash")+remaining("attack")+remaining("draw")+remaining("heal")+remaining("flinch")+remaining("broken")==0.
+
+const RAPID_PRESS_GAP:=.14
+const COMBAT_INPUTS:Array[StringName]=[&"jump",&"light_attack",&"heavy_attack",&"parry",&"dodge_roll",&"use_flask"]
+var using_pad:bool=false
+
+func accept_combat_press()->bool:
+ # Dos pulsaciones próximas permiten corregir la intención. Una ráfaga exige soltar el ritmo.
+ var repeated:bool=remaining("rapid_press")>0.
+ var blocked:bool=remaining("burst")>0.
+ timers.rapid_press=RAPID_PRESS_GAP
+ if repeated: timers.burst=RAPID_PRESS_GAP
+ return not blocked
+
+func request_attack(big:bool)->void:
+ if remaining("buffer")>0.: return
+ var response:float=maxf(remaining("riposte"),remaining("dash"))
+ if remaining("counter")>0. and response>0.:
+  buffered_heavy=big
+  duel.queued_beat=false
+  timers.buffer=response+.06
+  return
+ var tail:float=remaining("attack")
+ var recovery:float=remaining("attack_recovery")
+ if tail<=0. and recovery>0. and recovery<=.1 and action_ready():
+  buffered_heavy=big
+  duel.queued_beat=false
+  timers.buffer=recovery+.06
+ elif tail<=0.:
+  attack(big)
+ elif not strong and combo<3 and (duel.connected or tail<=.16):
+  buffered_heavy=big
+  duel.queued_beat=remaining("beat")>0.
+  timers.buffer=tail+.05
+
+func cancel_light()->void:
+ if remaining("attack")<=0. or strong or combo>=3 or not duel.connected: return
+ timers.attack=0.
+ timers.chain=0.
+ timers.buffer=0.
+ timers.beat=0.
+ duel.queued_beat=false
+
 func toggle_axe()->void:
- if hero!=0 or parrying() or remaining("draw")+remaining("attack")+remaining("flinch")+remaining("dash")+remaining("heal")+remaining("broken")>0: return
+ if hero!=0 or not action_ready(): return
  if remaining("armed")>0:
   timers.armed=0
   axe_out=false
@@ -195,25 +276,46 @@ func toggle_axe()->void:
   timers.draw=DRAW_TIME
 
 func start_parry()->void:
- if not grounded or remaining("attack")+remaining("dash")+remaining("parry_cd")+remaining("draw")>0: return
- if not spend(PARRY_COST): return
+ var cost:int=PARRY_COST-6 if combat_arm()==7 else PARRY_COST
+ if remaining("parry_cd")>0 or energy<cost: return
+ cancel_light()
+ if not action_ready(): return
+ if not spend(cost): return
  settle()
  moving=0
  guarding=true
- timers.jump=0
  timers.parry_cd=PARRY_COOLDOWN
  timers.parry=PARRY_WINDOW
  timers.guard_raise=PARRY_MOTION
  timers.buffer=0
+ timers.chain=0.
+ combat_sound.emit(&"guard",1.)
 
-func deflect()->void:
+func counter_window(e:Dictionary,precise:bool)->void:
+ duel.target=e
+ timers.counter=Duel.REPLY_TIME
+ timers.precision=Duel.REPLY_TIME if precise else 0.
+ timers.chain=0.
+ timers.attack_recovery=0.
+ timers.rapid_press=0.
+ timers.burst=0.
+
+func deflect(e:Dictionary)->void:
+ var precise:bool=remaining("parry")>=PARRY_WINDOW-Duel.PRECISION
+ counter_window(e,precise)
+ Duel.expose(e,STUN_TIME)
  vitals.parry=1
  guarding=false
  timers.parry=0
+ timers.parry_cd=.17
  timers.guard_raise=0
  timers.riposte=0.245
- energy=minf(effect(4),energy+item(hero,2))
- pulse(x,y+1,Color.AQUAMARINE)
+ timers.freeze=.094 if precise else .062
+ timers.slow=.18 if precise else .095
+ timers.shake=.18 if precise else .105
+ energy=minf(effect(4),energy+(PARRY_COST if precise else 12)+item(hero,2))
+ pulse(x+side*.69,y+1.23,Color.AQUAMARINE,Feedback.PARRY,int(precise))
+ combat_sound.emit(&"perfect" if precise else &"parry",1.)
 
 func settle()->void:
  push_time=0
@@ -232,19 +334,24 @@ func travel_step(dt:float)->float:
  if parrying(): return 0.0
  if remaining("dash")>0:
   settle()
-  return dt*side*(3.0+9.0*sin(PI*remaining("dash")/0.32)**2)
+  var progress:float=roll_progress()
+  var advance:float=roll_curve(progress)-roll_curve(progress-dt/ROLL_SECONDS)
+  return travel_factor()*side*ROLL_DISTANCE*advance
  var busy:=guarding or remaining("attack")+remaining("heal")+remaining("broken")+remaining("flinch")>0
  if not grounded:
   push_time=0
   # Retain horizontal momentum at takeoff. Braking and reversals stay controllable.
   pace=move_toward(pace,float(moving),dt*(9.0 if moving else 12.0))
   if air_time>0.135: gait=move_toward(gait,absf(pace),dt*6.6)
-  return pace*dt*lerpf(RUN_SPEED,4.85,smoothstep(0.06,0.42,air_time))
+  return travel_factor()*pace*dt*lerpf(RUN_SPEED,4.85,smoothstep(0.06,0.42,air_time))
  if busy:
   push_time=0
   pace=moving*1.0
   gait=0.0
-  return moving*dt*5.7*0.38
+  var delta_x:float=travel_factor()*moving*dt*5.7*0.38
+  if remaining("attack")>0.:
+   delta_x=delta_x*.46+side*duel.advance(phase(),dt,strong)
+  return delta_x
  # A released direction cancels the grounded step before another tap.
  if moving==0:
   settle()
@@ -258,7 +365,7 @@ func travel_step(dt:float)->float:
  if focus_enemy.is_empty(): side=moving
  gait=move_toward(gait,1.0,dt*10.2)
  if not stride_visible(): return 0.0
- var dx:float=pace*lerpf(WALK_SPEED,6.3,run_blend)*dt
+ var dx:float=travel_factor()*pace*lerpf(WALK_SPEED,6.3,run_blend)*dt
  # One step per half cycle.
  stride=fposmod(stride+dx*side/stride_length(),1.0)
  return dx
@@ -346,7 +453,19 @@ func bind_equipment_button(action:StringName,button:JoyButton,code:Key=KEY_NONE)
 func _ready() -> void:
  bind_equipment_button(&"wait_until_night",JOY_BUTTON_RIGHT_SHOULDER,KEY_5)
  bind_equipment_button(&"wait_until_dawn",JOY_BUTTON_LEFT_SHOULDER,KEY_1)
+ if not InputMap.has_action(&"jump"):
+  _bind_preview(&"jump",KEY_SPACE,JOY_AXIS_LEFT_Y,-1.)
+  for code:Key in [KEY_W,KEY_UP]:
+   var jump_key:=InputEventKey.new()
+   jump_key.keycode=code
+   InputMap.action_add_event(&"jump",jump_key)
+ _bind_preview(&"light_attack",KEY_J,JOY_AXIS_TRIGGER_LEFT,1.)
+ _bind_preview(&"heavy_attack",KEY_K,JOY_AXIS_TRIGGER_RIGHT,1.)
+ bind_equipment_button(&"parry",JOY_BUTTON_LEFT_SHOULDER,KEY_F)
+ bind_equipment_button(&"dodge_roll",JOY_BUTTON_B,KEY_SHIFT)
  bind_equipment_button(&"interact",JOY_BUTTON_A,KEY_E)
+ bind_equipment_button(&"practice_kill",JOY_BUTTON_Y,KEY_O)
+ bind_equipment_button(&"practice_form",JOY_BUTTON_X,KEY_Y)
  bind_equipment_button(&"practice_next",JOY_BUTTON_DPAD_DOWN,KEY_T)
  bind_equipment_button(&"target_lock",JOY_BUTTON_RIGHT_STICK,KEY_L)
  bind_equipment_button(&"target_next",JOY_BUTTON_RIGHT_SHOULDER,KEY_TAB)
@@ -481,8 +600,7 @@ func target_lock(dt:float)->void:
   side=1 if focus_enemy.x>x else -1
 
 func drink()->void:
- if parrying() or remaining("draw")>0: return
- if drinks>0 and grounded and remaining("heal")+remaining("attack")+remaining("dash")+remaining("flinch")+remaining("broken")==0:
+ if drinks>0 and action_ready():
   drinks-=1
   timers.heal=0.94
   timers.armed=0
@@ -497,30 +615,65 @@ const ARRIVAL_SECONDS:=0.75
 static func ash_progress(foe:Dictionary)->float:
  return clampf(1.-(foe.fade-RESPAWN_DELAY)/ASH_SECONDS[foe.kind],0.,1.)
 const FOE_REACH:=1.85
-const FOE_SPEED:=1.72
-const FOE_RANGE:=2.85
+const Tactics=preload("res://scripts/rival_tactics.gd")
 const CLAW_START:=.655
 const CLAW_END:=.9
 
 func add_minion(kind:int,loc:int,start:float)->void:
  var hp:int=ENEMY_HP[kind]
- foes.append({"x":start,"base":start,"tile":loc,"kind":kind,"hp":hp,"max":hp,"side":-1,"cool":0.65,"clock":0.0,"stun":0.0,"guard":0.0,"opened":0.0,"last":-1,"flash":0.0,"fade":0.0,"arrival":ARRIVAL_SECONDS,"spent":false,"lunge":0.0,"lift":0.0,"step":0,"stride":0.0,"motion":0.0,"lag":float(hp)})
+ foes.append({"x":start,"base":start,"tile":loc,"kind":kind,"form":0,"move":Tactics.PRIMARY[kind*3],
+  "wind":.65,"active":.2,"recovery":.6,"mark":start,"missed":false,"evaded":false,"hp":hp,"max":hp,
+  "side":-1,"cool":0.65,"clock":0.0,"stun":0.0,"guard":0.0,"opened":0.0,"last":-1,"flash":0.0,
+  "fade":0.0,"arrival":ARRIVAL_SECONDS,"spent":false,"lunge":0.0,"lift":0.0,"step":0,"stride":0.0,
+  "motion":0.0,"lag":float(hp),"dazed":0.,"rest":0.,"brace":0.,"recoil":0.,
+  "echo":0.,"retort":false})
 
-func next_rival()->void:
+func defeat_rival()->void:
+ var target:Dictionary={}
+ var nearest:float=INF
+ for foe:Dictionary in foes:
+  if foe.tile!=tile or foe.hp<=0: continue
+  if is_same(foe,focus_enemy):
+   target=foe
+   break
+  var distance:float=absf(foe.x-x)
+  if distance<nearest:
+   nearest=distance
+   target=foe
+ if not target.is_empty():
+  target.arrival=0.
+  strike(target,target.hp)
+
+func next_rival(change_form:bool=false)->void:
  if foes.size()!=1 or foes[0].tile!=tile: return
  var old:Dictionary=foes[0]
+ timers.counter=0.
+ timers.perfect=0.
+ timers.hits=0.
+ timers.buffer=0.
+ timers.chain=0.
+ timers.beat=0.
+ hits=0
+ duel.connected=false
+ duel.queued_beat=false
+ duel.target={}
  var locked:bool=is_same(old,focus_enemy)
- var kind:int=(old.kind+1)%ENEMY.size()
+ var kind:int=old.kind if change_form else (old.kind+1)%ENEMY.size()
  foes.clear()
  add_minion(kind,tile,old.base)
+ foes[0].form=(old.form+1)%3 if change_form else old.form
+ foes[0].move=Tactics.PRIMARY[creature_id(foes[0])]
  foes[0].x=old.x
  foes[0].side=1 if x>old.x else -1
  if locked:
   focus_enemy=foes[0]
   lock_blend=0.0
- notify("%s  ·  %s"%[tr(ENEMY[kind]),RANKS[kind]])
+ notify("%s  ·  %s"%[tr(CREATURES[creature_id(foes[0])][0]),RANKS[kind]])
 
 func spawn()->void:
+ duel=Duel.new()
+ combo=0
+ strong=false
  seated=false
  axe_out=false
  rest_time=2.0
@@ -542,10 +695,11 @@ func spawn()->void:
  guarding=false
  hits=0
  timers.clear()
+ jump_pending=false
  fx.clear()
  focus_enemy={}
  foes.clear()
- add_minion(1,0,-10.9)
+ add_minion(1,0,PRACTICE_WEST)
  notify("←  Entrenamiento      ·      E  Conversar      ·      Tienda  →")
 
 func remaining(key:String)->float:
@@ -573,7 +727,6 @@ func person()->int:
 func hint()->String:
  if grounded and (absf(x-MERCHANT)<1.6 or person()): return ""
  if remaining("notice")>0: return status
- if x < -5: return tr("E    Reiniciar práctica")
  return ""
 
 func menu(kind:String,heading:String,body:String,choices:Array)->void:
@@ -585,6 +738,7 @@ func menu(kind:String,heading:String,body:String,choices:Array)->void:
  boxes.clear()
 
 func transform_into(id:int)->void:
+ duel=Duel.new()
  axe_out=false
  rest_time=2.0
  settle()
@@ -594,6 +748,7 @@ func transform_into(id:int)->void:
  hero=id
  panel=""
  timers.clear()
+ jump_pending=false
  moving=0
  guarding=false
  focus_enemy={}
@@ -626,7 +781,7 @@ func camp_menu()->void:
  menu("camp",tr("Hoguera del refugio"),"",[tr("Descansar"),tr("Subir de nivel"),tr("Esperar hasta…"),tr("Levantarse")])
 
 func interact()->void:
- if not grounded or parrying(): return
+ if not action_ready(): return
  if near_fire():
   if remaining("attack")+remaining("dash")+remaining("heal")+remaining("flinch")+remaining("draw")+remaining("broken")>0: return
   seated=true
@@ -634,7 +789,6 @@ func interact()->void:
   moving=0
   settle()
   guarding=false
-  timers.jump=0.
   timers.land=0.
   timers.riposte=0.
   timers.guard_raise=0.
@@ -647,14 +801,24 @@ func interact()->void:
  elif person(): conversation(person())
  elif x < -5:
   var before:=x
+  var framing:Vector2=cam
+  var zoom:float=unit
   spawn()
   x=before
-  cam.x=x
+  cam=framing
+  unit=zoom
+  side=1 if foes[0].x>x else -1
+  notify("Práctica reiniciada")
 
 func pause_game()->void:
- menu("pause",tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje")])
+ jump_pending=false
+ menu("pause",tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas")])
 
 func close_pause_panel()->void:
+ if panel=="bestiary":
+  pause_game()
+  focus=2
+  return
  if panel in ["inventory","camp_stats"]: set_bag_page(0)
  if seated:
   if panel=="camp":
@@ -685,7 +849,7 @@ func choose(n:int)->void:
   "shop":
    var price:=cost(n)
    if not pay(price):
-    line="Te faltan %d almas."%(price-souls)
+    line="Te faltan %d."%(price-souls)
     return
    owned[stock(n)]=true
    outfit[str(hero)+"/"+str(slot)]=n
@@ -722,6 +886,9 @@ func choose(n:int)->void:
   "pause":
    if n==0: panel=""
    elif n==1: edit_profile()
+   elif n==2:
+    folio=creature_id(foes[0]) if not foes.is_empty() else 0
+    menu("bestiary",tr("Libro de criaturas"),"",[])
   "day_phase":
    day_offset=PHASE_HOURS[n]*60.0-DAY_START-elapsed
    if seated: close_pause_panel()
@@ -737,9 +904,42 @@ func open_day_menu()->void:
 static func store_tab(j:int)->Rect2:
  return Rect2(710+j*130,179,128,82)
 
+func combat_press(event:InputEvent,action:StringName)->bool:
+ return event.is_action_pressed(action) and (not event is InputEventJoypadMotion or Input.is_action_just_pressed_by_event(action,event))
+
 func _unhandled_input(event:InputEvent)->void:
- if panel.is_empty() and event.is_action_pressed(&"practice_next"):
-  next_rival()
+ if panel.is_empty():
+  if event is InputEventKey: using_pad=false
+  elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.5):
+   using_pad=true
+  for action:StringName in COMBAT_INPUTS:
+   if not combat_press(event,action): continue
+   get_viewport().set_input_as_handled()
+   if not accept_combat_press(): return
+   match action:
+    &"jump":
+     if action_ready(): jump_pending=true
+    &"light_attack": request_attack(false)
+    &"heavy_attack": request_attack(true)
+    &"parry": start_parry()
+    &"dodge_roll": dodge_roll()
+    &"use_flask": drink()
+   return
+ if panel.is_empty() and event.is_action_pressed(&"practice_kill"):
+  defeat_rival()
+  get_viewport().set_input_as_handled()
+  return
+ if panel=="bestiary":
+  if event.is_action_pressed(&"ui_left"): folio=posmod(folio-1,CREATURES.size())
+  elif event.is_action_pressed(&"ui_right"): folio=posmod(folio+1,CREATURES.size())
+  elif event.is_action_pressed(&"ui_up"): folio=posmod(folio-6,CREATURES.size())
+  elif event.is_action_pressed(&"ui_down"): folio=posmod(folio+6,CREATURES.size())
+  elif event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"): close_pause_panel()
+  else: return
+  get_viewport().set_input_as_handled()
+  return
+ if panel.is_empty() and (event.is_action_pressed(&"practice_next") or event.is_action_pressed(&"practice_form")):
+  next_rival(event.is_action_pressed(&"practice_form"))
   get_viewport().set_input_as_handled()
   return
  if panel.is_empty() and (event.is_action_pressed(&"target_lock") or event.is_action_pressed(&"target_next")):
@@ -750,10 +950,6 @@ func _unhandled_input(event:InputEvent)->void:
   return
  if panel.is_empty() and event.is_action_pressed(&"interact"):
   interact()
-  get_viewport().set_input_as_handled()
-  return
- if panel.is_empty() and event.is_action_pressed(&"use_flask"):
-  drink()
   get_viewport().set_input_as_handled()
   return
  if panel=="creator" and typing:
@@ -850,7 +1046,24 @@ func bag_input(event:InputEvent)->bool:
    confirm_level()
  return true
 
+const BESTIARY_BACK:=Rect2(64,814,176,56)
+
+static func creature_slot(id:int)->Rect2:
+ return Rect2(68+143*(id%6)+34*(int(id/3)%2),158+165*int(id/6),139,124)
+
 func _input(event:InputEvent)->void:
+ if panel=="bestiary":
+  if event is InputEventMouseMotion or event is InputEventMouseButton:
+   var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+   if click and BESTIARY_BACK.has_point(event.position):
+    close_pause_panel()
+   elif click or event is InputEventMouseMotion:
+    for id:int in range(CREATURES.size()):
+     if creature_slot(id).has_point(event.position):
+      folio=id
+      break
+   get_viewport().set_input_as_handled()
+  if not (event is InputEventKey and event.keycode==KEY_F11): return
  if (panel.is_empty() or panel=="inventory") and event.is_action_pressed(&"bag_toggle"):
   if panel.is_empty(): shop(slot,true)
   else: close_pause_panel()
@@ -909,7 +1122,7 @@ func _input(event:InputEvent)->void:
    choose(focus)
   elif key>=KEY_1 and key<=KEY_4: choose(key-KEY_1)
   return
- if parrying() and key in [KEY_SPACE,KEY_UP,KEY_W,KEY_J,KEY_K,KEY_SHIFT,KEY_C,KEY_H,KEY_E]: return
+ if key in [KEY_H,KEY_E] and not action_ready(): return
  match key:
   KEY_F6: vitals.toggle_preview()
   KEY_M:
@@ -920,33 +1133,35 @@ func _input(event:InputEvent)->void:
   KEY_V:
    menu("weather","El cielo del refugio","",CLIMATES.duplicate())
    focus=weather
-  KEY_C: toggle_axe()
+  KEY_C:
+   if accept_combat_press(): toggle_axe()
   KEY_H:
    transform_into((hero+1)%FORMS.size())
-  KEY_SPACE,KEY_W,KEY_UP: timers.jump=0.15
-  KEY_J:
-   if remaining("attack")>0 and remaining("attack")<0.24:
-    timers.buffer=0.26
-    buffered_heavy=false
-   else: attack(false)
-  KEY_K:
-   if hero==0 and remaining("attack")>0 and remaining("attack")<0.28:
-    timers.buffer=0.31
-    buffered_heavy=true
-   else: attack(true)
-  KEY_F: start_parry()
-  KEY_SHIFT:
-   if remaining("dash_cd")<=0 and remaining("attack")<0.17 and spend(22):
-    timers.guard_raise=0
-    timers.riposte=0
-    timers.parry=0
-    timers.dash=0.32
-    timers.armed=0
-    timers.buffer=0
-    timers.dash_cd=0.55
-    timers.attack=0
-    timers.inv=maxf(remaining("inv"),0.26)
-    if direction(): side=direction()
+
+const ROLL_SECONDS:=0.56
+const ROLL_DISTANCE:=2.4
+
+static func roll_curve(t:float)->float:
+ return smoothstep(.055,.945,t)
+
+func roll_progress()->float:
+ return 1.-clampf(remaining("dash")/ROLL_SECONDS,0.,1.)
+
+func dodge_roll()->void:
+ if remaining("dash_cd")<=0. and energy>=22: cancel_light()
+ if action_ready() and remaining("dash_cd")<=0 and spend(22):
+  timers.guard_raise=0
+  timers.riposte=0
+  timers.parry=0
+  timers.dash=ROLL_SECONDS
+  timers.armed=0
+  timers.buffer=0
+  timers.dash_cd=ROLL_SECONDS+.12
+  timers.attack=0
+  timers.chain=0.
+  timers.inv=maxf(remaining("inv"),0.26)
+  if direction(): side=direction()
+  combat_sound.emit(&"swing",.68)
 
 func direction()->int:
  if panel=="inventory": return 0
@@ -959,15 +1174,34 @@ func spend(cost:int)->bool:
  timers.rest_energy=0.52
  return true
 
+func combat_arm()->int:
+ return profile.look[INITIAL_WEAPON_INDEX] if hero==0 and not profile.is_empty() else -1
+
 func attack(big:bool)->void:
- if parrying() or remaining("attack")>0 or remaining("dash")>0 or not spend(attack_cost(big)): return
+ if not action_ready() or remaining("attack_recovery")>0.: return
+ var response:bool=remaining("counter")>0. and not duel.target.is_empty() and duel.target.hp>0
+ var timed:bool=duel.queued_beat and remaining("chain")>0.
+ var discount:int=12 if response else (5 if timed else 0)
+ if not spend(attack_cost(big)-discount): return
+ var chain:int=combo if remaining("chain")>0. and not response else 0
+ duel.begin(big,chain,response,remaining("precision")>0.,timed,combat_arm())
+ if response: side=1 if duel.target.x>x else -1
+ var distance:float=free_distance(side)
+ var step:float=Duel.ADVANCE[duel.cut]
+ if not duel.ranged and distance<step+duel.reach-1.:
+  duel.drive=clampf(distance-.12,0.,step)
+ timers.counter=0.
+ timers.perfect=0.
+ timers.beat=0.
  follow_attack=hero==0 and (remaining("armed")>0.31 or (axe_out and remaining("draw")<DRAW_TIME*0.62))
  timers.draw=0
  strong=big
- combo=0 if big else (combo%3+1 if remaining("chain")>0 else 1)
+ combo=0 if big else chain+1
  serial+=1
- timers.chain=0.9
- timers.attack=0.82 if big else 0.48
+ timers.attack=duel.duration
+ var finisher:bool=big or combo==3
+ timers.chain=0. if finisher else timers.attack+.38
+ if finisher: timers.attack_recovery=timers.attack+(.085 if big else .1)
  if hero==0 and not axe_out: timers.armed=timers.attack+0.63
  timers.buffer=0
  timers.parry=0
@@ -975,9 +1209,9 @@ func attack(big:bool)->void:
  timers.riposte=0
 
 func phase()->float:
- return 1-remaining("attack")/(0.82 if strong else 0.48)
+ return 1.-remaining("attack")/duel.duration
 
-enum Feedback { PULSE, HEAL, HIT, HURT }
+enum Feedback { PULSE, HEAL, HIT, HURT, PARRY, SHATTER, BLOCK, EVADE }
 
 func pulse(px:float,py:float,color:Color,kind:Feedback=Feedback.PULSE,value:int=0)->void:
  var label:String=str(value)
@@ -1006,22 +1240,136 @@ func hurt(amount:int)->void:
  timers.inv=0.92+item(hero,5)*0.045
  timers.flinch=0.32
  timers.armed=0
- timers.buffer=0
+ timers.counter=0.
+ timers.perfect=0.
+ timers.chain=0.
+ timers.hits=0.
  timers.attack=0
  timers.shake=0.19
  hits=0
- if damage>0: pulse(x,y+1,Color.SALMON,Feedback.HURT,damage)
+ if damage>0:
+  combat_sound.emit(&"hurt",1.)
+  pulse(x,y+1,Color.SALMON,Feedback.HURT,damage)
 
-func strike(e:Dictionary,damage:int)->void:
+func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
  hits=hits+1 if remaining("hits")>0 else 1
- timers.hits=1.42
- timers.freeze=0.084 if damage>=6 else (0.07 if strong else 0.04)
- timers.shake=0.21 if strong else 0.11
+ timers.hits=1.78
+ var heavy:bool=strong or combo==3 or echo
+ var final_hit:bool=damage>=e.hp
+ timers.freeze=.096 if critical or final_hit else (.063 if heavy else .034)
+ timers.shake=.24 if critical or final_hit else (.17 if heavy else .088)
  e.hp=maxi(0,e.hp-damage)
  e.flash=0.16
- pulse(e.x,e.lift+1.4,Color.GOLD if damage>=5 else Color.WHITE,Feedback.HIT,damage)
+ pulse(e.x-side*.24,e.lift+ENEMY_HEIGHT[e.kind]*.52,Color.GOLD if heavy else Color.WHITE,Feedback.HIT,damage)
+ fx.back().critical=critical or final_hit
+ fx.back().timed=duel.on_beat or echo
+ fx.back().echo=echo
+ var cue:StringName=&"crush" if critical or final_hit else (&"heavy" if heavy else &"hit")
+ combat_sound.emit(cue,1.+.042*mini(hits-1,5))
  if e.hp==0:
+  e.echo=0.
   e.fade=ASH_SECONDS[e.kind]+RESPAWN_DELAY
+  timers.slow=.14
+
+# El cuerpo bloquea el avance, pero las armas conservan su propio alcance.
+static func body_gap(kind:int)->float:
+ return .63+.21*ENEMY_HEIGHT[kind]
+
+func solid_foe(e:Dictionary)->bool:
+ return e.tile==tile and e.hp>0 and e.arrival<=0. and remaining("dash")<=0. and y-e.lift<ENEMY_HEIGHT[e.kind]*.78
+
+func free_distance(axis:float)->float:
+ var space:float=INF
+ for e:Dictionary in foes:
+  var ahead:float=(e.x-x)*axis
+  if ahead>0. and solid_foe(e):
+   space=minf(space,maxf(0.,ahead-body_gap(e.kind)))
+ return space
+
+static func approach_step(space:float,dt:float)->float:
+ return space*(1.-exp(-16.*dt))
+
+func separate_foe(e:Dictionary,start_x:float,dt:float)->void:
+ if not solid_foe(e): return
+ var direction_x:float=1. if x>=start_x else -1.
+ var gap:float=body_gap(e.kind)
+ if (x-e.x)*direction_x>=gap: return
+ # Recuperar la distancia al aterrizar o terminar una esquiva sin teletransportar.
+ var current:float=absf(x-start_x)
+ var spacing:float=gap if current>=gap-.01 else current+approach_step(gap-current,dt)
+ e.x=clampf(x-direction_x*spacing,PRACTICE_WEST,PRACTICE_EAST)
+ if (x-e.x)*direction_x<spacing:
+  x=clampf(e.x+direction_x*spacing,atlas.bounds().x,atlas.bounds().y)
+
+func release_shot()->void:
+ # Fijar el primer blanco en el instante de soltar. Una flecha no atraviesa a otro rival.
+ duel.released=true
+ var distance:float=duel.reach
+ var target:Dictionary={}
+ duel.endpoint=Vector2(x+side*distance,y+1.33)
+ combat_sound.emit(&"shot",.78 if strong else 1.)
+ if x>=-8.: return
+ for e:Dictionary in foes:
+  var ahead:float=(e.x-x)*side
+  if ahead<0. or ahead>distance or not solid_foe(e): continue
+  target=e
+  distance=ahead
+ if target.is_empty(): return
+ duel.endpoint=Vector2(target.x,target.lift+ENEMY_HEIGHT[target.kind]*.52)
+ resolve_cut(target,x-target.x)
+
+func resolve_cut(e:Dictionary,dist:float)->void:
+ var consecutive:bool=e.last==serial-1
+ e.last=serial
+ var response:bool=duel.countering() and is_same(duel.target,e)
+ var back:bool=strong and e.clock>.72 and dist*e.side<-.24
+ var critical:bool=response or back or e.opened>0.
+ var braced:bool=e.brace>0. and dist*e.side>0.
+ e.brace=0.
+ if braced and not (strong or duel.on_beat or critical):
+  # El rebote anticipa una respuesta. Se puede desviar al recuperar el arma.
+  e.cool=0.
+  e.retort=true
+  e.guard*=.6
+  timers.freeze=.048
+  timers.chain=0.
+  timers.shake=.09
+  hits=0
+  pulse(e.x+e.side*.48,1.18,Color.LIGHT_BLUE,Feedback.BLOCK)
+  combat_sound.emit(&"guard",.72)
+  return
+ duel.connected=true
+ timers.beat=Duel.BEAT
+ timers.rapid_press=0.
+ timers.burst=0.
+ var shattered:bool=false
+ if critical:
+  e.opened=0.
+  energy=minf(effect(4),energy+14+3*arm_points().z)
+  timers.rest_energy=.12
+  if back: notify("Golpe por la espalda")
+ elif e.dazed<=0.:
+  var force:float=duel.force+(.85 if duel.on_beat else 0.)
+  if braced: force+=Duel.POISE[e.kind]
+  shattered=Duel.pressure(e,force*(1.+guard_bonus()*.01))
+  if not shattered and e.clock<.26 and absf(dist)<2.6:
+   Duel.interrupt(e,.16)
+   if consecutive and combo==2 and Duel.can_brace(e): e.brace=.66
+ e.recoil=side*(.43 if strong else (.27 if combo==3 else .135))
+ if duel.ranged: e.recoil*=.32
+ var damage:int=Duel.POWER[duel.cut]+weapon_damage()+int(duel.on_beat)+duel.bonus_damage()
+ if strong: damage+=effect(1)
+ elif combo==3: damage+=item(hero,4)
+ if critical: damage+=4
+ if response and duel.precise:
+  if duel.cut==Duel.Cut.ECLIPSE:
+   e.echo=.158
+  else: damage+=2
+ strike(e,damage,critical)
+ if shattered and e.hp>0:
+  pulse(e.x,ENEMY_HEIGHT[e.kind]*.54,Color.GOLD,Feedback.SHATTER)
+  timers.freeze=.082
+  combat_sound.emit(&"break",1.)
 
 func update_enemy(e:Dictionary,dt:float)->void:
  if e.hp<=0:
@@ -1036,12 +1384,20 @@ func update_enemy(e:Dictionary,dt:float)->void:
    e.side=1 if x>e.x else -1
    e.clock=0.0
    e.step=0
+   e.missed=false
    e.motion=0.0
    e.cool=0.72
    e.stun=0.0
    e.dazed=0.0
    e.opened=0.0
    e.guard=0.0
+   e.rest=0.
+   e.recoil=0.
+   e.brace=0.
+   e.retort=false
+   e.echo=0.
+   e.evaded=false
+   e.spent=false
   return
  if e.arrival>0.:
   e.arrival=maxf(0.,e.arrival-dt)
@@ -1049,80 +1405,88 @@ func update_enemy(e:Dictionary,dt:float)->void:
  e.flash=maxf(0,e.flash-dt)
  e.lag=maxf(e.hp,e.lag-dt*e.max*0.68)
  e.cool-=dt
- e.opened-=dt
+ e.opened=maxf(0.,e.opened-dt)
  e.stun=maxf(0,e.stun-dt)
- e.dazed=maxf(0,e.get("dazed",0.0)-dt)
- e.guard=maxf(0,e.guard-0.42*dt)
+ e.dazed=maxf(0,e.dazed-dt)
+ Duel.tick(e,dt)
+ if e.echo>0.:
+  e.echo=maxf(0.,e.echo-dt)
+  if e.echo<=0.:
+   e.recoil=side*.28
+   strike(e,3,true,true)
+   if e.hp==0: return
  var dist:float=x-e.x
  var far:=absf(dist)
- var high:float=0.0
- var ready:bool=e.stun<=0 and far<3.65 and x < -8.0
+ var id:int=creature_id(e)
+ var speed:float=Tactics.TEMPO[id].x
+ var ready:bool=e.stun<=0 and far<5.2 and x < -8.
  var start_x:float=e.x
- if e.stun>0: e.clock=0.0
+ var approach:float=body_gap(e.kind)+.22
+ if e.stun>0: e.clock=0.
  if e.clock<=0:
   e.side=1 if dist>0 else -1
-  if ready and far<(3.18 if e.kind==3 else FOE_RANGE) and e.cool<=0:
-   e.step+=1
-   e.clock=0.001
-   e.cool=(1.57 if e.step%2 else 1.94)-0.055*(e.kind-1)
-   e.lunge=clampf(far-1.08,0.,FOE_RANGE-1.08)
-   e.spent=false
-  elif ready and far>0.92:
-   e.x+=e.side*minf(far-0.92,dt*FOE_SPEED*(0.94+0.06*e.kind))
-  elif not ready and e.stun<=0: e.x=move_toward(e.x,e.base,dt)
- var walking:float=absf(clampf(e.x,-12.4,-9.2)-start_x)
+  if ready and e.brace>0.:
+   e.x+=e.side*minf(maxf(far-approach,0.),speed*dt*.36)
+  elif ready:
+   var move:int=Tactics.choose(id,e,far,remaining("sip")>0.)
+   var shape:Vector4=Tactics.SHAPE[move]
+   var reach:float=Tactics.OPENING[id]
+   if not Tactics.marked(move): reach=minf(reach,shape.x+shape.w)
+   if far<=reach and e.cool<=0:
+    Tactics.begin(e,id,move,x,approach)
+    if e.retort:
+     e.wind=clampf(e.wind*.7,.42,.55)
+     e.retort=false
+   elif e.cool>0 and far<2.45 and Tactics.skirmisher(id):
+    e.x-=e.side*dt*speed*.72
+   elif far>maxf(approach,reach*.78):
+    e.x+=e.side*minf(approach_step(far-approach,dt),dt*speed)
+  elif e.stun<=0: e.x=move_toward(e.x,e.base,dt)
+ var walking:float=absf(clampf(e.x,PRACTICE_WEST,PRACTICE_EAST)-start_x)
  e.motion=move_toward(e.motion,float(walking>0.0001),dt*8.0)
  e.stride=fmod(e.stride+walking*7.0,TAU)
- var fast:bool=e.step%2==0
  if e.clock>0:
   var old:float=e.clock
-  e.clock+=dt*(1.18 if fast else 1.0)
-  e.x+=e.side*e.lunge*(smoothstep(.48,.75,e.clock)-smoothstep(.48,.75,old))
-  if e.clock>1.16: e.clock=0.0
- var leap:=clampf((e.clock-.48)/.31,0,1)
- e.lift=sin(PI*leap)**2*(.09 if fast else .16)
- var left:=-12.4
- var right:=-9.2
+  # El reloj de pose mantiene el contacto del dibujo y del golpe en la misma ventana.
+  if old<CLAW_START: e.clock+=dt*CLAW_START/e.wind
+  elif old<CLAW_END: e.clock+=dt*(CLAW_END-CLAW_START)/e.active
+  else: e.clock+=dt*.26/e.recovery
+  var warn_at:float=CLAW_START*(1.-Duel.WARNING/e.wind)
+  if old<warn_at and e.clock>=warn_at: combat_sound.emit(&"warn",1.)
+  if old<CLAW_START and e.clock>=CLAW_START: combat_sound.emit(&"swing",.84)
+  if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
+   # Fallar el golpe deja al rival expuesto más tiempo y corta la serie.
+   e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w)+.17
+  var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
+  e.x+=e.side*e.lunge*(smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old))
+  if e.clock>=1.16:
+   e.missed=not e.spent or e.evaded
+   e.clock=0.
+   e.cool=.34 if Tactics.skirmisher(id) else .12
+ var leap:float=clampf((e.clock-.22)/.54,0.,1.)
+ e.lift=sin(PI*leap)**2*Tactics.SHAPE[e.move].z
+ var left:=PRACTICE_WEST
+ var right:=PRACTICE_EAST
  e.x=clampf(e.x,left,right)
+ separate_foe(e,start_x,dt)
  dist=x-e.x
- if absf(high+e.lift-y)>1.65: return
- if phase()>(0.43 if strong else 0.345) and phase()<0.65 and e.last!=serial and -dist*side > -0.36 and absf(dist)<(2.36 if strong else 2.06):
-  e.last=serial
-  var back:bool=e.clock>0.72 and dist*e.side< -0.24 and strong
-  var crit:bool=back or e.opened>0 or remaining("perfect")>0
-  timers.perfect=0
-  e.guard+=(5.0 if strong else (3.0 if combo==3 else 1.6))*(1.0+guard_bonus()*.01)
-  if e.guard>=5:
-   e.stun=maxf(e.stun,0.95)
-   e.opened=0.95
-   e.guard=0.0
-  elif e.clock<0.26: e.stun=maxf(e.stun,0.16)
-  if crit:
-   energy=minf(effect(4),energy+14+3*arm_points().z)
-   timers.rest_energy=0.12
-   e.opened=0.0
-   notify("Golpe por la espalda" if back else "Contraataque crítico")
-  e.x=clampf(e.x+side*(0.42 if strong else 0.16),left,right)
-  var damage:=4+effect(1) if strong else (3 if combo==3 else 2)
-  strike(e,damage+weapon_damage()+(item(hero,4) if combo==3 and not strong else 0)+4*int(crit)+int(not grounded and vy<0))
- if e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or e.clock>CLAW_END or dist*e.side < -0.24 or absf(dist)>FOE_REACH or absf(y-high-e.lift)>1.26: return
+ if not duel.ranged and e.last!=serial and phase()>=Duel.impact(strong) and phase()<.65 and absf(e.lift-y)<=1.65:
+  if -dist*side>-.36 and absf(dist)<duel.reach:
+   resolve_cut(e,dist)
+ if e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or e.clock>CLAW_END or not Tactics.in_arc(e,x,y): return
  if remaining("dash")>0 and remaining("inv")>0:
   e.spent=true
-  timers.perfect=0.74
+  e.evaded=true
+  counter_window(e,false)
+  timers.perfect=Duel.REPLY_TIME
   timers.slow=0.22
   energy=minf(effect(4),energy+24)
-  notify("Esquiva perfecta")
+  pulse(x,y+1,Color.AQUAMARINE,Feedback.EVADE)
+  combat_sound.emit(&"guard",1.33)
  elif remaining("inv")<=0:
   e.spent=true
   if remaining("parry")>0 and dist*side<=0.15:
-   deflect()
-   e.stun=STUN_TIME
-   e.dazed=STUN_TIME
-   e.opened=STUN_TIME
-   e.guard=0.0
-   e.lift=0.0
-   e.clock=0.0
-   notify("Desvío perfecto   ·   Contraataca")
+   deflect(e)
   else: hurt(ENEMY_POWER[e.kind])
 
 func world_running()->bool:
@@ -1135,10 +1499,12 @@ func _physics_process(dt:float)->void:
   if magnify!=0. or shift!=0.: move_preview(exp(magnify*dt*1.35),380.,shift*dt*760.)
  if not world_running(): return
  if remaining("freeze")>0:
-  timers.freeze-=dt
+  timers.freeze=maxf(0.,timers.freeze-dt)
   return
  if remaining("slow")>0: dt*=0.5
  elapsed+=dt
+ var jump_requested:bool=jump_pending
+ jump_pending=false
  var sipping:=remaining("sip")>0
  for k:String in timers.keys(): timers[k]=maxf(0,timers[k]-dt)
  for o:Dictionary in fx: o.age+=dt
@@ -1149,28 +1515,42 @@ func _physics_process(dt:float)->void:
   timers.sip=0
   if healed>0: pulse(x,y+1,Color.AQUAMARINE,Feedback.HEAL,healed)
  if remaining("buffer")>0:
-  var link:=hero==0 and not strong and phase()>=0.76
-  if link or remaining("attack")<=0:
+  var link:bool=not strong and combo<3 and phase()>=(.65 if duel.connected else .82)
+  var answering:bool=remaining("counter")>0. and remaining("riposte")<=.105 and remaining("dash")<=0.
+  if (remaining("attack")>0. and link) or answering or (action_ready() and remaining("attack_recovery")<=0.):
    var tail:=remaining("attack")
+   if answering: timers.riposte=0.
    timers.attack=0
+   timers.buffer=0
    attack(buffered_heavy)
+   duel.queued_beat=false
    if remaining("attack")==0: timers.attack=tail
 
+ if remaining("attack")>0. and not duel.ranged:
+  var whoosh:float=Duel.impact(strong)*duel.duration-.083
+  var age:float=duel.duration-remaining("attack")
+  if age>=whoosh and age-dt<whoosh:
+   combat_sound.emit(&"swing",.82 if strong else 1.+combo*.09)
  guarding=remaining("parry")>0
  if remaining("rest_energy")+remaining("attack")+remaining("broken")<=0:
   energy=minf(effect(4),energy+dt*effect(2))
  moving=0 if parrying() or remaining("broken")+remaining("heal")>0 else direction()
  target_lock(dt)
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
- if grounded: timers.coyote=0.1
- if not parrying() and remaining("attack")+remaining("heal")+remaining("broken")+remaining("flinch")+remaining("dash")==0 and remaining("jump")>0 and remaining("coyote")>0:
+ if jump_requested and action_ready():
   vy=9.9
   grounded=false
-  timers.coyote=0
-  timers.jump=0
- var dx:=travel_step(dt)
+ var space:float=free_distance(moving) if moving else INF
+ if grounded and space<.012: moving=0
+ var dx:float=travel_step(dt)
+ if dx!=0. and remaining("dash")<=0.:
+  if dx*moving<=0.: space=free_distance(signf(dx))
+  if is_finite(space):
+   var step:float=signf(dx)*minf(absf(dx),approach_step(space,dt))
+   if grounded and stride_visible():
+    stride=fposmod(stride+(step-dx)*side/stride_length(),1.)
+   dx=step
  x=clampf(x+dx,atlas.bounds().x,atlas.bounds().y)
- atlas.update_arrival(x,dt)
 
  var was:=grounded
  vy-=(29.0 if vy<0 else 23.0)*dt
@@ -1188,6 +1568,8 @@ func _physics_process(dt:float)->void:
    gait=absf(pace)
  else:
   air_time+=dt
+ if duel.ranged and not duel.released and remaining("attack")>0. and phase()>=Duel.impact(strong):
+  release_shot()
  var close:=false
  for e:Dictionary in foes:
 
@@ -1195,6 +1577,7 @@ func _physics_process(dt:float)->void:
   if not world_running(): return
   if e.hp>0:
    if absf(e.x-x)<3.3: close=true
+ atlas.update_arrival(x,dt)
  var idle_now:=grounded and not moving and gait==0 and not guarding and focus_enemy.is_empty()
  if idle_now and not close and remaining("attack")+remaining("dash")+remaining("flinch")+remaining("guard_raise")+remaining("heal")==0:
   rest_time+=dt
@@ -1204,10 +1587,102 @@ func _physics_process(dt:float)->void:
  var framing:float=camera_lead if focus_enemy.is_empty() else (focus_enemy.x-x)*.42
  lock_offset=framing if focus_enemy.is_empty() else lerpf(lock_offset,framing,1.-exp(-12.*dt))
  var aim:float=x+lock_offset
- cam.x=lerpf(cam.x,clampf(aim,-6.0,13.0),1-exp(-6.2*dt))
+ var patio:float=smoothstep(8.15,11.8,-x)
+ cam.x=lerpf(cam.x,clampf(aim,CAMERA_WEST-3.85*patio,13.0),1-exp(-6.2*dt))
  var rise:float=maxf(0.0,y-0.18)*0.37
  cam.y=lerpf(cam.y,camera_height()+rise,1-exp(-4.4*dt))
  unit=REFUGE_UNIT
+
+func verify_action_windows()->void:
+ var jump_event:=InputEventAction.new()
+ jump_event.action=&"jump"
+ jump_event.pressed=true
+ hero=0
+ auto_move=0
+ for hz:int in [30,60,120]:
+  var dt:float=1./hz
+  spawn()
+  var spam:=InputEventAction.new()
+  spam.pressed=true
+  var previous:int=serial
+  for tick:int in range(2*hz):
+   spam.action=COMBAT_INPUTS[1+tick%5]
+   _unhandled_input(spam)
+   _physics_process(dt)
+  assert(serial==previous+1 and drinks==3 and remaining("buffer")==0.)
+  assert(remaining("dash_cd")+remaining("parry_cd")==0.)
+  for tick:int in range(ceili(RAPID_PRESS_GAP*hz)): _physics_process(dt)
+  spam.action=&"light_attack"
+  _unhandled_input(spam)
+  assert(serial==previous+2)
+  spawn()
+  for hit:int in range(1,4):
+   attack(false)
+   assert(combo==hit)
+   while remaining("attack")>.13: _physics_process(dt)
+   if hit==3:
+    request_attack(false)
+    assert(remaining("buffer")==0.)
+   while remaining("attack")>0.: _physics_process(dt)
+  attack(false)
+  assert(remaining("attack")==0.)
+  while remaining("attack_recovery")>0.: _physics_process(dt)
+  attack(false)
+  assert(combo==1 and remaining("attack")>0.)
+  spawn()
+  var initial:float=energy
+  _unhandled_input(jump_event)
+  dodge_roll()
+  assert(jump_pending and energy==initial)
+  _physics_process(dt)
+  assert(not grounded)
+  while not grounded:
+   dodge_roll()
+   start_parry()
+   request_attack(false)
+   drink()
+   assert(energy==initial and drinks==3)
+   _physics_process(dt)
+  while remaining("land")>0.:
+   dodge_roll()
+   _unhandled_input(jump_event)
+   assert(not jump_pending and remaining("dash")==0.)
+   _physics_process(dt)
+  dodge_roll()
+  assert(remaining("dash")==ROLL_SECONDS)
+  while remaining("dash")>0.:
+   _unhandled_input(jump_event)
+   request_attack(true)
+   start_parry()
+   assert(not jump_pending and not parrying() and remaining("attack")==0.)
+   _physics_process(dt)
+  assert(grounded)
+  spawn()
+  attack(false)
+  var first:int=serial
+  request_attack(true)
+  assert(remaining("buffer")==0.)
+  while remaining("attack")>.14: _physics_process(dt)
+  dodge_roll()
+  start_parry()
+  _unhandled_input(jump_event)
+  assert(not jump_pending and not parrying() and remaining("dash")==0.)
+  request_attack(false)
+  request_attack(true)
+  for tick:int in range(hz): _physics_process(dt)
+  assert(serial==first+1 and not strong and remaining("buffer")==0.)
+  spawn()
+  start_parry()
+  assert(parrying())
+  while parrying():
+   request_attack(false)
+   dodge_roll()
+   _unhandled_input(jump_event)
+   assert(not jump_pending and remaining("attack")+remaining("dash")==0.)
+   _physics_process(dt)
+  assert(remaining("parry_cd")>0.)
+  attack(true)
+  assert(strong and remaining("attack")>0.)
 
 func verify()->void:
  var original_time:float=elapsed
@@ -1261,7 +1736,7 @@ func verify()->void:
   var start_phase:float=stride
   var distance:float=0.0
   for tick:int in range(hz): distance+=travel_step(1.0/hz)
-  assert(is_equal_approx(distance,WALK_SPEED))
+  assert(is_equal_approx(distance,WALK_SPEED*travel_factor()))
   assert(absf(stride-fposmod(start_phase+distance/CYCLE,1.0))<0.0001)
   moving=0
   var stopped:float=travel_step(1.0/hz)
@@ -1283,7 +1758,7 @@ func verify()->void:
  assert(running)
  moving=1
  for tick:int in range(120): travel_step(1.0/120.0)
- assert(is_equal_approx(travel_step(1.0/120.0)*120.0,6.3))
+ assert(is_equal_approx(travel_step(1.0/120.0)*120.0,6.3*travel_factor()))
  moving=0
  settle()
  var key:=InputEventKey.new()
@@ -1351,7 +1826,7 @@ func verify()->void:
  atlas.pan(MERCHANT)
  assert(is_equal_approx(atlas.world_x(Atlas.PLAN.end.x),atlas.bounds().y))
  await get_tree().process_frame
- atlas.pan(-12)
+ atlas.pan(atlas.bounds().x)
  assert(is_equal_approx(atlas.world_x(Atlas.PLAN.position.x),atlas.bounds().x))
  await get_tree().process_frame
  atlas.magnify(0.25,800)
@@ -1492,6 +1967,25 @@ func verify()->void:
    assert(panel=="inventory" and item(id,category)==1)
    await get_tree().process_frame
   panel=""
+  var before_roll:float=energy
+  for facing:int in [-1,1]:
+   auto_move=facing
+   energy=50.
+   timers.dash_cd=0.
+   timers.rapid_press=0.
+   timers.burst=0.
+   var dodge_event:InputEvent=InputMap.action_get_events(&"dodge_roll")[0 if facing<0 else 1].duplicate()
+   if dodge_event is InputEventKey: dodge_event.pressed=true
+   elif dodge_event is InputEventJoypadButton: dodge_event.pressed=true
+   _unhandled_input(dodge_event)
+   assert(side==facing and energy==28. and remaining("inv")>=.26)
+   _unhandled_input(dodge_event)
+   assert(energy==28. and roll_progress()==0.)
+   for progress:float in [.08,.32,.5,.75,.93]:
+    timers.dash=ROLL_SECONDS*(1.-progress)
+    await get_tree().process_frame
+   timers.dash=0.
+  energy=before_roll
   auto_move=1
   _physics_process(0.05)
   await get_tree().process_frame
@@ -1586,7 +2080,41 @@ func verify()->void:
  spawn()
  assert(foes.size()==1)
  for i:int in range(120): _physics_process(1.0/120)
- cam.x=-6
+ var before_practice:float=x
+ var body:Dictionary=foes[0].duplicate()
+ body.arrival=0.
+ body.x=-13.
+ for kind:int in range(ENEMY.size()):
+  body.kind=kind
+  var gap:float=body_gap(kind)
+  assert(gap<FOE_REACH)
+  for approach_side:int in [-1,1]:
+   x=body.x+approach_side*(gap+.1)
+   var start:float=body.x
+   body.x=x+approach_side*.25
+   separate_foe(body,start,1./60.)
+   assert(is_equal_approx((x-body.x)*approach_side,gap))
+   body.x=start
+ x=foes[0].x+body_gap(foes[0].kind)
+ assert(is_zero_approx(free_distance(-1.)) and is_inf(free_distance(1.)))
+ for hz:int in [30,60,120]:
+  var space_left:float=.32
+  var previous_step:float=space_left
+  for tick:int in range(hz):
+   var step:float=approach_step(space_left,1./hz)
+   assert(step>0. and step<previous_step and step<space_left)
+   previous_step=step
+   space_left-=step
+  assert(space_left<.001)
+ timers.dash=.2
+ assert(is_inf(free_distance(-1.)))
+ timers.dash=0.
+ body.hp=0
+ assert(not solid_foe(body))
+ print("PASS Separación de cuerpos, embestidas y esquiva")
+ x=CAMERA_WEST
+ cam.x=CAMERA_WEST
+ assert(foes[0].x==PRACTICE_WEST)
  select_target()
  var cycle_rival:=InputEventAction.new()
  cycle_rival.action=&"practice_next"
@@ -1595,6 +2123,18 @@ func verify()->void:
   _unhandled_input(cycle_rival)
   assert(foes.size()==1 and foes[0].kind==(rival+2)%ENEMY.size())
   assert(is_same(focus_enemy,foes[0]))
+  for form:int in [1,2,0]:
+   next_rival(true)
+   assert(foes[0].form==form and foes[0].kind==(rival+2)%ENEMY.size())
+   if form!=0:
+    update_enemy(foes[0],ARRIVAL_SECONDS*.5)
+    await get_tree().process_frame
+    update_enemy(foes[0],ARRIVAL_SECONDS*.5)
+    for phase:float in [0.,.4,.75]:
+     foes[0].clock=phase
+     await get_tree().process_frame
+    defeat_rival()
+    await get_tree().process_frame
   lock_blend=1.
   assert(foes[0].arrival==ARRIVAL_SECONDS)
   for i:int in range(6):
@@ -1605,13 +2145,18 @@ func verify()->void:
    foes[0].clock=t
    await get_tree().process_frame
   var fallen:Dictionary=foes[0]
-  fallen.hp=0
+  var finish:=InputEventAction.new()
+  finish.action=&"practice_kill"
+  finish.pressed=true
+  _unhandled_input(finish)
+  assert(fallen.hp==0 and fallen.fade==ASH_SECONDS[fallen.kind]+RESPAWN_DELAY)
   for progress:float in [.02,.18,.36,.59,.88,1.]:
    fallen.fade=ASH_SECONDS[fallen.kind]*(1.-progress)+RESPAWN_DELAY
    await get_tree().process_frame
   update_enemy(fallen,RESPAWN_DELAY+.01)
   assert(fallen.hp==fallen.max and fallen.arrival==ARRIVAL_SECONDS)
   focus_enemy=fallen
+ x=before_practice
  cam.x=13
  await get_tree().process_frame
  var weather_stage:=get_node("Stage")
@@ -1636,10 +2181,30 @@ func verify()->void:
  pause_game()
  await get_tree().process_frame
  await get_tree().process_frame
- assert(boxes.size()==2 and line.is_empty())
+ assert(boxes.size()==3 and line.is_empty())
  assert(not boxes[0].intersects(boxes[1]))
  choose(2)
- assert(panel=="pause" and options.size()==2)
+ assert(panel=="bestiary")
+ var nav:=InputEventAction.new()
+ nav.pressed=true
+ nav.action=&"ui_right"
+ for i:int in range(CREATURES.size()):
+  var motion:=InputEventMouseMotion.new()
+  motion.position=creature_slot(i).get_center()
+  _input(motion)
+  assert(folio==i and not creature_slot(i).intersects(BESTIARY_BACK))
+  await get_tree().process_frame
+  _unhandled_input(nav)
+  assert(folio==(i+1)%CREATURES.size())
+ nav.action=&"ui_up"
+ _unhandled_input(nav)
+ assert(folio==18)
+ nav.action=&"ui_down"
+ _unhandled_input(nav)
+ assert(folio==0)
+ nav.action=&"ui_cancel"
+ _unhandled_input(nav)
+ assert(panel=="pause" and options.size()==3)
  choose(0)
  assert(panel.is_empty())
  pause_game()
@@ -2061,6 +2626,7 @@ func verify()->void:
  profile.look[4]=1
  await get_tree().process_frame
  print("PASS Pausa, clima, editor y selector de piel")
+ verify_action_windows()
  print("PASS Refugio")
  get_tree().quit()
 
@@ -2072,6 +2638,49 @@ const CLIMATES:=["Natural","Lluvia","Brisa","Vendaval","Nieve","Ascuas","Hielo",
 const SLOTS:=["Arma","Capucha","Coraza","Pantalón","Guantes","Botas"]
 const WEAPONS:=["Hacha","Espadón","Cetro lunar","Báculo","Vara de hueso"]
 const BOONS:=["Potencia de ataque","Energía al beber","Aguante al desviar","Recuperación de energía","Daño del tercer golpe","Inmunidad tras recibir daño"]
+
+# Kilograms by weapon, garment slot and equipment variant.
+const ARM_KG := [0.6,9.0,12.0,0.8,3.2,2.1,1.4,8.0,2.6,2.4,0.5,0.7]
+const HERO_ARM_KG := [9.0,12.0,2.2,3.0,1.8]
+const SLOT_KG := [0.0,1.0,6.0,3.0,1.0,2.0]
+const VARIANT_MASS := [1.0,1.25,0.8,1.65]
+const LOAD_NAMES := ["Ligera","Media","Pesada","Sobrecarga"]
+var weight_keys:Array[String]=[]
+var weight_owner:int=-1
+
+func piece_weight(category:int,variant:int)->float:
+ var kg:float=SLOT_KG[category]
+ if category==0:
+  kg=HERO_ARM_KG[hero]
+  if hero==0 and not profile.is_empty():
+   var weapon:int=profile.look[INITIAL_WEAPON_INDEX]
+   if weapon>=0 and weapon<ARM_KG.size(): kg=ARM_KG[weapon]
+ return snappedf(kg*VARIANT_MASS[clampi(variant,0,3)],.1)
+
+func equipped_weight()->float:
+ if weight_owner!=hero:
+  weight_owner=hero
+  weight_keys.clear()
+  for category:int in range(SLOTS.size()):
+   weight_keys.append("%d/%d"%[hero,category])
+ var total:float=0.
+ for category:int in range(SLOTS.size()):
+  total+=piece_weight(category,int(outfit.get(weight_keys[category],0)))
+ return snappedf(total,.1)
+
+func load_capacity()->float:
+ return 30.+.6*ranks[4]
+
+static func load_band(ratio:float)->int:
+ if ratio>=1.: return 3
+ if ratio>=.7: return 2
+ return 1 if ratio>=.3 else 0
+
+static func mobility(ratio:float)->float:
+ return 1./(1.+.12*ratio+.48*ratio*ratio*ratio)
+
+func travel_factor()->float:
+ return mobility(equipped_weight()/load_capacity())
 
 func item(id:int,s:int)->int:
  return int(outfit.get(str(id)+"/"+str(s),0))
@@ -2137,7 +2746,7 @@ func shop(s:int,inventory:bool=false)->void:
  for i:int in range(4):
   equipment_ids.append(i)
   var label:String=["Original","Carmesí","Escarcha","Amatista"][i]
-  var state:="Equipado" if item(hero,s)==i else ("%d almas"%cost(i) if cost(i)>0 else "Equipar")
+  var state:="Equipado" if item(hero,s)==i else (str(cost(i)) if cost(i)>0 else "Equipar")
   choices.append(label+"     ·     "+state)
  menu("shop","Osario","¿Qué buscas? Mi espalda agradecerá cualquier venta.",choices)
  focus=maxi(0,equipment_ids.find(item(hero,s)))

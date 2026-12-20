@@ -4,21 +4,25 @@ const Game = preload("res://scripts/game.gd")
 
 func _init() -> void:
  var game: Game = Game.new()
- game.x = -9.3
+ assert(Game.PRACTICE_WEST>game.atlas.bounds().x)
+ assert(Game.PRACTICE_EAST-Game.PRACTICE_WEST>5.)
+ game.atlas.open(Game.PRACTICE_WEST)
+ assert(is_equal_approx(game.atlas.world_x(game.atlas.screen_x(Game.PRACTICE_WEST)),Game.PRACTICE_WEST))
+ game.x = Game.PRACTICE_WEST+3.1
  game.timers.inv = 10.0
  for kind: int in range(Game.ENEMY.size()):
-  game.add_minion(kind, 0, -12.4)
+  game.add_minion(kind, 0, Game.PRACTICE_WEST)
   var foe: Dictionary = game.foes.back()
   foe.cool = 0.0
   game.update_enemy(foe, Game.ARRIVAL_SECONDS * 0.5)
-  assert(foe.arrival > 0.0 and foe.clock == 0.0 and foe.x == -12.4)
+  assert(foe.arrival > 0.0 and foe.clock == 0.0 and foe.x == Game.PRACTICE_WEST)
   game.update_enemy(foe, Game.ARRIVAL_SECONDS * 0.5)
   assert(foe.arrival == 0.0)
   game.update_enemy(foe, 1.0 / 60.0)
   assert((foe.clock > 0) == (kind == 3))
   for frame: int in range(240):
    game.update_enemy(foe, 1.0 / 60.0)
-   assert(foe.x >= -12.4 and foe.x <= -9.2)
+   assert(foe.x >= Game.PRACTICE_WEST and foe.x <= Game.PRACTICE_EAST)
   assert(foe.step >= 2)
   foe.stun = 0.5
   game.update_enemy(foe, 1.0 / 60.0)

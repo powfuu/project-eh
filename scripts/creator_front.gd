@@ -2,6 +2,11 @@ extends Sprite2D
 
 const Game=preload("res://scripts/game.gd")
 
+const Lineage=preload("res://scripts/female_lineage.gd")
+var tail:=Node2D.new()
+var relief:=Sprite2D.new()
+var relief_key:Array=[]
+
 const PREVIEW_HEIGHT:float=600.0
 
 const ATLAS:=preload("res://art/RostrosFrontales.png")
@@ -13,6 +18,7 @@ var zoomed:=false
 var fitted:=false
 var direction:int=0
 var profile:=Sprite2D.new()
+var profile_ink:=ShaderMaterial.new()
 # Paired temple anchors in portrait pixels, relative to the midpoint of the eyes.
 const TEMPLES:=[Vector2(70,-89),Vector2(65,-83),Vector2(68,-85),Vector2(67,-88),
  Vector2(63,-83),Vector2(65,-84),Vector2(70,-91),Vector2(66,-82),
@@ -29,8 +35,18 @@ func _ready()->void:
  material=ink
  profile.name="Perfil"
  profile.centered=false
- profile.show_behind_parent=true
+ profile_ink.shader=preload("res://scripts/profile_join.gdshader")
+ profile_ink.set_shader_parameter("undyed",preload("res://art/PerfilesAnime.png"))
+ profile.material=profile_ink
  add_child(profile)
+ relief.name="Linaje"
+ relief.centered=false
+ relief.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+ add_child(relief)
+ tail.name="Cola"
+ tail.show_behind_parent=true
+ tail.draw.connect(draw_tail)
+ add_child(tail)
  for i:int in range(2):
   horns[i].name="Cuerno%d"%i
   add_child(horns[i])
@@ -46,15 +62,19 @@ func dye(hex:String,enabled:bool)->Color:
 
 var profile_rect:Rect2
 
+func draw_tail()->void:
+ if not last.is_empty(): Lineage.tail(tail,Game.complexion(last),Color.WHITE)
+
 func set_profile(layer:Array)->void:
  profile.texture=layer[0]
  profile_rect=layer[1]
 
 static func figure_shape(a:Array)->Vector4:
- return Vector4([.04,0.,.07,.14][a[1]],(a[14]-61)*.002,(a[15]-37)*.002,(a[16]-58)*.002)
+ return Vector4([.04,0.,.07,.14][a[1]]+Lineage.BUILD[a[26]],(a[14]-61)*.002,(a[15]-37)*.002,(a[16]-58)*.002)
 
 static func limbs_shape(a:Array)->Vector3:
- return Vector3((a[17]-50)*.005,(a[18]-52)*.0015,(a[19]-37)*.002)
+ var muscle:float=Lineage.MUSCLE[a[26]]
+ return Vector3((a[17]-50)*.005+muscle,(a[18]-52)*.0015+muscle*.35,(a[19]-37)*.002+muscle*.38)
 
 func present(a:Array,zoom:bool,palette:Array,side:int=0,base_view:bool=false)->void:
  if not visible: show()
@@ -83,8 +103,16 @@ func present(a:Array,zoom:bool,palette:Array,side:int=0,base_view:bool=false)->v
  ink.set_shader_parameter("eye_anchor",eye_anchor)
  var eye:Vector2=eye_anchor-frame.position
  if side!=0:
-  profile.position=(eye+Vector2(122,-28)+(profile_rect.position-Vector2(464,174))*1.84)*ratio
-  profile.scale=ratio*.92
+  # Match the frontal atlas scale (1.4) after the profile's .76 resampling.
+  var density:float=1.4/.76
+  var anchor:=eye_anchor+Vector2(109,2)
+  var start:=anchor+(profile_rect.position-Vector2(464,174))*density
+  profile.position=(start-frame.position)*ratio
+  profile.scale=ratio*density*.5
+  profile_ink.set_shader_parameter("portrait_rect",Vector4(start.x,start.y,profile_rect.size.x*density,profile_rect.size.y*density))
+  profile_ink.set_shader_parameter("profile_eye",Vector2(preload("res://scripts/anime_profile.gd").EYES[cut]))
+  profile_ink.set_shader_parameter("anchor",anchor)
+  profile_ink.set_shader_parameter("fitted",use_base)
   if side<0:
    scale.x=-scale.x
    position.x=700.-position.x
@@ -92,7 +120,7 @@ func present(a:Array,zoom:bool,palette:Array,side:int=0,base_view:bool=false)->v
  ink.set_shader_parameter("pigment",Color(hair_color(palette[23],a[23]),a[24]*.01 if a[9] else 0.))
  for i:int in range(2):
   var horn:=horns[i]
-  horn.visible=side==0 and a[31]!=0
+  horn.visible=side==0 and a[31]!=0 and not (a[26]==Lineage.DEMON and a[31]==1)
   var temple:Vector2=TEMPLES[cut]*1.4
   var sign_x:float=-1. if i==0 else 1.
   horn.position=(eye+Vector2(sign_x*temple.x,temple.y))*ratio
@@ -100,11 +128,24 @@ func present(a:Array,zoom:bool,palette:Array,side:int=0,base_view:bool=false)->v
   horn.offset=Vector2(-224 if i==0 else -88,-280)
   horn.scale=ratio*.81
   horn.flip_h=i==1
- # Upper rim displacement and taper in portrait atlas pixels.
- var ear:Vector3=[Vector3.ZERO,Vector3(32,23,1.4),Vector3(28,9,.78),
-  Vector3(24,33,1.55),Vector3(49,31,1.7),Vector3(14,11,.85)][a[30]]
- ink.set_shader_parameter("ear_shape",ear)
- ink.set_shader_parameter("ear_reference",EYES[8])
+ tail.visible=a[26]==Lineage.DEMON and not zoom and not ink.get_shader_parameter("dialogue_view")
+ if tail.visible:
+  tail.position=(Vector2(1130,1620)-frame.position)*ratio
+  tail.scale=ratio*1.72
+  tail.queue_redraw()
+ relief.visible=side==0 and (a[26]!=0 or a[30]!=0)
+ if relief.visible:
+  var key:=[cut,a[20],a[21],a.slice(26,32)]
+  if key!=relief_key:
+   var layer:=Lineage.render(a,false,2.)
+   layer.fix_alpha_edges()
+   layer.generate_mipmaps()
+   relief.texture=ImageTexture.create_from_image(layer)
+   relief_key=key
+  relief.position=(eye-Lineage.ORIGIN*1.4)*ratio
+  relief.scale=ratio*.7
+ ink.set_shader_parameter("lineage",a[26])
+ ink.set_shader_parameter("bones",Lineage.shape(a))
  ink.set_shader_parameter("close_view",zoom)
  ink.set_shader_parameter("eye_origin",EYES[cut])
  ink.set_shader_parameter("bounds",CELLS[cut])
@@ -115,7 +156,7 @@ func present(a:Array,zoom:bool,palette:Array,side:int=0,base_view:bool=false)->v
  ink.set_shader_parameter("complexion",Vector3(a[27]/255.,a[28]/209.,a[29]/171.))
  ink.set_shader_parameter("figure",figure_shape(a))
  ink.set_shader_parameter("limbs",limbs_shape(a))
- ink.set_shader_parameter("features",Vector4((a[22]-50)*.005,[0.,-.19,.18][a[6]],(a[20]-50)*.003,(a[21]-50)*.22))
+ ink.set_shader_parameter("features",Vector2([0.,-.19,.18][a[6]],(a[21]-50)*.22))
  var roots:bool=a[34]==1
  ink.set_shader_parameter("roots",roots)
  var custom:bool=roots or a[33]<palette[5].size()

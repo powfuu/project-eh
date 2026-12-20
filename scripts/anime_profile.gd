@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Local coordinates are relative to the visible eye in the female skeleton.
+const Lineage=preload("res://scripts/female_lineage.gd")
 const INK:="#26141e"
 const EYES:=[Vector2i(267,202),Vector2i(625,202),Vector2i(1007,202),Vector2i(267,553),Vector2i(633,553),Vector2i(1007,553),Vector2i(279,912),Vector2i(635,912),Vector2i(1004,911),Vector2i(283,1275),Vector2i(636,1275)]
 const ROWS:=[0,362,728,1083,1448]
@@ -29,25 +30,25 @@ static func portrait(atlas:Image,a:Array,skin:Color,hair:Color,brow:Color,iris:C
     strand.a*=1.-smoothstep(tip-2.,tip,float(y))
     pic.set_pixel(x,y,strand)
 
- var tint:=skin/Color8(249,226,207)
+ var tint:=skin/Color8(250,227,208)
  var roots:bool=a[34]==1
  var palette:Array=preload("res://scripts/game.gd").HAIR
  var custom:bool=roots or a[33]<palette.size()
  var streak:=preload("res://scripts/creator_front.gd").hair_color(palette,a[33]) if custom else Color.TRANSPARENT
- var neutral:bool=a[5]==1 and (custom or a[25]==15)
- var base:=hair.darkened(.78)
- var gloss:=hair.lightened(.24 if custom else .18+a[25]*.004)
- var brow_slope:float=[0.0,-.17,.19,0.0][a[8]]
- var eye_y:float=[1.0,1.22,.84][a[6]]
- var eye_size:float=(a[22]-50)*.005
- var jaw:float=(a[20]-50)*.22
- var nose:float=(a[21]-50)*.16
- var reshape:bool=a[6]!=0 or a[8]!=0 or jaw!=0 or nose!=0 or eye_size!=0
+ var neutral:bool=a[5]==1
+ var base:=hair.darkened(.87)
+ var gloss:=hair.lightened(.45)
+ var brow_slope:float=[0.0,-.17,.22,0.0][a[8]]
+ var eye_y:float=[0.,-.19,.18][a[6]]
+ var kind:int=a[26]
+ var bones:=Lineage.shape(a)
+ var eye_size:float=bones.y
+ var jaw:float=bones.z
+ var nose:float=(a[21]-50)*.22/1.4
  var miniature:=scale<1
  var divisor:=3 if miniature else 1
  if miniature:
   pic.resize(121,roundi(pic.get_height()/3.0),Image.INTERPOLATE_BILINEAR)
-  reshape=false
  var bounds:=pic.get_used_rect()
  for y:int in range(bounds.position.y,bounds.end.y):
   var dy:=y*divisor-eye.y
@@ -57,16 +58,29 @@ static func portrait(atlas:Image,a:Array,skin:Color,hair:Color,brow:Color,iris:C
     pic.set_pixel(x,y,Color.TRANSPARENT)
     continue
    var pixel:=pic.get_pixel(x,y)
-   if reshape and dx> -67 and dy> -57:
+   if not miniature and dx> -65 and dy> -56 and dy<133:
     var sx:=float(dx)
     var sy:=float(dy)
-    var lens:float=(1.0-smoothstep(13,40,absf(dx)))*(1.0-smoothstep(8,24,absf(dy)))
-    sx-=dx*eye_size*lens
-    sy+=dy*(eye_y-1.0-eye_size)*lens
-    sx-=nose*smoothstep(19,40,dx)*(1.0-smoothstep(4,22,absf(dy-32)))
-    sy-=jaw*smoothstep(43,95,dy)*(1.0-smoothstep(19,66,absf(dx)))
+    # Keep the inner corner under the fringe. Project the iris into the
+    # visible white of the eye and level the upper lid towards the temple.
+    var lid:float=dy-dx*.17
+    var lens:float=(1.-smoothstep(8.,34.,absf(dx)))*(1.-smoothstep(6.,21.,absf(lid)))
+    sx-=(dx*eye_size+minf(0.,dx-5.)*.36)*lens
+    sy-=(lid*(eye_size+eye_y+.07)-dx*(.11-bones.x)-1.)*lens
+    # Match the front's nose height and jaw width, keeping the lips together.
+    var bridge:float=smoothstep(14.,42.,dx)*(1.-smoothstep(5.,22.,absf(dy-34.)))
+    sx+=(5.-bones.w)*bridge
+    sy-=(nose+(4. if kind==Lineage.GOBLIN else 0.))*bridge
+    var chin:float=smoothstep(50.,100.,dy)*(1.-smoothstep(106.,133.,dy))
+    var contour:float=chin*(1.-smoothstep(12.,54.,absf(dx)))
+    sx-=(dx+28.)*jaw*contour
+    sy+=contour*(6.-jaw*18.+(6. if kind==Lineage.GOBLIN else 0.))
+    if kind==Lineage.ORC:
+     sx-=7.*contour
+    var lip:float=smoothstep(-13.,10.,dx)*(1.-smoothstep(4.,20.,absf(dy-61.)))
+    sy+=lip*(3. if kind==Lineage.GOBLIN else 5.)
     var arch:float=(1.0-smoothstep(5,15,absf(dy+31)))*(1.0-smoothstep(13,40,absf(dx)))
-    sy+=arch*(dx*brow_slope-((dy+31)*.32 if a[8]==3 else 0.0))
+    sy+=arch*(dx*(brow_slope-bones.x)-((dy+31)*.32 if a[8]==3 else 0.0))
     sx=clampf(sx+eye.x,0,360)
     sy=clampf(sy+eye.y,0,pic.get_height()-2)
     var ix:=int(sx)
@@ -77,27 +91,42 @@ static func portrait(atlas:Image,a:Array,skin:Color,hair:Color,brow:Color,iris:C
     pic.set_pixel(x,y,pixel)
    if pixel.a<.01: continue
    var col:=pixel
-   var lid:float=dy-dx*.29
-   var eye_region:bool=abs(dx+5)<19 and abs(lid)<9
-   var flesh:float=smoothstep(.44,.67,pixel.r)*smoothstep(.012,.065,pixel.r-pixel.b)
-   if dx< -32 or dy< -45: flesh*=smoothstep(.025,.10,pixel.r-pixel.g)
-   if eye_region and pixel.g>pixel.r+.025 and pixel.b>pixel.r:
-    if a[7]!=7: col=iris*clampf(pixel.g*1.28,.25,1.1)
+   var eye_region:bool=abs(dx+7)<22 and absf(dy-dx*.17)<15
+   var flesh:float=smoothstep(.25,.55,pixel.r)*smoothstep(.018,.105,pixel.r-pixel.b)
+   if cut!=8:
+    var hair_zone:=maxf(smoothstep(25.,40.,-dx),smoothstep(39.,59.,-dy))
+    flesh*=lerpf(1.,smoothstep(.025,.10,pixel.r-pixel.g),hair_zone)
+   if eye_region and minf(pixel.g,pixel.b)>pixel.r+.006:
+    var pupil:=smoothstep(.006,.045,minf(pixel.g,pixel.b)-pixel.r)
+    var lens_color:Color=(iris*minf(1.35,pixel.g*1.35)).lerp(Color.WHITE,smoothstep(.76,1.,pixel.g))
+    if a[7]!=7: col=pixel.lerp(lens_color,pupil)
+    if kind in [Lineage.GOBLIN,Lineage.DEMON,Lineage.MOON]:
+     var glint:=smoothstep(.72,.96,pixel.g)
+     var gleam:Color=(iris*(.54+pixel.g)).lerp(Color.WHITE,glint)
+     if kind==Lineage.MOON: gleam=gleam.lerp(Color(.76,.97,1.),.38)
+     else:
+      var slit:=absf(dx+1.)+.17*absf(dy+1.)
+      gleam=Color(.08,.035,.075).lerp(gleam,smoothstep(1.7,3.45,slit)+glint*.25)
+     col=col.lerp(gleam,pupil)
+   elif eye_region and kind in [Lineage.GOBLIN,Lineage.DEMON] and pixel.r-pixel.b<.12:
+    var white:=Color(.16,.065,.115) if kind==Lineage.DEMON else Color(.98,.85,.46)
+    col=pixel.lerp(white,smoothstep(.56,.85,pixel.g)*(1.-smoothstep(.02,.12,pixel.r-pixel.b)))
    elif not eye_region or pixel.r-pixel.b>.12:
-    if (not neutral or custom) and (dx< -24 or dy< -15 or dx>12) and flesh<1.0:
+    if (not neutral or custom or a[25]!=15) and (dx< -24 or dy< -15 or dx>12) and flesh<1.0:
      var v:=pixel.g
      # Keep warm antialiased skin boundaries and dark ink out of the hair highlights.
-     var coverage:=smoothstep(.025,.075,v)*(1.-smoothstep(.035,.105,pixel.r-pixel.g))
-     var strand:=base.lerp(hair,smoothstep(.02,.16,v)).lerp(gloss,smoothstep(.13,.5,v))
+     var coverage:=smoothstep(.045,.105,v)*(1.-smoothstep(.031,.077,pixel.r-pixel.g))*(1.-smoothstep(.42,.58,v))
+     var strand:=pixel if neutral else base.lerp(hair,smoothstep(.02,.185,v)).lerp(gloss,smoothstep(.17,.5,v))
+     if not custom: strand*=1.+(a[25]-15)*.01*smoothstep(.09,.34,v)
      if roots:
       var radius:=Vector2((dx+84)*.82,dy+151).length()
       var weight:float=(1.-smoothstep(32.,134.,radius))*a[25]*.01
-      var root_color:=streak.darkened(.78).lerp(streak,smoothstep(.02,.16,v)).lerp(streak.lightened(.24),smoothstep(.13,.5,v))
+      var root_color:=streak.darkened(.87).lerp(streak,smoothstep(.02,.185,v)).lerp(streak.lightened(.45),smoothstep(.17,.5,v))
       strand=(pixel if neutral else strand).lerp(root_color,weight)
      elif custom:
       var highlight:float=smoothstep(.115,.245,v)*a[25]*.01
       strand=(pixel if neutral else strand).lerp(streak.lightened(.24*smoothstep(.27,.5,v)),highlight)
-     col=pixel.lerp(strand,coverage*smoothstep(.3,.96,pixel.a))
+     col=pixel.lerp(strand,coverage*smoothstep(.80,.97,pixel.a)*(1.-flesh))
     if flesh>0:
      col=col.lerp(pixel*tint,flesh)
    if abs(dx)<30 and abs(dy+31)<13 and pixel.g<.4:
