@@ -1,7 +1,11 @@
 extends Node2D
+const ImpactArt=preload("res://scripts/impact_art.gd")
 const RivalArt=preload("res://scripts/rival_art.gd")
 const Game=preload("res://scripts/game.gd")
 const CombatFX=preload("res://scripts/combat_fx.gd")
+const SoulFX=preload("res://scripts/soul_fx.gd")
+var soul_fx:=SoulFX.new()
+var soul_heart:Vector2
 const Duel=Game.Duel
 const TravelClothes:=preload("res://scripts/travel_clothes.gd")
 
@@ -76,6 +80,7 @@ const FULL:=Rect2(0,0,1600,900)
 var art:Array[Texture2D]=[]
 var font:Font=ThemeDB.fallback_font
 var serif:=SystemFont.new()
+var soul_digits:=FontVariation.new()
 var clock:=0.0
 var u:=100.0
 var center:=Vector2.ZERO
@@ -93,6 +98,12 @@ var front:=CreatorPortrait.new()
 var preview_mount:=Node2D.new()
 const OPEN_SECONDS:=0.30
 var menu_layer:=Node2D.new()
+const BAG_TRANSITION_SECONDS:=.22
+var bag_content:=Node2D.new()
+var shown_bag_page:int=-1
+var bag_progress:float=1.
+var bag_marker_from:float=0.
+var bag_marker_x:float=0.
 var canvas:Node2D=self
 var opening_panel:String=""
 var opening_progress:float=1.
@@ -104,11 +115,27 @@ var portrait_wind:float=0.
 var portrait_seed:float=0.
 
 
+func advance_bag(dt:float)->void:
+ var target:float=Game.bag_tab(game.bag_page).get_center().x
+ if shown_bag_page!=game.bag_page:
+  bag_progress=1. if shown_bag_page<0 else 0.
+  bag_marker_from=bag_marker_x
+  shown_bag_page=game.bag_page
+ bag_progress=move_toward(bag_progress,1.,dt/BAG_TRANSITION_SECONDS)
+ var blend:float=smoothstep(0.,1.,bag_progress)
+ bag_marker_x=lerpf(bag_marker_from,target,blend)
+ bag_content.modulate.a=blend
+ fitting_mount.modulate.a=blend
+ bag_content.queue_redraw()
+
 func advance_menu(dt:float)->void:
  var panel:String=game.panel
  if panel=="reply" or panel=="answer": panel="chat"
  if opening_panel!=panel:
   if panel=="bestiary": shown_folio=-1
+  shown_bag_page=-1
+  bag_content.visible=panel=="inventory"
+  fitting_mount.modulate.a=1.
   opening_panel=panel
   opening_progress=1. if panel.is_empty() else 0.
   menu_layer.visible=not panel.is_empty()
@@ -120,23 +147,19 @@ func advance_menu(dt:float)->void:
    portrait_seed=portrait_rng.randf_range(0.,TAU)
   portrait_age+=dt
  if panel.is_empty(): return
+ if panel=="inventory": advance_bag(dt)
  if opening_progress<1.:
   opening_progress=move_toward(opening_progress,1.,dt/OPEN_SECONDS)
   menu_layer.modulate.a=smoothstep(0.,1.,opening_progress)
  menu_layer.queue_redraw()
 
 
-var item_card:StyleBoxFlat=skin_style("030405bd","00000000")
-var item_badge:StyleBoxFlat=skin_style("ffffff15","00000000")
 
-var atmosphere:=preload("res://scripts/atmosphere.gd").new()
+const Air=preload("res://scripts/atmosphere.gd")
+var atmosphere:=Air.new()
 
 func _ready()->void:
  atmosphere.build()
- item_card.set_border_width_all(0)
- item_card.set_corner_radius_all(16)
- item_badge.set_border_width_all(0)
- item_badge.set_corner_radius_all(18)
  tracks.resize(16)
  prepare_ash()
  var ink:=stage_ink
@@ -148,6 +171,9 @@ func _ready()->void:
  add_child(chapel)
  chapel.build(CHAPEL,ink)
  chapel.galaxy.set_shader_parameter("air_noise",atmosphere.noise)
+ soul_fx.setup(atmosphere.noise)
+ soul_fx.draw.connect(draw_soul_flights)
+ add_child(soul_fx)
  menu_layer.name="MenuLayer"
  menu_layer.use_parent_material=true
  menu_layer.hide()
@@ -157,6 +183,11 @@ func _ready()->void:
  dialogue_front.name="RetratoDialogo"
  dialogue_front.ink.set_shader_parameter("dialogue_view",true)
  fitting_mount.name="VistaEquipo"
+ bag_content.name="ContenidoInventario"
+ bag_content.use_parent_material=true
+ bag_content.hide()
+ bag_content.draw.connect(draw_bag_content)
+ menu_layer.add_child(bag_content)
  menu_layer.add_child(fitting_mount)
  fitting_mount.add_child(fitting_front)
  fitting_front.name="RetratoEquipo"
@@ -172,6 +203,10 @@ func _ready()->void:
  add_child(hud_face)
  hud_face.name="RetratoHUD"
  serif.font_names=PackedStringArray(["Georgia","Times New Roman","DejaVu Serif"])
+ var numerals:=SystemFont.new()
+ numerals.font_names=PackedStringArray(["Times New Roman","Liberation Serif","DejaVu Serif"])
+ soul_digits.base_font=numerals
+ soul_digits.spacing_glyph=1
  for id:String in ART:
   if id.is_empty():
    art.append(null)
@@ -322,7 +357,7 @@ func _process(dt:float)->void:
  sit_weight=move_toward(sit_weight,1. if game.seated else 0.,dt*(2.5 if game.seated else 5.))
  if game.female and game.hero==0: motion.advance(game,dt)
  clock+=dt
- if game.panel.is_empty() or soul_target<0: advance_souls(dt)
+ if game.world_running() or soul_target<0: advance_souls(dt)
  update_sun(dt)
  advance_weather(dt)
  advance_menu(dt)
@@ -379,12 +414,18 @@ func _process(dt:float)->void:
   hud_face.scale=Vector2.ONE*portrait_scale*Vector2(2222,3333)/hud_face.texture.get_size()
   if stats_view:
    hud_face.position=Vector2(1280,108)-Vector2(415,456)*portrait_scale
-   hud_face.modulate=menu_layer.modulate
+   hud_face.modulate=menu_layer.modulate*bag_content.modulate
   if not hud_face.visible: hud_face.show()
  elif hud_face.visible:
   hud_face.hide()
  if game.world_running(): vitals.advance(dt,float(game.life)/game.max_life,game.energy/game.effect(4))
  queue_redraw()
+ soul_fx.visible=not game.soul_flights.is_empty() and game.panel not in ["map","creator"]
+ if soul_fx.visible: soul_fx.queue_redraw()
+
+func draw_soul_flights()->void:
+ for flight:Game.SoulFlight in game.soul_flights:
+  soul_fx.draw_flight(glow,flight,pos(flight.origin.x,flight.origin.y),soul_heart,u)
 
 func pos(x:float,y:float)->Vector2:
  return center+Vector2(x,-y)*u
@@ -554,6 +595,19 @@ func shadow(p:Vector2,opacity:float=1.,lift:float=0.,body_scale:float=1.)->void:
   shine(Vector2.ZERO,span*.52,Color("030309",.34*opacity*(1.-airborne)))
  draw_set_transform(Vector2.ZERO)
 
+func impact_color(tr:Game.ImpactField.Trace)->Color:
+ return ImpactArt.tint(tr.move,RivalArt.MARK[tr.source] if tr.source>=0 else CombatFX.SUN)
+
+func draw_impacts(front:bool)->void:
+ if not front:
+  for tr:Game.ImpactField.Trace in game.impacts.closing:
+   ImpactArt.ground(self,pos(tr.x,0),u,tr,impact_color(tr))
+ for tr:Game.ImpactField.Trace in game.impacts.traces:
+  var p:=pos(tr.x,0)
+  if absf(p.x-800.)>800.+u*(tr.span+2.): continue
+  if front: ImpactArt.foreground(self,p,u,tr,impact_color(tr))
+  else: ImpactArt.ground(self,p,u,tr,impact_color(tr))
+
 func _draw()->void:
  if not is_node_ready(): return
  u=game.unit
@@ -569,6 +623,7 @@ func _draw()->void:
  environment()
  if game.panel=="creator": return
  draw_campfire()
+ draw_impacts(false)
  world_actors=true
  residents()
  for o:Dictionary in game.fx:
@@ -581,17 +636,27 @@ func _draw()->void:
  for e:Dictionary in game.foes: monster(e)
  draw_hero()
  world_actors=false
+ draw_impacts(true)
  effects()
  if game.panel.is_empty():
   for e:Dictionary in game.foes:
    if e.hp<=0 or e.arrival>0.: continue
-   var foot:Vector2=pos(e.x,e.lift)
-   if is_same(game.focus_enemy,e): rival_status(e,foot)
-   if e.guard>0. or e.break_flash>0.: guard_meter(e,foot)
+   var locked:bool=is_same(game.focus_enemy,e)
+   var show_guard:bool=e.guard>0. or e.break_flash>0.
+   if not locked and not show_guard: continue
+   var anchor:Vector2=rival_marker_anchor(e)
+   if locked: rival_status(e,anchor)
+   if show_guard: guard_meter(e,anchor)
  atmosphere.layer(self,true)
  if game.panel.is_empty():
   last_voice=-1
   hud()
+
+func draw_bag_content()->void:
+ if game.panel!="inventory": return
+ canvas=bag_content
+ shop_panel()
+ canvas=self
 
 func draw_menu()->void:
  # Shared drawing helpers must issue commands on the currently drawing node.
@@ -626,40 +691,30 @@ func book_creature(id:int,rect:Rect2,src:Rect2,selected:bool)->void:
 
 func draw_bestiary()->void:
  var id:int=game.folio
- var rank:String=Game.RANKS[int(id/3)]
  var entry:Array=Game.CREATURES[id]
- var tint:Color=RANK_COLORS[rank]
+ var tint:Color=UI_ACCENT
  box(FULL,Color("000000af"))
  inventory_backdrop()
  eclipse(Vector2(90,65),16.)
  txt(game.title,Vector2(130,81),44,WHITE,0,700,true)
  txt("%02d  /  %02d"%[id+1,Game.CREATURES.size()],Vector2(820,74),18,SILVER,2,128)
- for tier:int in range(Game.RANKS.size()):
-  var label:String=Game.RANKS[tier]
-  var color:Color=RANK_COLORS[label]
-  var heading:Vector2=Game.creature_slot(tier*3+1).get_center()-Vector2(0,84)
-  for side:int in [-1,1]:
-   rule(heading+Vector2(126*side,0),166,Color(color,.5))
-   diamond(heading+Vector2(43*side,0),3.,color)
-  middle(label,heading+Vector2(0,8),24,rank_glow(label,heading,42.,color,1.),true)
-  for n:int in range(3):
-   var index:int=tier*3+n
-   var slot:Rect2=Game.creature_slot(index)
-   var selected:bool=index==id
-   var center:Vector2=slot.get_center()
-   var cell:Rect2=idle_cell(index)
-   var scale_px:float=minf(112./cell.size.x,104./cell.size.y)
-   var size:Vector2=cell.size*scale_px
-   if selected:
-    canvas.draw_texture_rect(glow,slot.grow(20.),false,Color(color,.46))
-    rule(center+Vector2(0,59),126,color)
-    diamond(center+Vector2(0,59),4.,WHITE)
-    for side:int in [-1,1]:
-     focus_mark(center+Vector2(side*58,0),-side)
-   else:
-    canvas.draw_texture_rect(glow,slot,false,Color(color,.10))
-   var pos:Vector2=center+Vector2(-size.x*.5,49.-size.y)
-   book_creature(index,Rect2(pos,size),cell,selected)
+ for index:int in range(Game.CREATURES.size()):
+  var slot:Rect2=Game.creature_slot(index)
+  var selected:bool=index==id
+  var center:Vector2=slot.get_center()
+  var cell:Rect2=idle_cell(index)
+  var scale_px:float=minf(112./cell.size.x,104./cell.size.y)
+  var size:Vector2=cell.size*scale_px
+  if selected:
+   canvas.draw_texture_rect(glow,slot.grow(20.),false,Color(tint,.46))
+   rule(center+Vector2(0,59),126,tint)
+   diamond(center+Vector2(0,59),4.,WHITE)
+   for side:int in [-1,1]:
+    focus_mark(center+Vector2(side*58,0),-side)
+  else:
+   canvas.draw_texture_rect(glow,slot,false,Color(tint,.10))
+  var pos:Vector2=center+Vector2(-size.x*.5,49.-size.y)
+  book_creature(index,Rect2(pos,size),cell,selected)
  var axis:=Vector2(1280,325)
  var src:Rect2=idle_cell(id)
  var dim:Vector2=src.size*minf(405./src.size.y,464./src.size.x)
@@ -676,7 +731,6 @@ func draw_bestiary()->void:
   var idle_time:float=portrait_age-Game.ARRIVAL_SECONDS
   dim.y*=1.+.009*sin(idle_time*3.)
   book_creature(id,Rect2(foot-Vector2(dim.x*.5,dim.y),dim),src,true)
- middle(tr("Rango %s")%rank,Vector2(1280,79),19,rank_glow(rank,Vector2(1312,72),34.,tint,1.),true)
  var title:String=tr(entry[0])
  var font_size:int=29
  while font_size>18 and serif.get_string_size(title,0,-1,font_size).x>534.: font_size-=1
@@ -705,7 +759,10 @@ func draw_panel_content()->void:
   bag_header(cursor)
   bag_details(cursor)
   return
- if game.panel in ["shop","inventory","weather"]:
+ if game.panel=="inventory":
+  bag_header(get_viewport().get_mouse_position())
+  return
+ if game.panel in ["shop","weather"]:
   shop_panel()
   return
  if game.panel in ["chat","reply","answer"]:
@@ -736,8 +793,26 @@ func environment()->void:
  chapel.modulate=tone
  chapel.animate(clock,travel,climate(),breeze(),weather_strength,atmosphere.flow,atmosphere.flash,dusk)
  chapel.sky.self_modulate*=daylight
+ # La campana reacciona más tarde y con más inercia que las llamas y la cinta.
+ var bell_x:float=origin.x+chapel.bell.position.x*scale_px
+ var swing:=0.
+ for tr:Game.ImpactField.Trace in game.impacts.traces:
+  if tr.age>1.45 or tr.power<.42: continue
+  var strike_at:=pos(tr.x,1.08 if tr.move==Game.Tactics.Move.BOLT else .16)
+  atmosphere.impulse(strike_at,(2.25+tr.span)*u,tr.age,tr.power)
+  if not tr.fractures: continue
+  var dx:float=(bell_x-strike_at.x)/u
+  var lag:float=tr.age-.04*absf(dx)
+  if lag<=0.: continue
+  var force:float=tr.power*(1.-smoothstep(1.,5.6,absf(dx)))
+  swing+=force*sin(8.*lag)*exp(-lag*2.7)*clampf(dx,-1.,1.)
+ chapel.bell.rotation-=.068*swing
+ chapel.ribbon.rotation-=.37*swing
  for flame_sprite:Sprite2D in chapel.flames:
   flame_sprite.self_modulate=Color.WHITE/daylight
+  var gust:=atmosphere.displacement(origin+flame_sprite.position*scale_px)
+  flame_sprite.rotation+=clampf(gust.x*.008,-.53,.53)
+  flame_sprite.scale.y*=1.-minf(.5,gust.length()*.006)
  var ink:ShaderMaterial=material as ShaderMaterial
  var light:=Vector3.ZERO
  var tint:Color=CombatFX.SUN
@@ -750,6 +825,20 @@ func environment()->void:
   var point:Vector2=pos(o.p.x,o.p.y)
   light=Vector3(point.x,point.y,power)
   tint=CombatFX.ICE if parry or o.get("timed",false) else CombatFX.SUN
+ for flight:Game.SoulFlight in game.soul_flights:
+  var delta:float=flight.age-Game.SoulFlight.ARRIVAL
+  var power:float=.33*smoothstep(-.4,0.,delta)*(1.-smoothstep(0.,.42,delta))
+  if power>light.z:
+   var chest:Vector2=pos(game.x,game.y+1.57)
+   light=Vector3(chest.x,chest.y,power)
+   tint=Color.WHITE
+ for tr:Game.ImpactField.Trace in game.impacts.traces:
+  if tr.age>=.46 or not tr.fractures: continue
+  var power:float=.91*tr.power*(1.-tr.age/.46)**2
+  if power>light.z:
+   var flash_at:=pos(tr.x,.29)
+   light=Vector3(flash_at.x,flash_at.y,power)
+   tint=impact_color(tr)
  ink.set_shader_parameter("combat_light",light)
  ink.set_shader_parameter("combat_tint",tint)
  ink.set_shader_parameter("weather",climate())
@@ -1148,6 +1237,8 @@ func draw_rig(id:int,p:Vector2,face:int,tint:Color)->void:
   var tone:float=part[6]
   pose_transform(base*Transform2D(part[5],Vector2(part[7],part[8]),0,at))
   var index:int=part[0]
+  if projecting_hero and index==0:
+   soul_heart=base*(at+Vector2(22,-37).rotated(part[5]))
   var dst:=Rect2(-part[3],-part[4],256,256)
   var src:=Rect2(256*index,256*id,256,256)
   if worn(id,0)>0:
@@ -1176,6 +1267,7 @@ func character(id:int,frame:int,p:Vector2,face:int,tint:Color=Color.WHITE,lean:f
  var data:Array=CELS[id][frame]
  var region:=Rect2(data[0],data[1],data[2],data[3])
  var height_px:float=SIZE[id]*u*data[5]
+ if projecting_hero: soul_heart=p-Vector2(0,height_px*.68)
  var width_px:float=height_px*region.size.x/region.size.y
  var sheet:=GUARD_ATLAS if frame>=24 else BODY_BASE+id
  var tex:=art[sheet]
@@ -1378,6 +1470,7 @@ func draw_hero()->void:
   if q<0.12: dust(p-Vector2(g.side*u*(0.25+q)*g.stride_length(),0),q/0.12,g.side)
  if g.remaining("land")>0 and g.grounded:
   for dir:int in [-1,1]: dust(p,1-g.remaining("land")/0.18,dir)
+ soul_heart=root-Vector2(0,SIZE[g.hero]*u*.69)
  projecting_hero=true
  if (sit_weight>0. or g.remaining("dash")>0.) and g.hero!=0:
   draw_rig(g.hero,root,g.side,lighting(root))
@@ -1434,6 +1527,7 @@ const DEMON_PIVOTS:Array[Vector2]=[
  Vector2(156,287),Vector2(175,361),Vector2(268,143)]
 
 var ash_samples:Array[PackedVector4Array]=[]
+var rival_masks:Dictionary[Texture2D,BitMap]={}
 
 func prepare_ash()->void:
  var rng:=RandomNumberGenerator.new()
@@ -1446,6 +1540,9 @@ func prepare_ash()->void:
    var image:Image=sheet.get_image()
    if image.is_compressed(): image.decompress()
    images[sheet]=image
+   var mask:=BitMap.new()
+   mask.create_from_image_alpha(image,.5)
+   rival_masks[sheet]=mask
   var cell:Rect2=idle_cell(id)
   var atlas:Image=images[sheet]
   var points:=PackedVector4Array()
@@ -1469,7 +1566,7 @@ func ash_release(uv:Vector2,kind:int)->float:
   6: return .1+.78*maxf(absf(d.x),absf(d.y))
   _: return .1+.62*absf(d.length()-.34)
 
-func pulverize(id:int,foot:Vector2,facing:int,age:float,forming:bool,portrait_size:Vector2=Vector2.ZERO)->void:
+func pulverize(id:int,foot:Vector2,facing:int,age:float,forming:bool,portrait_size:Vector2=Vector2.ZERO,posed:bool=false)->void:
  var kind:int=int(id/3)
  var row:int=ARMED_ROW[kind]*ARMED_POSES
  var cell:Rect2=idle_cell(id)
@@ -1485,7 +1582,7 @@ func pulverize(id:int,foot:Vector2,facing:int,age:float,forming:bool,portrait_si
   origin=Vector2(-extent.x*.5,-extent.y)
   unit_px=extent.y/Game.ENEMY_HEIGHT[kind]
  var ink:Color=RANK_COLORS[Game.RANKS[kind]]
- if age<.82:
+ if age<.82 and not posed:
   canvas.draw_set_transform(foot+origin*Vector2(facing,1),0.,extent*Vector2(facing,1))
   actor_region(idle_sheet(id),Rect2(0,0,1,1),cell,Color(ink,maxf(.004,age)),kind)
  canvas.draw_set_transform(foot,0.,Vector2(facing,1))
@@ -1590,47 +1687,11 @@ func ash_burst(core:Vector2,kind:int,age:float,ink:Color,origin:Vector2,extent:V
    draw_line(cinder,cinder+tip*.65,Color(ember,strength*cooling),1.4,true)
   draw_colored_polygon(PackedVector2Array([point+tip,point+wing,point-tip*.6,point-wing]),Color(ember.lerp(INK,cooling),strength))
 
-func demon_frame(e:Dictionary)->int:
- if e.hp<=0: return 0
- if e.stun>0 or (e.flash>.09 and e.clock<=0.): return 7
- if e.clock>0.:
-  if e.clock<.27: return 3
-  if e.clock<Game.CLAW_START: return 4
-  if e.clock<.79: return 5
-  if e.clock<1.: return 6
-  return 3
- if e.motion<.15: return 0
- return [1,0,2,0][int(e.stride*4./TAU)%4]
-
 const RANK_COLORS:={
  "F":Color("bdbdbd"), "C":Color("a5c9a6"), "B":Color("98c5ed"),
  "A":Color("c4be72"), "A+":Color("f1a574"), "S":Color("ff6565"),
  "S+":Color("f3c45f"), "S++":Color("f3c45f")
 }
-
-func rank_glow(rank:String,center:Vector2,width:float,ink:Color,alpha:float)->Color:
- if rank=="S++":
-  var pulse:float=0.5+0.5*sin(clock*3.2)
-  var halo:Vector2=center
-  shine(halo,22.0,Color(ink,alpha*(0.2+0.16*pulse)))
-  for i:int in range(3):
-   var age:float=fposmod(clock*0.6+i/3.0,1.0)
-   var spark:Vector2=center+Vector2(width*(-.35+.4*i),-6.-age*10.)
-   diamond(spark,2.4*sin(PI*age),Color(ink,alpha))
-  ink=ink.lerp(Color("fff1bd"),pulse*0.52)
- return ink
-
-func draw_enemy_rank(enemy_name:String,rank:String,anchor:Vector2,alpha:float)->void:
- var prefix:String=enemy_name+"  ·  "
- var prefix_width:float=font.get_string_size(prefix,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
- var width:float=font.get_string_size(rank,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
- var start:Vector2=anchor-Vector2((prefix_width+width)*0.5,0)
- txt(prefix,start,16,Color(WHITE,alpha))
- var label:Vector2=start+Vector2(prefix_width,0)
- var ink:Color=RANK_COLORS[rank]
- ink=rank_glow(rank,label+Vector2(width*.5,-6),width,ink,alpha)
- draw_string_outline(font,label,rank,HORIZONTAL_ALIGNMENT_LEFT,-1,16,3,Color(INK,alpha*0.9))
- txt(rank,label,16,Color(ink,alpha))
 
 const ARMED_ROW:=[0,-1,2,1,-1,3,-1,3]
 const ARMED_POSES:=9
@@ -1653,26 +1714,88 @@ const ARMED_FEET:=[
  144,158,168,123,150,194,163,198,180,
  163,161,188,153,176,178,171,180,185]
 
-func armed_rival(e:Dictionary,foot:Vector2,height:float,tone:Color,sway:float,opacity:float,pose:int)->void:
- var sheet:int=ARMED_ROW[e.kind]
- var row:int=sheet*ARMED_POSES
- if pose==3 and e.clock>=Game.CLAW_END: pose=8
- var index:int=row+pose
- var src:Rect2=ARMED_CELLS[index]
- var scale_factor:float=u*height/ARMED_CELLS[row].size.y
- var breath:float=1.0+0.009*sin(game.elapsed*3.0) if pose==0 else 1.0
- var lean:float=sway-0.09*smoothstep(0.0,0.2,e.stun)
- var mount_pose:=Transform2D(lean*e.side,Vector2(e.side,breath)*scale_factor,0.,foot)
- tone.a=opacity
- var origin:=Vector2(-ARMED_FEET[index],-src.size.y)
- project_piece(ARMED[sheet],Rect2(origin,src.size),src,mount_pose)
- # La punta de la daga queda debajo de la mano de la pose contigua.
- if sheet==0 and pose==6:
-  var tip:=Rect2(423,1130,18,80)
-  actor_region(ARMED[sheet],Rect2(origin+tip.position-src.position,tip.size),tip,tone)
-  src.size.x-=tip.size.x
- actor_region(ARMED[sheet],Rect2(origin,src.size),src,tone)
+const RivalMotion=preload("res://scripts/rival_motion.gd")
+const RivalRig=preload("res://scripts/rival_rig.gd")
+const Cel=RivalMotion.Cel
+var choreography:=RivalMotion.new()
+var rigs:Dictionary[int,Array]={}
+
+func rival_parts(id:int,cel:int)->Array:
+ # Las variantes tienen tres ilustraciones. Cada una conserva los mismos
+ # huesos y la misma silueta también al agacharse y recuperar el equilibrio.
+ if id%3!=0: cel=[Cel.REST,Cel.LOAD,Cel.STRIKE][form_pose(cel)]
+ var key:int=id*8+cel
+ if rigs.has(key): return rigs[key]
+ var texture:=idle_sheet(id)
+ var base:int=extra_index(id)
+ var sheet:int=ARMED_ROW[id/3]
+ var src:Rect2
+ var pivot:Vector2
+ var reference:float
+ var extra:=Rect2()
+ if base>=0:
+  var index:int=base+form_pose(cel)
+  src=FORMS_CELLS[index]
+  pivot=Vector2(FORM_PIVOTS[index],src.size.y)
+  reference=FORMS_CELLS[base].size.y
+ else:
+  var frame:int=[0,3,4,5,6,7,8][cel]
+  if sheet>=0:
+   var index:int=sheet*ARMED_POSES+frame
+   src=ARMED_CELLS[index]
+   pivot=Vector2(ARMED_FEET[index],src.size.y)
+   reference=ARMED_CELLS[sheet*ARMED_POSES].size.y
+   if sheet==0 and frame==6:
+    extra=Rect2(423,1130,18,80)
+    src.size.x-=extra.size.x
+  else:
+   if frame==8: frame=3
+   src=DEMON_CELLS[frame]
+   pivot=DEMON_PIVOTS[frame]
+   reference=396.
+   if frame==6: extra=Rect2(1,1126,454,90)
+   if frame==7: extra=Rect2(463,1126,266,82)
+ var guide_index:int=base+form_pose(cel) if base>=0 else -1
+ var mask:BitMap=rival_masks[texture]
+ var parts:Array[RivalRig]=[RivalRig.new(id,cel,texture,src,pivot,reference,sheet,guide_index,mask)]
+ if extra.has_area():
+  parts.append(RivalRig.new(id,cel,texture,extra,pivot+src.position-extra.position,reference,sheet,guide_index,mask))
+ rigs[key]=parts
+ return parts
+
+static func form_pose(cel:int)->int:
+ if cel==Cel.LOAD: return 1
+ if cel==Cel.STRIKE or cel==Cel.LOW: return 2
+ return 0
+
+func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->void:
+ var m:=choreography
+ var ink:Color=RivalArt.MARK[id]
+ var mount:=Transform2D(0.,Vector2(m.facing,1.)*u*height,0.,foot)
+ var flow:RivalMotion.Flow=e._flow
+ var target:RivalRig=rival_parts(id,m.cel)[0]
+ target.guide_pose(flow)
+ var parts:Array=rival_parts(id,m.drawing)
+ var main:RivalRig=parts[0]
+ if e.form==0 and (e.kind==4 or e.kind>=6):
+  var center:Vector2=mount*(Vector2(m.body.w,m.body.y)+Vector2(.23*m.body.x,0))
+  rival_regalia(e.kind,center,height,1.)
+ # Una sola silueta y su sombra usan exactamente los mismos apoyos.
+ for part:RivalRig in parts:
+  part.pose(m,flow)
+  part.shadow(canvas,mount,floor_projection,shadow_opacity)
+ for part:RivalRig in parts: part.draw(canvas,mount,tone)
+ if id==22:
+  var index:int=form_pose(m.drawing)
+  var eye:Vector2=main.offset+RivalArt.EYE[index]/main.height
+  var head:=mount*main.head_pose*Transform2D(0.,Vector2.ONE/main.height,0.,eye)
+  draw_set_transform_matrix(head)
+  RivalArt.draco(canvas,index,clampf(e.clock/Game.CLAW_START,0.,1.))
  draw_set_transform(Vector2.ZERO)
+ if m.intensity>0. or m.landing>0.:
+  var brow:Vector2=mount*(main.head_pose*(main.neck+Vector2(.012,-.15)))
+  RivalArt.stagger(canvas,foot,brow,u,m,ink,e.opened>0.)
+ if e.brace>0. and e.clock<=0. and e.dazed<=0.: CombatFX.shield(canvas,e,foot,u)
 
 func rival_regalia(kind:int,foot:Vector2,height:float,opacity:float)->void:
  var ice:bool=kind==4
@@ -1685,7 +1808,7 @@ func rival_regalia(kind:int,foot:Vector2,height:float,opacity:float)->void:
   var angle:float=lerpf(-1.26,1.26,float(i)/(count-1))
   var axis:Vector2=Vector2.UP.rotated(angle)
   var edge:Vector2=axis.orthogonal()*(5. if king else 8.)
-  var radius:float=u*(.84+.04*sin(clock*2.+i))
+  var radius:float=u*(.84+.04*sin(game.elapsed*2.+i))
   var base:Vector2=origin+axis*radius
   var tip:Vector2=base+axis*u*(.26 if king else (.19 if ice else .38))
   var root:Vector2=base-axis*u*.38
@@ -1696,6 +1819,23 @@ func rival_regalia(kind:int,foot:Vector2,height:float,opacity:float)->void:
    shine(tip,14,Color(ink,.48*opacity))
    diamond(tip,3,Color(WHITE,opacity))
 
+func rival_step(e:Dictionary,id:int)->void:
+ var mark:Vector4=e.get("footfall",Vector4.ZERO)
+ if mark.w<=0.: return
+ var at:Vector2=pos(mark.x,0)
+ var strength:float=mark.w*(.29+Game.Gait.SWAY[id].y*11.)
+ var key:int=roundi(mark.x*100.)
+ if climate()==Air.RAIN: atmosphere.footprint(self,at,mark.y)
+ var element:int=Air.CLEAR
+ if id in [12,13,14]: element=Air.ICE
+ if id in [17,21,22]: element=Air.EMBERS
+ if id==16: element=Air.GALE
+ if element!=Air.CLEAR or weather_strength<1.:
+  var amount:float=.62 if element!=Air.CLEAR else 1.-weather_strength
+  atmosphere.kick(self,at,mark.y/.36,mark.z,key,strength*amount,element)
+ if weather_strength>0.:
+  atmosphere.kick(self,at,mark.y/.36,mark.z,key+7,strength*weather_strength,climate())
+
 func monster(e:Dictionary)->void:
  # La coreografía usa una escala común de 0 a 1.5 en todos los rangos.
  var forming:bool=e.hp>0 and e.arrival>0.
@@ -1705,67 +1845,38 @@ func monster(e:Dictionary)->void:
  var p:=pos(e.x,0)
  if p.x< -230 or p.x>1830: return
  var opacity:float=1.-smoothstep(.24,.81,ash_age)
- if opacity>0.:
-  shadow(p,opacity,e.lift,Game.ENEMY_HEIGHT[e.kind]/2.45)
- var phase:float=e.clock
- var dazed:float=e.get("dazed",0.0) if e.hp>0 else 0.0
- var age:=Game.STUN_TIME-dazed
- var sway:=smoothstep(0,0.12,dazed)*(0.16+0.065*sin(age*9.5)-0.41*exp(-age*10))
- var lift:float=e.lift
+ var id:int=Game.creature_id(e)
  var height:float=Game.ENEMY_HEIGHT[e.kind]
- var tone:=lighting(p)*Color(1,.55 if e.flash>0 else 1,.55 if e.flash>0 else 1)
- var foot:=p-Vector2(0,lift*u)
- var frame:int=demon_frame(e)
- var creature:int=Game.creature_id(e)
- tone*=creature_tint(creature)
- if e.form==0 and (e.kind==4 or e.kind>=6):
-  rival_regalia(e.kind,foot,height,1.-smoothstep(.0,.47,ash_age))
  if e.hp<=0 or forming:
-  pulverize(Game.creature_id(e),foot,e.side,ash_age,forming)
+  var t:float=1.-ash_age/1.5 if forming else ash_age/1.5
+  var state:=RivalMotion.State.ARRIVE if forming else RivalMotion.State.DEFEAT
+  choreography.sample(id,state,e.move,t*(RivalMotion.FRAMES-1))
+  var drift:Vector4=choreography.body
+  var fading:Vector2=p+Vector2(e.side*drift.w,drift.y-e.lift)*u
+  if opacity>0.: shadow(p,opacity,e.lift,height/2.45)
+  if e.form==0 and (e.kind==4 or e.kind>=6):
+   rival_regalia(e.kind,fading,height,1.-smoothstep(.0,.47,ash_age))
+  var age:float=choreography.detail.z
+  var flow:RivalMotion.Flow=e.get("_flow")
+  var posed:bool=not forming and flow!=null and flow.id==id and age<.82
+  if posed:
+   choreography.last_pose(flow,e.stride,id,t)
+   var ink:Color=RANK_COLORS[Game.RANKS[e.kind]]
+   for part:RivalRig in rival_parts(id,choreography.cel):
+    part.pose(choreography,flow)
+    part.ash(self,fading+Vector2.UP*flow.air*u,Vector2(choreography.facing,1.)*height*u,ink,age,e.kind)
+  if forming and t>.9: choreography.arriving(e,id,game.elapsed)
+  pulverize(id,fading,e.side,age,forming,Vector2.ZERO,posed)
   return
- if e.form!=0:
-  var id:int=Game.creature_id(e)
-  var base:int=extra_index(id)
-  var index:int=base
-  if e.clock>0. and e.clock<Game.CLAW_END: index+=1 if e.clock<Game.CLAW_START else 2
-  var src:Rect2=FORMS_CELLS[index]
-  var factor:float=u*height/FORMS_CELLS[base].size.y
-  var stride:float=sin(e.stride)*e.motion if e.clock<=0. else 0.
-  var lift_step:float=absf(stride)*u*.055
-  var lean:float=sway+.035*stride-.09*smoothstep(0.,.2,e.stun)
-  var wind:float=smoothstep(.0,Game.CLAW_START,e.clock)*(1.-smoothstep(Game.CLAW_START,Game.CLAW_END,e.clock))
-  var recoil:float=.16 if e.move==Game.Tactics.Move.SLAM or e.move==Game.Tactics.Move.RUSH else .075
-  lean+=-wind*recoil if index==base+1 else .07*wind
-  var body:=Transform2D(lean*e.side,Vector2(e.side,1.+.009*sin(game.elapsed*3.))*factor,0.,foot-Vector2(0,lift_step))
-  project_piece(idle_sheet(id),Rect2(Vector2(-FORM_PIVOTS[index],-src.size.y),src.size),src,body)
-  actor_region(idle_sheet(id),Rect2(Vector2(-FORM_PIVOTS[index],-src.size.y),src.size),src,tone)
-  if id==22:
-   var eye:Vector2=Vector2(-FORM_PIVOTS[index],-src.size.y)+RivalArt.EYE[index-base]
-   draw_set_transform_matrix(body*Transform2D(0.,eye))
-   RivalArt.draco(canvas,index-base,wind)
-  draw_set_transform(Vector2.ZERO)
- if e.form==0 and ARMED_ROW[e.kind]>=0:
-  armed_rival(e,foot,height,tone,sway,opacity,frame)
- elif e.form==0:
-  var src:Rect2=DEMON_CELLS[frame]
-  var rise:float=1.+.009*sin(game.elapsed*3.) if frame==0 else 1.
-  project_piece(RIVALS,Rect2(-DEMON_PIVOTS[frame],src.size),src,Transform2D(sway*e.side,Vector2(e.side,rise)*u*height/396.,0.,foot))
-  actor_region(RIVALS,Rect2(-DEMON_PIVOTS[frame],src.size),src,tone)
-  # The low swipe extends beneath the neighbouring recoil cel.
-  if frame==6 or frame==7:
-   var lower:=Rect2(1,1126,454,90) if frame==6 else Rect2(463,1126,266,82)
-   actor_region(RIVALS,Rect2(lower.position-src.position-DEMON_PIVOTS[frame],lower.size),lower,tone)
-  draw_set_transform(Vector2.ZERO)
- if game.panel!="": return
- if phase>0. and phase<Game.CLAW_END and e.stun<=0.:
-  RivalArt.attack(canvas,e,creature,p,u,Game.CLAW_START,Game.CLAW_END)
- if e.form==0 and ARMED_ROW[e.kind]<0 and (frame==5 or frame==6) and not Game.Tactics.marked(e.move):
-  var slash:float=clampf((phase-Game.CLAW_START)/.345,0.,1.)
-  draw_set_transform(foot,0.,Vector2(e.side,1.)*u)
-  for claw:int in range(3):
-   var end:float=lerpf(-.62,.94,slash)
-   draw_arc(Vector2(.41,-1.15),1.36+claw*.085,end-.74,end,18,Color(.96,.76,.78,sin(PI*slash)*.86),.025,true)
-  draw_set_transform(Vector2.ZERO)
+ choreography.present(e,id,game.elapsed)
+ var lift:float=e.lift+choreography.fall+choreography.float_height
+ shadow(p,opacity,lift,height/2.45)
+ rival_step(e,id)
+ var tone:Color=lighting(p)*creature_tint(id)
+ tone=tone.lerp(Color(1.9,.94,.87),choreography.shock*.83)
+ draw_rival(e,id,p-Vector2(0,lift*u),height,tone)
+ if (game.panel.is_empty() or game.panel=="inventory") and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
+  RivalArt.attack(canvas,e,id,p,u,Game.CLAW_START,Game.CLAW_END)
 
 func guard_meter(e:Dictionary,foot:Vector2)->void:
  if foot.x < -54. or foot.x > 1654.: return
@@ -1778,16 +1889,26 @@ func guard_meter(e:Dictionary,foot:Vector2)->void:
  draw_rect(Rect2(origin-Vector2.ONE,Vector2(110,5)),Color(INK,.78*alpha))
  draw_rect(Rect2(origin,Vector2(108.*fill,3)),Color(GOLD,alpha))
 
-func rival_status(e:Dictionary,foot:Vector2)->void:
+func rival_marker_anchor(e:Dictionary)->Vector2:
+ # Keep the center stable when attacks extend the weapon beyond the body.
+ var id:int=Game.creature_id(e)
+ var cell:Rect2=idle_cell(id)
+ var extra:int=extra_index(id)
+ var row:int=ARMED_ROW[e.kind]*ARMED_POSES
+ var pivot:float=DEMON_PIVOTS[0].x
+ if extra>=0: pivot=FORM_PIVOTS[extra]
+ elif row>=0: pivot=ARMED_FEET[row]
+ var height:float=cell.size.y if extra>=0 or row>=0 else 396.
+ var offset:float=(cell.size.x*.5-pivot)*Game.ENEMY_HEIGHT[e.kind]/height
+ return pos(e.x+e.side*offset,e.lift)
+
+func rival_status(e:Dictionary,anchor:Vector2)->void:
  var opacity:float=game.lock_blend
- var center:Vector2=foot-Vector2(0,u*Game.ENEMY_HEIGHT[e.kind]*.5)
- canvas.draw_circle(center,5.,Color(INK,.78*opacity),true,-1,true)
- canvas.draw_circle(center,3.5,Color(PEARL,opacity),true,-1,true)
- var at:Vector2=foot-Vector2(0,u*(Game.ENEMY_HEIGHT[e.kind]+.28))
- at.x=clampf(at.x,144.,1456.)
- var rank:String=Game.RANKS[e.kind]
- var title:String=tr(Game.CREATURES[Game.creature_id(e)][0])
- draw_enemy_rank(title,rank,at-Vector2(0.,12.),opacity)
+ var tint:Color=RANK_COLORS[Game.RANKS[e.kind]]
+ var at:Vector2=anchor-Vector2(0,u*(Game.ENEMY_HEIGHT[e.kind]+.28))
+ var pulse:float=.5+.5*sin(clock*4.2)
+ at.y=maxf(12.,at.y-27.+4.*pulse)
+ diamond(at,10.*(1.+.18*(1.-opacity)),Color(tint,opacity))
 
 func effects()->void:
  for o:Dictionary in game.fx:
@@ -1801,9 +1922,18 @@ func effects()->void:
    var t:float=minf(1.,q*1.52)
    if t<1.:
     shine(p,u*1.5,Color(ink,.78*(1.-t)**2))
-    if not shattered: CombatFX.burst(self,p,u,t,o.side,ink,parry)
-    else: CombatFX.deflection(self,p,u,t,false)
-    if parry: CombatFX.deflection(self,p,u,t,o.value==1)
+    if shattered:
+     CombatFX.clash(self,p,u,t,o.side,CombatFX.SUN,false)
+     CombatFX.splinters(self,p,u,t,-o.side,GOLD,14)
+    elif o.get("fenced",false):
+     CombatFX.clash(self,p,u,t,-o.side,Color.LIGHT_BLUE,false)
+    else:
+     CombatFX.burst(self,p,u,t,o.side,ink,parry)
+    if parry:
+     var source:int=o.get("deflected",-1)
+     var glint:Color=RivalArt.MARK[source] if source>=0 else CombatFX.ICE
+     CombatFX.deflection(self,p,u,t,o.value==1)
+     CombatFX.clash(self,p,u,t,o.side,glint,o.value==1)
    if shattered or o.kind==Game.Feedback.BLOCK:
     var pos_text:Vector2=p-Vector2(0.,u*(.87+.39*q))
     middle("Ruptura" if shattered else "Bloqueo",pos_text,22,Color(ink,1.-q*q),true)
@@ -1817,6 +1947,9 @@ func effects()->void:
    continue
   var heal:bool=o.kind==Game.Feedback.HEAL
   var hurt:bool=o.kind==Game.Feedback.HURT
+  if hurt and o.has("projectile") and q<.62:
+   var point:Vector2=pos(o.contact.x,o.contact.y)
+   CombatFX.splinters(self,point,u,q/.62,-o.side,RivalArt.MARK[o.projectile],16)
   var heavy:bool=not heal and not hurt and (o.value>=5 or o.get("critical",false))
   var direction:float=-o.side if heal or hurt else o.side
   if heal:
@@ -2204,12 +2337,21 @@ var soul_target:int=-1
 var soul_start:int=0
 var soul_display:int=0
 var soul_progress:float=1.0
+var soul_gain:int=0
+var gain_age:float=0.
+const GAIN_SECONDS:=1.38
 
 func advance_souls(delta:float)->void:
  if soul_target<0:
   soul_target=game.souls
   soul_display=soul_target
+ if soul_gain>0:
+  gain_age+=delta
+  if gain_age>=GAIN_SECONDS: soul_gain=0
  if soul_target!=game.souls:
+  var amount:int=game.souls-soul_target
+  soul_gain=soul_gain+amount if amount>0 else 0
+  gain_age=0.
   soul_start=soul_display
   soul_target=game.souls
   soul_progress=0.0
@@ -2217,18 +2359,46 @@ func advance_souls(delta:float)->void:
  soul_progress=move_toward(soul_progress,1.0,delta/0.75)
  soul_display=soul_target if soul_progress==1.0 else roundi(lerpf(soul_start,soul_target,smoothstep(0.0,1.0,soul_progress)))
 
+const SOUL_FLAME:=preload("res://art/LlamaAlma.svg")
+
+func draw_soul_flame(at:Vector2,size:int,flare:float)->void:
+ var pulse:float=.5+.32*sin(clock*3.6)+.18*sin(clock*8.7)
+ var center:=at-Vector2(.86,.43)*size
+ var height:float=size*(1.22+.09*pulse+.12*flare)
+ var dim:=Vector2(size*.85,height)
+ var foot:=center+Vector2(0,size*.62)
+ shine(center,size*1.35,Color("100e0cd0"))
+ shine(center,size*(1.05+.28*pulse+.38*flare),Color(Color.WHITE,.28+.21*pulse+.31*flare))
+ canvas.draw_texture_rect(SOUL_FLAME,Rect2(foot-Vector2(dim.x*.5,height),dim),false)
+
 func draw_souls()->void:
- var center:=Vector2(60,70)
- var pulse:float=0.5+0.5*sin(clock*2.8)
- var flare:float=sin(PI*soul_progress)
- shine(center,12.0+5.0*pulse+6.0*flare,Color(UI_ACCENT,0.22+0.23*pulse+0.35*flare))
- diamond(center,4.5+pulse+1.5*flare,UI_ACCENT)
- diamond(center,1.6+pulse,WHITE)
- for i:int in range(3):
-  var age:float=fposmod(clock*0.52+i/3.0,1.0)
-  var drift:=Vector2(6.0*sin(age*PI+i*2.1),7.0-17.0*age)
-  diamond(center+drift,1.35+0.5*flare,Color(PEARL,sin(age*PI)*0.85))
- txt(str(soul_display),Vector2(73,76),16,WHITE,0,135,true)
+ const BASE:=Vector2(64,80)
+ const SIZE_PX:=20
+ var flare:float=sin(PI*soul_progress) if soul_gain>0 else 0.
+ var value:String=str(soul_display)
+ var edge:float=BASE.x+ceilf(soul_digits.get_string_size(value,0,-1,SIZE_PX).x)
+ draw_texture_rect(glow,Rect2(8,48,edge+28.,52),false,Color("0e0a09d0"))
+ draw_soul_flame(BASE-Vector2(0,1),15,flare)
+ soul_text(BASE,value,SIZE_PX,Color("f4ebd6").lerp(Color.WHITE,flare))
+ if soul_gain<=0: return
+ var sweep:=Vector2(lerpf(BASE.x,edge,soul_progress),BASE.y+1.)
+ shine(sweep,12.,Color(Color.WHITE,.27*flare))
+ draw_soul_gain(Vector2(edge+12.,BASE.y),SIZE_PX,flare)
+
+func soul_text(at:Vector2,value:String,size:int,tint:Color)->void:
+ canvas.draw_string(soul_digits,at+Vector2(0,1.3),value,0,-1,size,Color("0c0806",.95*tint.a))
+ canvas.draw_string(soul_digits,at,value,0,-1,size,tint)
+
+func draw_soul_gain(at:Vector2,size:int,flare:float,right_aligned:bool=false)->void:
+ var rise:float=1.-pow(1.-smoothstep(.0,.32,gain_age),2.)
+ var fade:float=smoothstep(.0,.09,gain_age)*(1.-smoothstep(.92,GAIN_SECONDS,gain_age))
+ var gain:String="+"+str(soul_gain)
+ var width:float=soul_digits.get_string_size(gain,0,-1,size).x
+ if right_aligned: at.x-=width
+ at.y+=10.-12.*rise-6.*(1.-fade)
+ shine(at+Vector2(width*.5,-6),39.,Color("110e09",.84*fade))
+ shine(at+Vector2(width*.5,-6),32.,Color(Color.WHITE,.24*flare*fade))
+ soul_text(at,gain,size,Color("ffe5b6",fade))
 
 func critical_edges(critical:float,beat:float)->void:
  var extra:Vector2=game.atlas_offset()
@@ -2269,7 +2439,7 @@ func draw_vitals(beat:float)->void:
   var progress:=1-game.remaining("parry_cd")/Game.PARRY_COOLDOWN
   if progress>0: draw_line(energy+Vector2(0,10),energy+Vector2(221*progress,10),AQUA,1.5,true)
  draw_souls()
- if v.demo>=0: txt("F6   ·   PRUEBA",Vector2(200,76),13,UI_ACCENT)
+ if v.demo>=0: txt("F6   ·   PRUEBA",Vector2(244,84),13,UI_ACCENT)
  draw_set_transform(Vector2.ZERO)
 
 func phase_icon(p:Vector2,phase:int)->void:
@@ -2408,6 +2578,17 @@ func day_medallion(p:Vector2)->void:
  shine(tip,11+2*sin(clock*3),light)
  diamond(tip,4.2,WHITE)
 
+func heavy_charge()->void:
+ var amount:float=game.charge_ratio
+ if amount<=0.: return
+ if not game.charge_held and (amount<1. or game.phase()>=Duel.impact(true)): return
+ var height:float=SIZE[game.hero]
+ if game.hero==0: height*=appearance()[13]/175.
+ var center_at:Vector2=pos(game.x,game.y+height+.18).clamp(Vector2(50,102),Vector2(1550,880))
+ var start:=center_at-Vector2(35,1.5)
+ draw_rect(Rect2(start-Vector2.ONE,Vector2(72,5)),Color("080e0c"))
+ draw_rect(Rect2(start,Vector2(70.*amount,3)),GOLD)
+
 func stamina_ring()->void:
  if game.stamina_alpha<=0.: return
  var opacity:float=smoothstep(0.,1.,game.stamina_alpha)
@@ -2433,6 +2614,7 @@ func hud()->void:
  var beat:float=critical*pow(.5+.5*sin(vitals.time*8.4),4)
  if critical>0.: critical_edges(critical,beat)
  stamina_ring()
+ heavy_charge()
  draw_set_transform(Vector2(-144,0),0,Vector2.ONE*1.18)
  minimap()
  draw_vitals(beat)
@@ -3380,6 +3562,7 @@ func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array
  motion.solve(game,traits,live,preview,pants,seat,breath,clock,TRAVEL_SOLE if boots else BOOT_PROFILE,creator_view and preview_weapon())
  base*=motion.roll
  var body:Transform2D=base*motion.torso
+ if projecting_hero: soul_heart=body*Vector2(464,500)
  if traits[26]==Lineage.DEMON:
   var fold:=maxf(motion.tuck,motion.sit)
   var size:=lerpf(1.,.34,motion.tuck)
@@ -3679,6 +3862,7 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
   hip=hip.lerp(Vector2(-267,-520),crouch)
   bend=lerpf(bend,1.23,crouch)
  var trunk:=mount(base,pelvis,hip+Vector2(breath.x*3,-breath.y*4)*(1-mix),bend)
+ if projecting_hero: soul_heart=trunk*Vector2(464,500)
  var carry:=PI+0.255+0.038*run_weight*sin(beat-1.6)+0.012*sway-0.11*slide+0.09*pain
  var back:=trunk*Transform2D(carry,Vector2(316,384))
  if not drawn and appearance()[32]!=0: axe_socket(back,equipment[0],tint)
@@ -3971,34 +4155,67 @@ func sample_icon(id:int,slot:int,n:int,p:Vector2,h:float)->void:
 const EQUIPMENT_TONES:=[Color("c5cad1"),Color("c87570"),Color("87b7d5"),Color("b29aca")]
 const IRON:=Color("93969f")
 
+func inventory_surface(rect:Rect2)->void:
+ box(rect,Color("000000a8"))
+ var fade:float=rect.size.y*410./900.
+ wash(Rect2(rect.position.x,rect.end.y-fade,rect.size.x,fade),Color("00000000"),Color("00000032"))
+
 func inventory_backdrop()->void:
- # Fade to transparent ink to avoid a pale seam over the world.
  wash(Rect2(856,0,104,900),Color("00000000"),Color("000000a8"),false)
- box(Rect2(960,0,640,900),Color("000000a8"))
- wash(Rect2(960,490,640,410),Color("00000000"),Color("00000032"))
+ inventory_surface(Rect2(960,0,640,900))
 
 func currency(amount:String,end:Vector2,size:int,tint:Color,prefix:String="",pulse:bool=false)->void:
- var width:float=ceilf(serif.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x)
- var icon:=end-Vector2(width+15,size*.36)
- var light:float=.5+.5*sin(clock*2.6) if pulse else 0.
- shine(icon,size*(.85+.22*light),Color(AQUA,.28+.15*light))
- diamond(icon,size*.49,Color(AQUA,.82))
- diamond(icon,size*.27,PEARL)
+ var gaining:bool=pulse and game.panel=="inventory" and soul_gain>0
+ if gaining: amount=str(soul_display)
+ var width:float=ceilf(soul_digits.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x)
+ var flame_size:int=roundi(size*.75)
+ var amount_at:=end-Vector2(width,0)
+ var flare:float=sin(PI*soul_progress) if gaining else 0.
+ draw_soul_flame(amount_at-Vector2(0,1),flame_size,flare)
+ var left:float=amount_at.x-1.3*flame_size
+ if gaining: draw_soul_gain(Vector2(left-10.,end.y),size,flare,true)
  if not prefix.is_empty():
-  txt(prefix,Vector2(icon.x-416,end.y),size,tint,2,400,true)
- txt(amount,end-Vector2(width,0),size,tint,0,-1,true)
+  txt(prefix,Vector2(left-412,end.y),size,tint,2,400,true)
+ soul_text(amount_at,amount,size,tint)
+
+const INVENTORY_TRIM:Texture2D=preload("res://art/InventoryFiligree.png")
+const TRIM_X:=[0.,144.,433.,630.,919.,1063.]
+const TRIM_Y:=[0.,200.,624.,756.,1280.,1480.]
+
+func inventory_frame(frame:Rect2)->void:
+ # Stretch only the straight rails between the four corners and four gems.
+ var mid:Vector2=frame.get_center()
+ var left:float=frame.position.x
+ var top:float=frame.position.y
+ var right:float=frame.end.x
+ var bottom:float=frame.end.y
+ var xs:=Vector4(left+44.,mid.x-30.,mid.x+30.,right-44.)
+ var ys:=Vector4(top+61.,mid.y-20.,mid.y+20.,bottom-61.)
+ for y:int in range(5):
+  var y0:float=top if y==0 else ys[y-1]
+  var y1:float=bottom if y==4 else ys[y]
+  for x:int in range(5):
+   if x!=0 and x!=4 and y!=0 and y!=4: continue
+   var x0:float=left if x==0 else xs[x-1]
+   var x1:float=right if x==4 else xs[x]
+   var src:=Rect2(TRIM_X[x],TRIM_Y[y],TRIM_X[x+1]-TRIM_X[x],TRIM_Y[y+1]-TRIM_Y[y])
+   canvas.draw_texture_rect_region(INVENTORY_TRIM,Rect2(x0,y0,x1-x0,y1-y0),src)
 
 func bag_header(mouse:Vector2)->void:
  var g:=game
  inventory_backdrop()
- currency(g.balance(),Vector2(1558,33),19,PEARL,"",true)
+ if g.panel=="inventory": inventory_frame(Rect2(962.,0.,636.,900.))
+ currency(g.balance(),Vector2(1558,47 if g.panel=="inventory" else 33),19,PEARL,"",true)
  if g.panel=="camp_stats":
   txt(g.title,Vector2(988,33),21,PEARL,0,350,true)
   return
  for i:int in range(Game.PAGES_BAG.size()):
   var tab:Rect2=Game.bag_tab(i)
-  ui_tile(tab,g.bag_page==i,tab.has_point(mouse))
+  if g.bag_page!=i: ui_tile(tab,false,tab.has_point(mouse))
   middle(tr(Game.PAGES_BAG[i]),tab.get_center()+Vector2(0,5),16,PEARL if i==g.bag_page else SILVER,true)
+ var active:=Game.bag_tab(g.bag_page)
+ active.position.x=bag_marker_x-active.size.x*.5
+ ui_tile(active,true,false)
 
 func blessing_slots()->void:
  var origin:=Vector2(1280,433)
@@ -4226,7 +4443,6 @@ func shop_panel()->void:
  var inventory:=g.panel=="inventory"
  if inventory:
   var cursor:Vector2=get_viewport().get_mouse_position()
-  bag_header(cursor)
   if g.bag_page!=0:
    bag_details(cursor)
    return
@@ -4245,31 +4461,36 @@ func shop_panel()->void:
   inventory_grid(mouse)
   if g.item_hint and g.focus<g.boxes.size():
    var cell:Rect2=g.boxes[g.focus]
-   var extra:float=30. if stat!=old else 0.
-   var height:float=232.+extra
-   var origin:=Vector2(438.,clampf(cell.get_center().y-height*.5,32.,868.-height))
+   var extra:float=36. if stat!=old else 0.
+   var height:float=332.+extra
+   var origin:=Vector2(314.,clampf(cell.get_center().y-height*.5,32.,868.-height))
    var tone:Color=EQUIPMENT_TONES[n]
-   canvas.draw_style_box(item_card,Rect2(origin,Vector2(504,height)))
-   sample_icon(id,slot,n,origin+Vector2(53,48),60.)
-   txt(tr(category),origin+Vector2(96,43),23,PEARL,0,256,true)
-   txt(tr(variants[n]),origin+Vector2(96,70),17,tone)
-   canvas.draw_style_box(item_badge,Rect2(origin+Vector2(360,30),Vector2(120,36)))
-   txt(tr("Equipado") if n==equipped else tr("Equipar"),origin+Vector2(360,54),16,PEARL,1,120)
-   box(Rect2(origin+Vector2(24,94),Vector2(456,1)),Color("ffffff16"))
-   txt(tr(Game.BOONS[slot]),origin+Vector2(24,130),18,SILVER,0,340)
-   txt("+%d%s"%[stat,suffix],origin+Vector2(368,130),18,PEARL,2,112)
+   var card:=Rect2(origin,Vector2(624,height))
+   inventory_surface(card)
+   inventory_frame(card.grow_individual(6.,9.,6.,11.))
+   sample_icon(id,slot,n,origin+Vector2(66,69),82.)
+   txt(tr(category),origin+Vector2(124,62),28,PEARL,0,308,true)
+   txt(tr(variants[n]),origin+Vector2(124,95),20,tone)
+   var status:String=tr("Equipado") if n==equipped else tr("Equipar")
+   var status_color:Color=GOLD if n==equipped else PEARL
+   var status_width:float=serif.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+   diamond(origin+Vector2(579.-minf(status_width,144.),69),4.,status_color)
+   txt(status,origin+Vector2(448,75),18,status_color,2,144,true)
+   box(Rect2(origin+Vector2(32,134),Vector2(560,1)),Color("ffffff16"))
+   txt(tr(Game.BOONS[slot]),origin+Vector2(32,183),21,SILVER,0,424)
+   txt("+%d%s"%[stat,suffix],origin+Vector2(456,183),21,PEARL,2,136)
    if stat!=old:
-    txt(tr("Actual +%d%s    (%+d%s)")%[old,suffix,stat-old,suffix],origin+Vector2(24,160),17,AQUA if stat>old else Color("ee9d8b"),2,456)
+    txt(tr("Actual +%d%s    (%+d%s)")%[old,suffix,stat-old,suffix],origin+Vector2(32,219),20,AQUA if stat>old else Color("ee9d8b"),2,560)
    var kg:float=g.piece_weight(slot,n)
    var difference:float=kg-g.piece_weight(slot,equipped)
    var projected:float=(g.equipped_weight()+difference)/g.load_capacity()
    var ink:Color=SILVER if is_zero_approx(difference) else (AQUA if difference<0 else Color("ee9d8b"))
-   var footer:=origin+Vector2(24,152.+extra)
-   box(Rect2(footer,Vector2(456,1)),Color("ffffff16"))
-   txt(tr("Peso"),footer+Vector2(0,32),18,SILVER)
-   txt(tr("%.1f kg")%kg if n==equipped else tr("%.1f kg (%+.1f)")%[kg,difference],footer+Vector2(206,32),18,ink,2,250)
-   txt(tr(Game.LOAD_NAMES[Game.load_band(projected)]),footer+Vector2(0,60),17,ink)
-   txt(tr("Velocidad %d %%")%roundi(100.*Game.mobility(projected)),footer+Vector2(206,60),17,ink,2,250)
+   var footer:=origin+Vector2(32,216.+extra)
+   box(Rect2(footer,Vector2(560,1)),Color("ffffff16"))
+   txt(tr("Peso"),footer+Vector2(0,46),21,SILVER)
+   txt(tr("%.1f kg")%kg if n==equipped else tr("%.1f kg (%+.1f)")%[kg,difference],footer+Vector2(252,46),21,ink,2,308)
+   txt(tr(Game.LOAD_NAMES[Game.load_band(projected)]),footer+Vector2(0,85),20,ink)
+   txt(tr("Velocidad %d %%")%roundi(100.*Game.mobility(projected)),footer+Vector2(252,85),20,ink,2,308)
   rule(Vector2(1280,831),600,Color(IRON,.26))
   middle(tr("Q / R   Pestañas     ·     Flechas   Seleccionar     ·     E   Equipar     ·     Esc   Salir"),Vector2(1280,866),16,SILVER)
   return

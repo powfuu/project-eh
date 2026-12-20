@@ -1,0 +1,121 @@
+extends Node2D
+
+const Game=preload("res://scripts/game.gd")
+const ARRIVAL:=Game.SoulFlight.ARRIVAL
+const AFTERGLOW:=Game.SoulFlight.AFTERGLOW
+
+const FIRST_ARRIVAL:=ARRIVAL-.45
+const STEPS:=26
+const TIP:=(STEPS+1)*2
+var indices:=PackedInt32Array()
+var vertices:=PackedVector2Array()
+var colors:=PackedColorArray()
+var uv:=PackedVector2Array()
+
+func setup(noise:Texture2D)->void:
+ name="Almas"
+ var ink:=ShaderMaterial.new()
+ ink.shader=preload("res://scripts/soul_mist.gdshader")
+ ink.set_shader_parameter("mist",noise)
+ material=ink
+ vertices.resize(TIP+4)
+ colors.resize(vertices.size())
+ for i:int in range(STEPS+1):
+  var s:float=float(i)/STEPS
+  uv.append(Vector2(2.+s,-1.))
+  uv.append(Vector2(2.+s,1.))
+  if i==STEPS: break
+  var j:int=i*2
+  indices.append_array(PackedInt32Array([j,j+1,j+2,j+2,j+1,j+3]))
+ # Una sola malla para la estela y el núcleo, que conserva su tamaño en curvas cerradas.
+ uv.append_array(PackedVector2Array([Vector2(4.,-1.),Vector2(4.,1.),Vector2(6.,-1.),Vector2(6.,1.)]))
+ indices.append_array(PackedInt32Array([TIP,TIP+1,TIP+2,TIP+2,TIP+1,TIP+3]))
+
+func light(glow:Texture2D,p:Vector2,r:float,energy:float)->void:
+ if r<.6 or energy<.005: return
+ draw_texture_rect(glow,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2.),false,Color(Color.WHITE,energy))
+
+static func mote_count(reward:int)->int:
+ return 10+roundi(6.*smoothstep(Game.SOUL_REWARDS[0],Game.SOUL_REWARDS[-1],reward))
+
+func draw_flight(glow:Texture2D,flight:Game.SoulFlight,source:Vector2,heart:Vector2,u:float)->void:
+ var age:float=flight.age
+ var count:int=mote_count(flight.reward)
+ var axis:=Vector2(flight.direction,1.)*u
+ # En combate cuerpo a cuerpo hay más solapamiento de velos aditivos.
+ var crowding:float=(1.-smoothstep(1.3*u,3.8*u,source.distance_to(heart)))*count/16.
+ for i:int in range(count):
+  # El ángulo áureo separa las luces sucesivas sin saltos de posición entre fotogramas.
+  var angle:float=i*2.39996+.67
+  var order:float=float(i)/(count-1)
+  var start:float=.045+.31*order+.05*sin(angle*2.)
+  var finish:float=lerpf(FIRST_ARRIVAL,ARRIVAL,order)
+  if age<=start or age>=finish+.13: continue
+  var drift:=Vector2.from_angle(angle)
+  var origin:Vector2=source+axis*Vector2(.23*drift.x,.46*drift.y)
+  var left:Vector2=origin+axis*Vector2(.83*drift.x,-1.19+1.16*drift.y)
+  var right:Vector2=heart+axis*Vector2(-1.18+.48*sin(3.*angle),.16+.86*sin(angle+.78))
+  var t:float=minf(1.,inverse_lerp(start,finish,age))
+  var fade:float=smoothstep(0.,.21,t)*(1.-smoothstep(finish,finish+.13,age))*(1.-.29*crowding)
+  var size:float=u*(.31+.078*cos(angle*1.6))*(1.-.12*crowding)
+  var head:float=t*(.54+.46*t)
+  var tail:float=lerpf(maxf(0.,head-.46-.08*drift.x),head,smoothstep(finish,finish+.13,age))
+  mist_trail(origin,left,right,heart,tail,head,size,fade,i)
+  dust(glow,origin,left,right,heart,tail,head,size,fade,i)
+ if age>FIRST_ARRIVAL: absorb(glow,heart,age,u)
+
+func mist_trail(start:Vector2,a:Vector2,b:Vector2,end:Vector2,tail:float,head:float,size:float,alpha:float,lane:int)->void:
+ # Mantener los dos bordes dentro del radio de curvatura en giros cerrados.
+ var bend_start:Vector2=(start-2.*a+b)*6.
+ var bend_end:Vector2=(a-2.*b+end)*6.
+ for i:int in range(STEPS+1):
+  var s:float=float(i)/STEPS
+  var t:float=lerpf(tail,head,s)
+  var point:Vector2=start.bezier_interpolate(a,b,end,t)
+  var tangent:Vector2=start.bezier_derivative(a,b,end,t)
+  var normal:Vector2=tangent.orthogonal().normalized()
+  var bend:float=absf(normal.dot(bend_start.lerp(bend_end,t)))
+  var radius:float=tangent.length_squared()/maxf(bend,.001)
+  var width:float=minf(size*(.93-.47*s),tangent.length()*(head-tail)*.59)
+  var offset:Vector2=normal*minf(width,radius*.82)
+  vertices[i*2]=point-offset
+  vertices[i*2+1]=point+offset
+ var tip:Vector2=start.bezier_interpolate(a,b,end,head)
+ var along:Vector2=start.bezier_derivative(a,b,end,head).normalized()*size
+ var across:Vector2=along.orthogonal()
+ vertices[TIP]=tip-along-across
+ vertices[TIP+1]=tip-along+across
+ vertices[TIP+2]=tip+along-across
+ vertices[TIP+3]=tip+along+across
+ colors.fill(Color(head,fposmod(lane*.61803,1.),0.,alpha))
+ RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,vertices,colors,uv)
+
+func dust(glow:Texture2D,start:Vector2,a:Vector2,b:Vector2,end:Vector2,tail:float,head:float,size:float,alpha:float,lane:int)->void:
+ # Las motas próximas al núcleo avanzan juntas. Las otras se rezagan y flotan.
+ for j:int in range(7):
+  var seed:float=j*2.39996+lane*1.41
+  var lag:float=fposmod(j*.61803+.07,1.)
+  var t:float=lerpf(head,tail,lag*lag)
+  var p:Vector2=start.bezier_interpolate(a,b,end,t)
+  var phase:float=seed+head*(2.+j%5)
+  var radius:float=size*(.10+lag*.62)*(.68+.32*sin(seed*5.4))
+  p+=Vector2(cos(phase),.82*sin(phase)-lag*.44)*radius
+  var opacity:float=alpha*(.32+.22*sin(seed*8.6+head*11.))*(1.-lag*lag)
+  light(glow,p,size*(.049+.013*(j%4)),opacity)
+
+func absorb(glow:Texture2D,p:Vector2,age:float,size:float)->void:
+ var t:float=clampf((age-ARRIVAL)/AFTERGLOW,0.,1.)
+ var power:float=smoothstep(FIRST_ARRIVAL,ARRIVAL,age)*(1.-smoothstep(0.,.76,t))
+ light(glow,p,size*.8,.09*power)
+ light(glow,p,size*.38,.21*power)
+ light(glow,p,size*.11,.45*power)
+ # Un último remolino de polvo de plata asciende alrededor del torso.
+ var progress:float=inverse_lerp(FIRST_ARRIVAL,ARRIVAL+AFTERGLOW,age)
+ for i:int in range(38):
+  var life:float=clampf((progress-.25*fposmod(i*.618,1.))/.75,0.,1.)
+  var angle:float=i*2.39996+life*3.1
+  var span:float=(.16+.75*life)*(.83+.38*cos(i*4.11))
+  var pos:Vector2=p+Vector2(cos(angle)*span,.54*sin(angle)*span+.15-life*life*1.23)*size
+  var opacity:float=sin(PI*life)*(.6+.4*sin(i+life*15.))
+  light(glow,pos,size*(.021+.006*(i%4)),opacity*.78)
+  if i%3==0: light(glow,pos,size*.10,opacity*.14)

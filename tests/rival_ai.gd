@@ -1,0 +1,283 @@
+extends SceneTree
+
+const Game=preload("res://scripts/game.gd")
+const Tactics=Game.Tactics
+const Move=Tactics.Move
+var game:Game=Game.new()
+var foe:Dictionary
+var dt:float
+var warnings:int=0
+
+func _init()->void:
+ game.test_mode=true
+ game.combat_sound.connect(func(cue:StringName,_pitch:float)->void:
+  if cue==&"warn": warnings+=1)
+ assert(Tactics.EXTRA.size()==Game.CREATURES.size())
+ assert(Tactics.STYLE.size()==Game.CREATURES.size())
+ assert(Tactics.PROFILE.size()==Game.CREATURES.size())
+ assert(Tactics.SHAPE.size()==Move.size())
+ for hz:int in [30,60,120]:
+  dt=1./hz
+  for facing:int in [-1,1]:
+   for id:int in range(Game.CREATURES.size()):
+    pursuit(id,facing)
+    repertoire(id,facing)
+   bull(facing)
+   for id:int in [15,16,17]: fencing(id,facing)
+   for move:int in [Move.BOLT,Move.WAVE]: flight(move,facing)
+   area_and_bait(facing)
+  print("PASS Repertorios, fintas, desvíos enemigos, áreas y proyectiles a %d Hz"%hz)
+  print("PASS Persecución, vuelo y prioridad del toro a %d Hz"%hz)
+ pressure()
+ decisions()
+ game.free()
+ quit()
+
+func reset(id:int,facing:int,distance:float=1.52)->void:
+ game.spawn()
+ game.foes.clear()
+ game.add_minion(id/3,game.tile,-13.-facing*.9)
+ foe=game.foes[0]
+ foe.form=id%3
+ foe.side=facing
+ foe.cool=0.
+ foe.arrival=0.
+ game.x=foe.x+facing*distance
+ game.side=-facing
+ warnings=0
+
+func start(id:int,move:int,facing:int,distance:float=1.52)->void:
+ reset(id,facing,distance)
+ Tactics.begin(foe,id,move,game.x,Game.body_gap(foe.kind)+.22)
+
+func pursuit(id:int,facing:int)->void:
+ reset(id,facing)
+ foe.x=Game.PRACTICE_WEST+.1 if facing>0 else Game.PRACTICE_EAST-.1
+ foe.base=foe.x
+ game.x=foe.x+facing*6.86
+ var peak:=0.
+ var lift:=0.
+ var crossed:=false
+ for tick:int in range(ceili(4./dt)):
+  var at:float=foe.x
+  game.update_enemy(foe,dt)
+  if foe.step>0: break
+  assert((foe.x-at)*facing>=0. and absf(foe.x-at)<=dt*Tactics.PROFILE[id].z+.0001)
+  crossed=crossed or absf(game.x-foe.x)<5.2
+  peak=maxf(peak,foe.run)
+  lift=maxf(lift,foe.lift)
+ assert(crossed and peak>.5 and foe.step==1,"Persecución %d"%id)
+ assert((lift>.04)==(id in Game.Gait.GLIDE))
+ if id in Game.Gait.GLIDE: assert(not foe.has("footfall"))
+ if Tactics.STYLE[id] not in [Tactics.Style.CAST,Tactics.Style.HYBRID]:
+  assert(not Tactics.ranged(foe.move))
+ if id==10: assert(foe.move==Move.RUSH and foe.plant>0.)
+ for tick:int in range(ceili(1.7/dt)):
+  game.update_enemy(foe,dt)
+  if foe.spent: break
+ assert(foe.spent and warnings==1,"Impacto tras carrera %d"%id)
+ assert(absf(game.x-foe.x)>=Game.body_gap(foe.kind)-.001)
+ assert(foe.flight==0.)
+
+func bull(facing:int)->void:
+ reset(10,facing)
+ var waves:=0
+ # El jugador vuelve a abrir distancia después de cada intercambio.
+ for turn:int in range(10):
+  foe.x=Game.PRACTICE_WEST+.1 if facing>0 else Game.PRACTICE_EAST-.1
+  game.x=foe.x+facing*4.85
+  var before:int=foe.step
+  for tick:int in range(ceili(2.5/dt)):
+   game.update_enemy(foe,dt)
+   if foe.step>before: break
+  assert(foe.step==before+1)
+  if Tactics.ranged(foe.move):
+   assert(foe.move==Move.WAVE and turn>=4 and foe.volley==1)
+   waves+=1
+  else: assert(absf(foe.origin-game.x)<=Tactics.OPENING[10]+.001)
+  for tick:int in range(ceili(4./dt)):
+   game.update_enemy(foe,dt)
+   if foe.clock==0.: break
+  assert(foe.clock==0.)
+ assert(waves>0 and waves<=2)
+ game.strike(foe,foe.hp)
+ game.update_enemy(foe,foe.fade+.01)
+ assert(foe.volley==0 and foe.last_cast==0 and foe.run==0. and foe.velocity==0.)
+
+func pressure()->void:
+ # Simular cambios bruscos de distancia. Las cartas antiguas y los
+ # intentos de curación no deben anular el límite de ataques a distancia.
+ for id:int in range(Game.CREATURES.size()):
+  reset(id,1)
+  var physical:=0
+  var casts:=0
+  for exchange:int in range(32):
+   var move:int=Tactics.choose(id,foe,4.52,exchange%3==0,false,1.)
+   if move<0:
+    move=Tactics.choose(id,foe,1.52,false)
+   assert(move>=0)
+   if Tactics.ranged(move):
+    if Tactics.STYLE[id]!=Tactics.Style.CAST and casts>0:
+     assert(physical>=Tactics.PROFILE[id].w,"Distancia repetida %d"%id)
+    physical=0
+    casts+=1
+   else: physical+=1
+   Tactics.begin(foe,id,move,game.x,Game.body_gap(foe.kind)+.22)
+   assert(foe.volley<=2)
+  if Tactics.STYLE[id]==Tactics.Style.CAST: assert(casts>16)
+  elif Tactics.STYLE[id]!=Tactics.Style.HYBRID: assert(casts<=11)
+ reset(10,1)
+ game.x=-7.99
+ for tick:int in range(120): game.update_enemy(foe,dt)
+ assert(foe.step==0 and foe.x==foe.base)
+ print("PASS Prioridades de los 24 rivales y límite del patio")
+
+func repertoire(id:int,facing:int)->void:
+ var kit:Array=[Tactics.PRIMARY[id],Tactics.SECONDARY[id]]+Tactics.EXTRA[id]
+ assert(kit.size()>=5)
+ for move:int in kit:
+  assert(kit.count(move)==1)
+  start(id,move,facing,3.8 if Tactics.projectile(move) else 1.52)
+  for tick:int in range(ceili(2.5/dt)):
+   game.update_enemy(foe,dt)
+   if foe.spent: break
+   assert(game.life==100)
+  var power:int=Game.ENEMY_POWER[foe.kind]
+  if Tactics.charged(move): power+=ceili(power*.4)
+  assert(foe.spent and warnings==1 and game.life==100-power)
+  assert(foe.clock>=Game.CLAW_START and foe.clock<=Game.CLAW_END)
+  game.timers.clear()
+  for tick:int in range(ceili(.4/dt)): game.update_enemy(foe,dt)
+  assert(game.life==100-power)
+
+func decisions()->void:
+ for id:int in range(Game.CREATURES.size()):
+  reset(id,1)
+  # Entradas y salidas de alcance, sin imponer ninguna técnica al rival.
+  var choices:Dictionary={}
+  for turn:int in range(48):
+   var distance:float=3.74 if turn%4==3 else (1.51 if turn%3 else 1.91)
+   var move:int=Tactics.choose(id,foe,distance,false)
+   if move<0: continue
+   choices[move]=true
+   Tactics.begin(foe,id,move,foe.x+distance,Game.body_gap(foe.kind)+.22)
+  assert(choices.size()==Tactics.EXTRA[id].size()+2,"Repertorio incompleto %d %s"%[id,choices.keys()])
+  reset(id,1)
+  for frame:int in range(ceili(42./dt)):
+   game._physics_process(dt)
+   assert(foe.x>=Game.PRACTICE_WEST and foe.x<=Game.PRACTICE_EAST)
+  assert(foe.history.size()>=5,"Poca variedad en el patio %d"%id)
+  game.strike(foe,foe.hp)
+  game.update_enemy(foe,foe.fade+.01)
+  assert(foe.history.is_empty() and foe.fence==0. and foe.fence_cd==0. and foe.bait==0.)
+ reset(15,1)
+ assert(Tactics.choose(15,foe,1.52,false,true)==Move.RISE)
+ assert(Tactics.choose(15,foe,3.5,true)==Move.RUSH)
+ reset(6,1)
+ assert(Tactics.choose(6,foe,4.9,true)==Move.BOLT)
+ foe.guard=1.
+ assert(not Tactics.can_fence(foe,1.52))
+ reset(4,1)
+ game.request_attack(true)
+ game.charge_ratio=.25
+ var at:float=foe.x
+ game.update_enemy(foe,dt)
+ assert(foe.x<at and foe.clock==0.)
+ game.charge_ratio=0.
+ game.update_enemy(foe,dt)
+ assert(foe.clock>0.)
+
+func fencing(id:int,facing:int)->void:
+ reset(id,facing)
+ foe.step=1
+ game._physics_process(dt)
+ assert(foe.fence>0. and not Tactics.parrying(foe))
+ for tick:int in range(ceili(.12/dt)):
+  if foe.fence<=.46: break
+  game._physics_process(dt)
+ game.request_attack(false)
+ for tick:int in range(ceili(.32/dt)): game._physics_process(dt)
+ assert(foe.hp==foe.max and game.life==100 and not game.duel.connected)
+ assert(foe.fence_cd>0. and foe.move==Move.THRUST and foe.clock>0.)
+ for tick:int in range(ceili(.65/dt)):
+  if foe.wind*(1.-foe.clock/Game.CLAW_START)<.075: break
+  game._physics_process(dt)
+ game.request_parry()
+ for tick:int in range(ceili(.1/dt)): game._physics_process(dt)
+ assert(foe.opened>0. and game.life==100)
+ for scenario:int in range(6):
+  reset(id,facing)
+  foe.fence=[.4,.1,.25,.25,.25,.25][scenario]
+  foe.clock=.21
+  game.strong=scenario==2
+  game.duel.begin(game.strong,0,false,false,false,5 if scenario==3 else -1)
+  if scenario==4: foe.side*=-1
+  if scenario==5: foe.opened=.5
+  game.resolve_cut(foe,game.x-foe.x)
+  assert(foe.hp<foe.max and not foe.retort)
+ reset(id,facing)
+ foe.step=1
+ for tick:int in range(ceili(.64/dt)): game._physics_process(dt)
+ assert(foe.clock==0. and foe.cool>0. and foe.fence_cd>0.)
+
+func flight(move:int,facing:int)->void:
+ for scenario:int in range(5):
+  start(8,move,facing,3.6)
+  for tick:int in range(ceili(1./dt)):
+   if foe.clock>=Game.CLAW_START: break
+   game.update_enemy(foe,dt)
+  assert(foe.clock>=Game.CLAW_START and game.life==100 and not foe.spent)
+  var release:float=foe.clock
+  game.panel="pause"
+  game._physics_process(.8)
+  assert(foe.clock==release)
+  game.panel=""
+  match scenario:
+   0: game.y=Tactics.SHAPE[move].y+.02
+   1: game.x=foe.x-facing*1.52
+   2:
+    game.next_rival(true)
+    assert(game.foes[0].clock==0. and game.foes[0].history.is_empty())
+    continue
+   3: foe.stun=.5
+   4:
+    for tick:int in range(ceili(1./dt)):
+     var progress:float=(foe.clock-Game.CLAW_START)/(Game.CLAW_END-Game.CLAW_START)
+     if (game.x-Tactics.shot_x(foe,progress))*facing<=.57: break
+     game._physics_process(dt)
+    game.request_parry()
+    for tick:int in range(ceili(.15/dt)): game._physics_process(dt)
+    assert(game.life==100 and foe.opened>0.)
+    continue
+  for tick:int in range(ceili(.96/dt)): game.update_enemy(foe,dt)
+  assert(game.life==100 and not foe.spent)
+ start(8,move,facing,3.6)
+ foe.clock=lerpf(Game.CLAW_START,Game.CLAW_END,.48)
+ var tip:float=Tactics.shot_x(foe,.48)
+ game.x=tip-.35*facing
+ game.timers.inv=.26
+ game.timers.dash=.4
+ game.update_enemy(foe,dt,-1.,tip+.35*facing)
+ assert(foe.evaded and game.remaining("perfect")>0. and game.life==100)
+ start(8,move,facing,3.6)
+ foe.clock=Game.CLAW_END
+ game.x=Tactics.shot_x(foe,1.)
+ game.update_enemy(foe,dt)
+ assert(game.life==100 and not foe.spent)
+
+func area_and_bait(facing:int)->void:
+ start(9,Move.QUAKE,facing)
+ assert(foe.wind>1.)
+ assert(Tactics.in_arc(foe,foe.x-facing*2.,0.))
+ assert(not Tactics.in_arc(foe,foe.x-facing*2.,.7))
+ assert(not Tactics.in_arc(foe,foe.x+facing*2.7,0.))
+ start(15,Move.FEINT,facing)
+ var at:float=foe.x
+ for tick:int in range(ceili(.5/dt)):
+  if foe.bait<=0.: break
+  game.update_enemy(foe,dt)
+  assert(warnings==0 and game.life==100)
+ assert((at-foe.x)*facing>.3)
+ game.x=foe.x-facing*1.52
+ for tick:int in range(ceili(1./dt)): game.update_enemy(foe,dt)
+ assert(foe.side==facing and game.life==100 and warnings==1)

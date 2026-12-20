@@ -24,6 +24,25 @@ var eye:Vector2
 var flow:float
 var pressure:float
 var flash:float
+var impulses:=PackedVector4Array()
+
+# Campo de desplazamiento local. Siempre parte de la trayectoria ambiental
+# original para que la pausa y el movimiento de cámara no acumulen deriva.
+func impulse(at:Vector2,reach:float,age:float,power:float)->void:
+ var phase:=clampf(age/.8,0.,1.)
+ var amplitude:=power*reach*.33*sin(PI*sqrt(phase))*(1.-phase)
+ if amplitude>.1:
+  impulses.append(Vector4(at.x,at.y,reach*(.16+.84*sqrt(phase)),amplitude))
+
+func displacement(p:Vector2)->Vector2:
+ var offset:=Vector2.ZERO
+ for wave:Vector4 in impulses:
+  var delta:=p-Vector2(wave.x,wave.y)
+  var distance:=delta.length()
+  if distance>=wave.z: continue
+  var direction:=Vector2(delta.x,minf(delta.y,-.19*wave.z)).normalized()
+  offset+=direction*wave.w*(1.-smoothstep(.2*wave.z,wave.z,distance))
+ return offset
 
 func _init(sequence:int=-1)->void:
  var rng:=RandomNumberGenerator.new()
@@ -58,6 +77,7 @@ func thunder_cycle(t:float)->int:
  return cycle if lightning_age(t)>=delay else cycle-1
 
 func update(t:float,climate:int,amount:float,center:Vector2,focus:Vector2,dusk:float)->void:
+ impulses.clear()
  time=t
  mode=climate
  strength=amount
@@ -151,6 +171,7 @@ func layer(canvas:Node2D,near:bool)->void:
     y+=b.y*920.-695.-f*229.+39.*cos(wave*.59)
   var p:=Vector2(fposmod(x-scroll*z+135.,1870.)-135.,y)
   if p.y< -70. or p.y>966.: continue
+  if not impulses.is_empty(): p+=displacement(p)
   if near: opacity*=.18+.82*smoothstep(29.,125.,p.distance_to(eye))
   match mode:
    BREEZE,GALE: foliage(p,d,r,wave,a,b,opacity)
@@ -188,6 +209,11 @@ func rain(x:float,y:float,d:float,b:Vector4,f:float,life:float,near:bool)->void:
   var p:=at-Vector2(speed*(until*tilt+.10*(drift(time+until)-flow)),speed*until)
   p.x=fposmod(p.x+74.,1748.)-74.
   if p.y< -36.: return
+  if not impulses.is_empty():
+   # La última parte vuelve a la posición de la salpicadura.
+   var drift_px:=displacement(p)*smoothstep(0.,.11,until)
+   p+=drift_px
+   vx-=drift_px.x/maxf(.06,until)
   var axis:=Vector2(vx,speed)
   var length:=minf(68.,axis.length()*(.012+.019*b.y)*(.52+.55*d))
   var alpha:=strength*(.32+.54*b.w)*minf(1.,.34+d)
@@ -250,6 +276,7 @@ func dust(canvas:Node2D,origin:Vector2,scale_px:float)->void:
   var wave:=a.w*TAU+age*7.
   var x:=b.x*512.+25.*sin(wave)+age*91.
   var p:=origin+Vector2(626.+x,147.+b.z*493.-age*101.+17.*cos(wave))*scale_px
+  if not impulses.is_empty(): p+=displacement(p)
   var r:=7.+16.*a.z
   var alpha:=sin(PI*age)*(.52+.48*b.y)*(1.-.83*strength)
   stamp(Art.MOTE,p,r,r,0.,Color("fff2be",alpha))

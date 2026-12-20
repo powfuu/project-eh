@@ -35,7 +35,17 @@ varying float ash_rank;
 varying vec3 ash_color;
 uniform sampler2D paving_art : source_color, filter_linear, repeat_disable;
 
+// Bandas de UV de impact_art.gd, separadas de los atlas de personajes.
+varying flat vec2 impact_pass;
+varying vec2 impact_point;
+
 void vertex() {
+ impact_pass=vec2(-1.,0.);
+ impact_point=VERTEX;
+ if (UV.x>=9.9) {
+  impact_pass=floor((UV-vec2(9.9,-.1))*.5);
+  UV-=vec2(10.,0.)+impact_pass*2.;
+ }
  // The creator already displays the painted travel palette directly.
  floor_shadow = float(UV.x < -0.5);
  UV.x += 2.0 * floor_shadow;
@@ -233,10 +243,14 @@ float flame(vec2 p, float height, float width, float phase, float bend) {
  return min(radius-abs(p.x-axis),height-p.y);
 }
 
+#include "res://scripts/impact.gdshaderinc"
+
 void fragment() {
  vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
  // Lower the black point of the masonry without dimming the windows.
- if (air_pass > 0.5) {
+ if (impact_pass.x>=0.) {
+  COLOR=impact_pixel(UV,impact_point,paint_tint,impact_pass.x,impact_pass.y*.173);
+ } else if (air_pass > 0.5) {
   COLOR = atmosphere(UV*vec2(1600.0,900.0));
  } else if (floor_shadow > 0.5) {
   float height = clamp(2.0 * paint_tint.r - 0.5, 0.0, 1.0);

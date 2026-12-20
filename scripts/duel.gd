@@ -95,9 +95,14 @@ func advance(progress:float,dt:float,heavy:bool)->float:
  return drive*(smoothstep(.06,hit,progress)-smoothstep(.06,hit,before))
 
 static func interrupt(e:Dictionary,seconds:float)->void:
+ e.interrupted_lift=e.lift
+ e.flight=0.
+ e.velocity=0.
  e.stun=maxf(e.stun,seconds)
  e.clock=0.
  e.lift=0.
+ e.bait=0.
+ e.fence=0.
  e.brace=0.
  e.retort=false
  e.evaded=false

@@ -1,0 +1,111 @@
+extends SceneTree
+
+const Game=preload("res://scripts/game.gd")
+const Field=Game.ImpactField
+const T=Game.Tactics
+const M=T.Move
+var game:=Game.new()
+
+func start(id:int,move:int,side:int)->Dictionary:
+ game.spawn()
+ game.foes.clear()
+ game.add_minion(id/3,game.tile,-14.)
+ var e:Dictionary=game.foes[0]
+ e.form=id%3
+ e.side=side
+ e.arrival=0.
+ game.x=e.x+side*(3.74 if T.projectile(move) else 1.52)
+ game.side=-side
+ T.begin(e,id,move,game.x,Game.body_gap(e.kind)+.22)
+ return e
+
+func attack(id:int,move:int,side:int,dt:float)->void:
+ var e:=start(id,move,side)
+ var field:=game.impacts
+ for i:int in range(ceili(3./dt)):
+  game.update_enemy(e,dt)
+  if e.spent: break
+  if e.clock<Game.CLAW_START: assert(field.traces.is_empty())
+ assert(e.spent)
+ var count:=2 if move==M.WAVE else 1
+ assert(field.traces.size()==count)
+ var hit:Field.Trace=field.traces.back()
+ assert(hit.move==move and hit.source==id and hit.side==side)
+ var reach:float=T.SHAPE[move].x
+ assert(hit.fractures==(T.marked(move) or T.charged(move) or move in [M.FROST,M.SLAM]))
+ if T.marked(move): assert(hit.x==e.mark and hit.span==reach)
+ if move in [M.SLAM,M.FROST]:
+  assert(is_equal_approx(hit.x+side*hit.span,e.x+side*reach))
+ if T.projectile(move): assert(is_equal_approx(hit.x,game.x-side*T.SHOT_RADIUS))
+ var original:=hit.x
+ e.x+=.12
+ for i:int in range(ceili(.29/dt)): game.update_enemy(e,dt)
+ assert(hit.x==original and field.traces.size()==count)
+
+func _init()->void:
+ game.test_mode=true
+ var total:=0
+ for hz:int in [30,60,120]:
+  for side:int in [-1,1]:
+   for id:int in range(Game.CREATURES.size()):
+    var kit:Array=[T.PRIMARY[id],T.SECONDARY[id]]+T.EXTRA[id]
+    for move:int in kit:
+     attack(id,move,side,1./hz)
+     total+=1
+ var e:=start(22,M.ERUPTION,1)
+ Game.Duel.interrupt(e,.6)
+ game.update_enemy(e,.02)
+ var field:=game.impacts
+ assert(field.traces.is_empty())
+ # Un proyectil que pasa por debajo del salto se disipa al agotar su recorrido.
+ e=start(19,M.BOLT,1)
+ game.y=2.
+ for i:int in range(220):
+  game.update_enemy(e,1./120.)
+  if e.clock>=Game.CLAW_END: break
+ assert(not e.spent and field.traces.size()==1)
+ assert(is_equal_approx(field.traces[0].x,T.shot_x(e,1.)))
+ for i:int in range(6): game.update_enemy(e,1./120.)
+ assert(field.traces.size()==1)
+ e=start(8,M.WAVE,-1)
+ game.timers.parry=Game.PARRY_WINDOW-.03
+ for i:int in range(210):
+  game.update_enemy(e,1./120.)
+  if e.spent: break
+ assert(e.spent and field.traces.size()==3)
+ assert(field.traces[1].move==Field.PARRY)
+ assert(is_equal_approx(field.traces.back().x,game.x+T.SHOT_RADIUS))
+ var hit:Field.Trace=field.traces.back()
+ game.panel="pause"
+ game._physics_process(.02)
+ assert(hit.age==0.)
+ game.panel=""
+ game._physics_process(.02)
+ assert(hit.age==0.) # pausa de impacto
+ field.advance(.6)
+ assert(not field.traces.has(hit))
+ for i:int in range(30): field.add(M.QUAKE,8,float(i),1.,2.,1.,true)
+ assert(field.traces.size()==Field.LIMIT)
+ field.advance(10.)
+ assert(not field.traces.is_empty())
+ var cold:Field.Trace=field.traces[0]
+ assert(cold.restoration()==0.)
+ field.add(M.QUAKE,8,-13.,1.,2.,1.,true)
+ assert(field.closing.has(cold))
+ field.advance(Field.FAST_MEND_TIME*.5)
+ assert(is_equal_approx(cold.restoration(),.5))
+ field.advance(Field.FAST_MEND_TIME*.5+.001)
+ assert(field.closing.is_empty())
+ var newer:Field.Trace=field.traces.back()
+ field.advance(16.-newer.age-Field.MEND_TIME*.5)
+ assert(is_equal_approx(newer.restoration(),.5))
+ field.advance(Field.MEND_TIME*.5+.001)
+ assert(field.traces.is_empty() and newer.restoration()==1.)
+ game.strong=true
+ game.strike(e,2)
+ assert(field.traces.back().move==Field.STRIKE and field.traces.back().fractures)
+ game.spawn()
+ assert(field.traces.is_empty())
+ print("PASS Huellas, colisiones y pausas en ",total," ataques")
+ game.free()
+ quit()

@@ -26,6 +26,18 @@ func _init()->void:
   air.update(t,Air.RAIN,0.,Vector2(800,642),Vector2.ZERO,0.)
   assert(is_equal_approx(pressure,air.pressure) and air.flash==0.)
 
+ # Un golpe empuja hacia arriba y hacia ambos lados, con alcance finito.
+ var strike_center:=Vector2(800.,642.)
+ air.impulse(strike_center,350.,.23,1.)
+ var left:=air.displacement(strike_center+Vector2.LEFT*80.)
+ var right:=air.displacement(strike_center+Vector2.RIGHT*80.)
+ assert(left.x<0. and right.x>0. and left.y<0. and right.y<0.)
+ assert(air.displacement(strike_center+Vector2.UP*460.)==Vector2.ZERO)
+ air.update(0.,Air.RAIN,1.,strike_center,Vector2.ZERO,0.)
+ assert(air.impulses.is_empty())
+ air.impulse(strike_center,350.,.81,1.)
+ assert(air.impulses.is_empty())
+
  # Thunder always arrives after its own flash, even across a window boundary.
  for cycle:int in range(100):
   var start:=cycle*Air.STORM_WINDOW

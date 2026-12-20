@@ -1,6 +1,8 @@
 extends RefCounted
 
+const Impact=preload("res://scripts/impact_art.gd")
 const Tactics=preload("res://scripts/rival_tactics.gd")
+const FX=preload("res://scripts/combat_fx.gd")
 const Move=Tactics.Move
 # Tintes de tinta por entrada del libro, en el mismo orden que las poses.
 const INK:Array[Color]=[
@@ -44,83 +46,175 @@ static func draco(canvas:Node2D,pose:int,heat:float)->void:
  canvas.draw_arc(seal,4.,0.,TAU,16,CHARCOAL,4.,true)
  canvas.draw_arc(seal,4.,0.,TAU,16,IVORY,1.6,true)
 
+static func fence(canvas:Node2D,e:Dictionary,p:Vector2,unit:float)->void:
+ var raised:float=smoothstep(.0,.18,Tactics.FENCE_DURATION-e.fence)*smoothstep(.0,.15,e.fence)
+ var active:bool=Tactics.parrying(e)
+ var at:Vector2=p+Vector2(e.side*.32,-1.23)*unit
+ var arc:Vector2=Vector2(e.side*.61,.84)*unit
+ var edge:Color=FX.PEARL if active else Color.LIGHT_BLUE
+ FX.crescent(canvas,at,arc,-1.24,1.24,unit*(.14 if active else .06)*raised,Color(edge,raised))
+ FX.crescent(canvas,at,arc*1.08,-1.05,1.05,unit*.035*raised,Color(Color.LIGHT_BLUE,raised))
+ var tip:Vector2=at+Vector2(arc.x,unit*(e.fence-.25)*1.6)
+ FX.star(canvas,tip,-.62*e.side,unit*(.49 if active else .22)*raised,unit*.055*raised,Color(edge,raised))
+
+# La cabeza sigue el centro que barre shot_contact. La estela crece
+# a partir del punto de lanzamiento y se disipa al consumir el proyectil.
+static func projectile(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,hit:float,ink:Color)->void:
+ if e.spent: return
+ var wave:bool=e.move==Move.WAVE
+ var axis:Vector2=Vector2.RIGHT*e.side*u
+ var y:float=-.22 if wave else -1.08
+ var at:Vector2=p+Vector2((Tactics.shot_x(e,hit)-e.x) if wind>=1. else e.side*Tactics.SHOT_START,y)*u
+ var glow:float=smoothstep(.04,.77,wind)
+ var phase:float=wind+hit
+ if wind<1.:
+  var r:float=u*(.12+.32*(1.-wind))
+  Impact.ring(c,at,r,r,ink,wind,e.move,true)
+  for i:int in range(12):
+   var t:float=fposmod(wind*1.66+.618*i,1.)
+   var delta:=Vector2.from_angle(i*2.4+wind)*u*(1.-t)*(.34+.23*(i%2))
+   Impact.mote(c,at+delta,-delta*.29,.013*u,ink,glow*sin(t*PI))
+ else:
+  var length:float=minf(1.82,.14+hit*(Tactics.SHAPE[e.move].x-Tactics.SHOT_START))
+  Impact.trail(c,at,axis*length,u*(.48 if wave else .41),ink,hit,Impact.Layer.WAVE if wave else Impact.Layer.BOLT,e.move)
+  if wave:
+   var foot:Vector2=at+Vector2.DOWN*u*.213
+   Impact.trail(c,foot,axis*length*1.12,u*.136,ink,hit,Impact.Layer.BOLT,e.move)
+   FX.crescent(c,at-axis*.21,Vector2(axis.x*.235,u*.24),-1.42,1.42,u*.039,FX.PEARL)
+  for i:int in range(19):
+   var z:float=fposmod(hit*3.1+i*.618,1.)
+   var offset:float=.2-z*(.3+.21*sin(i*3.)) if wave else sin(27.*i)*(.06+.31*z)
+   var spark:Vector2=at-axis*length*z+Vector2.DOWN*u*offset
+   Impact.mote(c,spark,axis*minf(length*.13,.05+z*.18),.013*u,ink,1.-z)
+ var power:float=glow*(.86+.14*cos(phase*27.))
+ FX.star(c,at,phase*TAU,u*power*.29,u*power*.047,Color(ink,glow))
+ FX.star(c,at,phase*TAU,u*power*.18,u*power*.026,Color(FX.PEARL,glow))
+
+# Arista de tinta con núcleo incandescente y virutas tangenciales.
+static func slash(c:Node2D,center:Vector2,radius:Vector2,phase:float,width:float,ink:Color,claws:int=1)->void:
+ var fade:float=smoothstep(.0,.28,phase)*(1.-smoothstep(.59,1.,phase))
+ if fade<.01: return
+ var head:float=lerpf(-1.36,1.45,smoothstep(.0,.78,phase))
+ var start:float=lerpf(-1.61,1.38,smoothstep(.28,1.,phase))
+ for i:int in range(claws):
+  var r:Vector2=radius*(1.-.085*i)
+  var arc:float=head-i*.135
+  FX.crescent(c,center,r*1.02,start,arc,width*fade*1.38,Color(CHARCOAL,.48*fade))
+  FX.crescent(c,center,r,start,arc,width*fade,Color(ink,.95*fade))
+  FX.crescent(c,center,r*.99,start+.12,arc,width*.36*fade,Color(FX.PEARL,fade))
+  FX.crescent(c,center,r*1.045,start-.085,arc-.18,width*.12*fade,Color(ink,.9*fade))
+ for i:int in range(12):
+  var z:float=i/12.
+  var a:float=lerpf(start,head,z)
+  var radial:=Vector2.from_angle(a)*radius
+  var tangent:=Vector2(-sin(a),cos(a))*radius
+  var pos:Vector2=center+radial*(1.+(.2+.12*cos(42.*i))*phase)
+  FX.spike(c,pos,-tangent*(.09+.13*(1.-z)),width*.151*fade,Color(ink if i%3 else FX.PEARL,fade))
+
+static func heavy_arc(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,wind:float,hit:float,ink:Color)->void:
+ var rising:bool=e.move==Move.RISE
+ var quake:bool=e.move==Move.QUAKE
+ var reach:float=Tactics.SHAPE[e.move].x*unit
+ var at:Vector2=p+Vector2.UP*1.12*unit
+ var tip:Vector2=p+Vector2(e.side*.49,-.48 if rising else -2.04)*unit
+ var glow:float=smoothstep(.08,.92,wind)*(1.-smoothstep(.0,.36,hit))
+ if glow>0.:
+  if not rising:
+   for i:int in range(5):
+    var angle:float=wind*PI+i*TAU/5.
+    var r:float=unit*(.08+.39*(1.-wind))
+    canvas.draw_arc(tip,r,angle,angle+.62,8,Color(ink,glow),1.8,true)
+  FX.star(canvas,tip,-.52*e.side,.52*unit*glow,unit*.064*glow,ink)
+  FX.star(canvas,tip,-.52*e.side,.33*unit*glow,unit*.036*glow,FX.PEARL)
+ if not quake:
+  var arc:Vector2=Vector2(e.side*reach,unit*(-1.16 if rising else 1.12))
+  slash(canvas,at,arc,.47*smoothstep(.83,1.,wind)+.53*hit,unit*(.179 if rising else .218),ink)
+
 static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact:float,finish:float)->void:
+ if e.fence>0.:
+  fence(canvas,e,p,unit)
+  return
  var move:int=e.move
  var shape:Vector4=Tactics.SHAPE[move]
- var ink:Color=MARK[id]
+ var ink:Color=Impact.tint(move,MARK[id])
  var wind:float=clampf(e.clock/impact,0.,1.)
  var hit:float=clampf((e.clock-impact)/(finish-impact),0.,1.)
- var strength:float=smoothstep(0.,.36,wind)*(1.-smoothstep(.72,1.,hit))
- if strength<=0.: return
+ if e.bait>0.:
+  var fake:Vector2=p+Vector2(e.side*(.52+wind),-1.28+.47*wind)*unit
+  FX.star(canvas,fake,-.64*e.side,wind*unit*.36,wind*unit*.065,ink)
+  return
+ if Tactics.projectile(move):
+  projectile(canvas,e,p,unit,wind,hit,ink)
+  return
  var radius:float=shape.x*unit
- var spark:Color=ink.lerp(Color("fff4db"),.5*smoothstep(.82,1.,wind))
  if Tactics.marked(move):
-  var center:Vector2=p+Vector2((e.mark-e.x)*unit,-2.)
-  canvas.draw_line(center-Vector2(radius,0),center+Vector2(radius,0),Color(ink,.52*strength),3.,true)
-  # Cada conjuro conserva su centro hasta que termina la ventana de daño.
-  var rise:float=shape.y*unit*sin(PI*hit)
-  if id==6 or id==20:
-   var orbit:float=radius*(1.-wind*.74)
-   for n:int in range(3 if id==6 else 5):
-    var theta:float=wind*PI+TAU*n/(3. if id==6 else 5.)
-    var mote:=center+Vector2(cos(theta)*orbit,-unit*(.26+.54*wind+.12*sin(theta)))
-    var start:Vector2=center+Vector2(cos(theta)*radius,0)
-    canvas.draw_line(start,mote,Color(ink,.55*strength),1.3,true)
-    canvas.draw_circle(mote,3.,Color(spark,strength),true,-1,true)
-  if id==21:
-   for j:int in [-1,1]:
-    var point:Vector2=center+Vector2(j*radius*.68,-unit*(1.9-.5*wind))
-    canvas.draw_line(point,point+Vector2(-j*radius*.51,unit*(.22+hit)),Color(spark,strength),3.,true)
-  if move==Move.ERUPTION:
-   for j:int in range(12):
-    var phase:float=fposmod(wind+j*.38197,1.)
-    var at:Vector2=center+Vector2(radius*cos(j*2.4)*(.95-.62*phase),-phase*unit*.65-rise*.78)
-    canvas.draw_line(at,at+Vector2(2.,-6.),Color(spark,strength*sin(PI*phase)),2.,true)
-  var count:int=7 if move==Move.ERUPTION else (5 if id==8 else 3)
-  for i:int in range(count):
-   var f:float=2.*i/(count-1)-1.
-   var at:=center+Vector2(f*radius*.91,0)
-   var h:float=(.04+.12*wind)*unit+rise*(1.-absf(f)*.38)
-   var tip:=at+Vector2(f*h*.15+(.18*h*sin(6.*hit+i) if id==8 else 0.),-h)
-   var edge:=Vector2(radius*.13,0)*wind
-   canvas.draw_colored_polygon(PackedVector2Array([at-edge,tip,at+edge]),Color(ink,strength*.76))
-   canvas.draw_line(at,tip,Color(spark,strength),1.7,true)
+  var center:Vector2=p+Vector2((e.mark-e.x)*unit,0.)
+  Impact.warning(canvas,center,radius,unit,ink,wind,id)
+  return
+ if move in [Move.SLAM,Move.FROST]:
+  Impact.warning(canvas,p+Vector2.RIGHT*e.side*radius*.5,radius*.5,unit,ink,wind,id)
+  return
+ if Tactics.charged(move) or move==Move.RISE:
+  if move==Move.QUAKE: Impact.warning(canvas,p,radius,unit,ink,wind,id)
+  heavy_arc(canvas,e,p,unit,wind,hit,ink)
   return
  var dir:float=e.side
- var low:bool=move==Move.FROST or move==Move.SLAM or move==Move.LOW
- var from:Vector2=p-Vector2(0,(.12 if low else 1.04+e.lift)*unit)
+ var low:bool=move in [Move.LOW,Move.FEINT]
+ var from:Vector2=p-Vector2(0,(.23 if low else 1.12+e.lift)*unit)
  var tip:Vector2=from+Vector2(dir*radius,0)
- var cue:Vector2=from.lerp(tip,.42)
- var stroke:=Vector2(dir,-.48).normalized()
- var gleam:float=smoothstep(.35,1.,wind)*(1.-smoothstep(0.,.42,hit))
+ var progress:float=.44*smoothstep(.81,1.,wind)+.56*hit
+ var gleam:float=smoothstep(.52,.98,wind)*(1.-smoothstep(.0,.36,hit))
  if gleam>0.:
-  canvas.draw_line(cue-stroke*16.*gleam,cue+stroke*16.*gleam,Color(spark,gleam),1.5,true)
-  canvas.draw_circle(cue,3.*gleam,Color(spark,gleam),true,-1,true)
- if move==Move.RUSH and hit==0.:
-  for i:int in range(4):
-   var lead:=Vector2(dir*unit*wind*.38,0)
-   var start:=p-Vector2(dir*unit*(.45+i*.14),unit*(.18+i*.16))
-   canvas.draw_line(start,start+lead,Color(ink,wind*.64),1.6,true)
+  var cue:Vector2=from.lerp(tip,.32+.44*progress)
+  FX.star(canvas,cue,-.48*dir,unit*.31*gleam,unit*.056*gleam,Color(ink,gleam))
+  FX.star(canvas,cue,-.48*dir,unit*.22*gleam,unit*.024*gleam,Color(FX.PEARL,gleam))
  if low or move==Move.REAP:
-  var left:Vector2=from-Vector2(dir*radius,0) if move==Move.REAP else from
-  canvas.draw_line(left,tip,Color(ink,.32*strength),2.,true)
-  if hit>0. and (move==Move.LOW or move==Move.REAP):
-   var sweep:float=sin(PI*hit)
-   canvas.draw_line(left,tip,Color(spark,sweep*.85),3.,true)
-   canvas.draw_line(left+Vector2.UP*8.,tip,Color(ink,sweep*.5),2.,true)
-  elif hit>0.:
-   for i:int in range(9):
-    var at:Vector2=left.lerp(tip,(i+.5)/9.)
-    var h:float=unit*shape.y*sin(PI*hit)*(.62+.28*sin(i*7.))
-    var peak:=at+Vector2(dir*h*.32,-h)
-    if move==Move.FROST:
-     canvas.draw_colored_polygon(PackedVector2Array([at-Vector2(6,0),peak,at+Vector2(6,0)]),Color(ink,strength*.65))
-    canvas.draw_line(at,peak,Color(spark,strength*.83),2.,true)
- elif hit>0.:
-  if move==Move.THRUST or move==Move.RUSH:
-   canvas.draw_line(from,tip,Color(ink,.38*strength),6.,true)
-   canvas.draw_line(from.lerp(tip,hit),tip,Color(spark,strength),2.,true)
-  else:
-   var angle:float=lerpf(-1.1,.85,hit)
-   if dir<0.: angle=PI-angle
-   canvas.draw_arc(from,radius,angle-dir*.85,angle,18,Color(ink,strength*.72),2.3,true)
+  var r:=Vector2(dir*radius,.27*unit)
+  if move==Move.REAP:
+   slash(canvas,from,-r,progress,unit*.107,ink)
+   r.y*=1.71
+  slash(canvas,from,r,progress,unit*.132,ink)
+  return
+ if move in [Move.RUSH,Move.THRUST]:
+  var drive:float=smoothstep(.77,1.,wind)
+  var point:Vector2=from.lerp(tip,drive)
+  var fade:float=drive*(1.-smoothstep(.34,1.,hit))
+  var shaft:Vector2=(from-point)*(1.-.89*hit)
+  Impact.trail(canvas,point,-shaft,unit*.31*fade,ink,hit,Impact.Layer.BEAM,id)
+  FX.star(canvas,point,.13,unit*.36*fade,unit*.062*fade,Color(FX.PEARL,fade))
+  for i:int in range(11 if move==Move.RUSH else 6):
+   var t:float=fposmod(.618*i+progress*1.4,1.)
+   var at:Vector2=point+Vector2(-dir*radius*t,unit*sin(i*8.)*(.09+.42*t))
+   FX.spike(canvas,at,shaft*.43,unit*.025*fade,Color(ink,fade*(1.-t)))
+  return
+ var claws:bool=move in [Move.POUNCE,Move.DIVE]
+ var vertical:float=unit*(1.17 if move==Move.DIVE else (.61 if move==Move.SWEEP else .89))
+ slash(canvas,from,Vector2(dir*radius,vertical),progress,unit*(.084 if claws else .186),ink,3 if claws else 1)
+
+const Motion=preload("res://scripts/rival_motion.gd")
+
+static func stagger(c:Node2D,foot:Vector2,brow:Vector2,u:float,m:Motion,ink:Color,open:bool)->void:
+ var dust:float=m.landing
+ if dust>.01:
+  for i:int in range(12):
+   var side:float=1. if i%2 else -1.
+   var step:float=.36+.17*(i/2)
+   var at:Vector2=foot+Vector2(side*(step+.22*dust),-.13*dust*absf(sin(i*5.2)))*u
+   FX.spike(c,at,Vector2(side*.32,-.033)*u*dust,u*.033*dust,Color(ink,.52*dust))
+ if m.intensity<=0.: return
+ var t:float=m.frame/(Motion.FRAMES-1)
+ var color:Color=FX.SUN if m.state==Motion.State.BREAK else FX.ICE
+ var fade:float=m.intensity*smoothstep(.04,.18,t)
+ var r:float=u*(.32+.17*(1.-fade))
+ if open:
+  for i:int in range(3):
+   var angle:float=t*TAU*1.38+TAU*i/3.
+   var radius:=Vector2(r,r*.28)
+   var tip:Vector2=brow+Vector2.from_angle(angle)*radius
+   FX.crescent(c,brow,radius,angle-1.42,angle,u*.028*fade,Color(color,fade*.9))
+   FX.star(c,tip,angle*.39,u*fade*(.085+.04*sin(angle)),u*.017*fade,Color(FX.PEARL,fade))
+ for i:int in range(13):
+  var age:float=fposmod(i*.618+t*1.62,1.)
+  var p:Vector2=foot.lerp(brow,.32+.77*age)+Vector2(cos(i*3.1+t*5.)*(.44-.23*age),.074*sin(i*7.))*u
+  var size:float=u*sin(age*PI)*fade
+  FX.spike(c,p,Vector2(.016,-.095)*size,.018*size,Color(color,fade))

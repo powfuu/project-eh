@@ -1,0 +1,196 @@
+extends SceneTree
+
+const Game=preload("res://scripts/game.gd")
+const Tactics=Game.Tactics
+const Move=Tactics.Move
+
+class Practice extends Game:
+ func restore()->bool:
+  return false
+
+var g:Game=Practice.new()
+var dt:float
+var cues:Array[StringName]=[]
+
+func _initialize()->void:
+ call_deferred("run")
+
+func run()->void:
+ root.add_child(g)
+ g.set_physics_process(false)
+ g.test_mode=true
+ g.night_look.clear()
+ g.combat_sound.connect(func(cue:StringName,_pitch:float)->void: cues.append(cue))
+ for hz:int in [30,60,120,144]:
+  dt=1./hz
+  for facing:int in [-1,1]:
+   for id:int in range(Game.CREATURES.size()):
+    for move:int in [Tactics.PRIMARY[id],Tactics.SECONDARY[id]]:
+     boundaries(id,move,facing)
+   collisions(facing)
+  controls()
+  recovery()
+  print("PASS Desvíos, %d Hz"%hz)
+ g.free()
+ quit()
+
+func reset(facing:int=1)->void:
+ g.spawn()
+ g.foes.clear()
+ g.lock_released=true
+ g.x=-13.
+ g.side=facing
+ cues.clear()
+
+func incoming(id:int,move:int,lead:float,distance:float=1.5)->Dictionary:
+ g.add_minion(id/3,g.tile,g.x+distance*g.side)
+ var e:Dictionary=g.foes.back()
+ e.form=id%3
+ e.arrival=0.
+ e.side=-g.side if distance>0. else g.side
+ Tactics.begin(e,id,move,g.x,absf(distance))
+ e.clock=Game.CLAW_START*(1.-lead/e.wind)
+ return e
+
+func advance(seconds:float)->void:
+ for i:int in range(ceili(seconds/dt)): g._physics_process(dt)
+
+func boundaries(id:int,move:int,facing:int)->void:
+ for lead:float in [.001,.066,.067,.068,.149,.150,.151]:
+  reset(facing)
+  var e:Dictionary=incoming(id,move,lead)
+  g.request_parry()
+  advance(lead+dt)
+  assert(e.spent)
+  if lead>.150:
+   assert(g.life<100 and not g.guarding and g.remaining("counter")==0.)
+   assert(cues.count(&"hurt")==1 and e.stun==0.)
+   continue
+  var precise:bool=lead<=.067
+  assert(g.life==100 and is_same(g.duel.target,e) and e.clock==0.)
+  assert(g.energy==(100. if precise else 90.))
+  assert(e.opened==(Game.STUN_TIME if precise else Game.PARRY_STUN))
+  assert(cues.count(&"perfect")==int(precise) and cues.count(&"parry")==int(not precise))
+  var point:Vector2=g.fx.back().p
+  if Tactics.marked(move):
+   assert(e.recoil==0. and point.x==e.mark)
+  else:
+   assert((point.x-g.x)*facing>0. and absf(point.x-g.x)<absf(e.x-g.x))
+   assert(point.y<=Tactics.SHAPE[move].y+Tactics.SHAPE[move].z)
+   if move!=Move.FROST: assert(e.recoil*facing>0.)
+
+func collisions(facing:int)->void:
+ reset(facing)
+ var first:Dictionary=incoming(15,Move.THRUST,.02)
+ var second:Dictionary=incoming(10,Move.RUSH,.02,1.8)
+ g.energy=50.
+ g.request_parry()
+ advance(.04)
+ assert(g.life==100 and first.spent and second.spent and g.energy==50.)
+ assert(is_same(g.duel.target,first) and cues.count(&"perfect")==1)
+ var at:float=first.x
+ advance(.35)
+ assert((first.x-at)*facing>0. and absf(first.x-g.x)>=Game.body_gap(first.kind))
+ reset(facing)
+ incoming(15,Move.THRUST,.02)
+ incoming(10,Move.RUSH,.02,-1.6)
+ g.request_parry()
+ advance(.04)
+ assert(g.life<100 and g.remaining("counter")==0. and not g.parrying())
+ reset(facing)
+ var miss:Dictionary=incoming(0,Move.CUT,.03,2.)
+ g.request_parry()
+ advance(.18)
+ assert(not miss.spent and g.life==100 and g.remaining("counter")==0.)
+ reset(facing)
+ incoming(15,Move.THRUST,.02)
+ g.profile={"look":Game.BASE_LOOK.duplicate()}
+ g.profile.look[Game.INITIAL_WEAPON_INDEX]=7
+ g.energy=16.
+ g.request_parry()
+ assert(g.energy==0.)
+ advance(.04)
+ assert(g.energy==16.)
+ g.profile={}
+
+func controls()->void:
+ for event:InputEvent in InputMap.action_get_events(&"parry"):
+  reset()
+  var press:InputEvent=event.duplicate()
+  if press is InputEventKey: press.pressed=true
+  elif press is InputEventJoypadButton: press.pressed=true
+  else: continue
+  g._unhandled_input(press)
+  assert(g.guarding and g.energy==78.)
+  assert(g.using_pad==(press is InputEventJoypadButton))
+  g.panel="pause"
+  advance(.5)
+  assert(g.remaining("parry")==Game.PARRY_WINDOW)
+  g.panel=""
+  advance(.17)
+  assert(not g.guarding and g.parrying())
+  advance(.15)
+  assert(g.action_ready() and g.remaining("parry_cd")>0.)
+  g.request_parry()
+  assert(g.remaining("parry_buffer")==0.)
+  advance(g.remaining("parry_cd")-.06)
+  g.request_parry()
+  assert(g.remaining("parry_buffer")>0. and g.energy==78.)
+  advance(.07)
+  assert(g.guarding and g.energy==56. and cues.count(&"guard")==2)
+  advance(.6)
+  if press is InputEventKey:
+   press.echo=true
+   g._unhandled_input(press)
+  assert(not g.parrying() and cues.count(&"guard")==2)
+ reset()
+ g.energy=21.
+ g.request_parry()
+ assert(g.energy==21. and not g.parrying())
+ g.energy=100.
+ g.grounded=false
+ g.request_parry()
+ assert(g.energy==100. and not g.parrying())
+
+func recovery()->void:
+ for lead:float in [.099,.101]:
+  reset()
+  incoming(15,Move.THRUST,.001)
+  g.request_parry()
+  g._physics_process(dt)
+  incoming(10,Move.RUSH,lead)
+  advance(.4)
+  assert((g.life==100)==(lead<.1) and cues.count(&"perfect")==1)
+ for timer:String in ["dash","land","attack"]:
+  reset()
+  g.timers[timer]=.055
+  g.request_parry()
+  assert(g.energy==100. and g.remaining("parry_buffer")>0.)
+  advance(.08)
+  assert(g.guarding and g.energy==78.)
+  assert(is_equal_approx(g.remaining("parry"),Game.PARRY_WINDOW+.055-ceili(.08/dt)*dt))
+ for before:bool in [true,false]:
+  reset()
+  g.timers.parry_cd=dt*.5
+  incoming(15,Move.THRUST,dt*(.25 if before else .75))
+  g.request_parry()
+  g._physics_process(dt)
+  assert((g.life<100)==before and (g.remaining("precision")>0.)!=before)
+  assert(g.energy==100. and cues.count(&"guard")==int(not before))
+ reset()
+ incoming(15,Move.THRUST,.01)
+ g.request_parry()
+ advance(.03)
+ g.request_parry()
+ assert(g.remaining("parry_buffer")>0.)
+ for i:int in range(ceili(.4/dt)):
+  g._physics_process(dt)
+  if g.guarding: break
+ assert(g.guarding and g.remaining("counter")==0. and g.duel.target.is_empty())
+ var next:Dictionary=incoming(10,Move.RUSH,.02)
+ advance(.06)
+ assert(g.life==100 and is_same(g.duel.target,next) and cues.count(&"perfect")==2)
+ g.request_parry()
+ g.spawn()
+ advance(.3)
+ assert(g.energy==100. and not g.parrying() and g.duel.target.is_empty())

@@ -25,7 +25,7 @@ enum { MOTION, CONTACT, GUARD, DEFLECT }
 const HERO_ARM:=[Arm.AXE,Arm.GREAT,12,13,14]
 const BEDS:=[&"refuge",&"fire",&"rain",&"gust"]
 const LEVELS:={&"roll":-9.,&"jump":-15.,&"land":-11.,&"hurt":-3.,&"block":-5.,
- &"warn":-10.,&"evade":-5.,&"break":-10.,&"ash":-11.,&"claw":-11.,&"maul":-10.,
+ &"warn":-10.,&"evade":-5.,&"break":-10.,&"ash":-11.,&"soul":-14.,&"claw":-11.,&"maul":-10.,
  &"tick":-18.,&"page":-16.,&"potion":-12.,&"heal":-12.,&"level":-8.,&"equip":-14.,&"coin":-13.}
 
 @onready var game:Game=get_parent() as Game

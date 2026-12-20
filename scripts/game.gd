@@ -38,6 +38,7 @@ static func creature_id(foe:Dictionary)->int:
 
 const RANKS := ["F","C","B","A","A+","S","S+","S++"]
 const ENEMY_HP := [7,12,16,22,28,36,46,60]
+const SOUL_REWARDS := [20,35,55,80,115,160,230,340]
 const ENEMY_POWER := [1,2,3,5,6,8,10,12]
 const ENEMY_HEIGHT := [1.72,2.38,2.26,2.65,2.57,2.62,2.82,2.93]
 const LOCK_RANGE := 10.0
@@ -58,6 +59,21 @@ const EFFECTS:=["Vida máxima","Daño adicional del golpe fuerte","Energía recu
 const STAT_CAP:=99
 const LEVEL_BUTTON:=Rect2(988,745,578,62)
 var souls:int=START_SOULS
+var soul_flights:Array[SoulFlight]=[]
+
+class SoulFlight:
+ const ARRIVAL:=1.24
+ const AFTERGLOW:=.58
+ var origin:Vector2
+ var direction:float
+ var reward:int
+ var age:float=0.
+
+ func _init(source:Vector2,facing:float,amount:int)->void:
+  origin=source
+  direction=facing
+  reward=amount
+
 var ranks:=PackedInt32Array([0,0,0,0,0])
 var bag_page:int=0
 var stat_cursor:int=0
@@ -102,7 +118,7 @@ func set_bag_page(page:int)->void:
  boxes.clear()
 
 static func bag_tab(index:int)->Rect2:
- return Rect2(975+index*136,4,134,42)
+ return Rect2(975+index*136,18,134,42)
 
 static func stat_row(index:int)->Rect2:
  return Rect2(988,155+index*79,578,73)
@@ -152,6 +168,25 @@ var female:=false
 
 func balance()->String:
  return str(souls)
+
+# Al cerrar o reiniciar el patio se conservan también las almas en vuelo.
+func earned_souls()->int:
+ var total:int=souls
+ for flight:SoulFlight in soul_flights:
+  if flight.age<SoulFlight.ARRIVAL: total+=flight.reward
+ return total
+
+func advance_soul_flights(dt:float)->void:
+ var absorbed:int=0
+ for i:int in range(soul_flights.size()-1,-1,-1):
+  var flight:SoulFlight=soul_flights[i]
+  var flying:bool=flight.age<SoulFlight.ARRIVAL
+  flight.age+=dt
+  if flying and flight.age>=SoulFlight.ARRIVAL: absorbed+=flight.reward
+  if flight.age>=SoulFlight.ARRIVAL+SoulFlight.AFTERGLOW: soul_flights.remove_at(i)
+ if absorbed>0:
+  souls+=absorbed
+  combat_sound.emit(&"soul",1.)
 
 func pay(price:int)->bool:
  if price<0 or souls<price: return false
@@ -272,7 +307,7 @@ func accept_combat_press()->bool:
  return not blocked
 
 func request_attack(big:bool)->void:
- if remaining("buffer")>0.: return
+ if remaining("buffer")>0. or remaining("parry_buffer")>0.: return
  if jump_pending and hero==0 and female:
   # Both buttons can arrive between two physics frames. Launch first.
   buffered_heavy=big
@@ -318,18 +353,40 @@ func toggle_axe()->void:
   timers.draw=DRAW_TIME
  combat_sound.emit(&"equip_weapon",1. if axe_out else .77)
 
-func start_parry()->void:
- var cost:int=PARRY_COST-6 if combat_arm()==7 else PARRY_COST
- if remaining("parry_cd")>0 or energy<cost: return
+func parry_cost()->int:
+ return PARRY_COST-6 if combat_arm()==7 else PARRY_COST
+
+func request_parry()->void:
+ if not panel.is_empty() or not grounded or jump_pending or energy<parry_cost(): return
+ if remaining("heal")+remaining("broken")+remaining("flinch")+remaining("draw")>0.: return
+ var delay:float=maxf(remaining("parry_cd"),maxf(remaining("land"),remaining("dash")))
+ if strong or combo>=3 or not duel.connected:
+  delay=maxf(delay,remaining("attack"))
+ if delay<=PARRY_EPSILON:
+  start_parry()
+ elif remaining("buffer")<=0. and (delay<=PARRY_BUFFER+PARRY_EPSILON or remaining("riposte")>0.):
+  # Reservar una sola pulsación. La energía se comprueba de nuevo al ejecutarla.
+  timers.parry_buffer=delay
+
+func start_parry(age:float=0.)->void:
+ if not panel.is_empty() or remaining("parry_cd")>PARRY_EPSILON or remaining("flinch")>0.: return
+ var cost:int=parry_cost()
+ if energy<cost: return
+ if remaining("riposte")>0.: timers.riposte=0.
  cancel_light()
  if not action_ready(): return
  if not spend(cost): return
  settle()
  moving=0
  guarding=true
- timers.parry_cd=PARRY_COOLDOWN
- timers.parry=PARRY_WINDOW
- timers.guard_raise=PARRY_MOTION
+ timers.parry_cd=PARRY_COOLDOWN-age
+ timers.parry=PARRY_WINDOW-age
+ timers.guard_raise=PARRY_MOTION-age
+ timers.parry_buffer=0.
+ timers.counter=0.
+ timers.precision=0.
+ timers.perfect=0.
+ duel.target={}
  timers.buffer=0
  timers.chain=0.
  combat_sound.emit(&"guard",1.)
@@ -343,22 +400,56 @@ func counter_window(e:Dictionary,precise:bool)->void:
  timers.rapid_press=0.
  timers.burst=0.
 
-func deflect(e:Dictionary)->void:
- var precise:bool=remaining("parry")>=PARRY_WINDOW-Duel.PRECISION
+func deflect(e:Dictionary,precise:bool)->void:
+ # El choque se sitúa dentro del arco antes de que la interrupción anule el salto.
+ var height:float=minf(y+1.23,e.lift+Tactics.SHAPE[e.move].y*.8)
+ var contact_x:float=x+side*minf(.78,absf(e.x-x)*.55)
+ if Tactics.projectile(e.move):
+  contact_x=x+side*Tactics.SHOT_RADIUS
+  height=.22 if e.move==Tactics.Move.WAVE else 1.08
+ if Tactics.marked(e.move):
+  contact_x=clampf(e.mark,x-.38,x+.38)
+  height=.35
+ elif e.move!=Tactics.Move.FROST:
+  e.recoil=side*(.36 if precise else .22)*ENEMY_HEIGHT[0]/ENEMY_HEIGHT[e.kind]
+ impacts.add(ImpactField.PARRY,-1,contact_x,side,1.23 if precise else .88,.72 if precise else .48)
  counter_window(e,precise)
- Duel.expose(e,STUN_TIME)
+ Duel.expose(e,STUN_TIME if precise else PARRY_STUN)
  vitals.parry=1
  guarding=false
  timers.parry=0
- timers.parry_cd=.17
+ timers.parry_cd=PARRY_REARM
  timers.guard_raise=0
- timers.riposte=0.245
- timers.freeze=.094 if precise else .062
- timers.slow=.18 if precise else .095
+ timers.riposte=RIPOSTE_MOTION
+ timers.freeze=.075 if precise else .05
+ timers.slow=.12 if precise else .075
  timers.shake=.18 if precise else .105
- energy=minf(effect(4),energy+(PARRY_COST if precise else 12)+item(hero,2))
- pulse(x+side*.69,y+1.23,Color.AQUAMARINE,Feedback.PARRY,int(precise))
+ energy=minf(effect(4),energy+(parry_cost() if precise else 12)+item(hero,2))
+ pulse(contact_x,height,Color.AQUAMARINE,Feedback.PARRY,int(precise))
+ fx.back().deflected=creature_id(e) if Tactics.projectile(e.move) else -1
  combat_sound.emit(&"perfect" if precise else &"parry",1.)
+
+func riposte_locked(contact_lag:float=0.)->bool:
+ var left:float=remaining("riposte")
+ return left>0. and RIPOSTE_MOTION-left-contact_lag<PARRY_REARM-PARRY_EPSILON
+
+func try_deflect(e:Dictionary,contact_lag:float)->bool:
+ if (e.x-x)*side<0.: return false
+ # La postura sigue corriendo tras expirar la ventana activa. Medir en el
+ # instante del contacto conserva el último paso de física a cualquier frecuencia.
+ var motion:float=remaining("guard_raise")
+ var active:float=remaining("parry")
+ if motion>0. or active>0.:
+  var age:float=PARRY_MOTION-motion if motion>0. else maxf(0.,PARRY_WINDOW-active)
+  var lead:float=age-contact_lag
+  if lead>=-PARRY_EPSILON and lead<=PARRY_WINDOW+PARRY_EPSILON:
+   deflect(e,lead<=Duel.PRECISION+PARRY_EPSILON)
+   return true
+ # Los golpes frontales simultáneos comparten el choque, sin duplicar la recompensa.
+ if riposte_locked(contact_lag):
+  Duel.interrupt(e,PARRY_MOTION)
+  return true
+ return false
 
 func settle()->void:
  push_time=0
@@ -372,6 +463,9 @@ func stride_visible()->bool:
  return gait>=0.8
 
 func travel_step(dt:float)->float:
+ if charge_held:
+  settle()
+  return 0.
  if grounded:
   run_blend=move_toward(run_blend,1.0 if running and not exhausted else 0.0,dt*6.0)
  if parrying(): return 0.0
@@ -393,7 +487,7 @@ func travel_step(dt:float)->float:
   gait=0.0
   var delta_x:float=travel_factor()*moving*dt*5.7*0.38
   if remaining("attack")>0.:
-   delta_x=delta_x*.46+side*duel.advance(phase(),dt,strong)
+   delta_x=delta_x*.46+side*duel.advance(phase(),dt-held_step,strong)
   return delta_x
  # A released direction cancels the grounded step before another tap.
  if moving==0:
@@ -422,14 +516,26 @@ func camera_height()->float:
  return 2.30
 
 var foes: Array[Dictionary] = []
+const ImpactField=preload("res://scripts/impact_field.gd")
+var impacts:=ImpactField.new()
 var fx: Array[Dictionary] = []
 var timers: Dictionary = {}
 var strong := false
-const PARRY_WINDOW:=0.14
+const CHARGE_SECONDS:=.8
+const CHARGE_POSE:=.22
+var charge_held:bool=false
+var charge_ratio:float=0.
+var held_step:float=0.
+const PARRY_WINDOW:=0.15
 const PARRY_MOTION:=0.27
-const PARRY_COOLDOWN:=0.65
+const PARRY_COOLDOWN:=0.45
+const PARRY_REARM:=0.10
+const PARRY_BUFFER:=.075
+const PARRY_EPSILON:=.000001
+const RIPOSTE_MOTION:=.245
 const PARRY_COST:=22
-const STUN_TIME:=1.75
+const PARRY_STUN:=1.30
+const STUN_TIME:=1.50
 const DRAW_TIME:=0.42
 var axe_out:=false
 var guarding := false
@@ -441,6 +547,7 @@ var panel := "":
  set(value):
   if (panel=="map") != (value=="map") and is_inside_tree():
    get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND if value=="map" else Window.CONTENT_SCALE_ASPECT_KEEP
+  if not value.is_empty(): charge_held=false
   panel=value
 
 func atlas_offset()->Vector2:
@@ -578,14 +685,16 @@ func _ready() -> void:
 func save_progress() -> Error:
  if test_mode: return OK
  var cfg := ConfigFile.new()
- for key: String in ["hero","souls","weather","owned","outfit","female","profile"]:
+ for key: String in ["hero","weather","owned","outfit","female","profile"]:
   cfg.set_value("vigilia",key,get(key))
+ cfg.set_value("vigilia","souls",earned_souls())
  cfg.set_value("vigilia","ranks",ranks)
  return cfg.save(SAVE)
 
 func restore() -> bool:
  var cfg := ConfigFile.new()
  if cfg.load(SAVE)!=OK and cfg.load("user://ascension.cfg")!=OK: return false
+ soul_flights.clear()
  for key: String in ["hero","souls","weather","owned","outfit","female","profile"]:
   set(key,cfg.get_value("vigilia",key,get(key)))
  restore_ranks(cfg)
@@ -691,6 +800,7 @@ static func ash_progress(foe:Dictionary)->float:
  return clampf(1.-(foe.fade-RESPAWN_DELAY)/ASH_SECONDS[foe.kind],0.,1.)
 const FOE_REACH:=1.85
 const Tactics=preload("res://scripts/rival_tactics.gd")
+const Gait=preload("res://scripts/rival_gait.gd")
 const CLAW_START:=.655
 const CLAW_END:=.9
 
@@ -700,8 +810,9 @@ func add_minion(kind:int,loc:int,start:float)->void:
   "wind":.65,"active":.2,"recovery":.6,"mark":start,"missed":false,"evaded":false,"hp":hp,"max":hp,
   "side":-1,"cool":0.65,"clock":0.0,"stun":0.0,"guard":0.0,"break_flash":0.,"opened":0.0,"last":-1,"flash":0.0,
   "fade":0.0,"arrival":ARRIVAL_SECONDS,"spent":false,"lunge":0.0,"lift":0.0,"step":0,"stride":0.0,
-  "motion":0.0,"lag":float(hp),"dazed":0.,"rest":0.,"brace":0.,"recoil":0.,
-  "echo":0.,"retort":false})
+  "motion":0.0,"drive":0.,"lag":float(hp),"dazed":0.,"rest":0.,"brace":0.,"recoil":0.,
+  "echo":0.,"retort":false,"history":{},"fence":0.,"fence_cd":0.,"bait":0.,"origin":start,
+  "volley":0,"last_cast":0,"velocity":0.,"run":0.,"flight":0.,"plant":0.})
 
 func defeat_rival()->void:
  var target:Dictionary={}
@@ -721,8 +832,11 @@ func defeat_rival()->void:
 
 func next_rival(change_form:bool=false)->void:
  if foes.size()!=1 or foes[0].tile!=tile: return
+ impacts.clear()
  var old:Dictionary=foes[0]
  timers.counter=0.
+ timers.parry_buffer=0.
+ timers.precision=0.
  timers.perfect=0.
  timers.hits=0.
  timers.buffer=0.
@@ -746,6 +860,9 @@ func next_rival(change_form:bool=false)->void:
  notify("%s  ·  %s"%[tr(CREATURES[creature_id(foes[0])][0]),RANKS[kind]])
 
 func spawn()->void:
+ impacts.clear()
+ souls=earned_souls()
+ soul_flights.clear()
  duel=Duel.new()
  combo=0
  strong=false
@@ -771,6 +888,8 @@ func spawn()->void:
  guarding=false
  hits=0
  timers.clear()
+ charge_held=false
+ charge_ratio=0.
  jump_pending=false
  fx.clear()
  focus_enemy={}
@@ -825,6 +944,8 @@ func transform_into(id:int)->void:
  hero=id
  panel=""
  timers.clear()
+ charge_held=false
+ charge_ratio=0.
  jump_pending=false
  moving=0
  guarding=false
@@ -1009,7 +1130,7 @@ func _unhandled_input(event:InputEvent)->void:
      if action_ready(): jump_pending=true
     &"light_attack": request_attack(false)
     &"heavy_attack": request_attack(true)
-    &"parry": start_parry()
+    &"parry": request_parry()
     &"dodge_roll": dodge_roll()
     &"use_flask": drink()
    return
@@ -1287,6 +1408,8 @@ func attack(big:bool)->void:
  follow_attack=hero==0 and (remaining("armed")>0.31 or (axe_out and remaining("draw")<DRAW_TIME*0.62))
  timers.draw=0
  strong=big
+ charge_ratio=0.
+ charge_held=big and grounded and not response and panel.is_empty() and InputMap.has_action(&"heavy_attack") and Input.is_action_pressed(&"heavy_attack")
  combo=0 if big else chain+1
  serial+=1
  timers.attack=duel.duration
@@ -1299,6 +1422,22 @@ func attack(big:bool)->void:
  timers.parry=0
  timers.guard_raise=0
  timers.riposte=0
+
+# Retenemos solo el reloj del golpe. El rival y los demás temporizadores siguen activos.
+func advance_charge(dt:float)->float:
+ if not charge_held: return 0.
+ if remaining("attack")<=0. or not Input.is_action_pressed(&"heavy_attack"):
+  charge_held=false
+  return 0.
+ var windup_left:float=remaining("attack")-duel.duration*(1.-CHARGE_POSE)
+ var held:float=dt-clampf(windup_left,0.,dt)
+ var until_full:float=(1.-charge_ratio)*CHARGE_SECONDS
+ if held>=until_full or is_equal_approx(held,until_full):
+  charge_ratio=1.
+  charge_held=false
+  return minf(held,until_full)
+ charge_ratio+=held/CHARGE_SECONDS
+ return held
 
 func phase()->float:
  return 1.-remaining("attack")/duel.duration
@@ -1320,6 +1459,9 @@ func collect(all:bool=false)->void:
 
 func hurt(amount:int)->void:
  if absf(x-CAMP_X)<1.25: return
+ guarding=false
+ timers.parry_buffer=0.
+ timers.precision=0.
  var damage:int=clampi(amount,0,life-1)
  life-=damage
  vitals.impact()
@@ -1337,6 +1479,8 @@ func hurt(amount:int)->void:
  timers.chain=0.
  timers.hits=0.
  timers.attack=0
+ charge_held=false
+ charge_ratio=0.
  timers.shake=0.19
  hits=0
  if damage>0:
@@ -1344,14 +1488,20 @@ func hurt(amount:int)->void:
   pulse(x,y+1,Color.SALMON,Feedback.HURT,damage)
 
 func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
+ if e.hp<=0: return
  hits=hits+1 if remaining("hits")>0 else 1
  timers.hits=1.78
  var heavy:bool=strong or combo==3 or echo
  var final_hit:bool=damage>=e.hp
+ var slam:bool=heavy or critical or final_hit or (duel.aerial and not duel.ranged)
+ if e.lift<.45:
+  impacts.add(ImpactField.STRIKE,-1,e.x,side,.88 if slam else .46,.79 if slam else .24,slam)
  timers.freeze=.096 if critical or final_hit else (.063 if heavy else .034)
  timers.shake=.24 if critical or final_hit else (.17 if heavy else .088)
  e.hp=maxi(0,e.hp-damage)
  e.flash=0.16
+ e.hit_side=side
+ e.hit_power=1.36 if critical or final_hit else (1.14 if heavy else .84)
  var height:float=ENEMY_HEIGHT[e.kind]
  var contact:=Vector2(e.x-side*.24,e.lift+height*.52)
  if duel.aerial and not echo:
@@ -1372,6 +1522,10 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
   e.echo=0.
   e.fade=ASH_SECONDS[e.kind]+RESPAWN_DELAY
   timers.slow=.14
+  var source:=Vector2(e.x,e.lift+height*.56)
+  soul_flights.append(SoulFlight.new(source,1. if x>=e.x else -1.,SOUL_REWARDS[e.kind]))
+  if is_inside_tree() and save_progress()!=OK:
+   push_warning("No se pudo guardar la recompensa de almas.")
 
 # El cuerpo bloquea el avance, pero las armas conservan su propio alcance.
 static func body_gap(kind:int)->float:
@@ -1438,6 +1592,26 @@ func resolve_cut(e:Dictionary,dist:float)->void:
  var response:bool=duel.countering() and is_same(duel.target,e)
  var back:bool=strong and e.clock>.72 and dist*e.side<-.24
  var critical:bool=response or back or e.opened>0.
+ if e.fence>0.:
+  var parried:bool=Tactics.parrying(e) and dist*e.side>0. and not (strong or critical or duel.ranged)
+  e.fence=0.
+  e.clock=0.
+  if parried:
+   # El desvío detiene el filo. La réplica tiene su propio aviso y se puede esquivar.
+   e.retort=true
+   e.cool=0.
+   timers.attack=0.
+   timers.buffer=0.
+   timers.chain=0.
+   timers.beat=0.
+   timers.freeze=.055
+   timers.flinch=.16
+   timers.hits=0.
+   hits=0
+   pulse(e.x+e.side*.66,1.3,Color.LIGHT_BLUE,Feedback.EVADE)
+   fx.back().fenced=true
+   combat_sound.emit(&"block",1.14)
+   return
  var braced:bool=e.brace>0. and dist*e.side>0.
  e.brace=0.
  if braced and not (strong or duel.on_beat or critical):
@@ -1464,6 +1638,7 @@ func resolve_cut(e:Dictionary,dist:float)->void:
   if back: notify("Golpe por la espalda")
  elif e.dazed<=0.:
   var force:float=duel.force+(.85 if duel.on_beat else 0.)
+  if strong: force*=1.+charge_ratio*.75
   if braced: force+=1.25
   shattered=Duel.pressure(e,force*(1.+guard_bonus()*.01))
   if not shattered and e.clock<.26 and absf(dist)<2.6:
@@ -1472,7 +1647,7 @@ func resolve_cut(e:Dictionary,dist:float)->void:
  e.recoil=side*(.43 if strong else (.27 if combo==3 else .135))
  if duel.ranged: e.recoil*=.32
  var damage:int=Duel.POWER[duel.cut]+weapon_damage()+int(duel.on_beat)+duel.bonus_damage()
- if strong: damage+=effect(1)
+ if strong: damage+=effect(1)+roundi(charge_ratio*4.)
  elif combo==3: damage+=item(hero,4)
  if critical: damage+=4
  if response and duel.precise:
@@ -1485,7 +1660,7 @@ func resolve_cut(e:Dictionary,dist:float)->void:
   timers.freeze=.082
   combat_sound.emit(&"break",1.)
 
-func update_enemy(e:Dictionary,dt:float)->void:
+func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=INF)->void:
  if e.hp<=0:
   e.fade-=dt
   if e.fade<=0:
@@ -1498,8 +1673,22 @@ func update_enemy(e:Dictionary,dt:float)->void:
    e.side=1 if x>e.x else -1
    e.clock=0.0
    e.step=0
+   e.history.clear()
+   e.volley=0
+   e.last_cast=0
+   e.velocity=0.
+   e.run=0.
+   e.flight=0.
+   e.plant=0.
+   e.fence=0.
+   e.fence_cd=0.
+   e.bait=0.
    e.missed=false
    e.motion=0.0
+   e.drive=0.
+   e.stride=0.
+   e.erase("footfall")
+   e.erase("_flow")
    e.cool=0.72
    e.stun=0.0
    e.dazed=0.0
@@ -1534,33 +1723,80 @@ func update_enemy(e:Dictionary,dt:float)->void:
  var far:=absf(dist)
  var id:int=creature_id(e)
  var speed:float=Tactics.TEMPO[id].x
- var ready:bool=e.stun<=0 and far<5.2 and x < -8.
+ var ready:bool=e.stun<=0 and e.tile==tile and far<LOCK_RANGE and x < -8.
  var start_x:float=e.x
+ var released:=false
+ var expired:=false
  var approach:float=body_gap(e.kind)+.22
- if e.stun>0: e.clock=0.
+ var travel:=0.
+ e.fence_cd=maxf(0.,e.fence_cd-dt)
+ if e.stun>0:
+  e.clock=0.
+  e.fence=0.
+  e.bait=0.
  if e.clock<=0:
-  e.side=1 if dist>0 else -1
+  if e.stun<=0.: e.side=1 if dist>0 else -1
+  var charging:bool=strong and charge_ratio>.18 and phase()<Duel.impact(true)
+  var retreat_limit:float=PRACTICE_WEST if e.side>0 else PRACTICE_EAST
   if ready and e.brace>0.:
-   e.x+=e.side*minf(maxf(far-approach,0.),speed*dt*.36)
+   travel=maxf(far-approach,0.)
+  elif ready and charging and far<2.72 and e.x!=retreat_limit and e.kind>0 and Tactics.skirmisher(id) and not e.retort:
+   # Reaccionan al arma ya alzada. El paso atrás no concede invulnerabilidad.
+   travel=far-2.72
+  elif ready and e.cool<=0. and remaining("sip")<=0. and Tactics.can_fence(e,far):
+   e.fence=Tactics.FENCE_DURATION
+   e.fence_cd=4.2
+   e.clock=.001
+   combat_sound.emit(&"enemy_blade",1.14)
   elif ready:
-   var move:int=Tactics.choose(id,e,far,remaining("sip")>0.)
-   var shape:Vector4=Tactics.SHAPE[move]
-   var reach:float=Tactics.OPENING[id]
-   if not Tactics.marked(move): reach=minf(reach,shape.x+shape.w)
-   if far<=reach and e.cool<=0:
+   var healing:bool=remaining("sip")>0.
+   var move:int=-1
+   if e.cool<=0.:
+    var blocked:bool=e.x>=(PRACTICE_EAST-.001) if e.side>0 else e.x<=(PRACTICE_WEST+.001)
+    move=Tactics.choose(id,e,far,healing,not grounded,pace*e.side,blocked)
+   if move>=0 and far<=Tactics.reach(move):
     Tactics.begin(e,id,move,x,approach)
     if e.retort:
      e.wind=clampf(e.wind*.7,.42,.55)
      e.retort=false
-   elif e.cool>0 and far<2.45 and Tactics.skirmisher(id):
-    e.x-=e.side*dt*speed*.72
-   elif far>maxf(approach,reach*.78):
-    e.x+=e.side*minf(approach_step(far-approach,dt),dt*speed)
-  elif e.stun<=0: e.x=move_toward(e.x,e.base,dt)
- var walking:float=absf(clampf(e.x,PRACTICE_WEST,PRACTICE_EAST)-start_x)
- e.motion=move_toward(e.motion,float(walking>0.0001),dt*8.0)
- e.stride=fmod(e.stride+walking*7.0,TAU)
- if e.clock>0:
+   else:
+    var gap:float=maxf(approach,Tactics.spacing(id,e))
+    if e.cool<=0. or healing:
+     # Si no hay acción viable, avanzar hasta poder golpear. Esto también
+     # saca a los hechiceros de su posición tras agotar la salva.
+     travel=maxf(0.,far-minf(gap,1.8))
+    elif Tactics.skirmisher(id) and e.step>0 and e.volley==0 and not Tactics.closing(e.move):
+     travel=far-maxf(gap,2.38)
+    elif e.missed and e.kind>=3 and far<1.85:
+     travel=far-1.85
+    else:
+     travel=maxf(far-gap,0.)
+  elif e.stun<=0:
+   travel=(e.base-e.x)*e.side
+ if e.clock<=0. and e.stun<=0.:
+  var top:float=Tactics.PROFILE[id].z if ready else speed
+  if e.brace>0.: top=speed*.36
+  e.x+=Gait.travel(e,id,travel,speed,top,dt)
+ else:
+  e.velocity=0.
+ var contact_lag:float=0.
+ var recovering:bool=e.clock>=CLAW_END
+ if e.fence>0.:
+  e.fence=maxf(0.,e.fence-dt)
+  e.clock=.21 if Tactics.parrying(e) else .08
+  if e.fence<=0.:
+   e.clock=0.
+   e.cool=.24
+ elif e.bait>0.:
+  # Amaga, recoge el arma y cede terreno antes de la estocada baja.
+  var half:float=Tactics.BAIT_TIME*.5
+  var before:float=smoothstep(0.,half,e.bait)
+  e.bait=maxf(0.,e.bait-dt)
+  e.clock=.001+.46*sin(PI*e.bait/Tactics.BAIT_TIME)
+  var room:float=clampf(Tactics.reach(e.move)-absf(e.mark-e.origin),0.,.38)
+  e.x-=e.side*room*(before-smoothstep(0.,half,e.bait))
+  e.lunge=clampf((e.mark-e.x)*e.side-approach,0.,Tactics.SHAPE[e.move].w)
+ elif e.clock>0:
   var old:float=e.clock
   # El reloj de pose mantiene el contacto del dibujo y del golpe en la misma ventana.
   if old<CLAW_START: e.clock+=dt*CLAW_START/e.wind
@@ -1569,34 +1805,60 @@ func update_enemy(e:Dictionary,dt:float)->void:
   var warn_at:float=CLAW_START*(1.-Duel.WARNING/e.wind)
   if old<warn_at and e.clock>=warn_at: combat_sound.emit(&"warn",1.)
   if old<CLAW_START and e.clock>=CLAW_START:
+   released=true
+   contact_lag=maxf(0.,dt-e.wind*(1.-old/CLAW_START))
+   if Tactics.projectile(e.move):
+    e.origin=e.x
+    e.clock=CLAW_START+contact_lag*(CLAW_END-CLAW_START)/e.active
    var sound:StringName=&"enemy_blade"
    match e.move:
     Tactics.Move.POUNCE,Tactics.Move.DIVE,Tactics.Move.RUSH: sound=&"claw"
-    Tactics.Move.SLAM,Tactics.Move.ERUPTION: sound=&"maul"
-    Tactics.Move.SIGIL,Tactics.Move.FROST: sound=&"enemy_magic"
+    Tactics.Move.SLAM,Tactics.Move.ERUPTION,Tactics.Move.CRUSH,Tactics.Move.QUAKE: sound=&"maul"
+    Tactics.Move.SIGIL,Tactics.Move.FROST,Tactics.Move.BOLT,Tactics.Move.WAVE: sound=&"enemy_magic"
    combat_sound.emit(sound,clampf(1.33-ENEMY_HEIGHT[e.kind]*.17,.79,1.08))
   if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
+   expired=Tactics.projectile(e.move) and not e.spent
    # Fallar el golpe deja al rival expuesto más tiempo y corta la serie.
    e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w)+.17
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
-  e.x+=e.side*e.lunge*(smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old))
+  if Tactics.charged(e.move): launch=.54
+  var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
+  var braking:float=clampf(1.-old/.15,0.,1.)
+  var left:float=clampf(1.-e.clock/.15,0.,1.)
+  e.x+=e.side*((e.lunge-e.plant)*push+e.plant*(braking*braking-left*left))
   if e.clock>=1.16:
    e.missed=not e.spent or e.evaded
    e.clock=0.
    e.cool=.34 if Tactics.skirmisher(id) else .12
- var leap:float=clampf((e.clock-.22)/.54,0.,1.)
- e.lift=sin(PI*leap)**2*Tactics.SHAPE[e.move].z
+   if Tactics.casting_distance(id,e): e.cool=.68
  var left:=PRACTICE_WEST
  var right:=PRACTICE_EAST
  e.x=clampf(e.x,left,right)
+ var leap:float=clampf((e.clock-.22)/.54,0.,1.)
+ Gait.fly(e,id,absf(e.x-start_x),speed,dt)
+ e.lift=e.flight+sin(PI*leap)**2*Tactics.SHAPE[e.move].z
  separate_foe(e,start_x,dt)
+ # Medir la distancia real tras resolver el apoyo, sin convertir la embestida en pasos.
+ var walking:float=0. if e.clock>0. or e.stun>0. else (e.x-start_x)*e.side
+ Gait.advance(e,id,walking,speed,ENEMY_HEIGHT[e.kind],dt)
+ if released and e.tile==tile: impacts.release(e,id)
  dist=x-e.x
  if not duel.ranged and e.last!=serial and phase()>=Duel.impact(strong) and phase()<.65:
   if duel.in_melee_arc(-dist*side,y-e.lift,ENEMY_HEIGHT[e.kind],strong):
    resolve_cut(e,dist)
- if e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or e.clock>CLAW_END or not Tactics.in_arc(e,x,y): return
+ if e.tile!=tile or e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or recovering or x>=-8.: return
+ var collision_x:=INF
+ if Tactics.projectile(e.move):
+  var flight:float=(e.clock-CLAW_START)/(CLAW_END-CLAW_START)
+  contact_lag=Tactics.shot_contact(e,flight,previous_x if is_finite(previous_x) else x,x,y,dt)
+  if contact_lag<0.:
+   if expired: impacts.add(e.move,id,Tactics.shot_x(e,1.),e.side,.71,.36)
+   return
+  # El desvío cancela el reloj. Guardar la coordenada barrida antes de resolverlo.
+  collision_x=Tactics.shot_x(e,flight-contact_lag/e.active)
+ elif e.clock>CLAW_END or not Tactics.in_arc(e,x,y): return
  if remaining("dash")>0 and remaining("inv")>0:
-  e.spent=true
+  consume_attack(e,id,collision_x)
   e.evaded=true
   counter_window(e,false)
   timers.perfect=Duel.REPLY_TIME
@@ -1604,11 +1866,25 @@ func update_enemy(e:Dictionary,dt:float)->void:
   energy=minf(effect(4),energy+24)
   pulse(x,y+1,Color.AQUAMARINE,Feedback.EVADE)
   combat_sound.emit(&"evade",1.)
- elif remaining("inv")<=0:
-  e.spent=true
-  if remaining("parry")>0 and dist*side<=0.15:
-   deflect(e)
-  else: hurt(ENEMY_POWER[e.kind])
+  return
+ # Una interrupción anterior a la activación reservada no debe gastar energía.
+ if queued_age+PARRY_EPSILON>=contact_lag: start_parry(queued_age)
+ if try_deflect(e,contact_lag):
+  consume_attack(e,id,collision_x)
+  return
+ if remaining("inv")<=0:
+  consume_attack(e,id,collision_x)
+  var power:int=ENEMY_POWER[e.kind]
+  if Tactics.charged(e.move): power+=ceili(power*.4)
+  var before_hit:int=fx.size()
+  hurt(power)
+  if Tactics.projectile(e.move) and fx.size()>before_hit:
+   fx.back().projectile=id
+   fx.back().contact=Vector2(x-e.side*Tactics.SHOT_RADIUS,.22 if e.move==Tactics.Move.WAVE else 1.08)
+
+func consume_attack(e:Dictionary,id:int,collision_x:float)->void:
+ e.spent=true
+ if is_finite(collision_x): impacts.add(e.move,id,collision_x,e.side,.8,.58)
 
 func world_running()->bool:
  return not seated and (panel.is_empty() or panel=="inventory")
@@ -1625,12 +1901,20 @@ func _physics_process(dt:float)->void:
   return
  if remaining("slow")>0: dt*=0.5
  elapsed+=dt
+ impacts.advance(dt)
  var jump_requested:bool=jump_pending
  jump_pending=false
+ var parry_delay:float=remaining("parry_buffer")
  var sipping:=remaining("sip")>0
- for k:String in timers.keys(): timers[k]=maxf(0,timers[k]-dt)
+ held_step=advance_charge(dt)
+ for k:String in timers.keys():
+  var step_dt:float=dt
+  if held_step>0. and (k=="attack" or k=="attack_recovery" or k=="armed"):
+   step_dt-=held_step
+  timers[k]=maxf(0,timers[k]-step_dt)
  for o:Dictionary in fx: o.age+=dt
  collect()
+ if not soul_flights.is_empty(): advance_soul_flights(dt)
  if sipping and remaining("sip")==0:
   var healed:=mini(max_life-life,effect(3))
   life+=healed
@@ -1638,9 +1922,13 @@ func _physics_process(dt:float)->void:
   if healed>0:
    pulse(x,y+1,Color.AQUAMARINE,Feedback.HEAL,healed)
    combat_sound.emit(&"heal",1.)
+ var queued_age:float=-1.
+ if parry_delay>0. and remaining("parry_buffer")<=PARRY_EPSILON and not jump_requested:
+  queued_age=maxf(0.,dt-parry_delay)
+  timers.parry_buffer=0.
  if remaining("buffer")>0 and not jump_requested:
   var link:bool=not strong and combo<3 and phase()>=(.65 if duel.connected else .82)
-  var answering:bool=remaining("counter")>0. and remaining("riposte")<=.105 and remaining("dash")<=0.
+  var answering:bool=remaining("counter")>0. and not riposte_locked() and remaining("dash")<=0.
   if (remaining("attack")>0. and link) or answering or (action_ready(true) and remaining("attack_recovery")<=0.):
    var tail:=remaining("attack")
    if answering: timers.riposte=0.
@@ -1653,12 +1941,12 @@ func _physics_process(dt:float)->void:
  if remaining("attack")>0. and not duel.ranged:
   var whoosh:float=Duel.impact(strong)*duel.duration-.083
   var age:float=duel.duration-remaining("attack")
-  if age>=whoosh and age-dt<whoosh:
+  if age>=whoosh and age-(dt-held_step)<whoosh:
    combat_sound.emit(&"swing",.88 if strong else 1.+(combo-1)*.045)
  guarding=remaining("parry")>0
  if remaining("rest_energy")+remaining("attack")+remaining("broken")<=0:
   energy=minf(effect(4),energy+dt*effect(2))
- moving=0 if parrying() or remaining("broken")+remaining("heal")>0 else direction()
+ moving=0 if charge_held or parrying() or remaining("broken")+remaining("heal")>0 else direction()
  target_lock(dt)
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
  if jump_requested and action_ready():
@@ -1708,10 +1996,11 @@ func _physics_process(dt:float)->void:
  var close:=false
  for e:Dictionary in foes:
 
-  update_enemy(e,dt)
+  update_enemy(e,dt,queued_age,previous_x)
   if not world_running(): return
   if e.hp>0:
    if absf(e.x-x)<3.3: close=true
+ if queued_age>=0. and remaining("parry_cd")<=PARRY_EPSILON: start_parry(queued_age)
  atlas.update_arrival(x,dt)
  var idle_now:=grounded and not moving and gait==0 and not guarding and focus_enemy.is_empty()
  if idle_now and not close and remaining("attack")+remaining("dash")+remaining("flinch")+remaining("guard_raise")+remaining("heal")==0:
@@ -2361,6 +2650,7 @@ func verify()->void:
  _unhandled_input(nav)
  assert(panel=="pause" and options.size()==4)
  var muted_before:bool=AudioServer.is_bus_mute(0)
+ assert(muted_before and options[3]==tr("Activar sonido"))
  var sound_label:String=options[3]
  choose(3)
  assert(panel=="pause" and AudioServer.is_bus_mute(0)!=muted_before and options[3]!=sound_label)

@@ -40,6 +40,7 @@ func _init()->void:
   responses()
   defenses()
   weapons()
+  charged_attack(hz)
   print("PASS Duelo, %d Hz"%hz)
  g.free()
  quit()
@@ -220,4 +221,50 @@ func weapons()->void:
  g.attack(false)
  tick(ceili(.74/dt))
  assert(g.duel.released and not g.duel.connected and foe.hp==foe.max)
+ g.profile={}
+
+func charged_attack(hz:int)->void:
+ if not InputMap.has_action(&"heavy_attack"): InputMap.add_action(&"heavy_attack")
+ g.profile={"look":Game.BASE_LOOK.duplicate()}
+ for direction:int in [-1,1]:
+  duel(21)
+  foe.cool=5.
+  var origin:float=g.x
+  g.auto_move=direction
+  Input.action_press(&"heavy_attack")
+  g.request_attack(true)
+  tick(hz/2)
+  assert(g.charge_held and g.x==origin and g.moving==0 and g.gait==0.)
+  Input.action_release(&"heavy_attack")
+  tick()
+  assert(not g.charge_held and g.moving==direction)
+  g.auto_move=0
+ for hold:float in [0.,.4,Game.CHARGE_SECONDS]:
+  duel(21)
+  foe.cool=5.
+  var hp:int=foe.hp
+  Input.action_press(&"heavy_attack")
+  g.request_attack(true)
+  var cost:float=g.energy
+  tick(roundi((g.duel.duration*Game.CHARGE_POSE+hold)*hz))
+  assert(foe.hp==hp and g.energy==cost)
+  assert(absf(g.charge_ratio-minf(1.,hold/Game.CHARGE_SECONDS))<.04)
+  if hold==Game.CHARGE_SECONDS:
+   tick()
+   assert(not g.charge_held and g.charge_ratio==1.)
+   tick(hz/2)
+   assert(foe.hp==hp-8 and g.hits==1)
+  elif hold>0.:
+   assert(g.charge_held)
+  Input.action_release(&"heavy_attack")
+  tick(hz)
+  assert(foe.hp==hp-4-roundi(minf(1.,hold/Game.CHARGE_SECONDS)*4.))
+  assert(g.hits==1 and not g.charge_held)
+ duel()
+ Input.action_press(&"heavy_attack")
+ g.request_attack(true)
+ tick(2)
+ g.hurt(1)
+ Input.action_release(&"heavy_attack")
+ assert(not g.charge_held and g.charge_ratio==0.)
  g.profile={}

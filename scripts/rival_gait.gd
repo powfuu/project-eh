@@ -1,0 +1,160 @@
+extends RefCounted
+
+# Un ciclo recorre dos pasos. Distancia en alturas del personaje, elevación
+# del tobillo, fracción de apoyo y reparto del paso entre ambas piernas.
+const STEP:Array[Vector4]=[
+ Vector4(.37,.073,.47,.03),Vector4(.32,.048,.42,.09),Vector4(.47,.055,.56,-.11),
+ Vector4(.49,.087,.48,-.06),Vector4(.56,.074,.37,.11),Vector4(.52,.095,.34,.15),
+ Vector4(.64,.016,.68,.01),Vector4(.57,.033,.60,-.04),Vector4(.58,.019,.72,.07),
+ Vector4(.47,.071,.59,.06),Vector4(.56,.083,.54,-.07),Vector4(.51,.058,.63,.17),
+ Vector4(.53,.079,.45,.05),Vector4(.55,.062,.64,-.09),Vector4(.57,.104,.41,.07),
+ Vector4(.48,.068,.55,.0),Vector4(.46,.081,.40,-.12),Vector4(.49,.046,.61,.12),
+ Vector4(.57,.084,.44,-.05),Vector4(.61,.038,.57,.03),Vector4(.53,.048,.58,-.08),
+ Vector4(.51,.056,.60,.04),Vector4(.54,.075,.49,.09),Vector4(.58,.041,.65,-.03)]
+
+# Inclinación, caída al cargar el peso, contrapeso del brazo y balanceo lateral.
+const SWAY:Array[Vector4]=[
+ Vector4(.091,.027,.154,.024),Vector4(.115,.023,.13,.029),Vector4(.021,.017,.07,.012),
+ Vector4(.082,.036,.19,.021),Vector4(.102,.039,.127,.032),Vector4(.038,.048,.168,.026),
+ Vector4(.013,.005,.034,.007),Vector4(.035,.011,.061,.013),Vector4(.062,.009,.128,.021),
+ Vector4(.041,.032,.066,.013),Vector4(.078,.042,.083,.022),Vector4(.054,.029,.127,.025),
+ Vector4(.081,.031,.18,.019),Vector4(.052,.037,.139,.017),Vector4(.037,.045,.147,.024),
+ Vector4(.023,.017,.051,.011),Vector4(.065,.033,.08,.019),Vector4(.031,.024,.094,.017),
+ Vector4(.019,.032,.153,.018),Vector4(.011,.013,.047,.015),Vector4(.026,.015,.083,.017),
+ Vector4(.009,.021,.044,.008),Vector4(.084,.035,.194,.022),Vector4(.014,.012,.057,.01)]
+const BREATH:=[.68,.78,.39,.61,.73,.57,.28,.34,.46,.37,.48,.42,
+ .52,.285,.59,.35,.55,.38,.43,.32,.36,.30,.51,.26]
+const GLIDE:=[5,6,8,16,19]
+const FLIGHT:={5:.43,6:.16,8:.12,16:.32,19:.47}
+const SHORT_STEP:=[6,7,8,19,20,23]
+
+static func hips(id:int,a:float)->Vector4:
+ var step:Vector4=STEP[id]
+ var style:Vector4=SWAY[id]
+ var stride:float=sin(a)
+ var push:float=sin(2.*a)
+ var load:float=cos(2.*a-.62)
+ var drop:float=.5+.5*load
+ var drive:float=.46*stride+.21*push
+ var arm:float=-stride
+ match id:
+  0,1: # Pasos cortos con un segundo tirón de la muñeca.
+   drive+=.23*sin(3.*a-.4)
+   arm+=.43*sin(2.*a+.9)
+  2,15,21,23: # La guardia mantiene la punta estable durante el apoyo.
+   drive*=.64
+   arm=.72*cos(a+.35)-.18*push
+  3,4,12,22: # La espalda se estira durante el impulso de la pata trasera.
+   drive+=.65*push
+   drop+=.25*stride
+   arm=cos(a-.87)+.33*load
+  5,14,16,18: # Batida con suspensión y recogida de los hombros.
+   drive-=.54*load
+   arm=sin(a-.9)-.48*push
+   drop-=.27*push
+  6,7,8,19,20: # El manto y el arma siguen una órbita lenta.
+   drive=.51*sin(a+.7)
+   drop=.23+.74*cos(a)
+   arm=-sin(a-.7)
+  9,10,11,13,17: # Peso concentrado justo después de plantar la suela.
+   drop=drop*drop+.24*stride
+   drive+=.47*drop
+   arm-=.36*sin(2.*a-.78)
+ return Vector4(style.x*(1.+drive),style.y*drop,style.z*arm,style.w*(push+step.w*stride))
+
+# Un gesto espaciado sobre el ciclo respiratorio. Pecho, pelvis, arma, mirada.
+# La frecuencia de estos gestos es independiente de la fase de los pies.
+static func gesture(id:int,phase:float)->Vector4:
+ var t:float=fposmod(phase,1.)
+ var tilt:float=sin(PI*smoothstep(.04,.77,t))
+ var follow:float=sin(PI*smoothstep(.21,.91,t))
+ var twitch:float=sin(TAU*smoothstep(.16,.56,t))
+ var beat:float=sin(PI*smoothstep(.25,.36,t))+.57*sin(PI*smoothstep(.40,.49,t))
+ match id:
+  0: return Vector4(.042*tilt,.014*tilt,-.147*twitch,-.075*follow) # tantea la daga
+  1: return Vector4(.038*beat,.014*beat,-.083*tilt,.094*twitch) # olfatea
+  2: return Vector4(-.019*tilt,0.,-.13*follow,.083*twitch) # vigila el camino
+  3: return Vector4(-.052*beat,.018*beat,.114*beat,.069*follow) # latido de vidrio
+  4: return Vector4(.063*tilt,.027*tilt,.056*follow,.116*beat) # rastrea
+  5: return Vector4(-.053*twitch,.021*follow,-.106*tilt,.103*twitch) # pliega las alas
+  6: return Vector4(-.027*tilt,-.018*tilt,-.14*follow,.058*follow) # plegaria
+  7: return Vector4(.039*tilt,.012*follow,.13*twitch,-.073*tilt) # recoge el hilo
+  8: return Vector4(.037*twitch,.02*tilt,-.131*follow,.104*beat) # escucha
+  9: return Vector4(.019*tilt,.012*follow,-.126*tilt,.068*follow) # sopesa el hacha
+  10: return Vector4(.065*tilt,.034*tilt,.068*tilt,.076*beat) # baja los cuernos
+  11: return Vector4(-.035*tilt,.022*follow,.156*follow,-.041*twitch) # arrastra el filo
+  12: return Vector4(.058*follow,.021*tilt,.09*twitch,-.116*tilt) # busca calor
+  13: return Vector4(.04*tilt,.029*tilt,.106*follow,-.034*tilt) # apoya los puños
+  14: return Vector4(-.04*tilt,-.014*tilt,.054*follow,-.124*twitch) # alza las astas
+  15: return Vector4(-.023*tilt,.006*tilt,-.098*tilt,.057*follow) # guarda
+  16: return Vector4(.041*twitch,.019*follow,-.081*tilt,.098*beat) # cabeceo del cuervo
+  17: return Vector4(.025*beat,.012*tilt,-.125*twitch,.049*tilt) # tensa la cadena
+  18: return Vector4(-.058*tilt,-.019*tilt,-.125*follow,.081*tilt) # recuerda las alas
+  19: return Vector4(-.026*follow,-.009*tilt,-.096*twitch,-.087*follow) # busca la luz
+  20: return Vector4(.031*twitch,.009*follow,-.139*tilt,.055*twitch) # muda
+  21: return Vector4(-.026*tilt,-.012*tilt,.062*follow,-.057*tilt) # levanta el mentón
+  22: return Vector4(-.045*tilt,.021*beat,-.094*beat,.096*follow) # exhala
+  23: return Vector4(.018*follow,.009*tilt,.114*tilt,.072*follow) # inclina la espada
+ return Vector4.ZERO
+
+# La velocidad se conserva en coordenadas del mundo. En un cruce hay
+# que frenar antes de salir hacia el otro lado. El retroceso es más corto.
+static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float)->float:
+ var sprint:float=smoothstep(.22,1.93,space)
+ var speed:float=lerpf(minf(walk,top),top,sprint)
+ if space<0.: speed=minf(top,walk*1.38)
+ var target:float=signf(space)*e.side*minf(speed,absf(space)*10.)
+ var accel:float=top/(.055+.16*STEP[id].z)
+ if absf(target)<absf(e.velocity) or target*e.velocity<0.: accel*=1.8
+ e.velocity=move_toward(e.velocity,target,accel*dt)
+ var dx:float=e.velocity*dt
+ if dx*space*e.side>0. and absf(dx)>absf(space):
+  e.velocity=0.
+  return space*e.side
+ return dx
+
+static func fly(e:Dictionary,id:int,distance:float,speed:float,dt:float)->void:
+ if id not in GLIDE or e.stun>0.:
+  e.flight=0.
+  return
+ var cruise:float=smoothstep(.18,1.38,distance/(speed*maxf(dt,.00001))) if e.clock<=0. else 0.
+ var height:float=FLIGHT[id]*cruise
+ e.flight=lerpf(e.flight,height,1.-exp(-dt*(9. if height>e.flight else 16.)))
+ if e.flight<.001: e.flight=0.
+
+static func stride(id:int,run:float)->Vector4:
+ var step:Vector4=STEP[id]
+ step.x*=1.+.42*run
+ if id in GLIDE:
+  step.y*=.28
+ else:
+  step.y*=1.+.34*run
+  step.z-=.105*run
+ return step
+
+static func advance(e:Dictionary,id:int,walking:float,speed:float,height:float,dt:float)->void:
+ var ratio:float=absf(walking)/(maxf(dt,.00001)*speed)
+ e.run=move_toward(e.run,smoothstep(1.,1.68,ratio),dt*7.5)
+ var stride_speed:float=clampf(walking/(maxf(dt,.00001)*speed),-1.,1.)
+ var drive:float=smoothstep(.015,.53,absf(stride_speed))
+ var step:Vector4=stride(id,e.run)
+ var support:float=step.z
+ e.motion=move_toward(e.motion,drive,dt/(.078+.14*support if drive>e.motion else .095+.24*support))
+ e.drive=move_toward(e.drive,signf(stride_speed)*drive,dt*6.8)
+ var before:float=e.stride/TAU
+ var after:float=before+walking/(height*step.x)
+ e.stride=fposmod(after,1.)*TAU
+ if id in GLIDE: return
+ var mark:Vector4=e.get("footfall",Vector4.ZERO)
+ if mark.w>0.:
+  mark.y+=dt
+  if mark.y>.36: mark.w=0.
+  e.footfall=mark
+ if absf(walking)<.00001 or e.motion<.28: return
+ # En marcha atrás el pie toca el suelo por el extremo opuesto del arco.
+ var edge:float=0. if walking>0. else support
+ if floori((before-edge)*2.)==floori((after-edge)*2.): return
+ var leg:float=1. if roundi((after-edge)*2.)%2==0 else -1.
+ var reach:float=minf(.194+.044*e.run,step.x*support)*.5*(1.+step.w*leg)
+ var sole:float=.115*leg+signf(walking)*reach*e.motion*(.58 if id in SHORT_STEP else 1.)
+ e.footfall=Vector4(e.x+sole*height*e.side,0.,signf(walking)*e.side,e.motion)

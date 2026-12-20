@@ -1,6 +1,7 @@
 extends RefCounted
 
-enum Move { CUT, LOW, THRUST, POUNCE, SWEEP, SLAM, SIGIL, FROST, DIVE, ERUPTION, REAP, RUSH }
+enum Move { CUT, LOW, THRUST, POUNCE, SWEEP, SLAM, SIGIL, FROST, DIVE, ERUPTION, REAP, RUSH,
+ RISE, FEINT, CRUSH, QUAKE, BOLT, WAVE }
 # Orden del bestiario. Velocidad, anticipación, contacto y recuperación en segundos.
 const TEMPO:Array[Vector4]=[
  Vector4(2.4,.39,.14,.67), Vector4(2.12,.52,.17,.81), Vector4(1.43,.68,.15,.57),
@@ -19,26 +20,133 @@ const SECONDARY:=[Move.LOW,Move.POUNCE,Move.CUT,Move.POUNCE,Move.LOW,Move.CUT,
  Move.SWEEP,Move.LOW,Move.FROST,Move.SWEEP,Move.SLAM,Move.RUSH,
  Move.FROST,Move.SLAM,Move.REAP,Move.CUT,Move.THRUST,Move.SLAM,
  Move.REAP,Move.DIVE,Move.THRUST,Move.SIGIL,Move.SWEEP,Move.RUSH]
+# Las dos firmas de cada criatura se completan en el orden del bestiario.
+const EXTRA:Array[Array]=[
+ [Move.THRUST,Move.POUNCE,Move.RISE],
+ [Move.CUT,Move.SWEEP,Move.RUSH],
+ [Move.LOW,Move.RISE,Move.FEINT],
+ [Move.LOW,Move.RISE,Move.SLAM,Move.RUSH],
+ [Move.CUT,Move.RUSH,Move.RISE,Move.FEINT],
+ [Move.POUNCE,Move.LOW,Move.RISE,Move.BOLT],
+ [Move.BOLT,Move.REAP,Move.LOW,Move.FEINT,Move.WAVE],
+ [Move.SWEEP,Move.RISE,Move.SIGIL,Move.THRUST,Move.FEINT],
+ [Move.BOLT,Move.QUAKE,Move.SWEEP,Move.WAVE,Move.REAP],
+ [Move.CRUSH,Move.REAP,Move.RUSH,Move.RISE,Move.LOW,Move.QUAKE],
+ [Move.CRUSH,Move.QUAKE,Move.POUNCE,Move.RISE,Move.SWEEP,Move.WAVE],
+ [Move.FEINT,Move.REAP,Move.LOW,Move.CRUSH,Move.THRUST,Move.SLAM],
+ [Move.RISE,Move.WAVE,Move.RUSH,Move.QUAKE,Move.SWEEP,Move.DIVE],
+ [Move.QUAKE,Move.WAVE,Move.CRUSH,Move.BOLT,Move.REAP,Move.RISE],
+ [Move.RISE,Move.POUNCE,Move.FROST,Move.FEINT,Move.CRUSH,Move.WAVE],
+ [Move.RISE,Move.FEINT,Move.CRUSH,Move.SWEEP,Move.RUSH,Move.LOW,Move.REAP],
+ [Move.FEINT,Move.RISE,Move.POUNCE,Move.SWEEP,Move.RUSH,Move.BOLT,Move.CUT],
+ [Move.CRUSH,Move.QUAKE,Move.THRUST,Move.FEINT,Move.RISE,Move.WAVE,Move.RUSH],
+ [Move.BOLT,Move.SIGIL,Move.FEINT,Move.RISE,Move.SWEEP,Move.POUNCE,Move.QUAKE,Move.RUSH],
+ [Move.RISE,Move.FEINT,Move.BOLT,Move.REAP,Move.LOW,Move.SIGIL,Move.RUSH,Move.CRUSH],
+ [Move.BOLT,Move.WAVE,Move.ERUPTION,Move.QUAKE,Move.FEINT,Move.DIVE,Move.REAP,Move.SWEEP],
+ [Move.CRUSH,Move.FEINT,Move.BOLT,Move.QUAKE,Move.REAP,Move.THRUST,Move.RUSH,Move.RISE,Move.ERUPTION],
+ [Move.QUAKE,Move.WAVE,Move.BOLT,Move.RUSH,Move.SLAM,Move.POUNCE,Move.CRUSH,Move.REAP,Move.DIVE],
+ [Move.FEINT,Move.CRUSH,Move.RISE,Move.DIVE,Move.LOW,Move.REAP,Move.WAVE,Move.SIGIL,Move.CUT]]
 # Alcance horizontal, altura, salto del atacante y avance máximo.
 const SHAPE:Array[Vector4]=[
  Vector4(1.6,1.2,.04,.68),Vector4(1.88,.5,0,.51),Vector4(2.29,1.18,0,.84),
  Vector4(1.77,1.18,.49,1.7),Vector4(2.03,1.44,.05,.48),Vector4(2.46,.65,.19,.72),
  Vector4(.69,1.86,0,0),Vector4(2.84,.49,0,0),Vector4(1.95,1.69,.84,1.63),
- Vector4(.96,2.1,0,0),Vector4(2.22,1.06,0,.18),Vector4(1.87,1.42,0,2.02)]
-const OPENING:=[2.19,2.35,2.94,2.45,3.32,3.44,3.05,2.35,3.9,3.18,3.75,2.5,3.04,2.8,3.68,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06]
+ Vector4(.96,2.1,0,0),Vector4(2.22,1.06,0,.18),Vector4(1.87,1.42,0,2.02),
+ Vector4(1.72,2.36,.27,.54),Vector4(1.94,.72,0,1.13),Vector4(2.13,1.84,0,.61),
+ Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
+const OPENING:=[2.19,2.35,2.94,2.45,3.32,3.44,3.05,2.35,3.9,3.18,3.15,2.5,3.04,2.8,3.38,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06]
+
+enum Style { DUEL, HUNT, CHARGE, HEAVY, CAST, HYBRID }
+const STYLE:=[
+ Style.DUEL,Style.HUNT,Style.DUEL,
+ Style.HEAVY,Style.HUNT,Style.HUNT,
+ Style.CAST,Style.DUEL,Style.CAST,
+ Style.HEAVY,Style.CHARGE,Style.HEAVY,
+ Style.HUNT,Style.HEAVY,Style.CHARGE,
+ Style.DUEL,Style.HUNT,Style.HEAVY,
+ Style.HUNT,Style.DUEL,Style.CAST,
+ Style.HYBRID,Style.HYBRID,Style.DUEL]
+# Distancia preferida, límite para iniciar un golpe sin carrera, velocidad
+# de persecución y acciones físicas entre dos ataques a distancia.
+const PROFILE:Array[Vector4]=[
+ Vector4(1.24,1.91,4.75,0), Vector4(1.27,1.86,4.36,0), Vector4(1.79,2.48,3.48,0),
+ Vector4(1.52,2.28,4.05,0), Vector4(1.42,1.94,5.87,0), Vector4(1.54,2.08,5.36,3),
+ Vector4(3.13,2.36,3.47,0), Vector4(1.96,2.28,3.95,3), Vector4(3.68,2.66,3.12,0),
+ Vector4(1.73,2.45,3.61,0), Vector4(1.48,2.12,5.48,4), Vector4(1.65,2.33,3.92,0),
+ Vector4(1.53,2.18,4.86,3), Vector4(1.98,2.72,3.07,2), Vector4(1.56,2.25,5.71,3),
+ Vector4(1.85,2.56,4.39,0), Vector4(1.71,2.31,5.24,3), Vector4(1.91,2.42,3.67,3),
+ Vector4(1.65,2.27,5.09,2), Vector4(1.95,2.54,5.51,2), Vector4(3.87,2.45,3.62,0),
+ Vector4(2.11,2.54,4.07,1), Vector4(2.28,2.72,4.21,1), Vector4(1.94,2.51,4.93,2)]
 
 const RETREAT:=[0,4,5,6,8,16,19,20]
 const CHAINS:=[4,15,19,23]
+const FENCE_DURATION:=.56
+const FENCE_START:=.34
+const FENCE_END:=.15
+const SHOT_START:=.58
+const SHOT_RADIUS:=.16
+const BAIT_TIME:=.44
 
 static func skirmisher(id:int)->bool:
  return id in RETREAT
 
+static func casting_distance(id:int,e:Dictionary)->bool:
+ return STYLE[id]==Style.CAST and e.step>0 and e.volley==0
+
+static func ranged(move:int)->bool:
+ return projectile(move) or marked(move)
+
+static func closing(move:int)->bool:
+ return move in [Move.RUSH,Move.POUNCE,Move.DIVE]
+
+static func can_cast(id:int,e:Dictionary,healing:bool)->bool:
+ # Tras hostigar, un luchador debe volver a comprometerse en cuerpo a
+ # cuerpo. Esperar, fallar o cambiar de proyectil no renueva el permiso.
+ if STYLE[id]==Style.CAST: return e.volley<2
+ if e.volley>0: return false
+ if e.last_cast==0 and healing: return true
+ return e.step-e.last_cast>=int(PROFILE[id].w)
+
+static func spacing(id:int,e:Dictionary)->float:
+ if STYLE[id]==Style.CAST and e.volley>=2: return 1.94
+ if STYLE[id]==Style.HYBRID and e.volley>0: return 1.82
+ return PROFILE[id].x
+
+static func affinity(id:int,move:int,distance:float)->float:
+ match STYLE[id]:
+  Style.CHARGE:
+   if distance>2.12 and move==Move.RUSH: return 5.
+   if move in [Move.SLAM,Move.REAP,Move.CRUSH]: return 1.7
+  Style.HUNT:
+   if closing(move) and distance>2.1: return 2.25
+   if move in [Move.CUT,Move.LOW] and distance<1.8: return 1.25
+  Style.DUEL:
+   if move in [Move.THRUST,Move.FEINT,Move.REAP]: return 1.32
+  Style.HEAVY:
+   if move in [Move.CRUSH,Move.SLAM,Move.SWEEP,Move.QUAKE]: return 1.55
+  Style.CAST:
+   if ranged(move) and distance>2.48: return 2.8
+  Style.HYBRID:
+   if ranged(move)==(distance>2.63): return 1.65
+ return 0.
+
 static func marked(move:int)->bool:
  return move==Move.SIGIL or move==Move.ERUPTION
 
-static func choose(id:int,e:Dictionary,distance:float,healing:bool)->int:
- if id in CHAINS and e.step%2==1 and not e.missed and distance<2.35:
-  return SECONDARY[id] if e.move==PRIMARY[id] else PRIMARY[id]
+static func projectile(move:int)->bool:
+ return move==Move.BOLT or move==Move.WAVE
+
+static func charged(move:int)->bool:
+ return move==Move.CRUSH or move==Move.QUAKE
+
+static func can_fence(e:Dictionary,distance:float)->bool:
+ return e.kind==5 and e.fence_cd<=0. and distance<2.48 and not e.retort and (
+  e.guard>0. or (e.step>0 and (e.missed or e.step%3==1)))
+
+static func parrying(e:Dictionary)->bool:
+ return e.fence<=FENCE_START and e.fence>FENCE_END
+
+static func signature(id:int,e:Dictionary,distance:float,healing:bool)->int:
  var follow:bool=e.step%2==1
  var wounded:bool=e.hp*2<=e.max
  match id:
@@ -55,27 +163,123 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool)->int:
   23: follow=distance>2.65 or e.missed or healing
  return SECONDARY[id] if follow else PRIMARY[id]
 
+static func reach(move:int)->float:
+ var shape:Vector4=SHAPE[move]
+ return 4.65 if marked(move) else shape.x+shape.w
+
+# Solo se decide con el rival libre. Una vez iniciado el gesto no se corrige
+# ni el blanco en el suelo ni la dirección, aunque el jugador cruce por detrás.
+static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool=false,drift:float=0.,blocked:bool=false)->int:
+ var preferred:int=signature(id,e,distance,healing)
+ if e.retort: return Move.THRUST if e.kind==5 else preferred
+ # El Draco repite la primera erupción fallida si aún le dejan espacio.
+ if not healing and not airborne:
+  if e.step==0 and not blocked:
+   return preferred if distance<=minf(OPENING[id],reach(preferred)) else -1
+  if id==22 and e.step==1 and e.missed and distance<=reach(preferred): return preferred
+ var best:int=-1
+ var highest:float=-INF
+ var wounded:bool=e.hp*2<=e.max
+ var chain:bool=id in CHAINS and e.step%2==1 and not e.missed
+ var spells:bool=can_cast(id,e,healing)
+ var chase:bool=distance>PROFILE[id].y and not blocked
+ var extra:Array=EXTRA[id]
+ for index:int in range(extra.size()+2):
+  var move:int=extra[index-2] if index>=2 else (PRIMARY[id] if index==0 else SECONDARY[id])
+  if distance>reach(move) or (projectile(move) and distance<2.25): continue
+  if ranged(move):
+   if not spells: continue
+   if STYLE[id] not in [Style.CAST,Style.HYBRID] and distance<2.65: continue
+  elif chase and not healing and not airborne:
+   if not closing(move) or distance>OPENING[id]: continue
+   if closing(e.move) and e.step>0: continue
+   if STYLE[id]==Style.CAST and e.volley>=2: continue
+  var age:int=e.step-e.history.get(move,0)
+  var score:float=minf(age,12)*.7+affinity(id,move,distance)
+  if move==preferred: score+=1.35
+  if e.step>0 and move==e.move: score-=5.
+  if airborne:
+   score+=6. if move==Move.RISE else (2. if SHAPE[move].y>=1.65 else -3.)
+  if healing or drift>.4:
+   if move==Move.THRUST or closing(move): score+=3.5
+   if marked(move) or projectile(move): score+=4. if distance>2.6 else 1.
+  if drift<-.4 and move in [Move.REAP,Move.LOW,Move.FEINT]: score+=2.5
+  if distance>2.85 and (projectile(move) or marked(move)): score+=1.5
+  if distance<1.7 and move in [Move.CUT,Move.LOW,Move.REAP,Move.SWEEP]: score+=1.2
+  if e.evaded and move in [Move.FEINT,Move.QUAKE,Move.REAP]: score+=3.
+  if e.missed and move in [Move.THRUST,Move.RUSH,Move.FEINT]: score+=1.6
+  if wounded and (charged(move) or move==Move.ERUPTION): score+=2.
+  if chain and move==SECONDARY[id]: score+=2.
+  if score>highest:
+   best=move
+   highest=score
+ return best
+
 static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  var timing:Vector4=TEMPO[id]
  var alternate:bool=move==SECONDARY[id]
  var enraged:bool=id>=18 and e.hp*2<=e.max
  e.move=move
  e.step+=1
+ e.history[move]=e.step
+ if ranged(move):
+  e.last_cast=e.step
+  e.volley+=1
+ else:
+  e.volley=0
+ e.bait=0.
  e.wind=timing.y*(.82 if alternate else 1.)*(1.16 if e.missed and id>=9 else 1.)
  e.active=timing.z
  e.recovery=timing.w*(.76 if enraged else 1.)
  if id in CHAINS and e.step%2==1: e.recovery*=.64
+ match move:
+  Move.RISE:
+   e.wind=clampf(timing.y*.62,.34,.52)
+   e.active=.19
+  Move.FEINT:
+   e.bait=BAIT_TIME
+   e.wind=.32+timing.y*.33
+   e.active=.14
+  Move.CRUSH,Move.QUAKE:
+   e.wind=.78+timing.y*.55
+   e.active=.21
+   e.recovery=maxf(.86,timing.w)
+  Move.BOLT,Move.WAVE:
+   e.wind=clampf(timing.y,.53,.85)
+   e.active=(SHAPE[move].x-SHOT_START)/(7.8 if move==Move.BOLT else 5.65)
  e.evaded=false
  e.mark=target
+ e.origin=e.x
  e.lunge=clampf(absf(target-e.x)-gap,0.,SHAPE[move].w)
+ # Absorber la carrera en el primer apoyo sin añadir alcance ni cambiar
+ # la dirección de un ataque ya anunciado.
+ e.plant=minf(e.lunge*.36,maxf(0.,e.velocity*e.side)*e.wind*.11) if move!=Move.FEINT else 0.
  e.clock=.001
  e.spent=false
  e.cool=0.
 
+static func shot_x(e:Dictionary,progress:float)->float:
+ return e.origin+e.side*lerpf(SHOT_START,SHAPE[e.move].x,clampf(progress,0.,1.))
+
+# Solo cuenta el tramo del paso físico en que el proyectil estaba en vuelo.
+# Se barren ambos cuerpos para que una rodada rápida no atraviese el frente.
+static func shot_contact(e:Dictionary,progress:float,previous:float,player:float,height:float,dt:float)->float:
+ if dt<=0. or height>SHAPE[e.move].y: return -1.
+ var start:float=progress-dt/e.active
+ if start>=1. or progress<0.: return -1.
+ var first:float=maxf(0.,-start*e.active/dt)
+ var last:float=minf(1.,(1.-start)*e.active/dt)
+ var before:float=lerpf(previous,player,first)-shot_x(e,start)
+ var after:float=lerpf(previous,player,last)-shot_x(e,progress)
+ if absf(before)<=SHOT_RADIUS: return dt*(1.-first)
+ if after*signf(before)>SHOT_RADIUS: return -1.
+ var crossing:float=inverse_lerp(before,after,signf(before)*SHOT_RADIUS)
+ return dt*(1.-lerpf(first,last,crossing))
+
 static func in_arc(e:Dictionary,player:float,height:float)->bool:
  var shape:Vector4=SHAPE[e.move]
- if height>shape.y: return false
+ if height>shape.y or projectile(e.move): return false
  if marked(e.move): return absf(player-e.mark)<=shape.x
  var ahead:float=(player-e.x)*e.side
- if e.move==Move.REAP: return absf(ahead)<=shape.x
+ if e.move==Move.REAP or e.move==Move.QUAKE: return absf(ahead)<=shape.x
  return ahead>=-.24 and ahead<=shape.x

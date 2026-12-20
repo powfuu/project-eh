@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="144" viewBox="0 0 96 144">
+  <defs>
+    <linearGradient id="mist" x1="0" y1="0" x2=".12" y2="1">
+      <stop stop-color="#fff" stop-opacity=".85"/>
+      <stop offset=".46" stop-color="#fff"/>
+      <stop offset="1" stop-color="#eaeaea" stop-opacity=".78"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#mist)" d="M47 140C21 136 5 119 7 96C8 80 19 70 14 51C25 59 30 71 28 81C48 58 22 36 58 3C45 36 84 47 67 83C77 77 82 66 81 57C104 99 84 133 47 140Z"/>
+  <path fill="#433e41" opacity=".58" d="M48 139C16 126 21 102 37 85C45 76 52 65 49 51C70 73 47 90 60 104Q68 99 71 90Q84 124 48 139Z"/>
+  <path fill="#fff" d="M48 140C27 128 30 112 43 97Q51 88 51 77C62 93 51 104 61 114L68 105C71 123 61 134 48 140Z"/>
+</svg>

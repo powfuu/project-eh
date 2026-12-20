@@ -1,11 +1,13 @@
 extends RefCounted
 
+const Impact=preload("res://scripts/impact_art.gd")
 const Game=preload("res://scripts/game.gd")
 const Duel=Game.Duel
 const ICE:=Color("82ffed")
 const SUN:=Color("ffc267")
 const PEARL:=Color("fffbe5")
 const RED:=Color("ff5548")
+const SHOW_ENEMY_HIT_WARNING:bool=false
 
 static func spike(c:Node2D,p:Vector2,ray:Vector2,w:float,ink:Color)->void:
  if w<.12 or ray.length_squared()<1.: return
@@ -49,14 +51,12 @@ static func shot(c:Node2D,g:Game,source:Vector2,u:float,tip:Vector2)->void:
  star(c,source,g.side*age*2.,.4*u*k,6.*k,Color(ink,k))
  if not g.duel.released: return
  var ray:Vector2=tip-source
- var size:float=u*k*(.19 if g.strong else .1)
- spike(c,tip,-ray,size,Color(ink,k*.59))
- c.draw_line(source,tip,Color(ink,k*.85),size*.52,true)
- c.draw_line(source,tip,Color(PEARL,k),size*.16,true)
- for i:int in range(7):
-  var at:Vector2=source.lerp(tip,(i+.5)/7.)
+ var width:float=.09 if g.duel.weapon==5 else (.057 if g.duel.weapon==8 else .29)
+ Impact.trail(c,tip,ray,u*width*(1.4 if g.strong else 1.),ink,age/.25,Impact.Layer.BEAM,g.duel.weapon)
+ for i:int in range(9):
+  var at:Vector2=source.lerp(tip,(i+.5)/9.)
   var offset:Vector2=ray.orthogonal().normalized()*sin(i*4.45+age*7.)*u*(.04+age)
-  spike(c,at+offset,-ray*.18,2.*k,Color(ink,k))
+  Impact.mote(c,at+offset,ray*.068,.012*u,ink,k)
 
 static func blade(c:Node2D,g:Game,p:Vector2,u:float,accent:Color)->void:
  var a:float=g.phase()-Duel.impact(g.strong)
@@ -93,6 +93,7 @@ static func blade(c:Node2D,g:Game,p:Vector2,u:float,accent:Color)->void:
   spike(c,spark,delta.orthogonal()*(.07+.015*(i%4)),(1.+i%3)*fade,Color(PEARL,.92*fade))
 
 static func warning(c:Node2D,e:Dictionary,p:Vector2,u:float)->void:
+ if not SHOW_ENEMY_HIT_WARNING: return
  var left:float=e.wind*(1.-e.clock/Game.CLAW_START)
  if left<=0. or left>.37: return
  var f:float=1.-smoothstep(.22,.37,left)
@@ -162,3 +163,42 @@ static func deflection(c:Node2D,at:Vector2,u:float,q:float,precise:bool)->void:
  if precise:
   star(c,at,.04,5.2*u*fade,6.*fade,Color(ICE,.87*fade))
   star(c,at,.04,3.8*u*fade,2.4*fade,Color(PEARL,fade))
+
+# Astillas de cristal. La trayectoria depende sólo de la edad del impacto
+# para conservar el mismo dibujo durante hitstop y a distintas frecuencias.
+static func splinters(c:Node2D,at:Vector2,u:float,q:float,d:float,ink:Color,count:int)->void:
+ for i:int in range(count):
+  var seed_value:float=absf(sin(i*12.713+1.))
+  var t:float=clampf((q-seed_value*.068)*(1.+.41*seed_value),0.,1.)
+  if t<=0. or t>=1.: continue
+  var fade:float=1.-smoothstep(.38,1.,t)
+  var angle:float=-1.42+2.25*absf(sin(i*2.319))
+  var axis:Vector2=Vector2(cos(angle)*d,sin(angle))
+  if i%4==0: axis.x*=-.72
+  var speed:float=.62+seed_value*1.72
+  var path:Vector2=axis*speed*(1.-(1.-t)**3)+Vector2.DOWN*t*t*1.65
+  var pos:Vector2=at+path*u
+  var blade:Vector2=axis.rotated(t*(4.+i%9))*u*fade*(.041+.089*seed_value)
+  var width:float=u*fade*(.012+.024*seed_value)
+  if width<.25: continue
+  var normal:Vector2=blade.orthogonal().normalized()*width
+  c.draw_colored_polygon(PackedVector2Array([pos+blade,pos+normal,pos-blade*.61,pos-normal]),Color(ink,fade))
+  c.draw_line(pos+normal,pos+blade,Color(PEARL,fade),1.25,true)
+  if i%4==1:
+   star(c,pos,t*PI,u*.16*fade*absf(sin(13.*t)),width*.48,Color(PEARL,fade))
+
+static func clash(c:Node2D,at:Vector2,u:float,t:float,side:float,ink:Color,perfect:bool)->void:
+ var f:float=(1.-t)**3
+ var radius:float=u*(.28+1.15*(1.-f))
+ var orbit:=Vector2(radius*side,radius*.7)
+ for i:int in range(2):
+  var angle:float=-1.95+i*PI+t*1.7
+  crescent(c,at,orbit,angle,angle+2.55,u*.14*f,Color(ink,f))
+  crescent(c,at,orbit*.99,angle+.12,angle+2.48,u*.048*f,Color(PEARL,f))
+ if perfect:
+  var dir:=Vector2(side,-.45).normalized()
+  for sign_x:int in [-1,1]:
+   var axis:Vector2=dir*sign_x
+   spike(c,at,axis*3.1*u*f,u*.12*f,Color(SUN,.75*f))
+   spike(c,at,axis*2.81*u*f,u*.041*f,Color(PEARL,f))
+ splinters(c,at,u,t,side,ink,18 if perfect else 10)
