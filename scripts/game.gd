@@ -467,7 +467,10 @@ func travel_step(dt:float)->float:
   settle()
   return 0.
  if grounded:
-  run_blend=move_toward(run_blend,1.0 if running and not exhausted else 0.0,dt*6.0)
+  if not focus_enemy.is_empty() and moving*side<0:
+   run_blend=0.0
+  else:
+   run_blend=move_toward(run_blend,1.0 if running and not exhausted else 0.0,dt*6.0)
  if parrying(): return 0.0
  if remaining("dash")>0:
   settle()
@@ -526,7 +529,7 @@ const CHARGE_POSE:=.22
 var charge_held:bool=false
 var charge_ratio:float=0.
 var held_step:float=0.
-const PARRY_WINDOW:=0.15
+const PARRY_WINDOW:=0.17
 const PARRY_MOTION:=0.27
 const PARRY_COOLDOWN:=0.45
 const PARRY_REARM:=0.10
@@ -811,8 +814,8 @@ func add_minion(kind:int,loc:int,start:float)->void:
   "side":-1,"cool":0.65,"clock":0.0,"stun":0.0,"guard":0.0,"break_flash":0.,"opened":0.0,"last":-1,"flash":0.0,
   "fade":0.0,"arrival":ARRIVAL_SECONDS,"spent":false,"lunge":0.0,"lift":0.0,"step":0,"stride":0.0,
   "motion":0.0,"drive":0.,"lag":float(hp),"dazed":0.,"rest":0.,"brace":0.,"recoil":0.,
-  "echo":0.,"retort":false,"history":{},"fence":0.,"fence_cd":0.,"bait":0.,"origin":start,
-  "volley":0,"last_cast":0,"velocity":0.,"run":0.,"flight":0.,"plant":0.})
+  "echo":0.,"retort":false,"history":{},"read":Tactics.Read.new(),"fence":0.,"fence_cd":0.,"bait":0.,"origin":start,
+  "volley":0,"last_cast":0,"velocity":0.,"run":0.,"flight":0.,"climb":0.,"plant":0.})
 
 func defeat_rival()->void:
  var target:Dictionary={}
@@ -1345,6 +1348,8 @@ func _input(event:InputEvent)->void:
    transform_into((hero+1)%FORMS.size())
 
 const ROLL_SECONDS:=0.44
+const ROLL_INVULNERABILITY:=.20
+const PERFECT_ROLL_WINDOW:=.11
 const ROLL_DISTANCE:=3.2
 
 static func roll_curve(t:float)->float:
@@ -1369,7 +1374,7 @@ func dodge_roll()->void:
   timers.dash_cd=ROLL_SECONDS+.12
   timers.attack=0
   timers.chain=0.
-  timers.inv=maxf(remaining("inv"),0.26)
+  timers.inv=maxf(remaining("inv"),ROLL_INVULNERABILITY)
   if direction(): side=direction()
   combat_sound.emit(&"roll",1.)
 
@@ -1445,9 +1450,8 @@ func phase()->float:
 enum Feedback { PULSE, HEAL, HIT, HURT, PARRY, SHATTER, BLOCK, EVADE }
 
 func pulse(px:float,py:float,color:Color,kind:Feedback=Feedback.PULSE,value:int=0)->void:
- var label:String=str(value)
+ var label:String="" if kind==Feedback.HURT else str(value)
  if kind==Feedback.HEAL: label="+"+label
- elif kind==Feedback.HURT: label="−"+label
  fx.append({"p":Vector2(px,py),"age":0.0,"duration":0.86 if kind==Feedback.HEAL else (0.51 if kind==Feedback.PULSE else 0.68),
   "color":color,"kind":kind,"text":label,"value":value,"side":side,"lane":hits%2 if kind==Feedback.HIT else 0})
 
@@ -1638,11 +1642,11 @@ func resolve_cut(e:Dictionary,dist:float)->void:
   if back: notify("Golpe por la espalda")
  elif e.dazed<=0.:
   var force:float=duel.force+(.85 if duel.on_beat else 0.)
-  if strong: force*=1.+charge_ratio*.75
+  if strong: force*=1.+charge_ratio*.5
   if braced: force+=1.25
   shattered=Duel.pressure(e,force*(1.+guard_bonus()*.01))
-  if not shattered and e.clock<.26 and absf(dist)<2.6:
-   Duel.interrupt(e,.16)
+  if not shattered and absf(dist)<2.6 and (e.clock==0. or (strong and e.clock<.14)):
+   if strong or duel.on_beat: Duel.interrupt(e,.10)
    if consecutive and combo==2 and Duel.can_brace(e): e.brace=.66
  e.recoil=side*(.43 if strong else (.27 if combo==3 else .135))
  if duel.ranged: e.recoil*=.32
@@ -1674,11 +1678,13 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.clock=0.0
    e.step=0
    e.history.clear()
+   e.read=Tactics.Read.new()
    e.volley=0
    e.last_cast=0
    e.velocity=0.
    e.run=0.
    e.flight=0.
+   e.climb=0.
    e.plant=0.
    e.fence=0.
    e.fence_cd=0.
@@ -1687,7 +1693,8 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.motion=0.0
    e.drive=0.
    e.stride=0.
-   e.erase("footfall")
+   e.foot_lock=Vector2.ZERO
+   e.erase("footfalls")
    e.erase("_flow")
    e.cool=0.72
    e.stun=0.0
@@ -1724,6 +1731,11 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  var id:int=creature_id(e)
  var speed:float=Tactics.TEMPO[id].x
  var ready:bool=e.stun<=0 and e.tile==tile and far<LOCK_RANGE and x < -8.
+ var read:Tactics.Read=e.read
+ if ready:
+  read.observe(dist,y,x-previous_x if is_finite(previous_x) else 0.,dt)
+ else:
+  read.reset_contact(dt,e.stun>0.)
  var start_x:float=e.x
  var released:=false
  var expired:=false
@@ -1735,7 +1747,14 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   e.fence=0.
   e.bait=0.
  if e.clock<=0:
-  if e.stun<=0.: e.side=1 if dist>0 else -1
+  if e.stun<=0. and far>.09:
+   if read.rear>0. and dist*e.side<0. and not e.retort:
+    var pivot_time:float=.085+.054*Tactics.TEMPO[id].y
+    if read.settle>pivot_time:
+     read.duration*=pivot_time/read.settle
+     read.settle=pivot_time
+    e.cool=pivot_time
+   e.side=signf(dist)
   var charging:bool=strong and charge_ratio>.18 and phase()<Duel.impact(true)
   var retreat_limit:float=PRACTICE_WEST if e.side>0 else PRACTICE_EAST
   if ready and e.brace>0.:
@@ -1765,6 +1784,11 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
      # Si no hay acción viable, avanzar hasta poder golpear. Esto también
      # saca a los hechiceros de su posición tras agotar la salva.
      travel=maxf(0.,far-minf(gap,1.8))
+    elif read.settle>0.:
+     var remaining_step:float=read.settle/read.duration
+     var space:float=far-approach
+     travel=clampf(space,-.36,.42)*remaining_step if read.follow>0. else minf(0.,far-2.12)*remaining_step
+     travel*=absf(read.follow)
     elif Tactics.skirmisher(id) and e.step>0 and e.volley==0 and not Tactics.closing(e.move):
      travel=far-maxf(gap,2.38)
     elif e.missed and e.kind>=3 and far<1.85:
@@ -1780,6 +1804,19 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  else:
   e.velocity=0.
  var contact_lag:float=0.
+ # El cruce se resuelve antes de soltar el golpe, también en una finta.
+ # Conservar la fase del ataque impide repetir el aviso o el daño al girar.
+ if ready and e.clock>0. and dist*e.side<-.09:
+  e.side=signf(dist)
+  read.rear=maxf(read.rear,.74)
+  if e.fence<=0.:
+   read.crossed=true
+   if e.clock<CLAW_START:
+    e.plant=0.
+    if not Tactics.marked(e.move): e.mark=x
+   elif not Tactics.ranged(e.move) and (e.spent or e.move in [Tactics.Move.SLAM,Tactics.Move.FROST,Tactics.Move.CRUSH]):
+    # El golpe ya consumido o clavado en el suelo se recoge de inmediato.
+    e.clock=maxf(e.clock,CLAW_END)
  var recovering:bool=e.clock>=CLAW_END
  if e.fence>0.:
   e.fence=maxf(0.,e.fence-dt)
@@ -1801,7 +1838,10 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   # El reloj de pose mantiene el contacto del dibujo y del golpe en la misma ventana.
   if old<CLAW_START: e.clock+=dt*CLAW_START/e.wind
   elif old<CLAW_END: e.clock+=dt*(CLAW_END-CLAW_START)/e.active
-  else: e.clock+=dt*.26/e.recovery
+  else:
+   var recovery:float=e.recovery
+   if read.crossed: recovery=minf(recovery,read.turn_time(id,e.move))
+   e.clock+=dt*.26/recovery
   var warn_at:float=CLAW_START*(1.-Duel.WARNING/e.wind)
   if old<warn_at and e.clock>=warn_at: combat_sound.emit(&"warn",1.)
   if old<CLAW_START and e.clock>=CLAW_START:
@@ -1809,6 +1849,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    contact_lag=maxf(0.,dt-e.wind*(1.-old/CLAW_START))
    if Tactics.projectile(e.move):
     e.origin=e.x
+    read.shot_side=e.side
     e.clock=CLAW_START+contact_lag*(CLAW_END-CLAW_START)/e.active
    var sound:StringName=&"enemy_blade"
    match e.move:
@@ -1823,23 +1864,35 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
   if Tactics.charged(e.move): launch=.54
   var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
-  var braking:float=clampf(1.-old/.15,0.,1.)
-  var left:float=clampf(1.-e.clock/.15,0.,1.)
-  e.x+=e.side*((e.lunge-e.plant)*push+e.plant*(braking*braking-left*left))
+  # Tactics.begin arranca en .001. Incluir el apoyo entero incluso
+  # cuando el rival entra justo en el límite del alcance.
+  var braking:float=clampf((.15-old)/.149,0.,1.)
+  var left:float=clampf((.15-e.clock)/.149,0.,1.)
+  var advance:float=(e.lunge-e.plant)*push+e.plant*(braking*braking-left*left)
+  if read.crossed:
+   # Usar sólo el tramo pendiente y frenar al llegar al nuevo apoyo.
+   advance=minf(advance,maxf(0.,dist*e.side-approach))
+  e.x+=e.side*advance
   if e.clock>=1.16:
    e.missed=not e.spent or e.evaded
    e.clock=0.
-   e.cool=.34 if Tactics.skirmisher(id) else .12
-   if Tactics.casting_distance(id,e): e.cool=.68
+   read.release(id,e)
+   e.cool=read.duration
+   if Tactics.casting_distance(id,e) and not read.crossed: e.cool=.68
  var left:=PRACTICE_WEST
  var right:=PRACTICE_EAST
  e.x=clampf(e.x,left,right)
  var leap:float=clampf((e.clock-.22)/.54,0.,1.)
- Gait.fly(e,id,absf(e.x-start_x),speed,dt)
- e.lift=e.flight+sin(PI*leap)**2*Tactics.SHAPE[e.move].z
+ Gait.fly(e,id,absf(e.x-start_x),speed,dt,e.move==Tactics.Move.DIVE and e.clock>0.)
+ # El Pontífice y el Draco se abalanzan con las garras a ras del suelo.
+ var airborne:bool=e.move in [Tactics.Move.POUNCE,Tactics.Move.DIVE] and id not in [20,22]
+ e.lift=e.flight
+ if airborne: e.lift+=sin(PI*leap)**2*Tactics.SHAPE[e.move].z
  separate_foe(e,start_x,dt)
- # Medir la distancia real tras resolver el apoyo, sin convertir la embestida en pasos.
- var walking:float=0. if e.clock>0. or e.stun>0. else (e.x-start_x)*e.side
+ # La carrera continúa durante la preparación de una embestida a ras del suelo.
+ var braking_step:bool=e.clock>0. and e.clock<.15 and e.plant>0.
+ var striding:bool=e.clock<=0. or braking_step or e.bait>0. or (e.move==Tactics.Move.RUSH and e.clock<CLAW_START)
+ var walking:float=(e.x-start_x)*e.side if striding and e.stun<=0. else 0.
  Gait.advance(e,id,walking,speed,ENEMY_HEIGHT[e.kind],dt)
  if released and e.tile==tile: impacts.release(e,id)
  dist=x-e.x
@@ -1852,14 +1905,16 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   var flight:float=(e.clock-CLAW_START)/(CLAW_END-CLAW_START)
   contact_lag=Tactics.shot_contact(e,flight,previous_x if is_finite(previous_x) else x,x,y,dt)
   if contact_lag<0.:
-   if expired: impacts.add(e.move,id,Tactics.shot_x(e,1.),e.side,.71,.36)
+   if expired: impacts.add(e.move,id,Tactics.shot_x(e,1.),Tactics.shot_direction(e),.71,.36)
    return
   # El desvío cancela el reloj. Guardar la coordenada barrida antes de resolverlo.
   collision_x=Tactics.shot_x(e,flight-contact_lag/e.active)
  elif e.clock>CLAW_END or not Tactics.in_arc(e,x,y): return
- if remaining("dash")>0 and remaining("inv")>0:
+ var roll_age:float=ROLL_SECONDS-remaining("dash")-contact_lag
+ if remaining("dash")>0. and roll_age>=0. and roll_age<=ROLL_INVULNERABILITY:
   consume_attack(e,id,collision_x)
   e.evaded=true
+  if roll_age>PERFECT_ROLL_WINDOW: return
   counter_window(e,false)
   timers.perfect=Duel.REPLY_TIME
   timers.slow=0.22
@@ -1880,11 +1935,11 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   hurt(power)
   if Tactics.projectile(e.move) and fx.size()>before_hit:
    fx.back().projectile=id
-   fx.back().contact=Vector2(x-e.side*Tactics.SHOT_RADIUS,.22 if e.move==Tactics.Move.WAVE else 1.08)
+   fx.back().contact=Vector2(x-Tactics.shot_direction(e)*Tactics.SHOT_RADIUS,.22 if e.move==Tactics.Move.WAVE else 1.08)
 
 func consume_attack(e:Dictionary,id:int,collision_x:float)->void:
  e.spent=true
- if is_finite(collision_x): impacts.add(e.move,id,collision_x,e.side,.8,.58)
+ if is_finite(collision_x): impacts.add(e.move,id,collision_x,Tactics.shot_direction(e),.8,.58)
 
 func world_running()->bool:
  return not seated and (panel.is_empty() or panel=="inventory")
@@ -1969,7 +2024,7 @@ func _physics_process(dt:float)->void:
    dx=step
  var previous_x:float=x
  x=clampf(x+dx,atlas.bounds().x,atlas.bounds().y)
- update_stamina(dt,running and grounded and stride_visible() and x!=previous_x and remaining("dash")<=0.)
+ update_stamina(dt,running and run_blend>0. and grounded and stride_visible() and x!=previous_x and remaining("dash")<=0.)
  if grounded and stride_visible() and floori(old_stride*2.)!=floori(stride*2.):
   combat_sound.emit(&"step",lerpf(.94,1.09,run_blend))
 
@@ -2421,7 +2476,7 @@ func verify()->void:
    if dodge_event is InputEventKey: dodge_event.pressed=true
    elif dodge_event is InputEventJoypadButton: dodge_event.pressed=true
    _unhandled_input(dodge_event)
-   assert(side==facing and energy==50. and stamina==30. and remaining("inv")>=.26)
+   assert(side==facing and energy==50. and stamina==30. and remaining("inv")>=ROLL_INVULNERABILITY)
    _unhandled_input(dodge_event)
    assert(energy==50. and stamina==30. and roll_progress()==0.)
    for progress:float in [.08,.32,.5,.75,.93]:

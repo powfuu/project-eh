@@ -245,6 +245,12 @@ float flame(vec2 p, float height, float width, float phase, float bend) {
 
 #include "res://scripts/impact.gdshaderinc"
 
+float masonry_detail(vec3 center, vec3 adjacent) {
+ float key = adjacent.g - max(adjacent.r, adjacent.b);
+ float delta = dot(center - adjacent, vec3(0.299, 0.587, 0.114));
+ return delta * (1.0 - smoothstep(0.012, 0.025, key));
+}
+
 void fragment() {
  vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
  // Lower the black point of the masonry without dimming the windows.
@@ -283,6 +289,14 @@ void fragment() {
    float green = max(0.0,facade.g-max(facade.r,facade.b));
    COLOR.a *= 1.0-smoothstep(0.025,0.85,green);
    COLOR.g = min(COLOR.g,max(COLOR.r,COLOR.b)+0.012);
+   if (green < 0.012 && pixel.y < 726.0) {
+    vec2 step_uv = TEXTURE_PIXEL_SIZE * 1.35;
+    float detail = masonry_detail(facade, texture(TEXTURE, UV + vec2(step_uv.x, 0.0)).rgb)
+                 + masonry_detail(facade, texture(TEXTURE, UV - vec2(step_uv.x, 0.0)).rgb)
+                 + masonry_detail(facade, texture(TEXTURE, UV + vec2(0.0, step_uv.y)).rgb)
+                 + masonry_detail(facade, texture(TEXTURE, UV - vec2(0.0, step_uv.y)).rgb);
+    COLOR.rgb += paint_tint.rgb * clamp(detail * 0.21, -0.035, 0.035);
+   }
    COLOR.rgb += vec3(0.21,0.29,0.39)*sheet_light*(0.14+facade.r);
    if (weather==4 || weather==6) {
     vec3 above = texture(TEXTURE,UV-vec2(0.0,0.004)).rgb;

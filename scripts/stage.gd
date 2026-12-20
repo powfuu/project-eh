@@ -1739,7 +1739,7 @@ func rival_parts(id:int,cel:int)->Array:
   pivot=Vector2(FORM_PIVOTS[index],src.size.y)
   reference=FORMS_CELLS[base].size.y
  else:
-  var frame:int=[0,3,4,5,6,7,8][cel]
+  var frame:int=[0,3,4,5,6,7,8,2][cel]
   if sheet>=0:
    var index:int=sheet*ARMED_POSES+frame
    src=ARMED_CELLS[index]
@@ -1757,9 +1757,18 @@ func rival_parts(id:int,cel:int)->Array:
    if frame==7: extra=Rect2(463,1126,266,82)
  var guide_index:int=base+form_pose(cel) if base>=0 else -1
  var mask:BitMap=rival_masks[texture]
- var parts:Array[RivalRig]=[RivalRig.new(id,cel,texture,src,pivot,reference,sheet,guide_index,mask)]
+ var limb:=Rect2()
+ var step:int=RivalRig.Stride.pose_index(id)
+ if cel==Cel.REST and step>=0:
+  if base>=0: limb=FORMS_CELLS[base+step]
+  elif sheet>=0: limb=ARMED_CELLS[sheet*ARMED_POSES+step]
+  else: limb=DEMON_CELLS[step]
+ var parts:Array[RivalRig]=[RivalRig.new(id,cel,texture,src,pivot,reference,sheet,guide_index,mask,limb)]
  if extra.has_area():
   parts.append(RivalRig.new(id,cel,texture,extra,pivot+src.position-extra.position,reference,sheet,guide_index,mask))
+  # El límite del filo debe mover los dos recortes como una sola pieza.
+  parts[0].tip.x=maxf(parts[0].tip.x,parts[1].tip.x)
+  parts[1].tip=parts[0].tip
  rigs[key]=parts
  return parts
 
@@ -1777,12 +1786,16 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->void:
  target.guide_pose(flow)
  var parts:Array=rival_parts(id,m.drawing)
  var main:RivalRig=parts[0]
+ for part:RivalRig in parts: part.pose(m,flow)
+ if main.wing!=null and e.flight>0.:
+  var shoulder:Vector2=mount*main.wing.anchor(main.posed,main.wing.pivot)
+  RivalArt.draft(canvas,shoulder,height*u,id,m,e.flight/Game.Gait.FLIGHT[id])
  if e.form==0 and (e.kind==4 or e.kind>=6):
-  var center:Vector2=mount*(Vector2(m.body.w,m.body.y)+Vector2(.23*m.body.x,0))
-  rival_regalia(e.kind,center,height,1.)
+  var chest:=Vector2(.0,-.68)
+  var center:Vector2=mount*(main.head_pose*chest-chest)
+  rival_regalia(e.kind,center,height,1.,m)
  # Una sola silueta y su sombra usan exactamente los mismos apoyos.
  for part:RivalRig in parts:
-  part.pose(m,flow)
   part.shadow(canvas,mount,floor_projection,shadow_opacity)
  for part:RivalRig in parts: part.draw(canvas,mount,tone)
  if id==22:
@@ -1797,7 +1810,7 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->void:
   RivalArt.stagger(canvas,foot,brow,u,m,ink,e.opened>0.)
  if e.brace>0. and e.clock<=0. and e.dazed<=0.: CombatFX.shield(canvas,e,foot,u)
 
-func rival_regalia(kind:int,foot:Vector2,height:float,opacity:float)->void:
+func rival_regalia(kind:int,foot:Vector2,height:float,opacity:float,m:RivalMotion=null)->void:
  var ice:bool=kind==4
  var king:bool=kind==7
  var ink:Color=GOLD if king else (AQUA if ice else Color("da6366"))
@@ -1806,9 +1819,14 @@ func rival_regalia(kind:int,foot:Vector2,height:float,opacity:float)->void:
  var count:int=7 if king else (5 if ice else 6)
  for i:int in range(count):
   var angle:float=lerpf(-1.26,1.26,float(i)/(count-1))
+  var sway:float=0.
+  if m!=null:
+   var phase:float=m.gait-.27*i
+   sway=.044*cos(phase)*m.weight+.078*m.intensity*sin(phase+game.elapsed*16.)
+   angle+=m.facing*(.36*m.body.x+.18*m.detail.x+sway)
   var axis:Vector2=Vector2.UP.rotated(angle)
-  var edge:Vector2=axis.orthogonal()*(5. if king else 8.)
-  var radius:float=u*(.84+.04*sin(game.elapsed*2.+i))
+  var edge:Vector2=axis.orthogonal()*u*(.038 if king else .06)
+  var radius:float=u*(.84+.04*sin(game.elapsed*2.+i)+sway)
   var base:Vector2=origin+axis*radius
   var tip:Vector2=base+axis*u*(.26 if king else (.19 if ice else .38))
   var root:Vector2=base-axis*u*.38
@@ -1819,9 +1837,7 @@ func rival_regalia(kind:int,foot:Vector2,height:float,opacity:float)->void:
    shine(tip,14,Color(ink,.48*opacity))
    diamond(tip,3,Color(WHITE,opacity))
 
-func rival_step(e:Dictionary,id:int)->void:
- var mark:Vector4=e.get("footfall",Vector4.ZERO)
- if mark.w<=0.: return
+func rival_step(mark:Vector4,id:int)->void:
  var at:Vector2=pos(mark.x,0)
  var strength:float=mark.w*(.29+Game.Gait.SWAY[id].y*11.)
  var key:int=roundi(mark.x*100.)
@@ -1859,7 +1875,15 @@ func monster(e:Dictionary)->void:
   var age:float=choreography.detail.z
   var flow:RivalMotion.Flow=e.get("_flow")
   var posed:bool=not forming and flow!=null and flow.id==id and age<.82
-  if posed:
+  if forming and age<.82:
+   choreography.solve(e,id,game.elapsed)
+   choreography.turn_pose(e.side)
+   var ink:Color=RANK_COLORS[Game.RANKS[e.kind]]
+   for part:RivalRig in rival_parts(id,Cel.REST):
+    part.pose(choreography)
+    part.ash(self,fading,Vector2(e.side,1.)*height*u,ink,age,e.kind)
+   posed=true
+  elif posed:
    choreography.last_pose(flow,e.stride,id,t)
    var ink:Color=RANK_COLORS[Game.RANKS[e.kind]]
    for part:RivalRig in rival_parts(id,choreography.cel):
@@ -1871,7 +1895,8 @@ func monster(e:Dictionary)->void:
  choreography.present(e,id,game.elapsed)
  var lift:float=e.lift+choreography.fall+choreography.float_height
  shadow(p,opacity,lift,height/2.45)
- rival_step(e,id)
+ if e.has("footfalls"):
+  for mark:Vector4 in e.footfalls: rival_step(mark,id)
  var tone:Color=lighting(p)*creature_tint(id)
  tone=tone.lerp(Color(1.9,.94,.87),choreography.shock*.83)
  draw_rival(e,id,p-Vector2(0,lift*u),height,tone)
@@ -1959,12 +1984,9 @@ func effects()->void:
    if q<.53: CombatFX.echo(self,p,u,q/.53,direction)
   elif q<.55:
    impact_light(p,q/.55,direction,hurt,heavy)
-   if not hurt:
-    var tint:Color=CombatFX.ICE if o.timed else CombatFX.SUN
-    CombatFX.burst(self,p,u,q/.55,direction,tint,heavy)
-  if not heal:
-   if hurt: damage_number(o,p,q,direction,hurt,heavy)
-   continue
+   var tint:Color=o.color if hurt else (CombatFX.ICE if o.timed else CombatFX.SUN)
+   CombatFX.burst(self,p,u,q/.55,direction,tint,heavy)
+  if not heal: continue
   var ease:float=1.-pow(1.-q,3.)
   var fade:float=1.-smoothstep(.59,1.,q)
   var at:=p+Vector2(direction*(.61+.22*ease+.21*o.lane),-.14-.61*ease+.32*o.lane)*u
@@ -1974,26 +1996,6 @@ func effects()->void:
   shine(at-Vector2(0,size*.35),42,Color(INK,.64*fade))
   middle(o.text,at+Vector2(0,2),size,Color(INK,fade),true)
   middle(o.text,at,size,Color(AQUA,fade),true)
-
-func damage_number(hit:Dictionary,origin:Vector2,q:float,direction:float,hurt:bool,heavy:bool)->void:
- var size:int=34 if heavy else (29 if hurt else 26)
- var ink:Color=Color("ff908c") if hurt else (GOLD if heavy else WHITE)
- if hit.get("timed",false): ink=CombatFX.ICE
- var alpha:float=1.0-smoothstep(0.65,1.0,q)
- var impact:float=1.0-smoothstep(0.0,0.28,q)
- var zoom:float=1.0+impact*(0.24 if heavy else 0.13)
- var drift:float=1.0-pow(1.0-q,3.0)
- var lane:float=hit.lane
- var center:Vector2=origin+Vector2(direction*(.88+.48*drift+.31*lane),-.48-.52*drift-.22*q+.53*lane)*u
- var width:float=serif.get_string_size(hit.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
- var margin:float=width*zoom*0.5+10.0
- center.x=clampf(center.x,margin,1600.0-margin)
- center.y=clampf(center.y,30.0,870.0)
- var baseline:=Vector2(-width*0.5,(serif.get_ascent(size)-serif.get_descent(size))*0.5)
- draw_set_transform(center,0.0,Vector2.ONE*zoom)
- draw_string_outline(serif,baseline,hit.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size,4,Color(INK,0.88*alpha))
- draw_string(serif,baseline,hit.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(ink,alpha))
- draw_set_transform(Vector2.ZERO)
 
 func healing_light(p:Vector2,q:float)->void:
  var pulse_alpha:float=sin(q*PI)
@@ -2178,6 +2180,7 @@ func world_plan()->void:
  middle("A T L A S    /    V I G I L I A",Vector2(800,52),14,UI_ACCENT)
  atlas_caption(region.name,Vector2(800,111),49,PEARL)
  txt("× %.1f"%a.zoom,Vector2(80,84),16,SILVER)
+ txt(tr(Game.CLIMATES[climate()]),Vector2(1260,52),16,UI_ACCENT,HORIZONTAL_ALIGNMENT_RIGHT,260)
  txt("M  /  Esc     Cerrar",Vector2(1260,84),16,SILVER,2,260)
  for area:Array in region.areas:
   var left:=maxf(plan.position.x,a.screen_x(area[0]))

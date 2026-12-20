@@ -22,12 +22,15 @@ func _init()->void:
    for id:int in range(Game.CREATURES.size()):
     pursuit(id,facing)
     repertoire(id,facing)
+    rear_turn(id,facing)
    bull(facing)
+   roll_past_bull(facing)
    for id:int in [15,16,17]: fencing(id,facing)
    for move:int in [Move.BOLT,Move.WAVE]: flight(move,facing)
    area_and_bait(facing)
   print("PASS Repertorios, fintas, desvíos enemigos, áreas y proyectiles a %d Hz"%hz)
   print("PASS Persecución, vuelo y prioridad del toro a %d Hz"%hz)
+  print("PASS Giro tras el contacto, memoria y aturdimiento a %d Hz"%hz)
  pressure()
  decisions()
  game.free()
@@ -68,12 +71,16 @@ func pursuit(id:int,facing:int)->void:
   lift=maxf(lift,foe.lift)
  assert(crossed and peak>.5 and foe.step==1,"Persecución %d"%id)
  assert((lift>.04)==(id in Game.Gait.GLIDE))
- if id in Game.Gait.GLIDE: assert(not foe.has("footfall"))
+ if id in Game.Gait.GLIDE: assert(not foe.has("footfalls"))
  if Tactics.STYLE[id] not in [Tactics.Style.CAST,Tactics.Style.HYBRID]:
   assert(not Tactics.ranged(foe.move))
  if id==10: assert(foe.move==Move.RUSH and foe.plant>0.)
+ var launch:float=foe.flight
  for tick:int in range(ceili(1.7/dt)):
   game.update_enemy(foe,dt)
+  if id in [6,8,20,22]: assert(foe.lift==0.,"Levitación inesperada %d"%id)
+  if foe.move==Move.DIVE and foe.clock<.49:
+   assert(foe.lift>=launch-.001,"Pérdida de altura antes del picado %d"%id)
   if foe.spent: break
  assert(foe.spent and warnings==1,"Impacto tras carrera %d"%id)
  assert(absf(game.x-foe.x)>=Game.body_gap(foe.kind)-.001)
@@ -140,6 +147,7 @@ func repertoire(id:int,facing:int)->void:
   start(id,move,facing,3.8 if Tactics.projectile(move) else 1.52)
   for tick:int in range(ceili(2.5/dt)):
    game.update_enemy(foe,dt)
+   if id in [20,22]: assert(foe.lift==0.,"Reptil en el aire %d, ataque %d"%[id,move])
    if foe.spent: break
    assert(game.life==100)
   var power:int=Game.ENEMY_POWER[foe.kind]
@@ -234,7 +242,11 @@ func flight(move:int,facing:int)->void:
   game.panel=""
   match scenario:
    0: game.y=Tactics.SHAPE[move].y+.02
-   1: game.x=foe.x-facing*1.52
+   1:
+    game.x=foe.x-facing*1.52
+    game.update_enemy(foe,dt)
+    assert(foe.side==-facing and Tactics.shot_direction(foe)==facing)
+    assert((Tactics.shot_x(foe,.7)-foe.origin)*facing>0.)
    2:
     game.next_rival(true)
     assert(game.foes[0].clock==0. and game.foes[0].history.is_empty())
@@ -265,6 +277,66 @@ func flight(move:int,facing:int)->void:
  game.update_enemy(foe,dt)
  assert(game.life==100 and not foe.spent)
 
+func roll_past_bull(facing:int)->void:
+ # Con una rodada temprana cruza durante la preparación. El toro
+ # corrige la embestida, sin rearmar ni duplicar el aviso.
+ start(10,Move.RUSH,facing,3.1)
+ for tick:int in range(ceili(1.3/dt)):
+  if game.stamina==Game.STAMINA_MAX and foe.wind*(1.-foe.clock/Game.CLAW_START)<.34:
+   game.dodge_roll()
+  game._physics_process(dt)
+  if foe.spent: break
+ assert(foe.step==1 and foe.side==-facing and foe.spent)
+ assert(warnings==1 and game.life==100-Game.ENEMY_POWER[foe.kind])
+ # Una rodada tardía aún permite superar el impacto y desviar la respuesta.
+ start(10,Move.RUSH,facing,3.1)
+ var rolled:=false
+ for tick:int in range(ceili(2.5/dt)):
+  if not rolled and foe.wind*(1.-foe.clock/Game.CLAW_START)<.157:
+   game.dodge_roll()
+   rolled=true
+  game._physics_process(dt)
+  if foe.step>1: break
+ assert(rolled and game.life==100 and foe.step==2)
+ assert(foe.side==-facing and foe.read.rear>0.)
+ assert(foe.move in [Move.SWEEP,Move.REAP] and warnings==1)
+ # El contragolpe conserva su aviso y se puede desviar de frente.
+ game.side=facing
+ for tick:int in range(ceili(1.5/dt)):
+  if foe.wind*(1.-foe.clock/Game.CLAW_START)<.06: game.request_parry()
+  game._physics_process(dt)
+  if foe.dazed>0.: break
+ assert(warnings==2 and game.life==100 and foe.dazed>0.)
+
+func rear_turn(id:int,facing:int)->void:
+ start(id,Tactics.PRIMARY[id],facing)
+ foe.clock=Game.CLAW_START-.01
+ game.x=foe.x-facing*1.52
+ var mark:float=foe.mark
+ var read:Tactics.Read=foe.read
+ game.update_enemy(foe,dt)
+ assert(foe.side==-facing and read.crosses==1.)
+ if Tactics.marked(foe.move): assert(foe.mark==mark)
+ else: assert(foe.mark==game.x)
+ while foe.clock<Game.CLAW_END: game.update_enemy(foe,dt)
+ if not Tactics.marked(foe.move): assert(foe.spent and game.life<100)
+ var duration:float=read.turn_time(id,foe.move)
+ while foe.clock>0.: game.update_enemy(foe,dt)
+ assert(read.settle>0. and read.crossed)
+ # Un cruce por segunda vez acelera el giro. El vaivén sobre el eje
+ # central no cuenta como una nueva maniobra.
+ game.x=foe.x+facing*1.52
+ game.update_enemy(foe,dt)
+ assert(foe.side==facing and read.crosses>1.5)
+ assert(read.turn_time(id,foe.move)<duration)
+ var count:float=read.crosses
+ for i:int in range(12): read.observe(.09 if i%2 else -.09,0.,0.,dt)
+ assert(read.crosses<=count)
+ Game.Duel.expose(foe,Game.STUN_TIME)
+ game.x=foe.x-facing*1.52
+ game.update_enemy(foe,dt)
+ assert(foe.side==facing and read.settle==0. and read.rear==0.)
+
 func area_and_bait(facing:int)->void:
  start(9,Move.QUAKE,facing)
  assert(foe.wind>1.)
@@ -279,5 +351,7 @@ func area_and_bait(facing:int)->void:
   assert(warnings==0 and game.life==100)
  assert((at-foe.x)*facing>.3)
  game.x=foe.x-facing*1.52
- for tick:int in range(ceili(1./dt)): game.update_enemy(foe,dt)
- assert(foe.side==facing and game.life==100 and warnings==1)
+ for tick:int in range(ceili(1./dt)):
+  game.update_enemy(foe,dt)
+  assert(foe.side==-facing)
+ assert(game.life<100 and warnings==1)

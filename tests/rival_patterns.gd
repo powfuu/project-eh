@@ -76,8 +76,8 @@ func _init()->void:
  assert(knight.clock==0. and knight.stun==Game.STUN_TIME and game.life==100)
  knight.stun=0.
  game.timers.clear()
- game.timers.inv=.26
- game.timers.dash=.5
+ game.timers.inv=Game.ROLL_INVULNERABILITY
+ game.timers.dash=Game.ROLL_SECONDS
  Tactics.begin(knight,15,Tactics.Move.THRUST,game.x,1.4)
  knight.clock=Game.CLAW_START
  game.update_enemy(knight,1./60.)

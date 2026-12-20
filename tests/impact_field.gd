@@ -27,6 +27,8 @@ func attack(id:int,move:int,side:int,dt:float)->void:
   if e.spent: break
   if e.clock<Game.CLAW_START: assert(field.traces.is_empty())
  assert(e.spent)
+ var feedback:Dictionary=game.fx.back()
+ assert(feedback.kind==Game.Feedback.HURT and feedback.text.is_empty())
  var count:=2 if move==M.WAVE else 1
  assert(field.traces.size()==count)
  var hit:Field.Trace=field.traces.back()

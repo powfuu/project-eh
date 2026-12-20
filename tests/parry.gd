@@ -56,13 +56,13 @@ func advance(seconds:float)->void:
  for i:int in range(ceili(seconds/dt)): g._physics_process(dt)
 
 func boundaries(id:int,move:int,facing:int)->void:
- for lead:float in [.001,.066,.067,.068,.149,.150,.151]:
+ for lead:float in [.001,.066,.067,.068,.149,.150,.151,.169,.170,.171]:
   reset(facing)
   var e:Dictionary=incoming(id,move,lead)
   g.request_parry()
   advance(lead+dt)
   assert(e.spent)
-  if lead>.150:
+  if lead>.170:
    assert(g.life<100 and not g.guarding and g.remaining("counter")==0.)
    assert(cues.count(&"hurt")==1 and e.stun==0.)
    continue
@@ -127,7 +127,7 @@ func controls()->void:
   advance(.5)
   assert(g.remaining("parry")==Game.PARRY_WINDOW)
   g.panel=""
-  advance(.17)
+  advance(.19)
   assert(not g.guarding and g.parrying())
   advance(.15)
   assert(g.action_ready() and g.remaining("parry_cd")>0.)

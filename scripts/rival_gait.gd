@@ -5,7 +5,7 @@ extends RefCounted
 const STEP:Array[Vector4]=[
  Vector4(.37,.073,.47,.03),Vector4(.32,.048,.42,.09),Vector4(.47,.055,.56,-.11),
  Vector4(.49,.087,.48,-.06),Vector4(.56,.074,.37,.11),Vector4(.52,.095,.34,.15),
- Vector4(.64,.016,.68,.01),Vector4(.57,.033,.60,-.04),Vector4(.58,.019,.72,.07),
+ Vector4(.54,.058,.57,.01),Vector4(.57,.033,.60,-.04),Vector4(.54,.049,.61,.07),
  Vector4(.47,.071,.59,.06),Vector4(.56,.083,.54,-.07),Vector4(.51,.058,.63,.17),
  Vector4(.53,.079,.45,.05),Vector4(.55,.062,.64,-.09),Vector4(.57,.104,.41,.07),
  Vector4(.48,.068,.55,.0),Vector4(.46,.081,.40,-.12),Vector4(.49,.046,.61,.12),
@@ -16,7 +16,7 @@ const STEP:Array[Vector4]=[
 const SWAY:Array[Vector4]=[
  Vector4(.091,.027,.154,.024),Vector4(.115,.023,.13,.029),Vector4(.021,.017,.07,.012),
  Vector4(.082,.036,.19,.021),Vector4(.102,.039,.127,.032),Vector4(.038,.048,.168,.026),
- Vector4(.013,.005,.034,.007),Vector4(.035,.011,.061,.013),Vector4(.062,.009,.128,.021),
+ Vector4(.029,.017,.068,.011),Vector4(.035,.011,.061,.013),Vector4(.062,.009,.128,.021),
  Vector4(.041,.032,.066,.013),Vector4(.078,.042,.083,.022),Vector4(.054,.029,.127,.025),
  Vector4(.081,.031,.18,.019),Vector4(.052,.037,.139,.017),Vector4(.037,.045,.147,.024),
  Vector4(.023,.017,.051,.011),Vector4(.065,.033,.08,.019),Vector4(.031,.024,.094,.017),
@@ -24,8 +24,11 @@ const SWAY:Array[Vector4]=[
  Vector4(.009,.021,.044,.008),Vector4(.084,.035,.194,.022),Vector4(.014,.012,.057,.01)]
 const BREATH:=[.68,.78,.39,.61,.73,.57,.28,.34,.46,.37,.48,.42,
  .52,.285,.59,.35,.55,.38,.43,.32,.36,.30,.51,.26]
-const GLIDE:=[5,6,8,16,19]
-const FLIGHT:={5:.43,6:.16,8:.12,16:.32,19:.47}
+const GLIDE:=[5,19,23]
+const FLIGHT:={5:.43,19:.47,23:.21}
+const WINGED:=[5,19]
+# Frecuencia de la batida o del vaivén del manto. No depende de la marcha.
+const HOVER:={5:2.24,19:1.27,23:.82}
 const SHORT_STEP:=[6,7,8,19,20,23]
 
 static func hips(id:int,a:float)->Vector4:
@@ -100,12 +103,18 @@ static func gesture(id:int,phase:float)->Vector4:
 # La velocidad se conserva en coordenadas del mundo. En un cruce hay
 # que frenar antes de salir hacia el otro lado. El retroceso es más corto.
 static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float)->float:
- var sprint:float=smoothstep(.22,1.93,space)
+ var sprint:float=smoothstep(.37,2.95,space)
  var speed:float=lerpf(minf(walk,top),top,sprint)
- if space<0.: speed=minf(top,walk*1.38)
- var target:float=signf(space)*e.side*minf(speed,absf(space)*10.)
- var accel:float=top/(.055+.16*STEP[id].z)
- if absf(target)<absf(e.velocity) or target*e.velocity<0.: accel*=1.8
+ if space<0.: speed=minf(top,walk*1.12)
+ var target:float=signf(space)*e.side*minf(speed,absf(space)*7.)
+ # El primer apoyo carga el peso. Alcanzar el galope exige espacio y
+ # tiempo incluso si el objetivo acaba de entrar en la zona de duelo.
+ var inertia:float=STEP[id].z
+ var accel:float=top/(.32+.63*inertia)
+ if top<=walk: accel=top/(.14+.23*inertia)
+ if absf(target)<absf(e.velocity) or target*e.velocity<0.:
+  accel=maxf(top,absf(e.velocity))/(.105+.14*inertia)
+  if e.velocity*target<0.: target=0.
  e.velocity=move_toward(e.velocity,target,accel*dt)
  var dx:float=e.velocity*dt
  if dx*space*e.side>0. and absf(dx)>absf(space):
@@ -113,48 +122,77 @@ static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float
   return space*e.side
  return dx
 
-static func fly(e:Dictionary,id:int,distance:float,speed:float,dt:float)->void:
+static func fly(e:Dictionary,id:int,distance:float,speed:float,dt:float,diving:bool)->void:
  if id not in GLIDE or e.stun>0.:
   e.flight=0.
+  if id in GLIDE: e.climb=0.
   return
- var cruise:float=smoothstep(.18,1.38,distance/(speed*maxf(dt,.00001))) if e.clock<=0. else 0.
- var height:float=FLIGHT[id]*cruise
- e.flight=lerpf(e.flight,height,1.-exp(-dt*(9. if height>e.flight else 16.)))
- if e.flight<.001: e.flight=0.
+ var cruise:float=smoothstep(.02,1.46,distance/(speed*maxf(dt,.00001))) if e.clock<=0. else 0.
+ if diving:
+  # El picado parte de la altura actual. Al subir por el arco de ataque,
+  # sustituye la sustentación de las alas sin pasar de nuevo por el suelo.
+  e.climb=minf(e.climb,1.-clampf((e.clock-.22)/.27,0.,1.))
+ else:
+  e.climb=move_toward(e.climb,cruise,dt/(.43 if cruise>e.climb else .32))
+ e.flight=FLIGHT[id]*smoothstep(0.,1.,e.climb)
 
 static func stride(id:int,run:float)->Vector4:
  var step:Vector4=STEP[id]
- step.x*=1.+.42*run
  if id in GLIDE:
   step.y*=.28
  else:
-  step.y*=1.+.34*run
-  step.z-=.105*run
+  # Dos apoyos por ciclo. En carrera se alarga primero la zancada,
+  # evitando compensar toda la velocidad con la frecuencia de los pies.
+  step.x=maxf(.52,step.x)+.31*run
+  if id in [0,1,4]: step.x+=.073+.115*run
+  step.y*=.89+.72*run
+  step.z=lerpf(roundf(clampf(step.z,.54,.60)*48.)/48.,.50,run)
  return step
 
 static func advance(e:Dictionary,id:int,walking:float,speed:float,height:float,dt:float)->void:
  var ratio:float=absf(walking)/(maxf(dt,.00001)*speed)
- e.run=move_toward(e.run,smoothstep(1.,1.68,ratio),dt*7.5)
+ var previous:=stride(id,e.run)
+ e.run=move_toward(e.run,smoothstep(.97,1.90,ratio),dt*5.2)
  var stride_speed:float=clampf(walking/(maxf(dt,.00001)*speed),-1.,1.)
- var drive:float=smoothstep(.015,.53,absf(stride_speed))
+ var drive:float=smoothstep(.01,.37,absf(stride_speed))
  var step:Vector4=stride(id,e.run)
  var support:float=step.z
- e.motion=move_toward(e.motion,drive,dt/(.078+.14*support if drive>e.motion else .095+.24*support))
+ e.motion=move_toward(e.motion,drive,dt/(.087+.088*support if drive>e.motion else .095+.24*support))
  e.drive=move_toward(e.drive,signf(stride_speed)*drive,dt*6.8)
  var before:float=e.stride/TAU
  var after:float=before+walking/(height*step.x)
  e.stride=fposmod(after,1.)*TAU
  if id in GLIDE: return
- var mark:Vector4=e.get("footfall",Vector4.ZERO)
- if mark.w>0.:
-  mark.y+=dt
-  if mark.y>.36: mark.w=0.
-  e.footfall=mark
+ if e.motion==0. and absf(walking)<.00001:
+  # Volver a la fase con ambas suelas abiertas sólo con el dibujo en reposo.
+  e.stride=0.
+ # Al acelerar cambia la longitud del paso. Conservar la planta en
+ # coordenadas del mundo hasta despegar, incluso al frenar o retroceder.
+ var lock:Vector2=e.get("foot_lock",Vector2.ZERO)
+ for i:int in range(2):
+  var offset:float=.5 if i==0 else 0.
+  var p:float=fposmod(before+offset,1.)
+  var q:float=fposmod(after+offset,1.)
+  if e.motion<.001 or absf(q-p)>.5:
+   lock[i]=0.
+  elif p<=previous.z and q<=support:
+   lock[i]+=(previous.z*.5-p)*previous.x-walking/height-(support*.5-q)*step.x
+  else:
+   lock[i]=move_toward(lock[i],0.,absf(walking)/height)
+ e.foot_lock=lock
+ # El polvo del apoyo anterior sigue en el mundo al invertir la marcha.
+ var marks:PackedVector4Array=e.get("footfalls",PackedVector4Array())
+ for j:int in range(marks.size()-1,-1,-1):
+  marks[j].y+=dt
+  if marks[j].y>=.36: marks.remove_at(j)
+ if e.has("footfalls"): e.footfalls=marks
  if absf(walking)<.00001 or e.motion<.28: return
  # En marcha atrás el pie toca el suelo por el extremo opuesto del arco.
  var edge:float=0. if walking>0. else support
  if floori((before-edge)*2.)==floori((after-edge)*2.): return
  var leg:float=1. if roundi((after-edge)*2.)%2==0 else -1.
- var reach:float=minf(.194+.044*e.run,step.x*support)*.5*(1.+step.w*leg)
- var sole:float=.115*leg+signf(walking)*reach*e.motion*(.58 if id in SHORT_STEP else 1.)
- e.footfall=Vector4(e.x+sole*height*e.side,0.,signf(walking)*e.side,e.motion)
+ var reach:float=step.x*support*.5
+ var sole:float=.018*leg+signf(walking)*reach-absf(after-edge-roundf((after-edge)*2.)*.5)*step.x*signf(walking)
+ if marks.size()>=4: marks.remove_at(0)
+ marks.append(Vector4(e.x+sole*height*e.side,0.,signf(walking)*e.side,e.motion))
+ e.footfalls=marks

@@ -62,7 +62,7 @@ static func fence(canvas:Node2D,e:Dictionary,p:Vector2,unit:float)->void:
 static func projectile(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,hit:float,ink:Color)->void:
  if e.spent: return
  var wave:bool=e.move==Move.WAVE
- var axis:Vector2=Vector2.RIGHT*e.side*u
+ var axis:Vector2=Vector2.RIGHT*Tactics.shot_direction(e)*u
  var y:float=-.22 if wave else -1.08
  var at:Vector2=p+Vector2((Tactics.shot_x(e,hit)-e.x) if wind>=1. else e.side*Tactics.SHOT_START,y)*u
  var glow:float=smoothstep(.04,.77,wind)
@@ -192,6 +192,25 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
  slash(canvas,from,Vector2(dir*radius,vertical),progress,unit*(.084 if claws else .186),ink,3 if claws else 1)
 
 const Motion=preload("res://scripts/rival_motion.gd")
+
+# La estela nace al bajar el ala y pierde velocidad al alejarse. La fase
+# y el sentido vienen de la misma batida que mueve las plumas.
+static func draft(c:Node2D,shoulder:Vector2,h:float,id:int,m:Motion,flight:float)->void:
+ var intensity:float=flight*(1.-m.intensity)
+ if intensity<.02: return
+ var mantle:bool=id==23
+ var span:float=.62 if id==5 else (.46 if mantle else .51)
+ var tint:Color=MARK[id].lerp(IVORY,.23)
+ for i:int in range(7):
+  var delay:float=.117*i if mantle else .039*i
+  var t:float=fposmod(m.air_phase-.16-delay,1.)
+  var age:float=t*t
+  var opacity:float=sin(PI*t)*intensity
+  var drift:float=span+.19*sin(i*3.1+1.)+.46*t-.14*age
+  var lift:float=.07*i+.12*sin(2.*i+4.*t)+(.19 if mantle else .41)*t
+  var point:=shoulder+Vector2(-drift*m.facing,lift)*h
+  var speed:=Vector2(-m.facing*(.46-.28*t),.48*cos(2.*i+4.*t)+(.19 if mantle else .41))
+  Impact.mote(c,point,speed*h*(.027+.071*(1.-t)),.004*h,tint,opacity*.69)
 
 static func stagger(c:Node2D,foot:Vector2,brow:Vector2,u:float,m:Motion,ink:Color,open:bool)->void:
  var dust:float=m.landing

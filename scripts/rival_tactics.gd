@@ -87,6 +87,78 @@ const SHOT_START:=.58
 const SHOT_RADIUS:=.16
 const BAIT_TIME:=.44
 
+const CHARGED:=[Move.CRUSH,Move.QUAKE]
+# Memoria por rival. Sólo se observan posiciones y acciones ya visibles.
+# La distancia al jugador se filtra en el tiempo de simulación.
+class Read:
+ var shot_side:=0.
+ var away:=0.
+ var aim:=0.
+ var side:=0.
+ var rear:=0.
+ var crosses:=0.
+ var follow:=0.
+ var settle:=0.
+ var duration:=0.
+ var turn_cd:=0.
+ var crossed:=false
+
+ func reset_contact(dt:float,stunned:bool)->void:
+  rear=0.
+  side=0.
+  settle=0. if stunned else maxf(0.,settle-dt)
+  crosses=maxf(0.,crosses-dt*.105) if stunned else 0.
+  crossed=false
+  turn_cd=0.
+  away=0.
+  aim=0.
+
+ func turn_time(id:int,move:int)->float:
+  var heavy:bool=STYLE[id]==Style.HEAVY or move in CHARGED
+  return maxf(.18,.20+.20*TEMPO[id].y-.038*crosses)+(.09 if heavy else 0.)
+
+ func observe(delta:float,height:float,player_dx:float,dt:float)->void:
+  rear=maxf(0.,rear-dt)
+  turn_cd=maxf(0.,turn_cd-dt)
+  crosses=maxf(0.,crosses-dt*.105)
+  settle=maxf(0.,settle-dt)
+  var current:float=signf(delta)
+  if absf(delta)>.09:
+   if side!=0. and current!=side and turn_cd<=0.:
+    rear=.96
+    crosses=minf(3.,crosses+1.)
+    turn_cd=.28
+   side=current
+  var rate:float=clampf(player_dx*side/(maxf(dt,.00001)*3.2),-1.,1.)
+  away=lerpf(away,rate,1.-exp(-dt*5.2))
+  aim=lerpf(aim,clampf(height/maxf(1.2,absf(delta)),0.,1.),1.-exp(-dt*12.))
+
+ func release(id:int,e:Dictionary)->void:
+  var missed:bool=not e.spent or e.evaded
+  var press:bool=id in CHAINS and not missed and e.step%2==1
+  follow=.72 if press else (.34 if away>.24 else -.28)
+  if STYLE[id]==Style.CAST: follow=.46 if e.volley>=2 else -.65
+  if missed: follow=-.86
+  if crossed or rear>0.: follow=.64
+  duration=.24+.075*TEMPO[id].y
+  if missed: duration+=.12
+  if e.move in CHARGED or STYLE[id]==Style.HEAVY: duration+=.07
+  if press: duration*=.66
+  if crossed: duration=.13+.067*TEMPO[id].y
+  settle=duration
+
+ func response(move:int,distance:float)->float:
+  var score:=0.
+  if rear>0. and distance<2.6:
+   if move in [Move.REAP,Move.SWEEP,Move.LOW,Move.CUT]: score+=3.8
+   if move in CHARGED or move in [Move.BOLT,Move.WAVE,Move.SIGIL,Move.ERUPTION]: score-=3.
+  if crosses>1.15:
+   if move in [Move.REAP,Move.FEINT,Move.QUAKE]: score+=2.8
+   if move==Move.RUSH: score-=1.4
+  if away>.28 and (move==Move.THRUST or move==Move.POUNCE or move==Move.DIVE): score+=1.8
+  if away<-.32 and move in [Move.LOW,Move.RISE,Move.SWEEP]: score+=1.6
+  return score
+
 static func skirmisher(id:int)->bool:
  return id in RETREAT
 
@@ -137,7 +209,7 @@ static func projectile(move:int)->bool:
  return move==Move.BOLT or move==Move.WAVE
 
 static func charged(move:int)->bool:
- return move==Move.CRUSH or move==Move.QUAKE
+ return move in CHARGED
 
 static func can_fence(e:Dictionary,distance:float)->bool:
  return e.kind==5 and e.fence_cd<=0. and distance<2.48 and not e.retort and (
@@ -167,8 +239,7 @@ static func reach(move:int)->float:
  var shape:Vector4=SHAPE[move]
  return 4.65 if marked(move) else shape.x+shape.w
 
-# Solo se decide con el rival libre. Una vez iniciado el gesto no se corrige
-# ni el blanco en el suelo ni la dirección, aunque el jugador cruce por detrás.
+# La técnica se decide una vez. La orientación sigue al jugador durante el gesto.
 static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool=false,drift:float=0.,blocked:bool=false)->int:
  var preferred:int=signature(id,e,distance,healing)
  if e.retort: return Move.THRUST if e.kind==5 else preferred
@@ -184,6 +255,7 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
  var spells:bool=can_cast(id,e,healing)
  var chase:bool=distance>PROFILE[id].y and not blocked
  var extra:Array=EXTRA[id]
+ var read:Read=e.read
  for index:int in range(extra.size()+2):
   var move:int=extra[index-2] if index>=2 else (PRIMARY[id] if index==0 else SECONDARY[id])
   if distance>reach(move) or (projectile(move) and distance<2.25): continue
@@ -195,7 +267,7 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
    if closing(e.move) and e.step>0: continue
    if STYLE[id]==Style.CAST and e.volley>=2: continue
   var age:int=e.step-e.history.get(move,0)
-  var score:float=minf(age,12)*.7+affinity(id,move,distance)
+  var score:float=minf(age,12)*.7+affinity(id,move,distance)+read.response(move,distance)
   if move==preferred: score+=1.35
   if e.step>0 and move==e.move: score-=5.
   if airborne:
@@ -216,6 +288,11 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
  return best
 
 static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
+ var read:Read=e.read
+ if read.side==0.: read.side=signf(target-e.x)
+ read.crossed=false
+ read.shot_side=0.
+ read.settle=0.
  var timing:Vector4=TEMPO[id]
  var alternate:bool=move==SECONDARY[id]
  var enraged:bool=id>=18 and e.hp*2<=e.max
@@ -248,18 +325,24 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
    e.wind=clampf(timing.y,.53,.85)
    e.active=(SHAPE[move].x-SHOT_START)/(7.8 if move==Move.BOLT else 5.65)
  e.evaded=false
+ # Un giro anticipado desemboca en una respuesta legible. Conservar
+ # siempre el aviso, el alcance y las ventanas activas del golpe.
+ if read.rear>0. and move in [Move.REAP,Move.SWEEP,Move.LOW,Move.CUT]:
+  e.wind=maxf(.37,e.wind*(.91-.045*read.crosses))
  e.mark=target
  e.origin=e.x
  e.lunge=clampf(absf(target-e.x)-gap,0.,SHAPE[move].w)
- # Absorber la carrera en el primer apoyo sin añadir alcance ni cambiar
- # la dirección de un ataque ya anunciado.
+ # Absorber la carrera en el primer apoyo sin añadir alcance.
  e.plant=minf(e.lunge*.36,maxf(0.,e.velocity*e.side)*e.wind*.11) if move!=Move.FEINT else 0.
  e.clock=.001
  e.spent=false
  e.cool=0.
 
+static func shot_direction(e:Dictionary)->float:
+ return e.read.shot_side if e.read.shot_side!=0. else e.side
+
 static func shot_x(e:Dictionary,progress:float)->float:
- return e.origin+e.side*lerpf(SHOT_START,SHAPE[e.move].x,clampf(progress,0.,1.))
+ return e.origin+shot_direction(e)*lerpf(SHOT_START,SHAPE[e.move].x,clampf(progress,0.,1.))
 
 # Solo cuenta el tramo del paso físico en que el proyectil estaba en vuelo.
 # Se barren ambos cuerpos para que una rodada rápida no atraviese el frente.

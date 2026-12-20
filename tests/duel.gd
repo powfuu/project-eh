@@ -22,6 +22,7 @@ func _init()->void:
  for hz:int in [30,60,120]:
   dt=1./hz
   for facing:int in [-1,1]:
+   locked_movement(facing)
    for id:int in range(Game.CREATURES.size()):
     duel(id,facing)
     parry_at(.033)
@@ -60,6 +61,30 @@ func duel(id:int=15,facing:int=-1)->void:
 
 func tick(count:int=1)->void:
  for i:int in range(count): g._physics_process(dt)
+
+func locked_movement(facing:int)->void:
+ duel(15,facing)
+ foe.stun=2.
+ g.auto_move=-facing
+ Input.action_press(Game.TOGGLE_GAIT)
+ tick(ceili(.2/dt))
+ var before:float=g.x
+ tick()
+ assert(is_same(g.focus_enemy,foe) and g.side==facing)
+ assert(is_equal_approx(g.x,before-facing*Game.WALK_SPEED*g.travel_factor()*dt))
+ assert(g.run_blend==0. and g.stamina==Game.STAMINA_MAX)
+ g.toggle_target()
+ tick(ceili(.2/dt))
+ assert(g.run_blend==1. and g.stamina<Game.STAMINA_MAX)
+ g.toggle_target()
+ var stamina:float=g.stamina
+ tick()
+ assert(g.run_blend==0. and g.stamina==stamina)
+ g.auto_move=facing
+ tick(ceili(.2/dt))
+ assert(g.run_blend==1. and g.stamina<stamina)
+ Input.action_release(Game.TOGGLE_GAIT)
+ g.auto_move=0
 
 func parry_at(seconds:float)->void:
  for i:int in range(200):
@@ -155,6 +180,21 @@ func responses()->void:
  assert(g.side==1 and g.duel.cut==Duel.Cut.ECLIPSE and foe.hp==27)
 
 func defenses()->void:
+ duel()
+ foe.clock=.12
+ g.attack(false)
+ g.resolve_cut(foe,g.x-foe.x)
+ assert(foe.clock==.12 and foe.stun==0. and foe.guard>0.)
+ for age:float in [.14,.22]:
+  duel()
+  tick()
+  g.dodge_roll()
+  g.timers.dash=Game.ROLL_SECONDS-age
+  g.timers.inv=maxf(0.,Game.ROLL_INVULNERABILITY-age)
+  foe.clock=Game.CLAW_START
+  g.update_enemy(foe,dt)
+  assert(foe.evaded==(age<.2) and g.remaining("perfect")==0.)
+  assert((g.life<100)==(age>.2))
  duel()
  foe.cool=4.
  contact(false)

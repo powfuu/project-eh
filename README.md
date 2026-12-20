@@ -31,7 +31,7 @@ El refugio conserva el perfil y el equipo de la partida anterior. Guarda los cam
 
 **Lee la defensa.** La barra roja indica la vida del enemigo. Llena la dorada para romper su postura. Cuando se vuelva turquesa, el siguiente golpe será crítico. A partir del rango A, algunos rivales levantan una defensa azul tras dos cortes seguidos. Rómpela con K o con un tercer golpe a ritmo. Un golpe ligero fuera de ritmo rebota y provoca una respuesta rápida.
 
-**Desvía de frente.** En tierra, mira al atacante y pulsa F en los 150 ms anteriores al contacto. Gastas 22 de energía, o 16 con escudo. Al acertar recuperas 12 y el rival queda expuesto durante 1,30 s. En los últimos 67 ms, el desvío es perfecto, recuperas el coste completo y la apertura dura 1,50 s.
+**Desvía de frente.** En tierra, mira al atacante y pulsa F en los 170 ms anteriores al contacto. Gastas 22 de energía, o 16 con escudo. Al acertar recuperas 12 y el rival queda expuesto durante 1,30 s. En los últimos 67 ms, el desvío es perfecto, recuperas el coste completo y la apertura dura 1,50 s.
 
 **Elige la respuesta.** Durante la pausa del choque puedes pulsar J para iniciar otra cadena con Réplica, K para lanzar Eclipse o F para preparar el siguiente desvío. Los primeros 100 ms de combate tras el choque cubren otros golpes frontales sin repetir la recompensa. Los ataques por la espalda siguen siendo peligrosos. Un desvío perfecto potencia Réplica y añade un segundo corte a Eclipse. También puedes usar ambas respuestas tras una esquiva perfecta.
 
@@ -41,7 +41,9 @@ El refugio conserva el perfil y el equipo de la partida anterior. Guarda los cam
 
 ## Estilos de combate de los rivales
 
-Cada rival elige la distancia a la que quiere pelear. El Toro del bronce acelera, embiste y busca el martillazo en corto. Puede castigar una cura con una onda, pero entre dos ondas necesita iniciar cuatro ataques físicos. Si esquivas la embestida, intentará volver a entrar a pie.
+Cada rival elige la distancia a la que quiere pelear. El Toro del bronce acelera, embiste y busca el martillazo en corto. Puede castigar una cura con una onda, pero entre dos ondas necesita iniciar cuatro ataques físicos.
+
+Si ruedas pronto hacia la espalda del toro, puede corregir la embestida y golpearte al salir de la rodada. Si esquivas justo al contacto, girará para responder con otro ataque. Mira hacia él y espera el segundo aviso para desviarlo. Cada rival recuerda los cruces recientes y puede anticiparse con barridos o fintas de su repertorio. Los proyectiles que ya están en vuelo mantienen su trayectoria y las áreas marcadas permanecen donde se anunciaron.
 
 El lobo encadena carreras y saltos. El murciélago bate las alas para entrar en picado. La Viuda, el Oráculo y el Pontífice buscan espacio para lanzar hasta dos hechizos seguidos antes de entrar en corto. El Draco alterna erupciones y ataques físicos, y puede repetir su primera erupción si falla.
 
@@ -51,7 +53,13 @@ En el patio, aléjate del enemigo con el personaje aún dentro de la zona de com
 
 Cada secuencia usa 48 poses articuladas sobre las ilustraciones del bestiario. El juego interpola entre ellas según el tiempo del ataque. En `scripts/rival_motion.gd` los índices 23 y 32 coinciden con el inicio y el fin de la fase activa. En los proyectiles esa fase representa el vuelo. Desvía cuando la punta te alcance.
 
-Al cambiar de postura, el rival conserva el impulso del torso y de la ropa. Los pies, la mirada y el agarre guían el cambio de dibujo con una sola silueta visible. En el patio puedes comparar la estocada del caballero desde la guardia con el hachazo del verdugo, que eleva el arma en dos tiempos. Para ver el giro de apoyo, rueda al otro lado del lobo durante su salto.
+El ataque y la recuperación comparten la postura final del golpe. Una secuencia de 48 poses devuelve el peso al apoyo, recoge la muñeca y deja oscilar la ropa mientras el rival recupera la guardia. Para ver el giro de apoyo, rueda al otro lado del lobo durante su salto.
+
+Los 21 rivales terrestres enlazan ciclos de marcha, trote y carrera de 48 poses. Conservan las mismas piernas en reposo y durante la marcha. La distancia recorrida determina la fase del paso. El pie de apoyo se queda en el suelo y la rodilla se flexiona sobre el tobillo. Los pliegues de las túnicas acompañan el paso. La Viuda, el Oráculo, el Cuervo y el Pontífice caminan. El Pontífice y el Draco se abalanzan a ras del suelo.
+
+El murciélago y el ángel baten las alas. Las puntas siguen al hombro con un desfase propio de cada especie. El Soberano levita y su manto se pliega al elevarse. El ciclo de 48 poses sigue el tiempo de juego para mantener el ritmo cuando el rival retrocede.
+
+En `scripts/rival_stride.gd`, `STANCE` elige la celda del propio enemigo donde se ve mejor la pierna. Las coordenadas de `LEGS` se expresan en porcentajes de esa celda. Los contornos del torso y las garras usan la celda de reposo, al igual que las alas y el manto de `scripts/rival_flight.gd`. Si cambia una ilustración, revisa los apoyos y el contorno del arma. La prueba `tests/rival_motion.gd` mide las articulaciones y reproduce la entrada, la salida y el regreso al patio con los 24 rivales.
 
 Las astillas doradas indican ruptura de postura y las turquesas acompañan al desvío. Mientras los destellos orbitan sobre el rival, aún puedes aprovechar la apertura. Al atacar o cuando se agota el tiempo, desaparecen.
 

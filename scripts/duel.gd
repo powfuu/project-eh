@@ -7,7 +7,7 @@ const POWER:=[2,2,3,4,4,6,2,5]
 const POSTURE:=[1.6,1.8,3.,4.6,3.8,5.6,1.6,4.]
 const REACH:=[1.98,2.06,2.22,2.36,2.18,2.46,2.2,2.5]
 const ADVANCE:=[.26,.32,.38,.43,.98,.46,2.55,2.55]
-const POISE:=[6.5,8.,9.5,11.,12.5,14.,16.,18.]
+const POISE:=[7.5,9.5,11.5,13.5,15.,17.,19.,22.]
 const BREAK_FLASH:=.36
 const BEAT:=.115
 const PRECISION:=.067
@@ -97,6 +97,7 @@ func advance(progress:float,dt:float,heavy:bool)->float:
 static func interrupt(e:Dictionary,seconds:float)->void:
  e.interrupted_lift=e.lift
  e.flight=0.
+ e.climb=0.
  e.velocity=0.
  e.stun=maxf(e.stun,seconds)
  e.clock=0.
@@ -117,7 +118,7 @@ static func expose(e:Dictionary,seconds:float)->void:
 
 static func pressure(e:Dictionary,amount:float)->bool:
  e.guard+=amount
- e.rest=1.05
+ e.rest=.9
  if e.guard<POISE[e.kind]: return false
  expose(e,OPEN_TIME)
  e.break_flash=BREAK_FLASH

@@ -2,6 +2,12 @@ extends RefCounted
 
 const Motion=preload("res://scripts/rival_motion.gd")
 const Cel=Motion.Cel
+const Stride=preload("res://scripts/rival_stride.gd")
+const Flight=preload("res://scripts/rival_flight.gd")
+const MeshLayer=preload("res://scripts/rival_mesh.gd")
+var stride:Stride
+var wing:Flight
+var long_robe:=false
 # Vértices locales en alturas del personaje. Origen entre las plantas.
 const ROWS:=21
 const COLS:=24
@@ -14,11 +20,11 @@ const SHIN:=.198
 # entre la coronilla y el suelo cambia al agacharse y no sirve como escala.
 # Filas de ARMED, seguidas del homúnculo. Columnas en orden de Cel.
 const ATLAS_SCALE:=[
- [1.,1.,.972,.947,.968,.959,.992],
- [1.,1.032,1.036,.961,.974,.938,.972],
- [1.,1.016,.913,.88,.969,.91,.968],
- [1.,.992,.932,.933,.946,.943,.955],
- [1.,1.,.951,.91,.96,.96,1.]]
+ [1.,1.,.972,.947,.968,.959,.992,1.029],
+ [1.,1.032,1.036,.961,.974,.938,.972,1.037],
+ [1.,1.016,.913,.88,.969,.91,.968,.963],
+ [1.,.992,.932,.933,.946,.943,.955,.989],
+ [1.,1.,.951,.91,.96,.96,1.,.943]]
 # En el bestiario las tres columnas son reposo, preparación y extensión.
 const FORM_SCALE:=[
  1.,.94,.95, 1.,.99,.951, 1.,1.,.935, 1.,.956,.917,
@@ -56,9 +62,11 @@ var rigid:=PackedFloat32Array()
 var weapon:=Vector2.ZERO
 var two_handed:=false
 var border:=PackedVector3Array()
-var normals:=PackedVector2Array()
-var rest_area:=0.
-var compliance:=0.
+var split:bool
+var stride_weights:=PackedVector4Array()
+var flying:bool
+var inv_cell:=Vector2.ZERO
+var residual:=PackedVector2Array()
 
 static func around(pivot:Vector2,angle:float,to:Vector2)->Transform2D:
  return Transform2D(angle,to-pivot.rotated(angle))
@@ -70,11 +78,17 @@ static func knee(hip:Vector2,ankle:Vector2)->Vector2:
  var bend:float=sqrt(maxf(0.,THIGH*THIGH-along*along))
  return hip+axis.normalized().rotated(-atan2(bend,along))*THIGH
 
-func _init(id:int,cel:int,tex:Texture2D,src:Rect2,pivot:Vector2,ref_height:float,sheet:int,index:int,mask:BitMap)->void:
+func _init(id:int,cel:int,tex:Texture2D,src:Rect2,pivot:Vector2,ref_height:float,sheet:int,index:int,mask:BitMap,limb:=Rect2())->void:
  source=tex
+ flying=id in Motion.Gait.GLIDE
+ long_robe=id in [6,7,8,20]
+ # Las celdas que se recortan en dos rectángulos deben compartir exactamente
+ # la misma transformación en la costura, incluso en la desintegración.
+ split=index<0 and ((sheet<0 and cel in [Cel.LOW,Cel.RECOIL]) or (sheet==0 and cel==Cel.LOW))
  if id in Motion.Gait.SHORT_STEP: stride_scale=.58
  var scale:float=FORM_SCALE[index] if index>=0 else ATLAS_SCALE[sheet if sheet>=0 else 4][cel]
  height=ref_height/scale
+ inv_cell=Vector2(COLS,ROWS)*height/src.size
  offset=-pivot/height
  var extended:bool=cel in [Cel.STRIKE,Cel.LOW]
  var shoulder_y:float=Motion.BODY[id].w
@@ -115,22 +129,22 @@ func _init(id:int,cel:int,tex:Texture2D,src:Rect2,pivot:Vector2,ref_height:float
     var k:int=points.size()-1
     indices.append_array(PackedInt32Array([k-COLS-2,k-COLS-1,k,k-COLS-2,k,k-1]))
  posed.resize(points.size())
+ residual.resize(points.size())
  register_pose(sheet,index,cel,src)
  bind_contour(mask,src)
+ if cel==Cel.REST and limb.has_area():
+  stride=Stride.new(id,src,pivot,height,tex,COLS,ROWS,limb,mask)
+ elif cel==Cel.REST and flying:
+  wing=Flight.new(id,src,pivot,height,tex,COLS,ROWS)
 
 # Integral de área sobre el contorno. Los lados comunes de dos celdas
 # ocupadas se cancelan. Sólo se guardan las aristas con cobertura distinta.
 func edge(a:int,b:int,coverage:float)->void:
  if coverage==0.: return
  border.append(Vector3(a,b,coverage))
- var normal:Vector2=(points[b]-points[a]).orthogonal()*coverage
- normals[a]+=normal
- normals[b]+=normal
- rest_area+=.5*points[a].cross(points[b])*coverage
 
 func bind_contour(mask:BitMap,src:Rect2)->void:
  const STRIDE:=COLS+1
- normals.resize(points.size())
  var fill:=PackedFloat32Array()
  fill.resize((ROWS+2)*(COLS+2))
  var cell:Vector2=src.size/Vector2(COLS,ROWS)
@@ -149,25 +163,6 @@ func bind_contour(mask:BitMap,src:Rect2)->void:
    var f:int=(y+1)*(COLS+2)+x+1
    if x<COLS: edge(k,k+1,fill[f]-fill[f-COLS-2])
    if y<ROWS: edge(k+STRIDE,k,fill[f]-fill[f-1])
- # Suavizar las normales una vez. Repartir la corrección por el cuerpo
- # sin ensanchar el casco, cambiar el largo del arma o levantar las suelas.
- for pass_index:int in range(3):
-  var old:PackedVector2Array=normals.duplicate()
-  for k:int in range(points.size()):
-   var n:Vector2=old[k]*2.
-   if k%STRIDE>0: n+=old[k-1]
-   if k%STRIDE<COLS: n+=old[k+1]
-   if k>=STRIDE: n+=old[k-STRIDE]
-   if k<ROWS*STRIDE: n+=old[k+STRIDE]
-   normals[k]=n/6.
- for k:int in range(points.size()):
-  var neck_distance:float=points[k].distance_to(Vector2(upper.x,upper.y))
-  var free:float=(1.-rigid[k])*(1.-legs[k].z)*smoothstep(.1,.21,neck_distance)
-  normals[k]=(normals[k]*68.).limit_length(1.)*free
- for e:Vector3 in border:
-  var i:=int(e.x)
-  var j:=int(e.y)
-  compliance+=.5*(normals[i].cross(points[j])+points[i].cross(normals[j]))*e.z
 
 func silhouette_area()->float:
  var area:=0.
@@ -175,13 +170,61 @@ func silhouette_area()->float:
   area+=posed[int(e.x)].cross(posed[int(e.y)])*e.z
  return area*.5
 
-func preserve_volume()->void:
- if compliance<.001: return
- var area:float=silhouette_area()
- var depth:float=clampf((rest_area-area)/compliance,-.031,.034)
- var change:=Transform2D(torso.get_rotation(),Vector2.ZERO).scaled(Vector2.ONE*depth)
- for i:int in range(posed.size()):
-  posed[i]+=change*normals[i]
+# El movimiento principal sólo admite traslación y giro. La distancia
+# entre dos puntos del dibujo no puede cambiar por ese movimiento.
+func support_pose(m:Motion,face:Vector2)->Transform2D:
+ var slope:float=.62*m.body.x+.13*m.body.z+.54*face.x
+ var limit:float=.122+.072*m.run*m.weight
+ var angle:float=limit*tanh(slope/limit)
+ var axis:float=feet.y if angle>0. else feet.x
+ if tip!=Vector2.ZERO and tip.x>axis and angle>0.:
+  angle=minf(angle,atan2(-tip.y,tip.x-axis))
+ var x:float=.61*m.body.w+.59*face.x
+ var bounce:float=.01*tanh(m.body.y*11.)+.045*tanh(face.y*7.)
+ if stride!=null:
+  # Girar el pecho sobre la pelvis. Al correr, adelantar los hombros
+  # sin sacar la cadera de la articulación de la pierna trasera.
+  x-=sin(angle)*.39+.031*m.run*m.weight
+  bounce+=axis*sin(angle)
+ elif not flying:
+  bounce=0.
+ var base:=Transform2D(angle,Vector2(x,bounce-axis*sin(angle)))
+ if tip!=Vector2.ZERO: base.origin.y-=maxf(0.,(base*tip).y)
+ return base
+
+# Cada triángulo de la cuadrícula tiene una arista horizontal y una
+# vertical. Acotar las dos derivadas de la desviación respecto al cuerpo
+# rígido limita la deformación local, incluso entre dos claves lejanas.
+# No se infla el contorno para compensar pliegues en otras partes.
+const MAX_STRAIN:=.075
+
+func constrain_skin(base:Transform2D,prop_pose:Transform2D)->void:
+ var dx:=0.
+ var dy:=0.
+ for i:int in range(points.size()):
+  var v:Vector2=posed[i]-base*points[i]
+  residual[i]=v
+  if i%(COLS+1)>0: dx=maxf(dx,v.distance_squared_to(residual[i-1]))
+  if i>COLS: dy=maxf(dy,v.distance_squared_to(residual[i-COLS-1]))
+ var strain_sq:float=dx*inv_cell.x*inv_cell.x+dy*inv_cell.y*inv_cell.y
+ var budget:float=MAX_STRAIN
+ if weapon!=Vector2.ZERO:
+  # Reservar margen para la rotación alrededor de la empuñadura.
+  budget*=1.-.37*(1.-base.x.dot(prop_pose.x))
+ var amount:float=budget/sqrt(budget*budget+strain_sq)
+ # Interpolar el giro del arma una sola vez. Mezclar las posiciones
+ # de sus extremos por separado acortaría la hoja al girar.
+ var prop:Transform2D=base.interpolate_with(prop_pose,amount)
+ var correction:=Transform2D(prop.x-base.x.lerp(prop_pose.x,amount),
+  prop.y-base.y.lerp(prop_pose.y,amount),Vector2.ZERO)
+ correction.origin=-correction.basis_xform(Vector2(upper.z,upper.w))
+ for i:int in range(points.size()):
+  posed[i]=base*points[i]+residual[i]*amount
+  if rigid[i]>0.: posed[i]+=(correction*points[i])*rigid[i]
+ # Los detalles externos, como el ojo del draco, siguen la misma cara.
+ var head:=Vector2(upper.x,upper.y)
+ head_pose=around(head,lerp_angle(base.get_rotation(),head_pose.get_rotation(),amount),
+  (base*head).lerp(head_pose*head,amount))
 
 # Al despegar y al plantar la velocidad horizontal coincide con la del
 # apoyo. La misma curva recorrida al revés sirve para la retirada.
@@ -194,16 +237,9 @@ static func foot_path(phase:float,support:float)->Vector3:
 
 func solve_leg(m:Motion,s:int,shift:Vector2,plant:float)->void:
  var base:int=0 if s<0 else 3
- var phase:float=fposmod(m.gait/TAU+(.5 if s<0 else 0.),1.)
- # Durante el apoyo la suela avanza en sentido contrario al suelo.
- var support:float=m.step.z
- var path:Vector3=foot_path(phase,support)
- var bias:float=1.+m.step.w*s
- var arc:float=minf(.194+.044*m.run,m.step.x*support)*bias
  var hip:Vector2=HIP+Vector2(.042*s,0)+shift
  var ankle:=Vector2((feet.x if s<0 else feet.y)+m.detail.z*s,ANKLE_Y)
  ankle.x+=plant
- ankle+=Vector2(arc*path.x,-m.step.y*path.y*bias)*m.weight*stride_scale
  if s==1: ankle.y-=m.detail.w
  var joint:=knee(hip,ankle)
  # Cada mitad gira desde su apoyo. Cerca de la extensión total la rodilla
@@ -215,7 +251,82 @@ func solve_leg(m:Motion,s:int,shift:Vector2,plant:float)->void:
  var lower_turn:float=(bend-foot).angle_to(joint-ankle)
  bones[base]=around(thigh,.31*tanh(upper_turn/.31),hip)
  bones[base+1]=around(foot,.31*tanh(lower_turn/.31),ankle)
- bones[base+2]=around(foot,.24*path.z*m.weight*stride_scale,ankle)
+ bones[base+2]=around(foot,0.,ankle)
+
+# Separar el ciclo de apoyo de las correcciones entre ilustraciones.
+# Un pliegue pequeño en la capa no debe inmovilizar las dos piernas.
+func step_pose(m:Motion,s:int)->Transform2D:
+ var phase:float=fposmod(m.gait/TAU+(.5 if s<0 else 0.),1.)
+ var path:Vector3=foot_path(phase,m.step.z)
+ var ankle:=Vector2(feet.x if s<0 else feet.y,ANKLE_Y)
+ var reach:float=minf(m.step.x*m.step.z,.16+.026*m.run)
+ reach=minf(reach,.39*(feet.y-feet.x))
+ var bias:float=(1.+m.step.w*s)*stride_scale*m.weight
+ var stride:=Vector2(path.x*reach,-path.y*m.step.y*(.98 if stride_scale<1. else .77))*bias
+ # En el aire las patas se recogen siguiendo la batida.
+ if flying: stride=Vector2(-.047,.015*s-.031-m.wing*.09)*bias
+ var pitch:float=-stride.x*.72+(.0 if flying else .045*path.z*bias)
+ return around(ankle,pitch,ankle+stride)
+
+const STRIDE_STRAIN:=.225
+
+func articulate_stride(m:Motion)->void:
+ var rear:=step_pose(m,-1)
+ var front:=step_pose(m,1)
+ var pulse:float=sin(2.*m.gait-.74)
+ var lift:float=m.weight*m.step.y*(.32+.25*pulse)
+ var arm:float=-(.081+.095*m.run)*sin(m.gait-.32)*m.weight
+ var train:float=(.082+.052*m.run)*sin(m.gait-.92)*m.weight
+ if flying:
+  lift=0.
+  arm=-m.wing*.42
+  train=m.wing*.64
+ var hand:=around(shoulder,arm,shoulder)
+ var mantle:=around(HIP,train,HIP)
+ var carry:=Vector2(-.036*cos(m.gait-.6),-.01*sin(m.gait))*m.weight
+ # Un báculo vertical acompaña al pie delantero, dejando que el
+ # dobladillo del lado opuesto avance al retirar el apoyo.
+ if weapon.y>absf(weapon.x) and weapon.y>.22: carry.x*=-.72
+ if long_robe:
+  carry*=.53
+  train*=.5
+ if flying: carry*=.3
+ # El centro de masa pasa sobre cada apoyo dos veces por ciclo.
+ var push:float=0. if flying else .019*m.weight*sin(2.*m.gait-.32)
+ var balance:=Vector2(push,-lift)
+ if stride!=null:
+  # El peso baja al contactar y se eleva al pasar sobre el apoyo.
+  var compression:float=cos(2.*m.gait-.58)
+  balance=Vector2(.009*sin(2.*m.gait),(.012+.011*m.run)*compression-.006)*m.weight
+ head_pose.origin+=balance
+ var dx:=0.
+ var dy:=0.
+ for i:int in range(points.size()):
+  var p:Vector2=points[i]
+  var w:Vector4=stride_weights[i]
+  var travel:Vector2=(rear*p).lerp(front*p,w.x)
+  var step:Vector2=(travel-p+Vector2.DOWN*lift+(p-posed[i])*m.weight)*(1.-w.y)
+  if stride!=null: step=Vector2.ZERO
+  var upper_move:Vector2=(hand*p-p)*w.z+(mantle*p-p)*w.w
+  if long_robe:
+   # Al pasar la rodilla arrastra primero el pliegue interior y luego
+   # el extremo libre. El lado opuesto vuelve a rozar las losas.
+   var hem:float=(1.-smoothstep(.0,.38,-p.y))*m.weight
+   var fold:float=m.gait-4.*p.x+2.6*p.y
+   upper_move+=Vector2(.029*sin(fold),-.019*(1.+cos(fold)))*hem
+  # El arma puede ocultar un pie en la lámina. Sólo los vértices libres
+  # de la hoja y del casco reciben el movimiento relativo de las piernas.
+  var delta:Vector2=(step+upper_move).lerp(carry,rigid[i])
+  residual[i]=delta
+  if i%(COLS+1)>0: dx=maxf(dx,delta.distance_squared_to(residual[i-1]))
+  if i>COLS: dy=maxf(dy,delta.distance_squared_to(residual[i-COLS-1]))
+ # La zancada es la última transformación. Limitar aquí su gradiente
+ # conserva el balanceo común incluso cuando el pie cruza bajo el arma.
+ var budget:float=.135 if long_robe else STRIDE_STRAIN
+ var ratio:float=(dx*inv_cell.x*inv_cell.x+dy*inv_cell.y*inv_cell.y)/(budget*budget)
+ var gain:float=1./sqrt(sqrt(1.+ratio*ratio))
+ for i:int in range(points.size()):
+  posed[i]+=balance+residual[i]*gain
 
 func pose(m:Motion,flow:Motion.Flow=null)->void:
  var adjust:bool=flow!=null and flow.registered and flow.progress<1.
@@ -225,7 +336,7 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
  if adjust:
   var delta:Vector4=flow.upper-upper
   var travel:float=flow.travel
-  face=Vector2(delta.x,delta.y).rotated(m.body.x).limit_length(.177*travel)
+  face=Vector2(delta.x,delta.y).rotated(m.body.x).limit_length(.245*travel)
   # Al bajar la cabeza bajo el hacha, el codo sigue subiendo. Compartir
   # sólo la parte del movimiento de la cara que acompaña al agarre.
   var hand_delta:=Vector2(delta.z,delta.w).rotated(m.body.x)
@@ -245,6 +356,13 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   face.x-=tuck
   grip.x-=tuck
   sole-=Vector2.ONE*(feet.x+feet.y+sole.x+sole.y)*.5*m.pivot
+ var base:Transform2D=support_pose(m,face)
+ if split:
+  torso=base
+  shoulder_pose=base
+  head_pose=base
+  for i:int in range(points.size()): posed[i]=base*points[i]
+  return
  # El pecho y la pelvis se trasladan juntos. La rodilla absorbe el
  # cambio de altura, en lugar de estirar la textura hasta la planta.
  shift+=face
@@ -305,7 +423,7 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   if w.y>0.: at=at.lerp(shoulder_pose*v,w.y)
   if w.z>0.: at=at.lerp(head_pose*v,w.z)
   if w.w>0.:
-   if m.wing>0.: at=at.lerp(wing_pose*v,w.w)
+   if wing==null and flying: at=at.lerp(wing_pose*v,w.w)
    at+=Vector2(1.,.51+v.x)*m.detail.y*w.w
   if w.x<1.:
    var leg:Vector4=legs[i]
@@ -315,29 +433,53 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   if adjust: at+=(grip-face)*arm_weight[i]
   if rigid[i]>0.: at=at.lerp(prop_pose*v,rigid[i])
   posed[i]=at
- preserve_volume()
+ constrain_skin(base,prop_pose)
+ if m.weight>.0001: articulate_stride(m)
+ if stride!=null:
+  var cycle:float=fposmod(m.gait/TAU,1.)
+  stride.update(posed,m.step,m.weight,m.run,m.foot_lock,sole,
+   [foot_path(fposmod(cycle+.5,1.),m.step.z),foot_path(cycle,m.step.z)])
+  var wind:float=flow.travel if adjust and flow.cel in [Cel.LOAD,Cel.READY] else 0.
+  stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind)
+ elif wing!=null:
+  wing.update(posed,m.wing,m.wing_lag,m.weight)
 
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)
+ if stride!=null and stride.active:
+  stride.draw(canvas,tint,source.get_rid())
+  return
+ if wing!=null and wing.active:
+  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),wing.indices,wing.posed,wing.palette(tint),
+   wing.uv,PackedInt32Array(),PackedFloat32Array(),source.get_rid())
+  return
  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,posed,PackedColorArray([tint]),
   uv,PackedInt32Array(),PackedFloat32Array(),source.get_rid())
 
 func shadow(canvas:Node2D,mount:Transform2D,projection:Transform2D,opacity:float)->void:
+ canvas.draw_set_transform_matrix(projection*mount)
+ var mesh:MeshLayer=stride if stride!=null else wing
+ if mesh!=null and mesh.active:
+  for i:int in range(mesh.posed.size()):
+   mesh.colors[i].r=clampf(.25-.5*mesh.posed[i].y,0.,1.)
+   mesh.colors[i].a=opacity
+  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),mesh.indices,mesh.posed,mesh.colors,
+   mesh.floor_uv,PackedInt32Array(),PackedFloat32Array(),source.get_rid())
+  return
  for i:int in range(posed.size()):
   floor_colors[i].r=clampf(.25-.5*posed[i].y,0.,1.)
   floor_colors[i].a=opacity
- canvas.draw_set_transform_matrix(projection*mount)
  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,posed,floor_colors,
   floor_uv,PackedInt32Array(),PackedFloat32Array(),source.get_rid())
 
 # Puntos de registro en la frente, medidos sobre cada atlas a escala 1:3.
 # Permiten pasar entre siluetas de tamaños distintos manteniendo la mirada.
 const FACES:=[
- [Vector2(87,32),Vector2(94,199),Vector2(211,188),Vector2(350,183),Vector2(94,333),Vector2(190,293),Vector2(369,320)],
- [Vector2(82,30),Vector2(81,199),Vector2(210,186),Vector2(341,180),Vector2(83,337),Vector2(177,295),Vector2(363,327)],
- [Vector2(82,21),Vector2(88,197),Vector2(211,186),Vector2(352,180),Vector2(87,339),Vector2(180,296),Vector2(371,319)],
- [Vector2(70,23),Vector2(77,192),Vector2(193,175),Vector2(332,177),Vector2(82,326),Vector2(172,307),Vector2(353,325)],
- [Vector2(85,28),Vector2(90,202),Vector2(204,186),Vector2(346,182),Vector2(84,340),Vector2(179,310),Vector2(90,202)]]
+ [Vector2(87,32),Vector2(94,199),Vector2(211,188),Vector2(350,183),Vector2(94,333),Vector2(190,293),Vector2(369,320),Vector2(374,34)],
+ [Vector2(82,30),Vector2(81,199),Vector2(210,186),Vector2(341,180),Vector2(83,337),Vector2(177,295),Vector2(363,327),Vector2(365,35)],
+ [Vector2(82,21),Vector2(88,197),Vector2(211,186),Vector2(352,180),Vector2(87,339),Vector2(180,296),Vector2(371,319),Vector2(362,24)],
+ [Vector2(70,23),Vector2(77,192),Vector2(193,175),Vector2(332,177),Vector2(82,326),Vector2(172,307),Vector2(353,325),Vector2(342,24)],
+ [Vector2(85,28),Vector2(90,202),Vector2(204,186),Vector2(346,182),Vector2(84,340),Vector2(179,310),Vector2(90,202),Vector2(370,33)]]
 const FORMS:=[
  Vector2(87,43),Vector2(215,39),Vector2(363,48),Vector2(75,132),Vector2(205,132),Vector2(351,138),
  Vector2(89,251),Vector2(214,243),Vector2(357,238),Vector2(85,355),Vector2(207,345),Vector2(362,355),
@@ -352,15 +494,15 @@ const FORMS:=[
 # de la mano armada (garra o foco de magia en los rivales sin arma).
 const SUPPORT:=[
  [Vector4(35,77,34,88),Vector4(24,62,62,245),Vector4(147,207,176,154),Vector4(252,372,384,188),
-  Vector4(26,104,108,380),Vector4(174,227,225,323),Vector4(303,362,309,363)],
+  Vector4(26,104,108,380),Vector4(174,227,225,323),Vector4(303,362,309,363),Vector4(316,382,343,81)],
  [Vector4(32,74,83,81),Vector4(17,68,82,243),Vector4(143,216,173,157),Vector4(252,361,377,197),
-  Vector4(19,81,91,375),Vector4(178,224,220,327),Vector4(302,350,362,368)],
+  Vector4(19,81,91,375),Vector4(178,224,220,327),Vector4(302,350,362,368),Vector4(312,358,358,80)],
  [Vector4(42,75,91,79),Vector4(25,77,104,247),Vector4(152,209,204,160),Vector4(263,374,396,187),
-  Vector4(21,83,119,380),Vector4(174,228,220,313),Vector4(307,366,378,367)],
+  Vector4(21,83,119,380),Vector4(174,228,220,313),Vector4(307,366,378,367),Vector4(312,369,372,77)],
  [Vector4(53,76,80,61),Vector4(41,81,84,219),Vector4(159,216,181,156),Vector4(257,354,365,190),
-  Vector4(28,101,92,349),Vector4(183,225,214,330),Vector4(325,363,356,346)],
+  Vector4(28,101,92,349),Vector4(183,225,214,330),Vector4(325,363,356,346),Vector4(315,375,351,62)],
  [Vector4(36,69,55,98),Vector4(18,76,82,253),Vector4(145,207,182,155),Vector4(250,368,384,190),
-  Vector4(25,89,126,386),Vector4(177,235,215,335),Vector4(18,76,82,253)]]
+  Vector4(25,89,126,386),Vector4(177,235,215,335),Vector4(18,76,82,253),Vector4(309,379,341,93)]]
 const FORM_SUPPORT:=[
  Vector4(37,76,55,82),Vector4(169,218,170,24),Vector4(276,351,382,62),
  Vector4(37,72,37,173),Vector4(162,216,172,124),Vector4(280,361,376,155),
@@ -383,17 +525,17 @@ const FORM_SUPPORT:=[
 # Una única transformación rígida desde la empuñadura hasta la punta.
 const WEAPONS:={
  0:[Vector4(62,107,6,9),Vector4(92,262,5,8),Vector4(213,150,6,8),Vector4(416,181,5,7),
-    Vector4(145,391,5,8),Vector4(232,299,4,7),Vector4(341,380,5,7)],
+    Vector4(145,391,5,8),Vector4(232,299,4,7),Vector4(341,380,5,7),Vector4(388,100,6,9)],
  1:[Vector4(103,81,47,19),Vector4(105,245,47,19),Vector4(196,151,35,15),Vector4(398,195,53,18),
-    Vector4(117,383,51,18),Vector4(245,320,49,18),Vector4(387,369,46,19)],
+    Vector4(117,383,51,18),Vector4(245,320,49,18),Vector4(387,369,46,19),Vector4(383,81,47,19)],
  3:[Vector4(125,43,9,6),Vector4(126,201,9,6),Vector4(230,172,11,6),Vector4(414,189,12,6),
-    Vector4(138,357,9,6),Vector4(253,302,9,6),Vector4(406,328,9,6)]}
+    Vector4(138,357,9,6),Vector4(253,302,9,6),Vector4(406,328,9,6),Vector4(397,44,9,6)]}
 const FORM_WEAPONS:={
  0:Vector4(91,100,6,9),1:Vector4(204,7,5,8),2:Vector4(416,62,8,9),
  3:Vector4(68,194,5,6),4:Vector4(210,107,7,6),5:Vector4(415,151,6,6),
  12:Vector4(99,83,27,9),13:Vector4(220,33,24,10),14:Vector4(399,42,37,9),
  18:Vector4(98,271,39,12),19:Vector4(151,222,21,12),20:Vector4(403,251,35,14),
- 21:Vector4(100,405,12,11),22:Vector4(137,318,33,12),23:Vector4(412,364,42,13),
+ 21:Vector4(96,405,12,12),22:Vector4(137,318,33,12),23:Vector4(412,364,42,13),
  30:Vector4(112,266,42,7),31:Vector4(231,224,31,7),32:Vector4(410,242,49,7),
  33:Vector4(25,399,11,12),34:Vector4(143,320,27,11),35:Vector4(400,346,56,13),
  36:Vector4(91,94,12,6),37:Vector4(158,1,25,7),38:Vector4(413,48,35,7),
@@ -442,14 +584,20 @@ func register_pose(sheet:int,index:int,cel:int,src:Rect2)->void:
    weights[i]=weights[i].lerp(Vector4(1.,0.,1.,0.),head)
   var grip:float=1.-smoothstep(.07,.32,v.distance_to(hand))
   arm_weight[i]=grip*(1.-head)*(1.-planted)
+  # El punto de separación está entre los dos tobillos de cada lámina.
+  # El torso carga el peso sobre el muslo y la suela conserva su apoyo.
+  var side:float=clampf(inverse_lerp(feet.x,feet.y,v.x),0.,1.)
+  var pelvis:float=smoothstep(.096,.49,-v.y)
+  var wrist:float=smoothstep(.06,.36,v.x)*smoothstep(.0,.32,-v.y)*(1.-head)
+  var cloth:float=smoothstep(.08,.38,-v.x)*smoothstep(.04,.31,-v.y)
+  stride_weights.append(Vector4(side,maxf(head,pelvis),wrist,cloth*(1.-head)))
   if width>0.:
    var near:Vector2=Geometry2D.get_closest_point_to_segment(v,base,hand+weapon)
-   var radius:float=lerpf(minf(width,.068),width,smoothstep(.22,.74,(near-hand).dot(weapon)/weapon.length_squared()))
+   var radius:float=lerpf(minf(width,.078),width,smoothstep(.0,.45,(near-hand).dot(weapon)/weapon.length_squared()))
    var distance:float=v.distance_to(near)
-   var influence:float=1.-smoothstep(radius+.018,radius+.15,distance)
-   # La línea central del filo conserva su eje incluso al cruzar el casco.
-   var core:float=1.-smoothstep(.045,.099,distance)
-   rigid[i]=maxf(core,influence*(1.-head))*(1.-planted)
+   # Reservar el borde de los triángulos que comparten filo y bota.
+   # La prioridad del arma continúa hasta la punta aunque toque el piso.
+   rigid[i]=1.-smoothstep(radius+.037,radius+.23,distance)
 
 # Resolver una trayectoria en el espacio del esqueleto. El dibujo de partida y el
 # de llegada consultan la misma posición aunque cambie la anatomía del atlas.
@@ -484,14 +632,19 @@ func guide_pose(flow:Motion.Flow)->void:
 # El material de ceniza recibe vértices en coordenadas 0..1 del dibujo.
 func ash(canvas:Node2D,foot:Vector2,scale_px:Vector2,ink:Color,age:float,rank:int)->void:
  var extent:Vector2=points[points.size()-1]-offset
+ var mesh:MeshLayer=stride if stride!=null else wing
+ var articulated:bool=mesh!=null and mesh.active
+ var vertices:PackedVector2Array=mesh.posed if articulated else posed
+ var atlas:PackedVector2Array=mesh.uv if articulated else uv
+ var triangles:PackedInt32Array=mesh.indices if articulated else indices
  var normalized:=PackedVector2Array()
  var tagged:=PackedVector2Array()
- normalized.resize(posed.size())
- tagged.resize(posed.size())
- for i:int in range(posed.size()):
-  normalized[i]=(posed[i]-offset)/extent
-  tagged[i]=uv[i]+Vector2(0,16+2*rank)
+ normalized.resize(vertices.size())
+ tagged.resize(vertices.size())
+ for i:int in range(vertices.size()):
+  normalized[i]=(vertices[i]-offset)/extent
+  tagged[i]=atlas[i]+Vector2(0,16+2*rank)
  canvas.draw_set_transform(foot+offset*scale_px,0.,extent*scale_px)
- RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,normalized,
+ RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),triangles,normalized,
   PackedColorArray([Color(ink,maxf(.004,age))]),tagged,PackedInt32Array(),PackedFloat32Array(),source.get_rid())
  canvas.draw_set_transform(Vector2.ZERO)
