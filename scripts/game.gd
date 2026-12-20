@@ -126,6 +126,10 @@ func settle()->void:
  gait=0
  stride=0
 
+# Ground travel and its animation start on the same physics tick.
+func stride_visible()->bool:
+ return gait>=0.8
+
 func travel_step(dt:float)->float:
  if grounded:
   run_blend=move_toward(run_blend,1.0 if running else 0.0,dt*6.0)
@@ -145,20 +149,22 @@ func travel_step(dt:float)->float:
   pace=moving*1.0
   gait=0.0
   return moving*dt*5.7*0.38
- var pivot:=moving*pace<0
- if moving==0 or pivot:
-  push_time=0
- elif pace==0 and gait==0 and (focus_enemy.is_empty() or moving==side):
+ # A released direction cancels the grounded step before another tap.
+ if moving==0:
+  settle()
+  return 0.0
+ if moving*pace<0:
+  settle()
+ if pace==0 and gait==0 and (focus_enemy.is_empty() or moving==side):
   push_time=LAUNCH_TIME
  push_time=maxf(0,push_time-dt)
- var rate:float=11.0 if pivot or moving==0 else 6.5
- pace=move_toward(pace,moving,dt*rate)
- if moving and focus_enemy.is_empty() and pace*moving>=0: side=moving
- gait=move_toward(gait,1.0 if moving and not pivot else 0.0,dt*(15.0 if pivot else (10.2 if moving else 8.5)))
+ pace=move_toward(pace,moving,dt*6.5)
+ if focus_enemy.is_empty(): side=moving
+ gait=move_toward(gait,1.0,dt*10.2)
+ if not stride_visible(): return 0.0
  var dx:float=pace*lerpf(WALK_SPEED,6.3,run_blend)*dt
- # One step per half cycle. Preserve the support leg through a stop.
- if gait>0: stride=fposmod(stride+dx*side/stride_length(),1.0)
- else: stride=0.0
+ # One step per half cycle.
+ stride=fposmod(stride+dx*side/stride_length(),1.0)
  return dx
 
 var cam := Vector2(0,2.05)
@@ -231,7 +237,16 @@ func _bind_preview(action:StringName,code:Key,axis:JoyAxis,direction:float)->voi
  stick.axis_value=direction
  InputMap.action_add_event(action,stick)
 
+func bind_equipment_button(action:StringName,button:JoyButton)->void:
+ if InputMap.has_action(action): return
+ InputMap.add_action(action)
+ var event:=InputEventJoypadButton.new()
+ event.button_index=button
+ InputMap.action_add_event(action,event)
+
 func _ready() -> void:
+ bind_equipment_button(&"equipment_confirm",JOY_BUTTON_A)
+ bind_equipment_button(&"equipment_cancel",JOY_BUTTON_B)
  _bind_preview(&"preview_in",KEY_EQUAL,JOY_AXIS_RIGHT_X,1.)
  _bind_preview(&"preview_out",KEY_MINUS,JOY_AXIS_RIGHT_X,-1.)
  _bind_preview(&"preview_up",KEY_PAGEUP,JOY_AXIS_RIGHT_Y,-1.)
@@ -457,10 +472,11 @@ func choose(n:int)->void:
    panel=""
    save_progress()
   "inventory":
+   slot=inventory_slots[n]
    var variant_id:=equipment_ids[n]
    if variant_id!=0 and not owned.has(stock(variant_id)): return
    outfit[str(hero)+"/"+str(slot)]=variant_id
-   focus=n
+   shop(slot,true)
    save_progress()
   "shop":
    var price:=cost(n)
@@ -530,6 +546,16 @@ func _unhandled_input(event:InputEvent)->void:
   else: return
   get_viewport().set_input_as_handled()
   return
+ if event is InputEventJoypadButton and panel in ["inventory","shop"]:
+  if event.is_action_pressed(&"ui_left"): move_equipment(-1,0)
+  elif event.is_action_pressed(&"ui_right"): move_equipment(1,0)
+  elif event.is_action_pressed(&"ui_up"): move_equipment(0,-1)
+  elif event.is_action_pressed(&"ui_down"): move_equipment(0,1)
+  elif event.is_action_pressed(&"equipment_confirm"): choose(focus)
+  elif event.is_action_pressed(&"equipment_cancel"): close_pause_panel()
+  else: return
+  get_viewport().set_input_as_handled()
+  return
  if event is InputEventJoypadButton and panel in ["pause","day_phase"]:
   if event.is_action_pressed(&"ui_down"): focus=(focus+1)%options.size()
   elif event.is_action_pressed(&"ui_up"): focus=posmod(focus-1,options.size())
@@ -557,10 +583,10 @@ func _input(event:InputEvent)->void:
  if event is InputEventMouseMotion or event is InputEventMouseButton:
   if panel.is_empty(): return
   var pos:Vector2=get_viewport().get_mouse_position()
-  if panel in ["shop","inventory"] and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+  if panel=="shop" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
    for j:int in range(6):
     if store_tab(j).has_point(pos):
-     shop(j,panel=="inventory")
+     shop(j)
      return
   for i:int in range(boxes.size()):
    if boxes[i].has_point(pos):
@@ -579,8 +605,12 @@ func _input(event:InputEvent)->void:
    female=not female
    save_progress()
   elif panel in ["inventory","shop"] and key in [KEY_A,KEY_D]:
-   shop(posmod(slot+(1 if key==KEY_D else -1),6),panel=="inventory")
-  elif panel in ["inventory","shop"] and key in [KEY_LEFT,KEY_RIGHT]:
+   move_equipment(1 if key==KEY_D else -1,0)
+  elif panel=="inventory" and key in [KEY_LEFT,KEY_RIGHT]:
+   move_equipment(1 if key==KEY_RIGHT else -1,0)
+  elif panel=="inventory" and key in [KEY_UP,KEY_DOWN]:
+   move_equipment(0,1 if key==KEY_DOWN else -1)
+  elif panel=="shop" and key in [KEY_LEFT,KEY_RIGHT]:
    focus=posmod(focus+(1 if key==KEY_RIGHT else -1),options.size())
   elif key==KEY_DOWN: focus=(focus+1)%options.size()
   elif key==KEY_UP: focus=posmod(focus-1,options.size())
@@ -638,6 +668,7 @@ func _input(event:InputEvent)->void:
     if direction(): side=direction()
 
 func direction()->int:
+ if panel=="inventory": return 0
  if test_mode: return auto_move
  return int(Input.is_action_pressed(&"move_right"))-int(Input.is_action_pressed(&"move_left"))
 
@@ -791,12 +822,15 @@ func update_enemy(e:Dictionary,dt:float)->void:
    notify("Desvío perfecto   ·   Contraataca")
   else: hurt(3 if e.kind==2 else 2)
 
+func world_running()->bool:
+ return panel.is_empty() or panel=="inventory"
+
 func _physics_process(dt:float)->void:
  if panel=="creator" and not typing and not get_viewport().gui_get_focus_owner() is LineEdit:
   var magnify:float=Input.get_axis(&"preview_out",&"preview_in")
   var shift:float=Input.get_axis(&"preview_down",&"preview_up")
   if magnify!=0. or shift!=0.: move_preview(exp(magnify*dt*1.35),380.,shift*dt*760.)
- if panel!="": return
+ if not world_running(): return
  if remaining("freeze")>0:
   timers.freeze-=dt
   return
@@ -855,14 +889,14 @@ func _physics_process(dt:float)->void:
  for e:Dictionary in foes:
 
   update_enemy(e,dt)
-  if panel!="": return
+  if not world_running(): return
   if e.hp>0:
    if absf(e.x-x)<3.3: close=true
  var idle_now:=grounded and not moving and gait==0 and not guarding and focus_enemy.is_empty()
  if idle_now and not close and remaining("attack")+remaining("dash")+remaining("flinch")+remaining("guard_raise")+remaining("heal")==0:
   rest_time+=dt
  else: rest_time=0.0
- var lead_target:float=side*0.65+(0.0 if close else lerpf(0.36,1.13,run_blend)*pace)
+ var lead_target:float=side*0.65+(0.0 if close or (grounded and gait>0.0 and not stride_visible()) else lerpf(0.36,1.13,run_blend)*pace)
  camera_lead=lerpf(camera_lead,lead_target,1.0-exp(-6.5*dt))
  var aim:float=x+camera_lead
  if not focus_enemy.is_empty(): aim=lerpf(x,focus_enemy.x,0.42)
@@ -913,18 +947,30 @@ func verify()->void:
  toggle.pressed=true
  _unhandled_input(toggle)
  assert(not running and run_blend==0.0)
+ var motion_stage:Node=get_node("Stage")
  for hz:int in [60,120]:
   settle()
   moving=1
   for tick:int in range(hz): travel_step(1.0/hz)
+  assert(motion_stage.player_frame()==28)
   var start_phase:float=stride
   var distance:float=0.0
   for tick:int in range(hz): distance+=travel_step(1.0/hz)
   assert(is_equal_approx(distance,WALK_SPEED))
   assert(absf(stride-fposmod(start_phase+distance/CYCLE,1.0))<0.0001)
   moving=0
-  for tick:int in range(hz): travel_step(1.0/hz)
-  assert(pace==0.0 and gait==0.0 and stride==0.0)
+  var stopped:float=travel_step(1.0/hz)
+  assert(stopped==0.0 and pace==0.0 and gait==0.0 and stride==0.0)
+  for tap:int in range(36):
+   moving=-1 if tap<12 else (1 if tap<24 or tap%2==0 else -1)
+   for tick:int in range((1+tap%4)*int(hz/60.0)):
+    var adjustment:float=travel_step(1.0/hz)
+    assert(adjustment==0.0 and motion_stage.player_frame()==0)
+   assert(gait>0.0 and stride==0.0)
+   moving=0
+   stopped=travel_step(1.0/hz)
+   assert(motion_stage.player_frame()==0)
+   assert(stopped==0.0 and pace==0.0 and gait==0.0 and stride==0.0 and push_time==0.0)
  var stick:=InputEventJoypadButton.new()
  stick.button_index=JOY_BUTTON_LEFT_STICK
  stick.pressed=true
@@ -1012,21 +1058,36 @@ func verify()->void:
  shop(0)
  choose(3)
  shop(0,true)
- assert(equipment_ids==[0,3] and focus==1)
- key.keycode=KEY_LEFT
+ var inventory_time:float=elapsed
+ var saved_move:int=auto_move
+ auto_move=1
+ _physics_process(1.0/60.0)
+ auto_move=saved_move
+ assert(elapsed>inventory_time and moving==0 and panel=="inventory")
+ assert(equipment_ids.size()==7 and focus==0 and equipment_ids[0]==3)
+ key.keycode=KEY_DOWN
  _input(key)
- assert(focus==0)
- key.keycode=KEY_RIGHT
+ assert(focus==2)
  _input(key)
+ assert(focus==4)
+ _input(key)
+ assert(focus==6 and inventory_slots[6]==0 and equipment_ids[6]==0)
  key.keycode=KEY_E
  _input(key)
- assert(item(1,0)==3)
- key.keycode=KEY_D
- _input(key)
- assert(slot==1 and equipment_ids==[0])
- key.keycode=KEY_A
- _input(key)
- assert(slot==0 and focus==1)
+ assert(item(1,0)==0 and equipment_ids[6]==3 and focus==0)
+ var shop_pad:=InputEventJoypadButton.new()
+ shop_pad.pressed=true
+ shop_pad.button_index=JOY_BUTTON_DPAD_RIGHT
+ _unhandled_input(shop_pad)
+ assert(focus==1 and inventory_slots[focus]==1)
+ shop_pad.button_index=JOY_BUTTON_DPAD_DOWN
+ _unhandled_input(shop_pad)
+ _unhandled_input(shop_pad)
+ _unhandled_input(shop_pad)
+ assert(focus==6 and item(1,0)==0)
+ shop_pad.button_index=JOY_BUTTON_A
+ _unhandled_input(shop_pad)
+ assert(item(1,0)==3 and focus==0)
  panel=""
  print("PASS Equipo, pestañas y variantes filtradas")
  for id:int in range(5):
@@ -1167,6 +1228,20 @@ func verify()->void:
  var saved_clothing:int=draft.look[CLOTHING]
  row=creator_fields().find(CLOTHING)
  draft.look[CLOTHING]=0
+ var arrow_click:=InputEventMouseButton.new()
+ arrow_click.button_index=MOUSE_BUTTON_LEFT
+ arrow_click.pressed=true
+ var original_history:int=previous_looks.size()
+ for field_index:int in [0,1]:
+  var y:float=feature_rect(0,field_index).get_center().y
+  for x_pos:float in [750.,949.,981.,1210.,1429.,1461.]:
+   arrow_click.position=Vector2(x_pos,y)
+   creator_input(arrow_click)
+   assert(draft.look[0]==1 and draft.look[CLOTHING]==0 and previous_looks.size()==original_history)
+ for x_pos:float in [ARROW_RIGHT_X,ARROW_LEFT_X]:
+  arrow_click.position=Vector2(x_pos,feature_rect(0,1).get_center().y)
+  creator_input(arrow_click)
+  assert(draft.look[CLOTHING]==(1 if x_pos==ARROW_RIGHT_X else 0))
  for next_style:int in [1,2,3,0]:
   adjust_feature(1)
   assert(draft.look[CLOTHING]==next_style and not closeup and not bare_preview)
@@ -1200,7 +1275,30 @@ func verify()->void:
  move_preview(1.,0.,-5000.)
  assert(preview_foot<=738.)
  move_preview(.01,400.,0.)
- assert(is_equal_approx(preview_scale,.7))
+ assert(is_equal_approx(preview_scale,.9))
+ move_preview(1.14,400.,0.)
+ for tick:int in range(3):
+  move_preview(1.14,400.,0.)
+  assert(ruler_visible())
+ move_preview(1.14,400.,0.)
+ assert(not ruler_visible())
+ move_preview(.01,400.,0.)
+ for factor:float in [1.,100.]:
+  move_preview(factor,400.,0.)
+  var scale_before:float=preview_scale
+  var foot_before:float=preview_foot
+  wheel_event.position=Vector2(103,738.-PREVIEW_HEIGHT)
+  wheel_event.pressed=true
+  creator_input(wheel_event)
+  if factor==1.:
+   assert(ruler_visible() and ruler_drag and not preview_drag and draft.look[13]==175)
+  else:
+   assert(not ruler_visible() and preview_drag and not ruler_drag and draft.look[13]==saved_height)
+  assert(preview_scale==scale_before and preview_foot==foot_before)
+  wheel_event.pressed=false
+  creator_input(wheel_event)
+  assert(not ruler_drag and not preview_drag)
+  draft.look[13]=saved_height
  select_page(1)
  assert(not custom_view())
  var style_click:=InputEventMouseButton.new()
@@ -1304,6 +1402,10 @@ func verify()->void:
   assert(stage.preview_side==direction)
   assert(stage.front.visible and stage.front.direction==direction)
   assert(stage.front.profile.visible==(direction!=0))
+  var fixed_pose:Transform2D=stage.front.global_transform
+  stage._process(.5)
+  assert(stage.front.global_transform.is_equal_approx(fixed_pose))
+  assert(stage.preview_step==-1)
   assert(stage.front.ink.get_shader_parameter("mark_right"))
   if direction!=0:
    var original_look:Array=draft.look.duplicate()
@@ -1508,23 +1610,59 @@ func stock(n:int)->String:
 func cost(n:int)->int:
  return 0 if owned.has(stock(n)) else [0,0,45,95][n]
 
-# Focus is a visible row. Item IDs stay stable when unowned rows are hidden.
 var equipment_ids:Array[int]=[]
+const BAG_COLUMNS:=9
+var inventory_slots:Array[int]=[]
+
+func move_equipment(dx:int,dy:int)->void:
+ if panel=="shop":
+  if dx: shop(posmod(slot+dx,SLOTS.size()))
+  else: focus=posmod(focus+dy,options.size())
+  return
+ var slots:int=SLOTS.size()
+ var spare:int=options.size()-slots
+ if focus<slots:
+  if dx:
+   focus=focus^1
+  elif spare>0 and focus+2*dy>=slots:
+   focus=slots+mini(spare-1,4+4*(focus%2))
+  else:
+   focus=posmod(focus+2*dy,slots)
+  return
+ var index:int=focus-slots
+ if dx:
+  focus=slots+posmod(index+dx,spare)
+ elif index<BAG_COLUMNS and dy<0:
+  focus=slots-2+int(index>=6)
+ else:
+  focus=slots+clampi(index+dy*BAG_COLUMNS,0,spare-1)
 
 func shop(s:int,inventory:bool=false)->void:
  slot=s
  var choices:Array[String]=[]
  equipment_ids.clear()
+ inventory_slots.clear()
+ if inventory:
+  for category:int in range(SLOTS.size()):
+   inventory_slots.append(category)
+   equipment_ids.append(item(hero,category))
+   choices.append(tr(SLOTS[category]))
+  for category:int in range(SLOTS.size()):
+   for variant:int in range(4):
+    if variant==item(hero,category): continue
+    if variant!=0 and not owned.has("%d/%d/%d"%[hero,category,variant]): continue
+    inventory_slots.append(category)
+    equipment_ids.append(variant)
+    choices.append(tr(SLOTS[category]))
+  menu("inventory",tr("Inventario"),"",choices)
+  focus=s
+  return
  for i:int in range(4):
-  if inventory and i!=0 and not owned.has(stock(i)): continue
   equipment_ids.append(i)
   var label:String=["Original","Carmesí","Escarcha","Amatista"][i]
   var state:="Equipado" if item(hero,s)==i else ("%d almas"%cost(i) if not unlimited_souls and cost(i)>0 else "Equipar")
   choices.append(label+"     ·     "+state)
- if inventory:
-  menu("inventory","Inventario","",choices)
- else:
-  menu("shop","Osario","¿Qué buscas? Mi espalda agradecerá cualquier venta.",choices)
+ menu("shop","Osario","¿Qué buscas? Mi espalda agradecerá cualquier venta.",choices)
  focus=maxi(0,equipment_ids.find(item(hero,s)))
 
 # One appearance slot. Indices correspond to the selectors below.
@@ -1658,8 +1796,14 @@ static func design_look(i:int,base:Array)->Array:
  return look
 
 const PREVIEW_HEIGHT:float=preload("res://scripts/creator_front.gd").PREVIEW_HEIGHT
+const MIN_PREVIEW_SCALE:=0.9
+const RULER_MAX_SCALE:=1.6
 const RULER:=Rect2(24,32,184,706)
 var ruler_drag:=false
+
+func ruler_visible()->bool:
+ if closeup and not custom_view(): return false
+ return preview_scale<=RULER_MAX_SCALE
 
 func ruler_value(y_pos:float)->void:
  draft.look[13]=clampi(roundi((738-y_pos)*175/PREVIEW_HEIGHT),MIN_HEIGHT_CM,MAX_HEIGHT_CM)
@@ -1704,6 +1848,9 @@ func remember()->void:
  if previous_looks.size()>64: previous_looks.pop_front()
 
 const CREATOR_CONTENT_TOP:=222
+const ARROW_LEFT_X:=965.
+const ARROW_RIGHT_X:=1445.
+const ARROW_HALF_SIZE:=Vector2(12,15)
 
 static func feature_rect(tab:int,i:int)->Rect2:
  if tab==2:
@@ -1757,11 +1904,14 @@ func move_preview(factor:float,anchor:float,shift:float)->void:
   preview_scale=limit
   preview_foot=622.+2580.*.77 if frontal else 2250.+(129. if draft.look[31] else 100.)
  var previous:float=preview_scale
- preview_scale=clampf(previous*factor,.7,limit)
+ preview_scale=clampf(previous*factor,MIN_PREVIEW_SCALE,limit)
  var span:float=height*preview_scale
  var target:float=anchor+(preview_foot-anchor)*preview_scale/previous+shift
  preview_foot=clampf(target,minf(738.,span+90.),maxf(738.,span+170.))
  if closeup and not custom_view(): closeup=false
+ if ruler_drag and not ruler_visible():
+  ruler_drag=false
+  dragging=-1
 
 func preview_mouse(event:InputEvent)->bool:
  if event is InputEventMouseMotion and preview_drag:
@@ -1775,7 +1925,7 @@ func preview_mouse(event:InputEvent)->bool:
   var steps:float=event.factor if event.factor>0 else 1.
   move_preview(pow(1.14,steps if event.button_index==MOUSE_BUTTON_WHEEL_UP else -steps),event.position.y,0.)
   return true
- if event.button_index==MOUSE_BUTTON_LEFT and (closeup or custom_view() or not RULER.has_point(event.position)):
+ if event.button_index==MOUSE_BUTTON_LEFT and (not ruler_visible() or not RULER.has_point(event.position)):
   preview_drag=true
   return true
  return false
@@ -2039,7 +2189,7 @@ func creator_input(event:InputEvent)->void:
    stage.open_skin_dialog()
    get_viewport().set_input_as_handled()
    return
-  if not closeup and not custom_view() and RULER.has_point(p):
+  if ruler_visible() and RULER.has_point(p):
    remember()
    dragging=13
    ruler_drag=true
@@ -2073,9 +2223,19 @@ func creator_input(event:InputEvent)->void:
    restore_visible_page()
   for i:int in range(creator_fields().size()):
    if page==0 and creator_fields()[i]==4: continue
-   if feature_rect(page,i).has_point(p):
-    row=i
+   var field:=feature_rect(page,i)
+   if field.has_point(p):
     var k:int=creator_fields()[i]
+    if k not in PALETTES and not LIMITS.has(k):
+     var center_y:float=field.get_center().y
+     for direction:int in [-1,1]:
+      var center:=Vector2(ARROW_LEFT_X if direction<0 else ARROW_RIGHT_X,center_y)
+      if Rect2(center-ARROW_HALF_SIZE,ARROW_HALF_SIZE*2.).has_point(p):
+       row=i
+       adjust_feature(direction)
+       return
+     return
+    row=i
     if k in PALETTES:
      if k in CUSTOM_DYES and dye_button(feature_rect(page,i).get_center().y).has_point(p):
       stage.open_skin_dialog(k)
@@ -2091,7 +2251,6 @@ func creator_input(event:InputEvent)->void:
       remember()
       dragging=k
       slide_value(k,p.x)
-    else: adjust_feature(-1 if p.x<1210 else 1)
   return
  if not event is InputEventKey or not event.pressed: return
  var key:int=event.keycode

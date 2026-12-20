@@ -196,7 +196,8 @@ void fragment(){
  float warm=smoothstep(.03,.13,c.r-c.b)*smoothstep(.38,.62,c.r);
  // Normalize the painted midtones to the same skin swatch before tinting.
  vec3 swatch=complexion*vec3(255.,209.,171.);
- vec3 body_tint=fitted ? swatch/vec3(248.,200.,173.) : complexion;
+ vec3 body_base=lateral_view ? vec3(247.,198.,172.) : vec3(248.,200.,173.);
+ vec3 body_tint=fitted ? swatch/body_base : complexion;
  if(!fitted && !lateral_view && body.y<265.){
   // The tunic has a cooler painted skin base than the satin layer.
   // Follow the painted skin up to the collar instead of clipping it at the V.
@@ -208,10 +209,9 @@ void fragment(){
  if(lateral_view && fitted && body.y<186.){
   // Match AnimeProfile.portrait at the jaw and taper into the shoulder.
   float fade=1.-smoothstep(104.,186.,body.y);
-  vec3 base=distance(complexion,vec3(1.))<.001 ? vec3(254.,232.,214.) : swatch;
-  body_tint=mix(body_tint,base/vec3(250.,200.,172.),fade);
+  body_tint=mix(body_tint,swatch/vec3(250.,200.,175.),fade);
   float jaw=smoothstep(487.,515.,body.x)*(1.-smoothstep(93.,136.,body.y));
-  body_tint*=mix(vec3(1.),vec3(.85,.75,.70),jaw);
+  body_tint*=1.-.24*jaw;
   skin=max(skin,fade);
   warm=max(warm,fade*smoothstep(.12,.38,c.r));
  }
@@ -333,7 +333,7 @@ void fragment(){
  if(dialogue_view){
   vec2 offset=(UV*vec2(2222.,3333.)-eye_anchor)*.4;
   float x=offset.x/250.;
-  c.a*=1.-smoothstep(463.,689.,offset.y+86.*x*x);
+  c.a*=1.-smoothstep(393.,619.,offset.y+86.*x*x);
  }
  COLOR=c*portrait_tint;
 }

@@ -29,7 +29,7 @@ static func portrait(atlas:Image,a:Array,skin:Color,hair:Color,brow:Color,iris:C
     strand.a*=1.-smoothstep(tip-2.,tip,float(y))
     pic.set_pixel(x,y,strand)
 
- var tint:=skin/Color(.995,.91,.84)
+ var tint:=skin/Color8(249,226,207)
  var roots:bool=a[34]==1
  var palette:Array=preload("res://scripts/game.gd").HAIR
  var custom:bool=roots or a[33]<palette.size()
@@ -49,8 +49,6 @@ static func portrait(atlas:Image,a:Array,skin:Color,hair:Color,brow:Color,iris:C
   pic.resize(121,roundi(pic.get_height()/3.0),Image.INTERPOLATE_BILINEAR)
   reshape=false
  var bounds:=pic.get_used_rect()
- if neutral and not custom and a[7]==7 and a[12]==1 and not reshape and not hood and skin==Color("ffd1ab"):
-  bounds=Rect2i()
  for y:int in range(bounds.position.y,bounds.end.y):
   var dy:=y*divisor-eye.y
   for x:int in range(bounds.position.x,bounds.end.x):
@@ -101,7 +99,7 @@ static func portrait(atlas:Image,a:Array,skin:Color,hair:Color,brow:Color,iris:C
       strand=(pixel if neutral else strand).lerp(streak.lightened(.24*smoothstep(.27,.5,v)),highlight)
      col=pixel.lerp(strand,coverage*smoothstep(.3,.96,pixel.a))
     if flesh>0:
-     col=col.lerp(pixel if skin==Color("ffd1ab") else pixel*tint,flesh)
+     col=col.lerp(pixel*tint,flesh)
    if abs(dx)<30 and abs(dy+31)<13 and pixel.g<.4:
     # Only recolor strokes bounded by skin above and below the brow.
     var step_y:=maxi(1,9/divisor)
@@ -116,7 +114,7 @@ static func portrait(atlas:Image,a:Array,skin:Color,hair:Color,brow:Color,iris:C
  pic.resize(roundi(pic.get_width()*factor*divisor),roundi(pic.get_height()*factor*divisor),Image.INTERPOLATE_BILINEAR)
  var dest:=Vector2i((Vector2(270,170)*scale-Vector2(eye)*factor).round())
  var neck:=Image.new()
- var tone:=skin.lightened(.10) if skin==Color("ffd1ab") else skin
+ var tone:=skin
  var neck_svg:='<svg xmlns="http://www.w3.org/2000/svg" width="360" height="420" viewBox="-270 -170 360 420">'
  neck_svg+=path("M-101 74 L-54 77 Q-55 104 -49 124 L-105 124 Q-99 103 -101 74Z",hex(tone),INK,1)
  neck_svg+=path("M-94 86 L-57 90 L-54 110Z",hex(tone.darkened(.24)))
