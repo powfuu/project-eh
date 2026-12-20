@@ -293,9 +293,9 @@ var rest_time:=2.0
 func parrying()->bool:
  return remaining("guard_raise")>0 or remaining("riposte")>0
 
-func action_ready(for_attack:bool=false)->bool:
+func action_ready(for_attack:bool=false, eva_dash: bool = false)->bool:
  var can_jump_attack:=for_attack and hero==0 and female
- if not grounded and not can_jump_attack: return false
+ if not grounded and not can_jump_attack and not (eva_dash and hero==1): return false
  if remaining("land")>0. and not (can_jump_attack and duel.aerial and remaining("chain")>0.): return false
  return not jump_pending and not parrying() and remaining("dash")+remaining("attack")+remaining("draw")+remaining("heal")+remaining("flinch")+remaining("broken")==0.
 
@@ -478,7 +478,7 @@ func travel_step(dt:float)->float:
    run_blend=move_toward(run_blend,1.0 if running and not exhausted else 0.0,dt*6.0)
  if parrying(): return 0.0
  if remaining("dash")>0:
-  settle()
+  if grounded: settle()
   var progress:float=roll_progress()
   var advance:float=roll_curve(progress)-roll_curve(progress-dt/ROLL_SECONDS)
   return travel_factor()*side*ROLL_DISTANCE*advance
@@ -1385,7 +1385,7 @@ func dodge_roll(eva_dash: bool = false)->void:
  var cost: float = EVA_DASH_COST if eva_dash else ROLL_COST
  if remaining("dash_cd")>0. or stamina<cost or exhausted: return
  cancel_light()
- if action_ready():
+ if action_ready(false,eva_dash):
   stamina-=cost
   exhausted=stamina<=0.
   timers.stamina_delay=ROLL_SECONDS+.35
@@ -1401,6 +1401,8 @@ func dodge_roll(eva_dash: bool = false)->void:
   timers.chain=0.
   timers.inv=maxf(remaining("inv"),ROLL_INVULNERABILITY)
   if direction(): side=direction()
+  if not grounded and eva_dash:
+   eva_air_speed=absf(eva_air_speed)*side
   combat_sound.emit(&"roll",1.)
 
 func direction()->int:
@@ -2136,6 +2138,25 @@ func verify_action_windows()->void:
   stamina=EVA_DASH_COST
   dodge_roll(true)
   assert(remaining("eva_dash")==ROLL_SECONDS and stamina==0.0 and exhausted)
+  for falling: bool in [false,true]:
+   spawn()
+   _unhandled_input(jump_event)
+   _physics_process(dt)
+   while falling and vy>0.0: _physics_process(dt)
+   assert(not grounded)
+   dodge_roll()
+   assert(remaining("dash")==0.0)
+   var before_vy: float = vy
+   var before_air: float = air_time
+   for pressed: bool in [true,false,true,false]:
+    tap.pressed=pressed
+    _unhandled_input(tap)
+   assert(remaining("eva_dash")==ROLL_SECONDS and stamina==STAMINA_MAX-EVA_DASH_COST)
+   assert(vy==before_vy)
+   _physics_process(dt)
+   assert(air_time>before_air and vy<before_vy)
+   while not grounded: _physics_process(dt)
+   assert(y==0.0)
   var walk_distance: float = 0.0
   for direction_input: int in [0,-1,1,-1,1]:
    spawn()
