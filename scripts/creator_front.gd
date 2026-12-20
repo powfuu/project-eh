@@ -50,6 +50,12 @@ func set_profile(layer:Array)->void:
  profile.texture=layer[0]
  profile_rect=layer[1]
 
+static func figure_shape(a:Array)->Vector4:
+ return Vector4([.04,0.,.07,.14][a[1]],(a[14]-61)*.002,(a[15]-37)*.002,(a[16]-58)*.002)
+
+static func limbs_shape(a:Array)->Vector3:
+ return Vector3((a[17]-50)*.005,(a[18]-52)*.0015,(a[19]-37)*.002)
+
 func present(a:Array,zoom:bool,palette:Array,side:int=0,base_view:bool=false)->void:
  if not visible: show()
  if a==last and zoomed==zoom and direction==side and fitted==base_view: return
@@ -107,8 +113,8 @@ func present(a:Array,zoom:bool,palette:Array,side:int=0,base_view:bool=false)->v
  ink.set_shader_parameter("iris",Color(hair_color(palette[7],a[7]),float(a[7]!=7)))
  ink.set_shader_parameter("brow",Color(hair_color(palette[5],a[12]),float(a[12]!=1)))
  ink.set_shader_parameter("complexion",Vector3(a[27]/255.,a[28]/209.,a[29]/171.))
- ink.set_shader_parameter("figure",Vector4([.04,0.,.07,.14][a[1]],(a[14]-61)*.002,(a[15]-37)*.002,(a[16]-58)*.002))
- ink.set_shader_parameter("limbs",Vector3((a[17]-50)*.005,(a[18]-52)*.0015,(a[19]-37)*.002))
+ ink.set_shader_parameter("figure",figure_shape(a))
+ ink.set_shader_parameter("limbs",limbs_shape(a))
  ink.set_shader_parameter("features",Vector4((a[22]-50)*.005,[0.,-.19,.18][a[6]],(a[20]-50)*.003,(a[21]-50)*.22))
  var roots:bool=a[34]==1
  ink.set_shader_parameter("roots",roots)

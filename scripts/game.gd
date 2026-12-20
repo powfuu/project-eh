@@ -60,12 +60,12 @@ func phase_progress(phase:int)->float:
  return fposmod(day_minutes()-start,DAY_LENGTH)/fposmod(finish-start,DAY_LENGTH)
 
 const CYCLE:=2.08
-const WALK_SPEED:=CYCLE*112.0/120.0
+const WALK_SPEED:=CYCLE*192.0/120.0
 const RUN_SPEED:=8.40
 const RUN_CYCLE:=3.50
 const TOGGLE_GAIT:=&"toggle_gait"
-var running:bool=true
-var run_blend:float=1.0
+var running:bool=false
+var run_blend:float=0.0
 
 func stride_length()->float:
  return lerpf(CYCLE,RUN_CYCLE,run_blend)
@@ -901,12 +901,18 @@ func verify()->void:
  toggle.keycode=KEY_CTRL
  toggle.pressed=true
  toggle.ctrl_pressed=true
- assert(running)
+ assert(not running and run_blend==0.0)
  _unhandled_input(toggle)
- assert(not running)
+ assert(running and run_blend==1.0)
  toggle.echo=true
  _unhandled_input(toggle)
- assert(not running)
+ toggle.echo=false
+ toggle.pressed=false
+ _unhandled_input(toggle)
+ assert(running)
+ toggle.pressed=true
+ _unhandled_input(toggle)
+ assert(not running and run_blend==0.0)
  for hz:int in [60,120]:
   settle()
   moving=1
@@ -961,6 +967,14 @@ func verify()->void:
  click.pressed=false
  _input(click)
  assert(is_equal_approx(atlas.pins[atlas.region],MERCHANT))
+ await get_tree().process_frame
+ var merchant_icon:Vector2=atlas.targets.find_key(MERCHANT)
+ click.position=merchant_icon+Vector2(16,0)+atlas_offset()
+ click.pressed=true
+ _input(click)
+ click.pressed=false
+ _input(click)
+ assert(atlas.pins[atlas.region]==MERCHANT)
  atlas.magnify(4,800)
  atlas.pan(MERCHANT)
  assert(is_equal_approx(atlas.world_x(Atlas.PLAN.end.x),atlas.bounds().y))
@@ -1063,9 +1077,22 @@ func verify()->void:
    await get_tree().process_frame
  cam.x=13
  await get_tree().process_frame
+ var weather_stage:=get_node("Stage")
  for i:int in range(CLIMATES.size()):
   menu("weather","El cielo del refugio","",CLIMATES.duplicate())
   focus=i
+  weather_stage.advance_weather(5.)
+  assert(weather_stage.climate()==i and weather_stage.weather_strength==0.)
+  if i!=0:
+   weather_stage.advance_weather(.5)
+   var partial:float=weather_stage.weather_strength
+   assert(partial>0. and partial<1.)
+   focus=0
+   weather_stage.advance_weather(.1)
+   assert(weather_stage.weather_strength>0. and weather_stage.weather_strength<partial)
+   focus=i
+   weather_stage.advance_weather(5.)
+   assert(weather_stage.weather_strength==1.)
   await get_tree().process_frame
   choose(i)
   assert(weather==i)
@@ -1150,7 +1177,7 @@ func verify()->void:
  ruler_value(RULER.position.y)
  assert(draft.look[13]==200)
  ruler_value(RULER.end.y)
- assert(draft.look[13]==140)
+ assert(draft.look[13]==148)
  draft.look[13]=saved_height
  var wheel_event:=InputEventMouseButton.new()
  wheel_event.position=Vector2(350,400)
@@ -1278,6 +1305,17 @@ func verify()->void:
   assert(stage.front.visible and stage.front.direction==direction)
   assert(stage.front.profile.visible==(direction!=0))
   assert(stage.front.ink.get_shader_parameter("mark_right"))
+  if direction!=0:
+   var original_look:Array=draft.look.duplicate()
+   Input.action_press(TOGGLE_GAIT)
+   for cel:int in range(24):
+    stage.preview_cycle=(cel+.5)/24.
+    stage._process(0.)
+    assert(stage.preview_step==cel and stage.preview_side==direction and not stage.front.visible)
+    await get_tree().process_frame
+   Input.action_release(TOGGLE_GAIT)
+   stage._process(0.)
+   assert(stage.front.visible and stage.preview_step==-1 and draft.look==original_look)
   bare_preview=true
   await get_tree().process_frame
   await get_tree().process_frame
@@ -1534,7 +1572,7 @@ const VALUES:=[
  ["Naturales","Rectas","Angulares","Pobladas"],["Ninguna","Ceja","Mejilla","Doble","Banda de guerra","Ceniza","Pecas","Lunares","Cruz","Lágrimas","Constelación","Media luna","Diamante","Garras","Eclipse","Tríada","Rayo"],
  ["Sin barba","Perilla","Bigote","Recortada","Larga","Bigote y perilla","Barba media","Barba tupida","Sombra","Candado","Patillas","Punta"],HAIR,HAIR,
  [],[],[],[],[],[],[],[],[],[],["752825","c3423d","282535","ebdab9","456a94","749688","87517f","e39845"],[],[],["Humano","Elfo","Goblin","Demonio","Elfo lunar","Orco"],[],[],[],["Humanas","Élficas","Goblin","Infernales","Largas","Orcas"],["Ninguno","Curvos","Estriados","Marfil"],ARMS,HAIR,["Mechas","Raíces"],["Izquierda","Derecha"],["Rastreadora","Curtidora","Caminante","Vigía","Original"]]
-const MIN_HEIGHT_CM:=140
+const MIN_HEIGHT_CM:=148
 const MAX_HEIGHT_CM:=200
 const LIMITS:={13:[MIN_HEIGHT_CM,MAX_HEIGHT_CM],14:[0,100],15:[0,100],16:[0,100],17:[0,100],18:[0,100],19:[0,100],20:[0,100],21:[0,100],22:[0,100],24:[0,100],25:[0,100],27:[0,255],28:[0,255],29:[0,255]}
 const PALETTES:=[3,5,7,11,12,23,33]

@@ -1,6 +1,7 @@
 shader_type canvas_item;
 
 uniform float sky_time;
+uniform float weather_strength;
 
 float star_seed(vec2 p) {
  vec3 v = fract(p.xyx*vec3(0.1031,0.103,0.0973));
@@ -19,5 +20,5 @@ void fragment() {
  stars += smoothstep(0.93,1.0,key)*exp(-radius*0.43)*pulse;
  float band = abs(UV.y-0.64+UV.x*0.47+0.065*sin(UV.x*18.0+sky_time*0.13));
  float mist = exp(-band*10.0)*texture(TEXTURE,UV).r;
- COLOR.rgb += vec3(0.13,0.24,0.42)*mist+vec3(0.76,0.84,1.0)*stars;
+ COLOR.rgb += weather_strength*(vec3(0.13,0.24,0.42)*mist+vec3(0.76,0.84,1.0)*stars);
 }

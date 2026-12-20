@@ -35,6 +35,10 @@ var stage_ink:=ShaderMaterial.new()
 
 
 const CreatorPortrait:=preload("res://scripts/creator_front.gd")
+var dialogue_front:=CreatorPortrait.new()
+var idle_view:=SubViewport.new()
+var idle_profile:=CreatorPortrait.new()
+var idle_side:int=0
 var fitting_front:=CreatorPortrait.new()
 var hud_face:=CreatorPortrait.new()
 var front:=CreatorPortrait.new()
@@ -49,6 +53,17 @@ func _ready()->void:
  chapel.name="ChapelLayers"
  add_child(chapel)
  chapel.build(CHAPEL,ink)
+ idle_view.name="PerfilEnReposo"
+ idle_view.size=Vector2i(370,1100)
+ idle_view.transparent_bg=true
+ idle_view.disable_3d=true
+ idle_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ add_child(idle_view)
+ idle_profile.name="Perfil"
+ idle_view.add_child(idle_profile)
+ add_child(dialogue_front)
+ dialogue_front.name="RetratoDialogo"
+ dialogue_front.ink.set_shader_parameter("dialogue_view",true)
  add_child(fitting_front)
  fitting_front.name="RetratoEquipo"
  var frame:=Control.new()
@@ -97,6 +112,7 @@ func _ready()->void:
  cast_image.fix_alpha_edges()
  cast_image.generate_mipmaps()
  cast_art=ImageTexture.create_from_image(cast_image)
+ prepare_map_faces()
 
 @onready var vitals:=game.vitals
 
@@ -157,6 +173,34 @@ func front_details(a:Array,portrait:CreatorPortrait)->void:
   for horn:Sprite2D in portrait.horns: horn.texture=frontal_horns[key]
 
 var preview_side:int=0
+var preview_step:int=-1
+var preview_cycle:float=0.
+# Crown displacement in Eva_Idle_24_12fps, measured from the first cel.
+const EVA_LIFT:=[0,0,0,1,2,3,5,6,7,8,9,9,9,8,7,7,6,5,4,3,2,1,1,0]
+# Eva_Trote_24_1, near leg first. Track sole clearance independently
+# from ankle rotation so the toe remains planted through push-off.
+const EVA_STEP_X:=[119,86,51,14,-23,-60,-94,-128,-159,-185,-202,-207,-196,-176,-145,-108,-62,-6,45,83,119,148,165,151]
+const EVA_SOLE_LIFT:=[0,0,0,0,0,0,0,0,0,0,1,12,39,58,71,77,68,54,38,28,21,17,14,12]
+const EVA_FOOT_PITCH:=[-.04,0.,0.,0.,0.,0.,.03,.12,.28,.49,.72,.99,1.15,1.2,1.16,1.04,.91,.76,.62,.48,.31,.16,.02,-.06]
+const EVA_DROP:=[1,6,13,21,28,30,27,20,12,5,1,0,2,6,13,21,28,29,26,19,11,4,0,-1]
+# Near shoulder and fist centres in the 512 x 864 Eva_Trote cells.
+const EVA_SHOULDER_X:=[242,244,245,246,247,247,248,249,251,253,255,257,258,258,258,257,254,251,248,245,243,242,241,241]
+const EVA_FIST_X:=[227,224,227,236,251,271,295,319,342,362,377,387,391,391,385,376,362,345,326,306,286,266,249,236]
+const EVA_ARM_Y:=[201,202,203,204,204,202,197,189,180,168,156,147,142,140,143,150,157,166,175,183,190,194,197,200]
+var idle_cel:int=-1
+
+func eva_idle_lift()->float:
+ return EVA_LIFT[int(clock*12.)%24]*3120./839.
+
+
+func advance_female_preview(dt:float,walking:bool)->void:
+ if not walking:
+  preview_cycle=0.
+  preview_step=-1
+  return
+ preview_cycle=fposmod(preview_cycle+dt*Game.WALK_SPEED/Game.CYCLE,1.)
+ preview_step=int(preview_cycle*24)
+ if preview_side==0: preview_side=1
 
 const TAB_SECONDS:=.32
 var tab_origin:float=0.
@@ -183,8 +227,30 @@ func reveal_tab()->void:
  if tab_progress<1.:
   veil(Rect2(713,264,780,430),.65*(1.-smoothstep(0.,1.,tab_progress)),48.)
 
+# Cache the same 1110 x 3300 lateral frame used by the creator at one third size.
+func prepare_idle_profile()->void:
+ if game.hero!=0 or not game.female or game.profile.is_empty() or game.panel=="creator": return
+ var look:Array=game.profile.look
+ if look[Game.CLOTHING]>=4: return
+ var cheek:int=game.side if look[9]!=0 else 1
+ var cel:int=int(clock*12.)%24
+ if idle_profile.last==look and idle_side==cheek:
+  if idle_cel==cel or game.gait>0. or not game.grounded: return
+ else:
+  idle_profile.set_profile(face_layer(Vector3i(1,0,0),look,cheek))
+  idle_profile.present(look,false,Game.VALUES,1)
+  idle_profile.scale=Vector2(idle_view.size)/idle_profile.region_rect.size
+ idle_cel=cel
+ idle_side=cheek
+ var lift:float=eva_idle_lift()
+ idle_profile.ink.set_shader_parameter("idle_lift",lift)
+ idle_profile.position=Vector2(0,-lift/3.)
+ idle_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+
 func _process(dt:float)->void:
+ prepare_idle_profile()
  clock+=dt
+ advance_weather(dt)
  var frontal:bool=game.panel=="creator" and game.draft.look[0]==1 and game.draft.look[10]==0
  if game.panel=="creator":
   preview_side=game.preview_direction
@@ -192,14 +258,18 @@ func _process(dt:float)->void:
   advance_tab(dt)
  else:
   tab_target=-1.
- if frontal:
+ advance_female_preview(dt,frontal and not game.typing and not game.closeup and Input.is_action_pressed(Game.TOGGLE_GAIT))
+ if frontal and preview_step<0:
   if game.draft.look!=front.last: front_details(game.draft.look,front)
   var direction:int=preview_side
   if direction!=0 and (front.direction!=direction or front.last!=game.draft.look or not front.visible):
    front.set_profile(face_layer(Vector3i(1,0,0),game.draft.look,direction))
   front.present(game.draft.look,game.closeup and not game.custom_view(),Game.VALUES,direction,game.bare_preview)
+  var lift:float=eva_idle_lift() if direction!=0 else 0.
+  front.ink.set_shader_parameter("idle_lift",lift)
   preview_mount.scale=Vector2.ONE*game.preview_scale
   preview_mount.position=Vector2(350,game.preview_foot)-Vector2(350,738)*game.preview_scale
+  preview_mount.position.y-=lift*front.scale.y*front.texture.get_height()/3333.*game.preview_scale
  else:
   if front.visible: front.hide()
  if game.hero==0 and game.female and not game.profile.is_empty() and game.panel in ["inventory","shop"]:
@@ -213,6 +283,15 @@ func _process(dt:float)->void:
   fitting_front.show()
  elif fitting_front.visible:
   fitting_front.hide()
+ if game.panel in ["chat","reply","answer"] and game.speaker==0 and game.hero==0 and game.female and not game.profile.is_empty():
+  var traits:Array=appearance()
+  if dialogue_front.last!=traits:
+   front_details(traits,dialogue_front)
+   dialogue_front.present(traits,false,Game.VALUES)
+   dialogue_front.scale=Vector2.ONE*.4*Vector2(2222,3333)/dialogue_front.texture.get_size()
+  dialogue_front.show()
+ elif dialogue_front.visible:
+  dialogue_front.hide()
  if game.panel=="" and game.hero==0 and game.female:
   var look:Array=appearance()
   if hud_face.last!=look:
@@ -293,14 +372,20 @@ func diamond(p:Vector2,r:float,c:Color)->void:
 
 var world_actors:bool=false
 
-# Offset only world UVs. The vertex shader restores them before sampling.
+var dialogue_portrait:bool=false
+
+# The vertex shader restores tagged UVs before sampling.
 func actor_region(tex:Texture2D,dst:Rect2,src:Rect2,tint:Color)->void:
- if not world_actors:
+ var travel_piece:bool=tex in TravelClothes.SHEETS
+ if not world_actors and not dialogue_portrait and not travel_piece:
   draw_texture_rect_region(tex,dst,src,tint)
   return
  var a:Vector2=dst.position
  var b:Vector2=dst.end
  var tag:=Vector2(4,0) if tex==eva_actions or tex==eva_run or tex==EVA_WALK or tex==EVA_ICON else Vector2(2,0)
+ if dialogue_portrait: tag=Vector2(0,2)
+ elif not world_actors: tag=Vector2.ZERO
+ if travel_piece: tag.y+=4.
  var c:Vector2=src.position/tex.get_size()+tag
  var d:Vector2=src.end/tex.get_size()+tag
  draw_colored_polygon(PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)]),tint,
@@ -376,7 +461,7 @@ func wash(r:Rect2,start:Color,finish:Color,vertical:bool=true)->void:
 func environment()->void:
  update_sun()
  var floor_y:=pos(0,0).y
- var tone:=Color.WHITE.lerp(lighting(Vector2(800,450)),0.12 if climate()==0 else 0.53)
+ var tone:=Color.WHITE.lerp(lighting(Vector2(800,450)),0.12+0.41*weather_strength)
  # The wall meets the paving at row 728 of the chapel painting.
  var horizon:=floor_y-51.0
  var scale_px:=1.14
@@ -386,12 +471,13 @@ func environment()->void:
  chapel.scale=Vector2.ONE*scale_px
  tone*=daylight
  chapel.modulate=tone
- chapel.animate(clock,800.0-center.x,climate(),breeze())
+ chapel.animate(clock,800.0-center.x,climate(),breeze(),weather_strength)
  chapel.sky.self_modulate*=daylight
  for flame_sprite:Sprite2D in chapel.flames:
   flame_sprite.self_modulate=Color.WHITE/daylight
  var ink:ShaderMaterial=material as ShaderMaterial
  ink.set_shader_parameter("weather",climate())
+ ink.set_shader_parameter("weather_strength",weather_strength)
  ink.set_shader_parameter("weather_time",clock)
  ink.set_shader_parameter("floor_scroll",800.0-center.x)
  ink.set_shader_parameter("wall_x",origin.x)
@@ -555,10 +641,14 @@ func pin(parts:Array,index:int,at:Vector2,pivot:Vector2,angle:float=0,shade:floa
 # rolls, use the lowest point of the rotated outline for ground contact.
 const BOOT_PROFILE:=[Vector2(-81,146),Vector2(-35,151),Vector2(39,159),Vector2(82,159),Vector2(132,154),Vector2(169,146)]
 
-func boot_depth(angle:float)->float:
+# ViajeAnime sole relative to the ankle pivot in the 255 x 229 foot region.
+const TRAVEL_SOLE:=[Vector2(-63,155),Vector2(-52,157),Vector2(63,161),Vector2(95,161),Vector2(133,155),Vector2(144,152),Vector2(160,144),Vector2(164,141)]
+
+func boot_depth(angle:float,profile:Array=BOOT_PROFILE)->float:
  var depth:=0.0
- for point:Vector2 in BOOT_PROFILE:
-  depth=maxf(depth,point.rotated(angle).y)
+ var vertical:=Vector2(sin(angle),cos(angle))
+ for point:Vector2 in profile:
+  depth=maxf(depth,point.dot(vertical))
  return depth
 
 func leg(parts:Array,id:int,root:Vector2,phase:float,drive:float,air:float,arc:float,near:bool)->void:
@@ -897,9 +987,9 @@ var last_x:float=0.0
 
 func _physics_process(delta:float)->void:
  if game.panel!="": return
- if track_mode!=game.weather or absf(game.x-last_x)>1.0:
+ if track_mode!=climate() or absf(game.x-last_x)>1.0:
   tracks.fill(Vector4.ZERO)
-  track_mode=game.weather
+  track_mode=climate()
   last_half=-1
   airborne=false
  last_x=game.x
@@ -926,26 +1016,26 @@ func draw_tracks()->void:
   var age:float=2.0-mark.w
   if m==4 or m==1:
    draw_set_transform(p,0,Vector2(mark.z,0.28))
-   draw_circle(Vector2(-4,0),4,Color("27364b",mark.w*0.23),true,-1,true)
-   draw_circle(Vector2(4,0),6,Color("27364b",mark.w*0.23),true,-1,true)
+   draw_circle(Vector2(-4,0),4,Color("27364b",mark.w*0.23*weather_strength),true,-1,true)
+   draw_circle(Vector2(4,0),6,Color("27364b",mark.w*0.23*weather_strength),true,-1,true)
    if m==1 and age<0.6:
-    draw_arc(Vector2.ZERO,4+age*61,0,TAU,24,Color(color,0.62-age),1.6,true)
+    draw_arc(Vector2.ZERO,4+age*61,0,TAU,24,Color(color,(0.62-age)*weather_strength),1.6,true)
    draw_set_transform(Vector2.ZERO)
   if age>0.41: continue
   var f:float=age/0.41
   for j:int in range(7):
    var height:float=(12+j%4*6)*f*(1.0-f)*4.0
    var at:Vector2=p+Vector2((j-3)*13*f,-height)
-   if m==1: draw_line(at,at+Vector2((j-3)*0.8,3*(2*f-1)),Color(color,1-f),1.4,true)
-   elif m==5 or m==7: shine(at,9*(1-f),Color(color,1-f))
-   else: diamond(at,(3+j%2)*(1-f),Color(color,0.83))
+   if m==1: draw_line(at,at+Vector2((j-3)*0.8,3*(2*f-1)),Color(color,(1-f)*weather_strength),1.4,true)
+   elif m==5 or m==7: shine(at,9*(1-f),Color(color,(1-f)*weather_strength))
+   else: diamond(at,(3+j%2)*(1-f),Color(color,0.83*weather_strength))
 
 func dust(p:Vector2,age:float,dir:int)->void:
- if climate()!=0: return
+ if weather_strength>=1.: return
  for i:int in range(7):
   var t:=clampf(age*(1.0+0.07*i),0,1)
   var at:=p+Vector2(-dir*u*t*(0.15+0.082*i),-u*t*(1-t)*(0.22+0.13*(i%4)))
-  draw_circle(at,(1.0-t)*(2.2+i%3),Color(0.94,0.84,0.72,0.54*(1-t)))
+  draw_circle(at,(1.0-t)*(2.2+i%3),Color(0.94,0.84,0.72,0.54*(1-t)*(1.-weather_strength)))
 
 func draw_hero()->void:
  var g:=game
@@ -1221,6 +1311,28 @@ func atlas_caption(label:String,p:Vector2,size:int,tone:Color)->void:
  draw_string_outline(serif,start,label,0,-1,size,5,Color("000000da"))
  draw_string(serif,start,label,0,-1,size,tone)
 
+const MERCHANT_FACE:=Rect2(1495,80,196,196)
+var map_face_points:=PackedVector2Array()
+var map_face_uv:Array[PackedVector2Array]=[]
+
+func prepare_map_faces()->void:
+ for i:int in range(40):
+  map_face_points.append(Vector2.RIGHT.rotated(TAU*i/40.)*17.)
+ for id:int in range(FACE.size()+1):
+  var source:Rect2=MERCHANT_FACE if id==FACE.size() else FACE[id]
+  var texture_size:Vector2=EVA_ICON.get_size() if id==1 else cast_art.get_size()
+  var uv:=PackedVector2Array()
+  for vertex:Vector2 in map_face_points:
+   uv.append((source.get_center()+vertex*source.size/34.)/texture_size)
+  map_face_uv.append(uv)
+
+func map_face(point:Vector2,id:int,hot:bool,offset:Vector2)->void:
+ draw_set_transform(offset+point)
+ draw_circle(Vector2.ZERO,19,INK,true,-1,true)
+ draw_colored_polygon(map_face_points,Color.WHITE,map_face_uv[id],EVA_ICON if id==1 else cast_art)
+ draw_arc(Vector2.ZERO,17.5,0,TAU,40,PEARL if hot or id==FACE.size() else SILVER,2. if hot else 1.,true)
+ draw_set_transform(offset)
+
 func world_plan()->void:
  var g:=game
  var a:=g.atlas
@@ -1261,11 +1373,13 @@ func world_plan()->void:
  var sites:Array[Array]=[]
  for i:int in range(Game.PEOPLE.size()):
   if i==g.hero and i!=0: continue
-  sites.append([Game.PEOPLE[i],"resident","Cayn" if i==0 else g.hero_name(i),-36])
+  sites.append([Game.PEOPLE[i],"resident","Cayn" if i==0 else g.hero_name(i),-36,g.resident(i)])
  for e:Dictionary in g.foes:
   if e.hp>0: sites.append([e.x,"rival",Game.ENEMY[e.kind],31])
- sites.append([Game.MERCHANT,"merchant","Osario",-36])
- if a.pins.has(a.region): sites.append([a.pins[a.region],"pin","Destino",50])
+ sites.append([Game.MERCHANT,"merchant","Osario",-36,FACE.size()])
+ a.targets.clear()
+ var destination:float=a.pins.get(a.region,INF)
+ var marked:=false
  sites.append([g.x,"player",g.hero_name(g.hero),0])
  var hovered:=""
  var cursor:=atlas_point(clampf(a.world_x(mouse.x),a.bounds().x,a.bounds().y))
@@ -1273,16 +1387,39 @@ func world_plan()->void:
   var foot:=atlas_point(site[0])
   if foot.x<12 or foot.x>1588: continue
   var point:=foot+Vector2(0,site[3])
-  var hot:=point.distance_to(mouse)<20
+  var hot:=point.distance_to(mouse)<Game.Atlas.HIT_RADIUS
+  if site[1]!="player":
+   a.targets[point]=site[0]
   if hot:
    hovered=site[2]
    cursor=foot
   if site[3]!=0:
    draw_line(foot,point,Color("000000bd"),2,true)
    draw_line(foot,point,Color("ffffff80"),1,true)
-  if site[1]=="player":
+  if site[1] in ["resident","merchant"]:
+   map_face(point,site[4],hot,offset)
+  elif site[1]=="player":
    draw_arc(point,16+sin(clock*3),0,TAU,48,PEARL,1.4,true)
-  marker(point,site[1],1.6 if hot or site[1]=="player" else 1.24)
+   marker(point,site[1],1.6)
+  else:
+   marker(point,site[1],1.6 if hot else 1.24)
+  if site[1]!="player" and site[0]==destination:
+   marked=true
+   var radius:float=14. if site[1]=="rival" else 19.
+   draw_arc(point,radius,0,TAU,48,AQUA,2.5,true)
+   var tip:=point-Vector2(0,radius+11.)
+   diamond(tip,10,INK)
+   diamond(tip,7,AQUA)
+   diamond(tip,3,WHITE)
+ if is_finite(destination) and not marked:
+  var foot:=atlas_point(destination)
+  if foot.x>=12 and foot.x<=1588:
+   var point:=foot-Vector2(0,30)
+   draw_line(foot,point,UI_ACCENT,1.5,true)
+   marker(point,"pin",1.24)
+   if point.distance_to(mouse)<Game.Atlas.HIT_RADIUS:
+    hovered=tr("Destino")
+    cursor=foot
  if a.on_plate(mouse) and not a.dragged:
   if hovered.is_empty():
    diamond(cursor,6,INK)
@@ -1290,7 +1427,7 @@ func world_plan()->void:
   var distance:=absf(a.world_x(cursor.x)-g.x)
   var label:="%.1f m"%distance
   if not hovered.is_empty(): label=hovered+"    ·    "+label
-  atlas_caption(label,cursor-Vector2(0,70),20,PEARL)
+  atlas_caption(label,cursor-Vector2(0,94 if marked and cursor.x==a.screen_x(destination) else 70),20,PEARL)
  if a.screen_x(g.x)<0 or a.screen_x(g.x)>1600:
   var side:=signf(a.screen_x(g.x)-800)
   focus_mark(Vector2(800+side*740,520),int(side))
@@ -1551,13 +1688,12 @@ func full_figure(index:int,p:Vector2)->void:
    eva_bounds=Rect2(tex.get_image().get_used_rect())
   src=eva_bounds
  var anchor:float=[0.54,0.5,0.48,0.52,0.55][index]
- var h:=751.0+2.2*sin(clock*1.83+index)
- if index==1: h=878.0-p.y
+ var h:=1240.0
  var w:=h*src.size.x/src.size.y
  var dest:=Rect2(p.x-w*anchor,p.y,w,h)
  var alpha:=smoothstep(0,0.115,clock-entered)
- draw_texture_rect_region(tex,Rect2(dest.position+Vector2(-6,4),dest.size),src,Color(0.01,0.02,0.05,0.45*alpha))
- draw_texture_rect_region(tex,dest,src,Color(1,1,1,alpha))
+ actor_region(tex,Rect2(dest.position+Vector2(-6,4),dest.size),src,Color(0.01,0.02,0.05,0.45*alpha))
+ actor_region(tex,dest,src,Color(1,1,1,alpha))
 
 func choice(i:int,r:Rect2)->void:
  game.boxes.append(r)
@@ -1584,9 +1720,14 @@ func talk()->void:
   last_voice=actor
   entered=clock
  var slide:=1.0-smoothstep(0.0,0.22,clock-entered)
- if actor==0 and g.speaker==0:
-  cayn_pose(Vector2(257-18*slide,1120),966,1,breathing(0,clock),Color.WHITE)
- else: full_figure(actor,Vector2(295-18*slide,164-2.2*sin(clock*1.83+actor)))
+ dialogue_portrait=true
+ if dialogue_front.visible:
+  dialogue_front.position=Vector2(273-18*slide,205)-Vector2(585,456)*.4
+  dialogue_front.modulate.a=smoothstep(0.,.115,clock-entered)
+ elif actor==0 and g.speaker==0:
+  cayn_pose(Vector2(257-18*slide,1330),1240,1,breathing(0,clock),Color.WHITE)
+ else: full_figure(actor,Vector2(273-18*slide,90-2.2*sin(clock*1.83+actor)))
+ dialogue_portrait=false
  veil(Rect2(493,473,1107,427),0.68,160)
  middle(g.title,Vector2(1026,525),32,UI_ACCENT,true)
  txt("Esc    Salir",Vector2(1330,525),15,SILVER,2,170)
@@ -1647,15 +1788,36 @@ func popup()->void:
  draw_multiline_string(font,Vector2(300,607),g.line,HORIZONTAL_ALIGNMENT_CENTER,1000,17,6,SILVER)
  middle("↑ ↓    Elegir         Intro    Confirmar         Esc    Volver",Vector2(800,782),16,UI_ACCENT)
 
+const WEATHER_SECONDS:=[0.,3.2,1.8,2.6,4.,3.,3.5,4.]
+const WIND_FORCE:=[0.16,0.65,0.46,1.5,0.28,0.45,0.21,0.12]
+const WEATHER_LIGHT:=[Color("d4dff8"),Color("c4d6ef"),WHITE,Color("d4d7de"),Color("e7faff"),Color("ffb690"),Color("afdfff"),Color("d5bdff")]
+var active_weather:int=-1
+var weather_progress:float=0.
+var weather_strength:float=0.
+
+func advance_weather(delta:float)->void:
+ var target:int=game.focus if game.panel=="weather" else game.weather
+ if active_weather<0:
+  active_weather=game.weather
+  weather_progress=0. if active_weather==0 else 1.
+ # Switch particle types only when the previous effect has faded completely.
+ if active_weather!=target:
+  if weather_progress>0.:
+   weather_progress=move_toward(weather_progress,0.,delta*1.5/WEATHER_SECONDS[active_weather])
+  if weather_progress==0.: active_weather=target
+ elif active_weather!=0:
+  weather_progress=move_toward(weather_progress,1.,delta/WEATHER_SECONDS[active_weather])
+ weather_strength=smoothstep(0.,1.,weather_progress)
+
 func climate()->int:
- return game.focus if game.panel=="weather" else game.weather
+ return maxi(0,active_weather)
 
 func breeze()->float:
- var force:float=[0.16,0.65,0.46,1.5,0.28,0.45,0.21,0.12][climate()]
+ var force:float=lerpf(WIND_FORCE[0],WIND_FORCE[climate()],weather_strength)
  return force*(0.57+0.29*sin(clock*2.7)+0.21*sin(clock*4.3+0.5)+0.11*cos(clock*7.7))
 
 func lighting(p:Vector2)->Color:
- var base:Color=[Color("d4dff8"),Color("c4d6ef"),WHITE,Color("d4d7de"),Color("e7faff"),Color("ffb690"),Color("afdfff"),Color("d5bdff")][climate()]
+ var base:Color=WEATHER_LIGHT[0].lerp(WEATHER_LIGHT[climate()],weather_strength)
  var warm:=0.12+0.07*sin(clock*3+p.x*0.013)
  if world_actors:
   return base.lerp(Color.WHITE,0.15)*Color.WHITE.lerp(daylight,0.57)
@@ -1671,13 +1833,13 @@ const WEATHER_SPEED:=[Vector2.ZERO,Vector2(260,1070),Vector2(94,33),Vector2(550,
 
 func conditions()->void:
  var m:int=climate()
- if m==0: return
+ if m==0 or weather_strength<=0.: return
  var hue:Color=TRACK_COLORS[m]
  var wind:float=breeze()
- wash(FULL,Color(hue,0.06),Color(hue,0.01))
+ wash(FULL,Color(hue,0.06*weather_strength),Color(hue,0.01*weather_strength))
  if m==1:
   var flash:float=pow(maxf(0.0,sin(clock*0.64)),150)*absf(sin(clock*15))
-  box(FULL,Color(0.73,0.85,1.0,0.18*flash))
+  box(FULL,Color(0.73,0.85,1.0,0.18*flash*weather_strength))
  var count:int=WEATHER_COUNT[m]
  var dx:float=WEATHER_SPEED[m].x
  var speed:float=WEATHER_SPEED[m].y
@@ -1689,41 +1851,41 @@ func conditions()->void:
   var p:=Vector2(x,y)
   match m:
    1:
-    draw_line(p,p+Vector2(5+wind*6,27)*d,Color(hue,0.31*d),1.1,true)
+    draw_line(p,p+Vector2(5+wind*6,27)*d,Color(hue,0.31*d*weather_strength),1.1,true)
    2,3:
     p.y+=sin(phase)*13
     var wing:=Vector2(cos(phase)*5,2.2*sin(phase*1.6))*d
     if m==3 and i%3!=0:
-     draw_line(p,p+Vector2(48+wind*25,-7+sin(phase)*9)*d,Color(hue,0.13*d),1.1,true)
+     draw_line(p,p+Vector2(48+wind*25,-7+sin(phase)*9)*d,Color(hue,0.13*d*weather_strength),1.1,true)
     else:
-     draw_line(p-wing,p+wing,Color(GOLD,0.65*d),2.6*d,true)
-     draw_line(p,p+wing,Color(WHITE,0.54*d),1.0,true)
+     draw_line(p-wing,p+wing,Color(GOLD,0.65*d*weather_strength),2.6*d,true)
+     draw_line(p,p+wing,Color(WHITE,0.54*d*weather_strength),1.0,true)
    4:
     p.x+=sin(phase)*23
     var radius:float=(1.6+0.9*sin(i))*d
-    draw_line(p-Vector2(0,radius),p+Vector2(0,radius),Color(hue,0.89*d),radius*1.65,true)
+    draw_line(p-Vector2(0,radius),p+Vector2(0,radius),Color(hue,0.89*d*weather_strength),radius*1.65,true)
    5:
     p.x+=sin(phase)*18
     var heat:float=0.63+0.35*sin(phase*2)
-    if i%3==0: shine(p,18*d,Color(hue,heat))
-    draw_line(p,p+Vector2(1,-5)*d,Color(GOLD,heat),1.8*d,true)
+    if i%3==0: shine(p,18*d,Color(hue,heat*weather_strength))
+    draw_line(p,p+Vector2(1,-5)*d,Color(GOLD,heat*weather_strength),1.8*d,true)
    6:
     var axis:=Vector2.from_angle(phase)*d*4
-    draw_line(p-axis,p+axis,Color(hue,0.72),1.5,true)
-    if i%3==0: draw_line(p-axis.orthogonal()*0.5,p+axis.orthogonal()*0.5,Color(WHITE,0.87),1.0,true)
+    draw_line(p-axis,p+axis,Color(hue,0.72*weather_strength),1.5,true)
+    if i%3==0: draw_line(p-axis.orthogonal()*0.5,p+axis.orthogonal()*0.5,Color(WHITE,0.87*weather_strength),1.0,true)
    7:
     p+=Vector2.from_angle(phase*0.35)*30
     var pulse:float=0.52+0.46*sin(phase)
-    if i%4==0: shine(p,16*d,Color(hue,pulse))
-    diamond(p,(1.4+2.7*pulse)*d,Color(WHITE,pulse))
+    if i%4==0: shine(p,16*d,Color(hue,pulse*weather_strength))
+    diamond(p,(1.4+2.7*pulse)*d,Color(WHITE,pulse*weather_strength))
  if m==1:
   for i:int in range(52):
    var f:float=fposmod(clock*3.1+i*0.714,1)
    var at:=Vector2(fposmod(i*391.2+floor(clock*3.1+i*0.714)*57-game.cam.x*u,1640)-20,center.y-41+fposmod(i*72.3,285))
    var rise:=Vector2(f*6,-23*f*(1-f))
-   draw_line(at+rise,at+rise*1.4,Color(hue,0.78*(1-f)),1.3,true)
+   draw_line(at+rise,at+rise*1.4,Color(hue,0.78*(1-f)*weather_strength),1.3,true)
    rise.x*=-1
-   draw_line(at+rise,at+rise*1.4,Color(hue,0.78*(1-f)),1.3,true)
+   draw_line(at+rise,at+rise*1.4,Color(hue,0.78*(1-f)*weather_strength),1.3,true)
 
 const ENAMEL:=[WHITE,Color("ff684e"),Color("83ccff"),Color("ce89ff")]
 const BOTTLE:=Rect2(3,404,118,182)
@@ -2379,7 +2541,9 @@ func axe_socket(anchor:Transform2D,n:int,tint:Color)->void:
   8: grip=Vector2(.21,.81)
   9: grip.x=.28
  var shade:Color=[Color.WHITE,Color("ffb0ac"),Color("b1dcff"),Color("e0bcff")][n]
- draw_texture_rect_region(ORIGIN_ARMS,Rect2(-extent*grip,extent),src,tint*shade)
+ var dst:=Rect2(-extent*grip,extent)
+ if dialogue_portrait: actor_region(ORIGIN_ARMS,dst,src,tint*shade)
+ else: draw_texture_rect_region(ORIGIN_ARMS,dst,src,tint*shade)
 
 func joint(row:Array)->Vector2:
  return Vector2(row[1],row[2])
@@ -2441,6 +2605,20 @@ func cayn_arc(trunk:Transform2D,phase:float,hit:float,heavy:bool,combo:int,linke
    draw_line(previous,edge,Color(WHITE,strength),16*f,true)
   previous=edge
 
+# Eva_Run_Anime, relative to the hips, starting at heel strike.
+const EVA_RUN_X := [394,-174,-524,-636,-458,-241,-64,380]
+const EVA_RUN_CLEARANCE := [0,0,5,157,285,230,221,204]
+const EVA_RUN_PITCH := [-.24,.04,1.08,1.19,1.27,1.17,1.01,.31]
+const EVA_RUN_DROP := [0,55,9,-38]
+# Angles relative to the leaning torso, starting with the arm behind.
+const EVA_RUN_UPPER := [.67,.94,.87,.48,-.04,-.58,-.91,-.36]
+const EVA_RUN_FORE := [-.02,-.19,-.37,-.78,-1.58,-1.98,-1.89,-.97]
+
+static func eva_sample(track: Array, cycle: float) -> float:
+ var cel:float=fposmod(cycle,1.0)*track.size()
+ var i:int=int(cel)
+ return lerpf(track[i],track[(i+1)%track.size()],cel-i)
+
 func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)->void:
  var g:=game
  var scale_px:=h/1790
@@ -2454,10 +2632,24 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
   travel=TravelClothes.sheet(traits[Game.CLOTHING])
  var pants:bool=travel!=null and equipment[3]==0
  var jacket:bool=travel!=null and equipment[2]==0
+ # Match the lateral creator silhouette without scaling joint rotations or the face.
+ var chest_width:float=428.
+ var thigh_width:float=214.
+ var calf_width:float=176.
+ var arm_width:float=1.
+ if jacket and pants:
+  var figure:Vector4=CreatorPortrait.figure_shape(traits)
+  var limbs:Vector3=CreatorPortrait.limbs_shape(traits)
+  chest_width=360.*(1.+figure.x+.45*figure.y+.35*figure.z+.2*figure.w)
+  thigh_width=190.*(1.+.5*figure.w+limbs.y+limbs.z*.85)
+  calf_width=155.*(1.+limbs.z*.66)
+  arm_width=.91*(1.+limbs.x*.8+limbs.z*.5)
+ var inspecting:bool=creator_view and preview_step>=0 and g.female
  var moving:=frame==28 or (frame!=0 and (g.gait>0 or not g.grounded))
  var pose:=locomotion(0) if moving else []
  var mix:float=pose[0][2] if moving else 0.0
  var flight:=not g.grounded and moving
+ if inspecting: mix=1.
  var attack:=frame!=0 and g.remaining("attack")>0
  # Timers use the gameplay clock, including hit stop and perfect counters.
  var live:=g.hero==0 and not previewing
@@ -2537,7 +2729,17 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
  var sway:=breath.x*rest
  var hip:=Vector2(0,-913)
  var bend:=0.0
- if moving:
+ var eva_cycle:float=preview_cycle if inspecting else g.stride
+ var speed_mix:float=0.0 if inspecting else g.run_blend
+ var eva_ground:bool=inspecting or (g.female and moving and not flight and not attack and not dash and not guard)
+ var walk_cel:int=int(eva_cycle*24.)%24
+
+ var drive_eva:float=1.0 if inspecting else smoothstep(0,1,g.gait)
+ if eva_ground:
+  var drop:float=lerpf(EVA_DROP[walk_cel]*1790./822.-14.,eva_sample(EVA_RUN_DROP,eva_cycle*2.),speed_mix)
+  hip.y+=drop*drive_eva
+  bend=lerpf(.12,.49+.035*sin(eva_cycle*TAU*2.),speed_mix)*drive_eva
+ elif moving:
   hip=hip.lerp(joint(pose[1])*(1790.0/247),mix)
   # Pitch the whole spine from the hips. Ease the extra lean out on
   # takeoff and back in on landing without snapping to a jump angle.
@@ -2572,13 +2774,22 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
  if moving and not (attack or guard or dash):
   var landing:=1.0-smoothstep(0,0.135,g.air_time) if flight else smoothstep(0,0.18,0.18-g.remaining("land"))
   run_weight=smoothstep(0,1,g.gait)*landing
- var beat:=g.stride*TAU*2
+ var beat:float=preview_step*TAU/12. if inspecting else g.stride*TAU*2
  var twist:=0.0 if not moving or flight or attack or guard else smoothstep(0,1,g.gait)*cos(g.stride*TAU+0.61)
  var pelvis:=Vector2(448,882)
+ if jacket and pants: hip.y-=43.
  var trunk:=mount(base,pelvis,hip+Vector2(breath.x*3,-breath.y*4)*(1-mix),bend)
+ if jacket and pants:
+  trunk=mount(trunk,pelvis,pelvis,0.,Vector2(.68,.93))
  var carry:=PI+0.255+0.038*run_weight*sin(beat-1.6)+0.012*sway-0.11*slide+0.09*pain
  var back:=trunk*Transform2D(carry,Vector2(316,384))
  if not drawn and appearance()[32]!=0: axe_socket(back,equipment[0],tint)
+ if world_actors and live and frame==0 and jacket and pants and not (wield or drinking or pain>0.0) and equipment[1]==0 and equipment[4]==0 and equipment[5]==0 and idle_profile.last==traits:
+  var unit:float=1790./3120.
+  draw_set_transform_matrix(base)
+  actor_region(idle_view.get_texture(),Rect2(Vector2(-585,-3290)*unit,Vector2(1110,3300)*unit),Rect2(Vector2.ZERO,Vector2(idle_view.size)),tint)
+  draw_set_transform(Vector2.ZERO)
+  return
  if attack: cayn_arc(trunk,phase,hit,heavy,g.combo,g.follow_attack,equipment[0])
  var support_arm:=Transform2D.IDENTITY
  for side:int in range(2):
@@ -2588,7 +2799,7 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
    # Reuse the two IK chains from the gait solver. Foot, greave and thigh
    # rotate at different joints and all equipment follows the same transform.
    for leg:int in range(2):
-    var leg_tint:=tint*(Color(0.74,0.74,0.79) if leg==0 else Color.WHITE)
+    var leg_tint:=tint*(Color(0.74,0.74,0.79) if leg==0 and not pants else Color.WHITE)
     var sign_x:=1 if leg==0 else -1
     var relaxed:=rest*(1.0 if g.female else 0.62)
     var knee:=Vector2(sign_x*(146-31*relaxed)+action*75,-545)
@@ -2597,12 +2808,27 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
      ankle.x=sign_x*(98+action*127+crouch*135)-40
      knee.x=sign_x*74-45+action*75
     var angle:=0.0
-    if moving:
+    if moving and not eva_ground:
      var k:=3+leg*3
      knee=knee.lerp(joint(pose[k+1])*(1790.0/247),mix)
      ankle=ankle.lerp(joint(pose[k])*(1790.0/247),mix)
      angle=pose[k][5]*mix
     var start:=hip+Vector2(sign_x*(77-16*relaxed-47*mix-26*twist),0)
+    if eva_ground and jacket and pants:
+     start.x=lerpf(start.x,hip.x+sign_x*12.,drive_eva)
+    if eva_ground:
+     var step:int=(walk_cel+12*leg)%24
+     var cycle:float=eva_cycle+.5*leg
+     var stride_x:float=lerpf(EVA_STEP_X[step]*1790./822.,eva_sample(EVA_RUN_X,cycle),speed_mix)
+     var clearance:float=lerpf(EVA_SOLE_LIFT[step]*1790./822.,eva_sample(EVA_RUN_CLEARANCE,cycle),speed_mix)
+     angle=lerpf(EVA_FOOT_PITCH[step],eva_sample(EVA_RUN_PITCH,cycle),speed_mix)*drive_eva
+     ankle.x=lerpf(ankle.x,stride_x,drive_eva)
+     var sole:Array=TRAVEL_SOLE if pants and equipment[5]==0 else BOOT_PROFILE
+     ankle.y=-boot_depth(angle,sole)-clearance*drive_eva
+     var shin_axis:Vector2=ankle-start
+     var bone:float=414. if jacket and pants else 397.
+     var reach:float=minf(bone,shin_axis.length()*.5)
+     knee=knee.lerp(start.lerp(ankle,.5)+Vector2(shin_axis.y,-shin_axis.x).normalized()*sqrt(bone*bone-reach*reach),drive_eva)
     # Fold the knees into the dodge instead of shortening the shins.
     var brace:=maxf(maxf(crouch,action),maxf(stagger,pain))*(1-mix)
     if brace>0:
@@ -2615,7 +2841,7 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
     var down:=ankle-knee
     if pants:
      draw_set_transform_matrix(base*Transform2D(Vector2.DOWN.angle_to(up),Vector2(1,up.length()/375.),0,start))
-     actor_region(travel,Rect2(-119,-100,238,551),TravelClothes.THIGH,leg_tint)
+     actor_region(travel,Rect2(-thigh_width*.5,-100,thigh_width,551),TravelClothes.THIGH,leg_tint)
     elif g.female:
      draw_set_transform_matrix(base)
      draw_line(start.lerp(knee,.22),knee,leg_tint*Color("291d25"),119,true)
@@ -2627,9 +2853,9 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
     var shin:=mount(base,Vector2(310,1250),knee,axis_down.angle_to(down),Vector2(1,down.length()/385))
     if pants and equipment[5]==0:
      draw_set_transform_matrix(shin)
-     actor_region(travel,Rect2(205,1193,210,489),TravelClothes.SHIN,leg_tint)
+     actor_region(travel,Rect2(310.-calf_width*.5,1193,calf_width,489),TravelClothes.SHIN,leg_tint)
      draw_set_transform_matrix(mount(base,Vector2(219,1635),ankle,angle))
-     actor_region(travel,Rect2(120,1577,281,229),TravelClothes.FOOT,leg_tint)
+     actor_region(travel,Rect2(136,1577,255,229),TravelClothes.FOOT,leg_tint)
     else:
      draw_set_transform_matrix(shin*Transform2D(0,Vector2(0,-7)))
      skin_piece(5,equipment[5],Color(0.04,0.02,0.03,0.48*tint.a),Rect2(190,1190,230,130))
@@ -2648,10 +2874,7 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
     draw_set_transform_matrix(drape)
     skin_piece(3,equipment[3],tint)
   if near:
-   if jacket:
-    draw_set_transform_matrix(trunk)
-    actor_region(travel,Rect2(218,248,440,738),TravelClothes.CHEST,tint)
-   else:
+   if not jacket:
     draw_set_transform_matrix(trunk*Transform2D(0,Vector2(0,10)))
     skin_piece(2,equipment[2],Color(0.08,0.04,0.03,0.44*tint.a),Rect2(250,779,440,220))
     draw_set_transform_matrix(trunk)
@@ -2665,9 +2888,17 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
    stabilize-=0.012*sway
    stabilize+=-0.16*crouch-0.13*pain+0.09*stagger-0.115*lift
    stabilize+=0.08*load-0.12*follow_through-0.06*snap
-   draw_set_transform_matrix(mount(trunk,neck,neck,stabilize))
-   skin_piece(1,equipment[1],tint)
-   skin_piece(0,equipment[1],tint,FULL_BODY,dir)
+   if jacket:
+    # The profile includes its own neck. Tuck it behind the raised collar.
+    var head_scale:=Vector2(1.55,1.12) if pants else Vector2.ONE
+    draw_set_transform_matrix(mount(trunk,Vector2(386,298),Vector2(430,309 if pants else 324),stabilize,head_scale))
+    skin_piece(0,equipment[1],tint,FULL_BODY,dir)
+    draw_set_transform_matrix(trunk)
+    actor_region(travel,Rect2(432.-chest_width*.5,248,chest_width,738),Rect2(554,70,220,356),tint)
+   else:
+    draw_set_transform_matrix(mount(trunk,neck,neck,stabilize))
+    skin_piece(1,equipment[1],tint)
+    skin_piece(0,equipment[1],tint,FULL_BODY,dir)
    if g.female and not jacket:
     draw_set_transform_matrix(trunk)
     skin_piece(11,equipment[2],tint)
@@ -2676,11 +2907,33 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
     skin_piece(12,equipment[1],Color(0.05,0.03,0.04,0.55*tint.a))
     draw_set_transform_matrix(trunk)
     skin_piece(12,equipment[1],tint)
-  var arm_color:=tint if near else tint*Color(0.68,0.68,0.72)
+  var arm_color:=tint if near or jacket else tint*Color(0.68,0.68,0.72)
   var socket:=Vector2(353,408) if near else Vector2(503,372)
   var upper_angle:=0.0 if near else -0.14
   var lower_angle:=0.0 if near else -0.27
-  if moving:
+  if jacket and not wield:
+   socket.x=405. if near else 437.
+   if not near:
+    upper_angle=.13
+    lower_angle=.19
+  if eva_ground:
+   # Transfer the opposite arm half a cycle later. Solve in torso space
+   # so the inclined spine does not change the direction of the swing.
+   var cel:int=walk_cel if near else (walk_cel+12)%24
+   var shoulder_x:float=EVA_SHOULDER_X[cel]
+   var stretch:=Vector2(.68,.93) if jacket and pants else Vector2.ONE
+   var aim:=Vector2(EVA_FIST_X[cel]-shoulder_x,EVA_ARM_Y[cel]).rotated(-.12)*1790./822./stretch
+   var upper_link:=Vector2(-36,233)
+   var lower_link:=Vector2(39,277)
+   var reach:float=clampf(aim.length(),absf(upper_link.length()-lower_link.length())+1.,upper_link.length()+lower_link.length()-1.)
+   var opening:=acos(clampf((reach*reach+upper_link.length_squared()-lower_link.length_squared())/(2.*reach*upper_link.length()),-1.,1.))
+   var walk_upper:float=upper_link.angle_to(aim)+opening
+   var walk_lower:float=lower_link.angle_to(aim-upper_link.rotated(walk_upper))
+   socket.x+=(shoulder_x-249.)*1790./822./stretch.x*drive_eva*(1.-speed_mix)
+   var arm_cycle:float=eva_cycle+(.0 if near else .5)
+   upper_angle=lerpf(upper_angle,lerpf(walk_upper,eva_sample(EVA_RUN_UPPER,arm_cycle),speed_mix),drive_eva)
+   lower_angle=lerpf(lower_angle,lerpf(walk_lower,eva_sample(EVA_RUN_FORE,arm_cycle),speed_mix),drive_eva)
+  elif moving:
    var t:=g.stride*TAU
    if flight:
     var takeoff:=smoothstep(0,0.15,g.air_time)
@@ -2754,7 +3007,7 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
    assert((lower*grasp).distance_to(trunk*axe_grip(blade,near))<0.01*maxf(1,scale_px))
   draw_set_transform_matrix(upper)
   if jacket:
-   actor_region(travel,Rect2(229,286,226,394),TravelClothes.SLEEVE,arm_color)
+   actor_region(travel,Rect2(342.-113.*arm_width,286,226.*arm_width,394),TravelClothes.SLEEVE,arm_color)
   else:
    if g.female: skin_piece(6,equipment[2],arm_color)
    skin_piece(7,equipment[2],arm_color)
@@ -2767,9 +3020,11 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
    skin_piece(4 if equipment[4] else (14 if g.female else 10),equipment[4],tint*Color(0.77,0.77,0.82),Rect2(grasp-Vector2(69,60),Vector2(138,128)))
   draw_set_transform_matrix(lower)
   if jacket and not equipment[4]:
-   actor_region(travel,Rect2(233,590,209,291),TravelClothes.GUARD,arm_color)
-  elif equipment[4] or g.female: skin_piece(9,equipment[2],arm_color)
-  skin_piece(4 if equipment[4] else (14 if g.female and (drawn or drinking) else 10),equipment[4],arm_color)
+   skin_piece(14 if drawn or drinking or eva_ground else 10,0,arm_color)
+   actor_region(travel,Rect2(337.5-104.5*arm_width,590,209.*arm_width,291),TravelClothes.GUARD,arm_color)
+  else:
+   if equipment[4] or g.female: skin_piece(9,equipment[2],arm_color)
+   skin_piece(4 if equipment[4] else (14 if g.female and (drawn or drinking) else 10),equipment[4],arm_color)
   if near and drinking:
    var tip:=smoothstep(0.19,0.33,sip)*(1-smoothstep(0.59,0.78,sip))
    var hand:=lower*Vector2(369,943)

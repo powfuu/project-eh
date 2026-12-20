@@ -6,15 +6,23 @@ uniform float wall_x;
 uniform float wall_y;
 uniform float candle_pulse;
 uniform int weather;
+uniform float weather_strength;
 uniform float weather_time;
 uniform sampler2D masonry : source_color, filter_linear, repeat_disable;
 uniform sampler2D sky_art : source_color, filter_linear, repeat_disable;
 uniform vec2 sources[5];
 varying float actor;
+varying float dialogue;
+varying float travel_piece;
 varying float eva;
 uniform sampler2D paving_art : source_color, filter_linear, repeat_disable;
 
 void vertex() {
+ // The creator already displays the painted travel palette directly.
+ travel_piece = step(3.9,UV.y);
+ UV.y -= travel_piece*4.0;
+ dialogue = step(1.9,UV.y);
+ UV.y -= dialogue*2.0;
  actor = step(1.9,UV.x);
  eva = step(3.9,UV.x);
  UV.x -= (actor+eva)*2.0;
@@ -40,6 +48,7 @@ float grain(vec2 p) {
 
 vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
  if (weather==0) return stone;
+ vec3 dry = stone;
  float t = weather_time;
  float fleck = seed(floor(p*vec2(0.75,1.5)));
  float patchiness = grain(p*vec2(0.009,0.028))*0.72+grain(p*vec2(0.047,0.13))*0.28;
@@ -78,7 +87,7 @@ vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
  } else {
   stone += vec3(1.0,0.82,0.49)*light*(0.035+0.035*sin(p.x*0.013-t*1.9));
  }
- return stone;
+ return mix(dry,stone,weather_strength);
 }
 
 vec3 paving(vec2 pixel) {
@@ -127,6 +136,7 @@ vec3 illuminate(sampler2D atlas, vec2 uv, vec2 pos, vec2 dx, vec2 dy, vec3 paint
   result += color*energy*falloff*(paint*(fire ? 0.53 : 0.32)+(1.0-eva)*(0.16*rim+0.055*wrap));
  }
  if (weather!=0) {
+  vec3 dry = result;
   float top = 1.0-texture(atlas,uv-dy*2.2).a;
   float t = weather_time;
   if (weather==1) {
@@ -141,6 +151,7 @@ vec3 illuminate(sampler2D atlas, vec2 uv, vec2 pos, vec2 dx, vec2 dy, vec3 paint
   } else {
    result *= 1.0+0.065*sin(t*(weather==3 ? 3.8 : 1.5)-pos.x*0.023);
   }
+  result = mix(dry,result,weather_strength);
  }
  return result;
 }
@@ -167,7 +178,7 @@ void fragment() {
                 size.x == 853.0 || size.x == 1122.0 || size.x == 1000.0 ||
                 size.x == 2560.0 || size.x == 1920.0 ||
                 (size.x == 1024.0 && size.y == 1536.0));
- if (sprite && eva<0.5 && COLOR.a > 0.01) {
+ if (sprite && eva<0.5 && travel_piece<0.5 && COLOR.a > 0.01) {
   vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);
   vec2 dy = vec2(0.0, TEXTURE_PIXEL_SIZE.y);
   float edge = min(min(texture(TEXTURE,UV+dx).a,texture(TEXTURE,UV-dx).a),
@@ -178,10 +189,15 @@ void fragment() {
   vec3 paint = COLOR.rgb * shade + vec3(0.025,0.009,0.018)*(1.0-light);
   COLOR.rgb = mix(paint,vec3(0.105,0.05,0.08),0.64*(1.0-smoothstep(0.0,0.65,edge)));
  }
- if (actor>0.5) {
+ if (actor>0.5 || dialogue>0.5) {
   float scale = min(1.0/(SCREEN_PIXEL_SIZE.x*1600.0),1.0/(SCREEN_PIXEL_SIZE.y*900.0));
   vec2 canvas = (SCREEN_UV-0.5)/SCREEN_PIXEL_SIZE/scale+vec2(800.0,450.0);
-  vec2 pos = (canvas-vec2(wall_x,wall_y))/1.14;
-  COLOR.rgb = illuminate(TEXTURE,UV,pos,dFdx(UV)*scale,dFdy(UV)*scale*sign(dFdy(SCREEN_UV.y)),COLOR.rgb);
+  if (dialogue>0.5) {
+   float x = (canvas.x-273.0)/250.0;
+   COLOR.a *= 1.0-smoothstep(668.0,894.0,canvas.y+86.0*x*x);
+  } else {
+   vec2 pos = (canvas-vec2(wall_x,wall_y))/1.14;
+   COLOR.rgb = illuminate(TEXTURE,UV,pos,dFdx(UV)*scale,dFdy(UV)*scale*sign(dFdy(SCREEN_UV.y)),COLOR.rgb);
+  }
  }
 }

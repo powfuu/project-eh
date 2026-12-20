@@ -21,6 +21,8 @@ uniform vec3 detail;
 uniform vec3 ear_shape;
 uniform vec2 ear_reference;
 uniform bool close_view;
+uniform bool dialogue_view;
+uniform float idle_lift=0.;
 uniform bool lateral_view;
 uniform bool fitted;
 uniform int garb = 4;
@@ -62,11 +64,11 @@ float profile_hand(vec2 p){
 
 void fragment(){
  vec2 p=UV*vec2(2222.,3333.);
- // Lower the pelvis in both views before applying the body controls.
- // Ease back to the original coordinates by the ankles to keep feet planted.
- float torso=smoothstep(830.,1840.,p.y);
- float legs=1.-smoothstep(1840.,3070.,p.y);
- p.y-=88.*torso*legs;
+ // Keep the belt and soles fixed as the shoulders rise.
+ p.y-=idle_lift*smoothstep(730.,1540.,p.y);
+ // Keep the ribs fixed and raise the waist, easing out before the knees.
+ float waist_lift=smoothstep(1030.,1430.,p.y)*(1.-smoothstep(1490.,2180.,p.y));
+ p.y+=36.*waist_lift;
  float distance_x=abs(p.x-1128.);
  float arm=smoothstep(190.,245.,distance_x);
  float width=figure.x*band(p.y-1120.,620.);
@@ -328,5 +330,10 @@ void fragment(){
  c.rgb*=1.+tone*relief;
  if(close_view){c.a*=1.-smoothstep(863.,1000.,p.y);}
 
+ if(dialogue_view){
+  vec2 offset=(UV*vec2(2222.,3333.)-eye_anchor)*.4;
+  float x=offset.x/250.;
+  c.a*=1.-smoothstep(463.,689.,offset.y+86.*x*x);
+ }
  COLOR=c*portrait_tint;
 }

@@ -13,6 +13,18 @@ const PLATE_SCALE:=1.06
 const PLAN := Rect2(800-620*PLATE_SCALE,170,1240*PLATE_SCALE,535)
 var region:String="refugio"
 var pins:Dictionary={}
+const HIT_RADIUS:=20.
+var targets:Dictionary[Vector2,float]={}
+
+func destination_at(point:Vector2)->float:
+ var result:float=clampf(world_x(point.x),bounds().x,bounds().y)
+ var nearest:float=HIT_RADIUS*HIT_RADIUS
+ for center:Vector2 in targets:
+  var distance:float=center.distance_squared_to(point)
+  if distance<nearest:
+   nearest=distance
+   result=targets[center]
+ return result
 const ARRIVAL_RADIUS:=0.45
 const MESSAGE_DURATION:=2.8
 var arrival_time:=0.0
@@ -63,6 +75,7 @@ func on_plate(p:Vector2)->bool:
  return p.y>=PLAN.position.y and p.y<=PLAN.end.y and p.x>=screen_x(bounds().x)-12 and p.x<=screen_x(bounds().y)+12
 
 func open(player:float)->void:
+ targets.clear()
  held=false
  dragged=false
  pan(player)
@@ -82,7 +95,7 @@ func handle(e:InputEvent,player:float)->bool:
   if e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
    if held and not dragged and origin.distance_to(e.position)<=5 and on_plate(e.position):
     arrival_time=0.0
-    pins[region]=clampf(world_x(e.position.x),bounds().x,bounds().y)
+    pins[region]=destination_at(e.position)
    held=false
    dragged=false
   elif e.pressed:
