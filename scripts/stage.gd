@@ -507,7 +507,7 @@ func actor_region(tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,ash_rank:int=-1,b
   return
  var a:Vector2=dst.position
  var b:Vector2=dst.end
- var tag:=Vector2(4,0) if tex==eva_actions or tex==EVA_RUN or tex==EVA_WALK or tex==EVA_ICON or tex==EVA_REFUGE else Vector2(2,0)
+ var tag:=Vector2(4,0) if tex==eva_actions or tex==EVA_DASH or tex==EVA_ROLL or tex==EVA_JUMP or tex==EVA_RUN or tex==EVA_WALK or tex==EVA_ICON or tex==EVA_REFUGE else Vector2(2,0)
  if tex==RIVALS or tex in ARMED or tex in BESTIARY: tag.x=6.0
  if ash_rank>=0: tag.y+=16.+2.*ash_rank
  if dialogue_portrait: tag=Vector2(0,2)
@@ -885,6 +885,9 @@ const WINDUP:=[0.35,0.28,0.21,0.27,0.38]
 
 const EVA_WALK: Texture2D = preload("res://art/Eva_Trote_24_1.png")
 const EVA_RUN: Texture2D = preload("res://art/Eva_Sprint_48.png")
+const EVA_JUMP: Texture2D = preload("res://art/Eva_Salto_48.png")
+const EVA_ROLL: Texture2D = preload("res://art/Eva_Voltereta_48.png")
+const EVA_DASH: Texture2D = preload("res://art/Eva_Dash_20.png")
 const EVA_ICON := preload("res://art/EVA_FULL_BODY (2).png")
 const EVA_REFUGE:Texture2D=preload("res://art/Eva_Frontal_Cel_24_12fps.png")
 const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
@@ -915,6 +918,19 @@ func eva_pose(at:Vector2,h:float,dir:int,tint:Color,step:int=-1,tilt:float=0.0,a
   var idle_region: Rect2 = Rect2((cel%8)*320,(cel>>3)*880,320,880)
   pose_transform(Transform2D(tilt,Vector2(dir,1)*(h/839.0),0.,at))
   actor_region(EVA_IDLE,Rect2(-160,-867,320,880),idle_region,tint*EVA_IDLE_TINT)
+ elif action==2:
+  var jump_frame: int
+  if game.grounded:
+   jump_frame = 38 + clampi(int(10.0*(1.0-game.remaining("land")/0.18)),0,9)
+  elif game.vy>=0.0:
+   # Cels 0–12 anticipate takeoff on the ground.
+   jump_frame = 25 - roundi(12.0*clampf(game.vy/Game.JUMP_SPEED,0.0,1.0))
+  else:
+   var impact_speed: float = sqrt(game.vy*game.vy+2.0*Game.FALL_GRAVITY*game.y)
+   jump_frame = 25 + roundi(12.0*clampf(-game.vy/impact_speed,0.0,1.0))
+  var jump_region: Rect2 = Rect2((jump_frame%8)*768,(jump_frame>>3)*864,768,864)
+  pose_transform(Transform2D(0.0,Vector2(dir,1)*(h/822.0),0.0,at))
+  actor_region(EVA_JUMP,Rect2(-384,-842,768,864),jump_region,tint)
  else:
   var unit:=h/(486.0 if action<3 else 462.0)
   var src:=Rect2(action%3*512,action/3*512,512,512)
@@ -944,9 +960,8 @@ func eva_player(p:Vector2,face:int,tint:Color,frame:int)->void:
   action=5
  elif game.guarding or game.remaining("guard_raise")>0:
   action=3
- elif not game.grounded:
+ elif not game.grounded or game.remaining("land")>0.0:
   action=2
-  tilt=clampf(-game.vy*0.009,-0.09,0.09)
  elif frame==28 and game.gait>0:
   var frames: int = 48 if game.run_blend>=0.5 else 24
   step=int(game.stride*frames)%frames
@@ -1464,7 +1479,8 @@ func draw_hero()->void:
   var lunge:=smoothstep(impact-0.09,impact+0.08,a)*(1-smoothstep(0.58,0.90,a))
   root.x+=g.side*u*(0.14*lunge-0.065*sin(PI*minf(1,a/impact)))
  elif g.remaining("dash")>0:
-  roll_trail(p,g.side,g.roll_progress(),accent)
+  if g.remaining("eva_dash")==0.0:
+   roll_trail(p,g.side,g.roll_progress(),accent)
  elif frame==28 and g.grounded and g.gait>0.8:
   var q:=fposmod(g.stride,0.5)
   if q<0.12: dust(p-Vector2(g.side*u*(0.25+q)*g.stride_length(),0),q/0.12,g.side)
@@ -1472,7 +1488,14 @@ func draw_hero()->void:
   for dir:int in [-1,1]: dust(p,1-g.remaining("land")/0.18,dir)
  soul_heart=root-Vector2(0,SIZE[g.hero]*u*.69)
  projecting_hero=true
- if (sit_weight>0. or g.remaining("dash")>0.) and g.hero!=0:
+ if g.hero==1 and g.remaining("dash")>0.:
+  var dash: bool = g.remaining("eva_dash")>0.0
+  var cel: int = roundi(g.roll_progress()*(19.0 if dash else 47.0))
+  var region: Rect2 = Rect2((cel%5)*960,floori(cel/5.0)*864,960,864) if dash else Rect2((cel%8)*768,(cel>>3)*864,768,864)
+  pose_transform(Transform2D(0.0,Vector2(g.side,1)*(SIZE[1]*u/822.0),0.0,root))
+  actor_region(EVA_DASH if dash else EVA_ROLL,Rect2(Vector2(-region.size.x*0.5,-842),region.size),region,lighting(root))
+  canvas.draw_set_transform(Vector2.ZERO)
+ elif (sit_weight>0. or g.remaining("dash")>0.) and g.hero!=0:
   draw_rig(g.hero,root,g.side,lighting(root))
  else:
   character(g.hero,frame,root,g.side,Color("ffbdb3") if g.remaining("flinch")>0.2 else Color.WHITE,lean)

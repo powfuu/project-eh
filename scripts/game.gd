@@ -232,6 +232,7 @@ const WALK_SPEED:=5.0
 const SPRINT_SPEED:=8.6
 const STAMINA_MAX:=100.
 const ROLL_COST:=STAMINA_MAX*.70
+const EVA_DASH_COST: float = STAMINA_MAX*0.15
 var stamina:float=STAMINA_MAX
 var stamina_trail:float=STAMINA_MAX
 var stamina_alpha:float=0.
@@ -259,6 +260,7 @@ func update_stamina(dt:float,sprinting:bool)->void:
 const RUN_SPEED:=8.40
 const RUN_CYCLE:=3.50
 const TOGGLE_GAIT:=&"toggle_gait"
+const DASH_TAP_WINDOW: float = 0.30
 var running:bool=false:
  set(held):
   if running==held: return
@@ -279,6 +281,9 @@ func launch_drive()->float:
  return smoothstep(0,0.19,t)*(1-smoothstep(0.26,1,t))
 
 var air_time:=0.0
+var eva_air_speed: float = 0.0
+const JUMP_SPEED: float = 9.9
+const FALL_GRAVITY: float = 29.0
 var contact_arc:=1.0
 var stride := 0.0
 var pace:=0.0
@@ -480,6 +485,11 @@ func travel_step(dt:float)->float:
  var busy:=guarding or remaining("attack")+remaining("heal")+remaining("broken")+remaining("flinch")>0
  if not grounded:
   push_time=0
+  if hero==1:
+   var target: float = moving*maxf(1.05,absf(eva_air_speed))
+   eva_air_speed=move_toward(eva_air_speed,target,dt*(16.0 if moving else 4.0))
+   pace=eva_air_speed/lerpf(WALK_SPEED,SPRINT_SPEED,run_blend)
+   return travel_factor()*eva_air_speed*dt
   # Retain horizontal momentum at takeoff. Braking and reversals stay controllable.
   pace=move_toward(pace,float(moving),dt*(9.0 if moving else 12.0))
   if air_time>0.135: gait=move_toward(gait,absf(pace),dt*6.6)
@@ -552,6 +562,9 @@ var panel := "":
    get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND if value=="map" else Window.CONTENT_SCALE_ASPECT_KEEP
   if not value.is_empty(): charge_held=false
   panel=value
+  if not value.is_empty():
+   timers.erase("run_tap")
+   timers.erase("run_released")
 
 func atlas_offset()->Vector2:
  return (get_viewport().get_visible_rect().size-Vector2(1600,900)).max(Vector2.ZERO)*0.5
@@ -1220,6 +1233,16 @@ func _unhandled_input(event:InputEvent)->void:
   return
  if panel.is_empty() and event.is_action(TOGGLE_GAIT):
   running=event.is_pressed()
+  if hero==1:
+   if event.is_action_released(TOGGLE_GAIT):
+    timers.run_released=remaining("run_tap")
+   elif event.is_action_pressed(TOGGLE_GAIT):
+    if remaining("run_released")>0.0:
+     timers.run_tap=0.0
+     timers.run_released=0.0
+     if accept_combat_press(): dodge_roll(true)
+    else:
+     timers.run_tap=DASH_TAP_WINDOW
   get_viewport().set_input_as_handled()
 
 func bag_input(event:InputEvent)->bool:
@@ -1358,17 +1381,19 @@ static func roll_curve(t:float)->float:
 func roll_progress()->float:
  return 1.-clampf(remaining("dash")/ROLL_SECONDS,0.,1.)
 
-func dodge_roll()->void:
- if remaining("dash_cd")>0. or stamina<ROLL_COST or exhausted: return
+func dodge_roll(eva_dash: bool = false)->void:
+ var cost: float = EVA_DASH_COST if eva_dash else ROLL_COST
+ if remaining("dash_cd")>0. or stamina<cost or exhausted: return
  cancel_light()
  if action_ready():
-  stamina-=ROLL_COST
+  stamina-=cost
   exhausted=stamina<=0.
   timers.stamina_delay=ROLL_SECONDS+.35
   timers.guard_raise=0
   timers.riposte=0
   timers.parry=0
   timers.dash=ROLL_SECONDS
+  timers.eva_dash=ROLL_SECONDS if eva_dash else 0.0
   timers.armed=0
   timers.buffer=0
   timers.dash_cd=ROLL_SECONDS+.12
@@ -2006,7 +2031,9 @@ func _physics_process(dt:float)->void:
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
  if jump_requested and action_ready():
   combat_sound.emit(&"jump",1.)
-  vy=9.9
+  vy=JUMP_SPEED
+  if hero==1:
+   eva_air_speed=pace*lerpf(WALK_SPEED,SPRINT_SPEED,run_blend) if stride_visible() else 0.0
   grounded=false
   if remaining("buffer")>0.:
    timers.buffer=0.
@@ -2029,7 +2056,7 @@ func _physics_process(dt:float)->void:
   combat_sound.emit(&"step",lerpf(.94,1.09,run_blend))
 
  var was:=grounded
- vy-=(29.0 if vy<0 else 23.0)*dt
+ vy-=(FALL_GRAVITY if vy<0 else 23.0)*dt
  y+=vy*dt
  grounded=false
  grounded=y<=0
@@ -2080,6 +2107,61 @@ func verify_action_windows()->void:
  auto_move=0
  for hz:int in [30,60,120]:
   var dt:float=1./hz
+  hero=1
+  spawn()
+  var tap: InputEventAction = InputEventAction.new()
+  tap.action=TOGGLE_GAIT
+  tap.pressed=true
+  _unhandled_input(tap)
+  assert(running and remaining("dash")==0.0)
+  tap.pressed=false
+  _unhandled_input(tap)
+  for tick: int in range(hz/2): _physics_process(dt)
+  tap.pressed=true
+  _unhandled_input(tap)
+  assert(remaining("dash")==0.0)
+  tap.pressed=false
+  _unhandled_input(tap)
+  _physics_process(dt)
+  tap.pressed=true
+  _unhandled_input(tap)
+  assert(remaining("eva_dash")==ROLL_SECONDS and remaining("dash")==ROLL_SECONDS)
+  assert(is_equal_approx(stamina,STAMINA_MAX*0.85))
+  tap.pressed=false
+  _unhandled_input(tap)
+  spawn()
+  stamina=EVA_DASH_COST-1.0
+  dodge_roll(true)
+  assert(remaining("dash")==0.0 and stamina==EVA_DASH_COST-1.0)
+  stamina=EVA_DASH_COST
+  dodge_roll(true)
+  assert(remaining("eva_dash")==ROLL_SECONDS and stamina==0.0 and exhausted)
+  var walk_distance: float = 0.0
+  for direction_input: int in [0,-1,1,-1,1]:
+   spawn()
+   auto_move=direction_input
+   var sprinting: bool = walk_distance>0.0
+   run_blend=float(sprinting)
+   gait=absf(float(direction_input))
+   pace=float(direction_input)
+   var start_x: float = x
+   _unhandled_input(jump_event)
+   _physics_process(dt)
+   assert(not grounded)
+   if sprinting:
+    assert(is_equal_approx(eva_air_speed,direction_input*SPRINT_SPEED))
+    auto_move=0
+   while not grounded:
+    _physics_process(dt)
+   var distance: float = absf(x-start_x)
+   assert(signf(x-start_x)==direction_input)
+   if sprinting:
+    assert(distance>walk_distance)
+   elif direction_input==1:
+    walk_distance=distance
+  run_blend=0.0
+  hero=0
+  auto_move=0
   spawn()
   var spam:=InputEventAction.new()
   spam.pressed=true
