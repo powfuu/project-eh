@@ -12,6 +12,13 @@ const SHOULDER:=Vector2(353,408)
 const ELBOW:=Vector2(317,641)
 const FIST:=Vector2(358,950)
 const OPEN:=Vector2(360,957)
+# Changes to the front and back ankle in flight (forward, lift), by weapon.
+# The body folds around short attacks and counterbalances the long blades.
+const AIR_FEET:=[
+ Vector4(-72,93,-75,24),Vector4(-96,85,54,94),Vector4(-139,74,37,122),
+ Vector4(-39,124,-105,-40),Vector4(-64,67,-52,65),Vector4(-119,120,53,-97),
+ Vector4(-85,26,89,-95),Vector4(-137,109,-62,-41),Vector4(-54,67,-61,56),
+ Vector4(-97,103,-35,115),Vector4(-176,-98,140,-106),Vector4(-93,45,11,89)]
 
 # Crown displacement in Eva_Idle_24_12fps, measured from the first cel.
 const EVA_LIFT:=[0,0,0,1,2,3,5,6,7,8,9,9,9,8,7,7,6,5,4,3,2,1,1,0]
@@ -97,7 +104,7 @@ func solve(g:Game,look:Array,live:bool,preview:float,travel:bool,seat:float,brea
  tuck=smoothstep(.01,.235,dodge)*(1.-smoothstep(.735,1.,dodge))
  var fall:float=clampf(-g.vy/11.1,0.,1.)
  jump=(.5*clampf(g.air_time/.43,0.,1.) if g.vy>=0 else .5+.5*fall) if flying else 0.
- air=smoothstep(0.,.135,g.air_time) if flying else 0.
+ air=smoothstep(0.,.135,g.air_time)*(1.-smoothstep(.77,1.,jump)) if flying else 0.
  var landing:float=1.-clampf(g.remaining("land")/.18,0.,1.) if live and not flying else 1.
  land=sin(PI*landing)
  var recoil:float=1.-g.remaining("flinch")/.32 if live else 1.
@@ -121,6 +128,12 @@ func solve(g:Game,look:Array,live:bool,preview:float,travel:bool,seat:float,brea
  hip.x+=-92.*pain+weapon.shift.x
  hip.y+=weapon.shift.y
  pitch+=weapon.tilt
+ if weapon.aerial:
+  if weapon.shoot:
+   pitch-=.18*air*brace
+  else:
+   pitch+=air*(.2*weapon.follow-.09*weapon.load_weight)
+   hip.y+=land*(41. if weapon.power else 17.)*weapon.follow
  # A low, forward stance at rest. Yield to weapon reach and Eva's step.
  if look[26]==Lineage.GOBLIN:
   var crouch:=rest*(1.-sit)*(1.-lift)*(1.-weapon.weight*.55)
@@ -137,6 +150,7 @@ func solve(g:Game,look:Array,live:bool,preview:float,travel:bool,seat:float,brea
  hip=hip.lerp(Vector2(-207,-462),tuck)
  pitch=lerpf(pitch,1.22,tuck)
  head=-.68*pitch+.04*step-.035*air+.13*land-.16*lift+.10*pain
+ if weapon.aerial: head+=brace*(.42*weapon.aim if weapon.shoot else .16*air)
  head=lerpf(head,.61,tuck)
  torso=Transform2D(pitch,hip+Vector2(0,-inhale))*Transform2D(0.,-PELVIS)
  weapon.pose(g,pitch,step,cycle,air)
@@ -193,6 +207,13 @@ func solve_leg(i:int,phase:float,sole:Array)->void:
   x=lerpf(x,165.+107.*knee_drive if i==1 else -170.-252.*fold,air)
   height=lerpf(height,fold*(117.+237.*knee_drive if i==1 else 253.+61.*knee_drive),air)
   angle=lerpf(angle,.08+.47*fold if i==1 else .27+.84*fold,air)
+  if weapon.aerial:
+   var stance:Vector4=AIR_FEET[weapon.id]
+   var kick:Vector2=Vector2(stance.x,stance.y) if i else Vector2(stance.z,stance.w)
+   var tension:float=air*(.48*weapon.load_weight+weapon.follow)
+   x+=kick.x*tension
+   height=maxf(0.,height+kick.y*tension)
+   angle+=tension*(.27 if i else -.22)
  var foot:=Vector2(x,-depth(angle,sole)-height)
  var spread:float=lerpf(45.,15.,drive)
  var start:Vector2=hip+Vector2(side*spread,0.)
@@ -235,6 +256,7 @@ func solve_arm(i:int,phase:float)->void:
  if near and lift>0.:
   target=target.lerp(Vector2(540,221),lift)+Vector2(118,0)*sin(PI*lift)
  fists[i]=drive>.05 or air>.0 or tuck>.0 or lift>.0 or weapon.closed(i)
+ if weapon.aerial and weapon.weight>.5: fists[i]=weapon.closed(i)
  var grab:Vector2=FIST if fists[i] else OPEN
  var delta:Vector2=target-socket
  var a:float=232.

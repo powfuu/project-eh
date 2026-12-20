@@ -21,6 +21,12 @@ const READY:=[Vector3(659,421,0.),Vector3(728,631,.84),Vector3(708,649,.63),
  Vector3(695,636,1.81),Vector3(726,588,.79),Vector3(805,590,.15),
  Vector3(743,630,.09),Vector3(675,642,1.94),Vector3(735,527,1.1),
  Vector3(717,661,.94),Vector3(718,585,0.),Vector3(707,623,0.)]
+# Keep each weapon clear of the leading knee, including when jumping armed
+# without striking. Coordinates are relative to the moving rib cage.
+const AIR_READY:=[Vector3(636,322,0.),Vector3(682,418,.24),Vector3(681,376,.56),
+ Vector3(651,611,1.72),Vector3(749,461,1.12),Vector3(658,444,.12),
+ Vector3(659,507,.26),Vector3(677,563,1.62),Vector3(727,442,1.56),
+ Vector3(752,523,1.02),Vector3(639,372,.24),Vector3(687,526,.35)]
 var id:int
 var weight:float
 var guard:float
@@ -45,11 +51,20 @@ var base_pose:Vector3
 var eclipse:bool
 var flip_punch:bool
 var power:bool
+var aerial:bool
+var flight:float
+var bow_angle:float
+var knife_angle:float
+var aim:float
+var torso_pitch:float
 
 func prepare(g:Game,kind:int,live:bool,time:float,show_weapon:bool)->void:
  id=maxi(0,kind)
  clock=time
  attack=live and g.remaining("attack")>0.
+ aerial=attack and g.duel.aerial
+ flight=0.
+ aim=g.duel.aim if aerial else 0.
  phase=g.phase() if attack else 0.
  heavy=attack and g.strong
  power=heavy or (attack and g.combo==3)
@@ -58,7 +73,7 @@ func prepare(g:Game,kind:int,live:bool,time:float,show_weapon:bool)->void:
  flip_punch=rise and id==FISTS
  hit=Duel.impact(heavy)
  shoot=attack and g.duel.ranged
- thrust=id in [FISTS,DAGGER,PISTOL] or (attack and g.duel.cut in [Duel.Cut.LUNGE,Duel.Cut.REPLY])
+ thrust=id in [FISTS,DAGGER,PISTOL] or (attack and not aerial and g.duel.cut in [Duel.Cut.LUNGE,Duel.Cut.REPLY])
  var raise_time:float=1.-g.remaining("guard_raise")/Game.PARRY_MOTION
  var counter:float=g.remaining("riposte")/.245
  guard=0.
@@ -97,14 +112,26 @@ func prepare(g:Game,kind:int,live:bool,time:float,show_weapon:bool)->void:
  if eclipse and not shoot:
   shift.y+=61.*load_weight-118.*follow
   tilt-=.34*follow
+ if aerial:
+  # Wind up against the jump, then drive the shoulders through the cut.
+  # The legs absorb the landing without a second ground lunge.
+  var mass:float=1. if id in [AXE,GREAT] else (.68 if id in [SWORD,SHIELD,KATANA] else .4)
+  shift.x*=.45
+  shift.y*=.54
+  tilt=-(.13+.25*mass)*load_weight+(.17+.14*mass+.08*float(power))*follow
+  if shoot: tilt=-.16*load_weight+(.22*aim-.1)*follow
 
 func pose(g:Game,pitch:float,step:float,cycle:float,air:float)->void:
+ torso_pitch=pitch
+ flight=air
+ bow_angle=0.
+ knife_angle=1.34 if attack and not shoot else .63
  base_pose=READY[id]
  var beat:float=cycle*TAU*2.
  base_pose+=Vector3(11.*cos(beat-.4),-72.+17.*cos(beat-1.6),-.21+.045*sin(beat-1.8))*step
  base_pose.y+=sin(clock*3.)*5.
  base_pose.z-=.64*pitch
- base_pose=base_pose.lerp(Vector3(697,518,.44),air*.66)
+ base_pose=base_pose.lerp(AIR_READY[id],air)
  grip=base_pose
  off=Vector2(756,529)
  if attack: grip=cut(phase)
@@ -120,31 +147,52 @@ func pose(g:Game,pitch:float,step:float,cycle:float,air:float)->void:
  match id:
   FISTS:
    off=off.lerp(Vector2(691,362),follow)
+   off=off.lerp(Vector2(611,310),air)
    if flip_punch:
     off=Vector2(grip.x+52.,grip.y)
     grip=Vector3(636,375,0.)
   DAGGER,SWORD:
    off=off.lerp(Vector2(719,454),weight)
    off=off.lerp(Vector2(840,449),load_weight).lerp(Vector2(332,798),follow)
+   if aerial: off=off.lerp(Vector2(86,716),follow*air)
   SHIELD:
    off=off.lerp(Vector2(846,509),1.-guard).lerp(Vector2(719,720),follow)
+   off=off.lerp(Vector2(792,343),air*(1.-follow*.7))
   BOW:
    # Far hand holds the riser. Near hand draws to the cheek then releases.
    var draw:float=smoothstep(.01,hit-.061,phase)
    var hold:float=draw*(1.-smoothstep(hit+.1,.9,phase))
-   off=Vector2(782,587).lerp(Vector2(954,376),hold)
+   var rest:=Vector2(782,587).lerp(Vector2(808,422),air)
+   off=rest.lerp(Vector2(954,376),hold)
    off=off.lerp(Vector2(854,422),guard)
-   var pull:Vector2=off-Vector2(172.+202.*hold,0.)
+   var pull:Vector2=off-Vector2(172.+(244. if aerial and heavy else 202.)*hold,0.)
    pull=pull.lerp(Vector2(491,380),release*hold)
+   bow_angle=-pitch*air*.55
+   if aerial:
+    bow_angle=lerpf(bow_angle,aim-pitch,hold)
+    var joint:=Vector2(482,404)
+    off=joint+(off-joint).rotated(bow_angle)
+    pull=joint+(pull-joint).rotated(bow_angle)
+   else:
+    pull=off+(pull-off).rotated(bow_angle)
    grip=Vector3(pull.x,pull.y,0.)
   PISTOL:
    off=Vector2(803,716).lerp(Vector2(901,459),guard)
+   off=off.lerp(Vector2(697,660),air)
    if attack and not shoot:
+    knife_angle=grip.z if aerial else 1.34
     off=Vector2(grip.x+44.,grip.y)
     grip=Vector3(637,541,.1)
+   elif aerial:
+    off=off.lerp(Vector2(392,807),follow)
+    knife_angle+=follow*.77
   BOOK,DARK,BLOOD:
    off=Vector2(801,594).lerp(Vector2(875,493),guard)
    off=off.lerp(Vector2(836,502),load_weight).lerp(Vector2(742,659),follow)
+   if aerial:
+    var support:Vector2=Vector2(754,536) if id==BOOK else (Vector2(601,277) if id==DARK else Vector2(617,599))
+    off=off.lerp(support,air*(.42+.58*load_weight))
+    off=off.lerp(Vector2(657,390) if id==BOOK else Vector2(692,489),follow)
 
 func cut(t:float)->Vector3:
  var wind:float=smoothstep(0.,hit-.115,t)
@@ -168,6 +216,65 @@ func cut(t:float)->Vector3:
   wind_pose=Vector3(595,500,.83)
   contact=Vector3(890,398,1.47)
   end=Vector3(767,334,1.09)
+ if aerial:
+  # The trail samples this same path at previous phases. Both hands
+  # are solved from its grip, never from independent screen offsets.
+  match id:
+   FISTS:
+    wind_pose=Vector3(406,567,1.1)
+    contact=Vector3(875,596,1.97)
+    end=Vector3(774,718,2.24)
+   AXE:
+    wind_pose=Vector3(609,21,-.8)
+    contact=Vector3(803,496,1.55)
+    end=Vector3(641,722,2.43)
+   GREAT:
+    wind_pose=Vector3(352,61,-.87)
+    contact=Vector3(813,424,1.51)
+    end=Vector3(712,427,1.62).lerp(Vector3(592,651,2.45),flight)
+   DAGGER,PISTOL:
+    wind_pose=Vector3(600,331,.86)
+    contact=Vector3(847,586,1.65)
+    end=Vector3(742,694,1.97)
+   SWORD:
+    wind_pose=Vector3(619,65,-.69)
+    contact=Vector3(858,523,1.67)
+    end=Vector3(559,796,2.72)
+   SHIELD:
+    wind_pose=Vector3(478,618,.73)
+    contact=Vector3(880,560,1.84)
+    end=Vector3(787,674,2.07)
+   KATANA:
+    wind_pose=Vector3(566,52,-.96)
+    contact=Vector3(809,542,1.75)
+    end=Vector3(535,775,2.86)
+  if shoot:
+   var direction:float=aim-torso_pitch
+   var wrist:=Vector2(420,411)+Vector2(469,0).rotated(direction)
+   contact=Vector3(wrist.x,wrist.y,PI*.5+direction)
+   match id:
+    PISTOL:
+     wind_pose=Vector3(593,415,.94)
+     end=contact+Vector3(-84,-98,-.53)
+    BOOK:
+     wind_pose=Vector3(657,355,.41)
+     end=contact+Vector3(-98,-54,-.22)
+    DARK:
+     wind_pose=Vector3(506,134,-.46)
+     end=contact+Vector3(-40,-113,-.24)
+    BLOOD:
+     wind_pose=Vector3(513,708,1.64)
+     end=contact+Vector3(-141,18,.45)
+   if power:
+    wind_pose.y-=69.
+    end+=Vector3(-34,-37,-.16)
+  else:
+   # Extra wind-up for a heavy blow, without extending either arm.
+   if power:
+    wind_pose.x-=70.
+    wind_pose.z-=.36
+    contact.z+=.08
+   contact.z+=.19*flight
  # Use a non-zero angular velocity at contact. Each cut crosses its
  # attack line on the exact normalised tick that resolves damage.
  var start:Vector3=base_pose.lerp(wind_pose,wind)
@@ -240,21 +347,24 @@ func held(c:Node2D,body:Transform2D,hands:Array[Vector2],metal:int,tint:Color)->
    draw_part(c,body*Transform2D(angle,near),SWORD,shade)
   PISTOL:
    draw_part(c,body*Transform2D(angle,near),PISTOL,shade)
-   var dagger_angle:float=1.34 if attack and not shoot else .63
    var knife:=Rect2(178,894,99,297)
-   c.draw_set_transform_matrix(body*Transform2D(dagger_angle,far))
+   c.draw_set_transform_matrix(body*Transform2D(knife_angle,far))
    c.draw_texture_rect_region(ART,Rect2((knife.position-Vector2(225,1126))*1.28,knife.size*1.28),knife,shade)
   BOW:
-   draw_part(c,body*Transform2D(0.,far),BOW,shade)
-   c.draw_set_transform_matrix(body)
-   var nock:=near.lerp(far-Vector2(172,0),release)
-   c.draw_polyline(PackedVector2Array([far+Vector2(-156,-430),nock,far+Vector2(-156,428)]),shade*Color("f7dbad"),5.,true)
+   var bow:=body*Transform2D(bow_angle,far)
+   draw_part(c,bow,BOW,shade)
+   c.draw_set_transform_matrix(bow)
+   var nock:=(near-far).rotated(-bow_angle).lerp(Vector2(-172,0),release)
+   c.draw_polyline(PackedVector2Array([Vector2(-156,-430),nock,Vector2(-156,428)]),shade*Color("f7dbad"),5.,true)
    if phase<hit:
-    c.draw_line(nock,far+Vector2(138,0),shade,8.,true)
-    spike(c,far+Vector2(173,0),Vector2.RIGHT,61.,shade)
+    c.draw_line(nock,Vector2(138,0),shade,8.,true)
+    spike(c,Vector2(173,0),Vector2.RIGHT,61.,shade)
   BOOK,DARK,BLOOD:
    var float_at:=far-Vector2(-75.,171.+11.*sin(clock*4.))
    var spin:float=.083*sin(clock*2.)
+   if aerial:
+    float_at+=Vector2(-66.,-33.)*load_weight+Vector2(45.,33.)*follow
+    spin+=(-.31*load_weight+.21*follow)*(1. if id!=BLOOD else -1.)
    draw_part(c,body*Transform2D(spin,float_at),id,shade)
   _: draw_part(c,body*Transform2D(angle,pivot),id,shade)
 
@@ -277,8 +387,11 @@ func trail(c:Node2D,body:Transform2D,ink:Color)->void:
  c.draw_set_transform_matrix(body)
  if thrust:
   var ray:Vector2=Vector2.RIGHT.rotated(-tilt-.04)
+  if aerial: ray=Vector2.UP.rotated(knife_angle if id==PISTOL else cut(phase).z)
   var origin:=hand(0) if flip_punch or id==PISTOL else hand(1)
-  var tip:Vector2=origin+ray*lerpf(0.,794. if power else 601.,smoothstep(-.102,.015,age))
+  var length:float=794. if power else 601.
+  if aerial: length=(393. if id==FISTS else 510.)*(1.16 if power else 1.)
+  var tip:Vector2=origin+ray*length*smoothstep(-.102,.015,age)
   if origin.distance_squared_to(tip)>1.:
    c.draw_line(origin,tip,Color(ink,.3*fade),73. if power else 44.,true)
    c.draw_line(origin,tip,Color(ink,fade),21.,true)

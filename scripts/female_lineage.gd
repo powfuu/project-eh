@@ -9,6 +9,7 @@ const BONES:=[
  Vector4(.225,-.10,.035,3.),Vector4(.09,.12,-.083,-2.),Vector4(.105,-.145,.175,-4.)]
 const BUILD:=[0.,-.032,.028,.052,-.04,.105]
 const MUSCLE:=[0.,-.035,.008,.072,-.05,.17]
+const Horns:=preload("res://scripts/female_horns.gd")
 const ORIGIN:=Vector2(312,236)
 const INK:="#301c27"
 
@@ -27,149 +28,232 @@ static func gradient(id:String,colors:Array,vertical:bool=false)->String:
   s+='<stop offset="%s" stop-color="#%s"/>'%[float(i)/(colors.size()-1),Color(colors[i]).to_html(false)]
  return s+'</linearGradient>'
 
-static func defs(skin:Color)->String:
- var flush:=skin.lerp(Color("921c34"),.22)
- return ('<defs>'+gradient("rim",[skin.darkened(.29),skin,skin.lightened(.18),skin.darkened(.14)],true)
-  +gradient("inner",[flush.darkened(.43),flush.darkened(.08),skin.darkened(.4)])
-  +gradient("horn",["100f1b","473649","1d1827","5f4553","251829","110e17"],true)
-  +gradient("metal",["68403b","f0b765","fff6c1","a66a41","563541"])
-  +gradient("ivory",["aa7256","fff6d8","ffe2a4","c6926a"])+'</defs>')
+static func color(c:Color)->String:
+ return "#"+c.to_html(false)
 
-# Ear paths share the tragus at (0, 0). The profile foreshortens the face
-# and exposes the full length of the ear behind the temple.
-static func ear(kind:int,skin:Color)->String:
+static func tint(d:String,fill:String,opacity:float)->String:
+ return '<g opacity="%s">'%opacity+path(d,fill)+'</g>'
+
+static func defs(skin:Color)->String:
+ var warm:=skin.lerp(Color("bd4140"),.22)
+ var blush:=warm.darkened(.17)
+ return ('<defs>'+gradient("rim",[warm.darkened(.14),skin,skin.lightened(.13),warm,blush],true)
+  +gradient("bowl",[blush.darkened(.36),blush,warm.lightened(.04),blush.darkened(.16),skin.darkened(.24)])
+  +gradient("fold",[skin.darkened(.12),warm,skin.lightened(.22),blush],true)
+  +gradient("hollow",[blush.darkened(.52),blush.darkened(.23),blush,skin],true)
+  +gradient("coal",["201929","502932",warm.darkened(.28),warm],true)
+  +gradient("metal",["603538","ffc471","fff6c1","bd7b51","603742"])
+  +gradient("ivory",["b98060","fff5d8","fffdf2","e7c8a9","a56452"])+'</defs>')
+
+# The outside edge of each foreground lock, in local ear coordinates.
+# An open temple exposes the whole lobe. The asymmetric fade exposes only one.
+const OPEN:="M-20 -40 V80"
+const WAVE:="M9 -40 Q17 1 4 17 L9 11 Q6 19 -3 25 L0 21 Q-5 30 -9 36 V80"
+const FRINGE:="M10 -40 Q15 -2 7 23 L11 16 Q8 28 2 34 L5 32 Q2 41 -1 46 V80"
+const FRONT_LOCK:=[WAVE,OPEN,FRINGE,"M6 -40 Q12 5 5 22 L9 17 Q7 27 3 35 L5 31 Q5 37 2 47 V80",
+ FRINGE,"M7 -40 Q14 -6 4 24 L6 18 Q2 34 -4 42 V80",
+ "M10 -40 Q13 -2 1 16 L6 10 Q0 20 -8 26 L-5 25 Q-9 33 -13 37 V80",
+ "M8 -40 Q12 -6 1 13 L3 8 Q0 16 -6 21 L-4 18 Q-6 28 -12 34 V80",OPEN,OPEN,OPEN]
+const SIDE_LOCK:=[
+ "M4 -40 Q3 -3 11 13 L11 9 Q13 22 17 26 Q9 21 3 12 L1 8 Q3 23 -4 41 V80",OPEN,
+ "M-5 -40 C-4 -9 5 0 11 26 Q6 15 -2 3 V80",
+ "M4 -40 Q4 -7 5 22 L3 15 Q3 35 6 49 L4 41 L5 80",
+ "M-6 -40 Q-6 -16 4 0 Q14 15 19 40 Q12 18 0 -2 L-5 3 V80",
+ "M-2 -40 Q-5 -8 5 38 L0 21 L-8 43 V80",
+ "M7 -40 C5 -11 12 6 17 12 L14 4 Q17 11 23 15 Q15 13 9 8 Q8 17 0 24 L2 17 Q0 25 -4 32 V80",
+ "M-7 -40 Q-5 6 15 24 Q3 19 -4 5 V80",OPEN,OPEN,OPEN]
+
+static func ear(kind:int,skin:Color,side:bool,cut:int,left:bool)->String:
+ var lock:String=SIDE_LOCK[cut] if side else FRONT_LOCK[cut]
+ if not side and left and cut==1: lock=WAVE
+ var line:=color(skin.darkened(.68).lerp(Color(INK),.46))
+ var shade:=color(skin.darkened(.47).lerp(Color("752937"),.19))
+ var light:=color(skin.lightened(.48))
  var edge:String
  var bowl:String
- var fold:String
- var rim:String
+ var ridge:String
+ var highlight:String
  var accent:=""
- var dark:="#"+skin.darkened(.56).to_html(false)
+ # All five outlines wrap the painted helix and return to the same jaw seam.
  match kind:
   ELF:
-   edge="M0 -7 C16 -22 44 -26 91 -85 C82 -57 72 -29 39 -5 C21 7 26 31 8 30 Q1 29 0 17"
-   bowl="M5 -1 C14 -14 42 -20 81 -69 Q60 -31 31 -8 Q12 6 13 19 Q5 14 5 -1"
-   fold="M7 12 Q9 0 22 -6 Q17 -6 15 -13 Q26 -10 46 -29 Q33 -10 21 -4 Q12 4 14 20"
-   rim="M6 -7 Q48 -27 83 -73"
-   accent=path("M9 22 L13 27 9 44 5 27Z","url(#metal)",INK,1.)+path("M9 28 L10 33 9 39 7 33Z","#87ffcc")
+   edge="C22 -22 52 -33 84 -62 C74 -35 58 -12 40 4 Q33 10 28 20"
+   bowl="C23 -15 53 -31 74 -50 Q51 -14 29 1"
+   ridge="Q43 -14 64 -39 Q46 -16 25 -9"
+   highlight="M10 -10 Q46 -25 78 -56"
+   accent=path("M7 32 Q12 36 7 44 Q3 38 7 32Z","url(#metal)",shade,.7)
+   accent+=path("M7 41 L10 48 7 54 4 48Z","#82dfc4",line,.8)
   GOBLIN:
-   edge="M0 -11 C22 -29 63 -23 124 -39 Q107 -21 96 -20 L100 -16 C59 15 37 10 20 29 Q6 45 0 18"
-   bowl="M4 -5 C29 -22 70 -19 106 -31 Q69 -7 45 0 Q23 6 15 23 Q7 19 4 -5"
-   fold="M6 17 Q16 10 8 -5 Q19 -3 25 -11 Q24 -4 40 -8 L78 -21 Q53 -4 33 -3 Q20 -1 15 20"
-   rim="M4 -10 C30 -26 73 -20 115 -36"
-   accent=path("M29 15 C37 28 24 47 15 36 Q9 31 15 25","none",INK,5.7)+path("M29 15 C37 28 24 47 15 36 Q9 31 15 25","none","url(#metal)",3.8)
-   accent+=path("M43 7 Q50 10 48 15 L54 12 Q54 6 50 4Z","url(#metal)",INK,.95)
+   edge="C28 -28 68 -14 111 -40 Q99 -21 77 -11 L83 -11 C67 2 41 6 28 20"
+   bowl="C27 -19 61 -12 98 -32 Q74 -12 29 1"
+   ridge="C48 -11 59 -12 80 -24 Q53 -13 25 -9"
+   highlight="M9 -11 C30 -24 72 -15 105 -36"
+   accent=path("M36 9 Q41 9 42 13 L47 10 Q46 5 42 5Z","url(#metal)",line,.8)
+   var hoop:="M17 29 C25 30 18 53 9 47 Q4 44 8 40"
+   accent+=path(hoop,"none",line,4.3)+path(hoop,"none","url(#metal)",2.6)
   DEMON:
-   edge="M0 -7 Q49 -36 84 -73 Q84 -53 65 -29 L73 -29 Q65 -17 44 -9 L55 -10 Q41 6 24 8 L30 11 Q10 52 0 18"
-   bowl="M4 -2 Q40 -21 76 -60 C59 -21 21 -10 12 19 Q4 12 4 -2"
-   fold="M5 10 Q12 3 8 -6 Q16 -1 27 -12 Q30 -15 25 -18 L50 -34 Q37 -18 21 -10 Q11 3 13 19"
-   rim="M7 -9 Q51 -37 76 -62"
-   accent=path("M49 -42 Q66 -53 84 -73 Q82 -55 65 -29 L73 -29 Q67 -19 45 -10 L57 -26 46 -22 66 -51Z","url(#horn)",INK,1.)
-   accent+=path("M12 19 L19 15 16 24 9 30Z","#ff9c52",INK,1.)
+   edge="C23 -21 49 -28 74 -57 Q71 -38 54 -19 L62 -21 Q56 -11 42 -3 L47 -4 Q41 6 28 20"
+   bowl="Q43 -23 67 -46 Q54 -19 29 1"
+   ridge="Q49 -18 57 -34 Q42 -15 25 -9"
+   highlight="M10 -10 Q46 -26 68 -50"
+   accent=tint("M34 -24 Q55 -34 74 -57 Q71 -38 54 -19 L62 -21 Q56 -11 43 -5 Q55 -19 53 -21 L47 -16 Q57 -29 59 -37Z","url(#coal)",.94)
+   accent+=path("M8 32 Q13 31 12 35 Q11 39 7 39 Q4 35 8 32Z","#f48c45",line,.95)
+   accent+=path("M8 33 L10 34 7 36Z","#fffacd")
   MOON:
-   edge="M0 -8 C16 -24 61 -26 111 -99 C98 -55 75 -24 40 -7 C20 7 22 36 7 31 Q0 28 0 17"
-   bowl="M5 -3 Q12 -12 35 -20 Q74 -39 100 -78 C76 -28 18 -15 12 19 Q6 13 5 -3"
-   fold="M6 15 Q10 8 9 -5 Q21 -4 28 -12 L22 -15 Q39 -14 63 -34 Q45 -13 21 -6 Q13 1 12 20"
-   rim="M5 -7 Q65 -29 101 -83"
-   accent=path("M9 23 L14 29 10 35 6 29Z M10 34 L10 48","#d6faff","#4c446a",1.3)
-   accent+=path("M10 45 C-4 54 7 73 19 60 Q5 61 10 45Z","#dbf7ff","#584676",1.1)
-   accent+=path("M28 0 Q54 9 73 -33 Q55 13 28 2Z M41 -10 L38 -1 34 -4 39 -13Z","#fefbff","#9177ba",.7)
+   edge="C26 -21 60 -34 99 -81 C84 -42 56 -17 40 3 Q32 12 28 20"
+   bowl="Q63 -32 88 -64 Q56 -20 29 1"
+   ridge="Q52 -22 77 -51 Q55 -23 25 -9"
+   highlight="M11 -10 Q61 -33 92 -72"
+   accent=path("M9 33 L12 37 9 41 6 37Z M9 41 L9 52","#e8fbff","#57496f",1.)
+   accent+=path("M11 49 C-2 53 5 68 15 61 Q5 60 11 49Z","#ddfaff","#584676",.75)
+   accent+=path("M33 8 Q57 12 70 -29 Q55 15 33 10Z","#e8fcff","#73679b",.45)
   ORC:
-   edge="M0 -9 Q9 -21 33 -20 L39 -15 L41 -21 Q54 -21 71 -35 Q70 -12 56 -2 L50 -4 52 2 Q41 17 26 29 C15 39 5 32 0 21"
-   bowl="M5 -2 Q12 -14 36 -11 Q45 -9 63 -24 Q53 -5 39 0 Q29 3 19 21 Q6 20 5 -2"
-   fold="M5 12 Q23 7 12 -5 L21 -4 Q19 -11 31 -10 Q25 -6 29 -5 L47 -11 Q37 -3 25 0 L17 20"
-   rim="M6 -10 Q14 -18 32 -17 L39 -13"
-   accent=path("M48 4 Q61 0 54 14 L45 21 Q45 12 37 12Z M30 17 Q40 17 41 25 L34 31 Q32 26 25 25Z","url(#metal)",INK,1.3)
-   accent+=path("M21 25 C24 50 4 47 8 31","none",INK,7.)+path("M21 25 C24 50 4 47 8 31","none","url(#metal)",4.3)
- var light:="#"+skin.lightened(.45).to_html(false)
- return path(edge,"url(#rim)",INK,2.)+path(bowl,"url(#inner)",dark,1.)+path(fold,"url(#rim)",dark,.85)+path(rim,"none",light,1.35)+accent
-
-# A pair of recurved ram horns. Raised growth rings turn with the curve.
-static func ram()->String:
- var s:='<ellipse cx="5" cy="6" rx="22" ry="13" fill="#190c1b" fill-opacity=".4"/>'
- s+=path("M-12 -6 L-19 6 -9 4 -11 17 -1 10 5 23 10 11 22 17 20 9 30 10 21 -4Z","url(#horn)",INK,1.3)
- s+=path("M-12 0 L-8 1 -12 5Z M1 5 L9 6 5 16Z M14 6 L18 9 19 13Z","#b65246")
- s+=path("M-12 -6 C-2 -57 66 -98 102 -58 C129 -29 102 8 71 -7 Q99 -11 87 -33 C72 -53 37 -30 24 10 Q5 19 -12 -6Z","url(#horn)","#120f19",3.)
- s+=path("M-6 -11 Q42 -83 88 -56 Q42 -69 12 4Z","#241f30")
- s+=path("M9 -35 Q64 -94 101 -54 Q65 -88 9 -35Z M94 -41 Q107 -21 87 -12 Q103 -22 94 -41Z","#a98b99")
- for ridge:String in ["M-9 -16 Q14 -15 29 1","M2 -32 Q25 -30 36 -12","M17 -47 Q39 -42 46 -22","M35 -60 Q54 -54 58 -32","M57 -70 Q72 -61 72 -38","M81 -71 Q94 -60 84 -36","M104 -54 Q107 -48 90 -30","M110 -29 Q104 -22 89 -22"]:
-  s+=path(ridge,"none","#160e1a",3.3)+'<g transform="translate(0 -1.5)">'+path(ridge,"none","#765568",1.)+'</g>'
- s+=path("M-10 -10 Q13 -10 26 7 L24 11 Q6 -2 -12 -4Z","url(#metal)",INK,1.1)
- return s
+   edge="C24 -23 29 -15 45 -21 L49 -16 L50 -22 Q59 -24 66 -32 Q65 -11 50 0 L43 -1 L46 3 Q35 10 28 20"
+   bowl="Q22 -15 37 -10 Q53 -13 60 -22 Q50 -5 29 1"
+   ridge="Q44 -9 53 -14 Q46 -9 25 -9"
+   highlight="M10 -10 Q18 -18 34 -16"
+   accent=path("M31 12 Q36 10 38 15 L44 10 Q42 5 37 6Z M22 23 Q27 21 29 26 L34 20 Q32 16 28 17Z","url(#metal)",line,.9)
+   var hoop:="M13 33 C18 45 4 56 3 41"
+   accent+=path(hoop,"none",line,5.)+path(hoop,"none","url(#metal)",3.2)
+ var start:="M-2 -1 Q4 -14 12 -15 " if side else "M0 -3 Q6 -13 12 -15 "
+ var lobe:=" C21 34 10 50 -2 40" if side else " C20 33 5 46 -11 42"
+ var outline:=start+edge+lobe
+ var s:=path(outline,"url(#rim)",line,1.45)
+ # In profile the tragus opens onto the cheek. From the front it is behind it.
+ if not side:
+  s+=path("M0 -3 Q-4 23 -11 42 Q-1 38 5 27 Q-2 14 0 -3Z","url(#hollow)")
+  s+=path("M0 -5 Q-4 23 -12 44","none",line,1.45)
+ s+=path("M4 5 Q6 -5 13 -8 "+bowl+" C18 9 21 18 8 29 Q8 18 4 15Z","url(#bowl)",shade,.85)
+ s+=path("M6 4 Q9 -4 16 -4 Q26 -3 16 4 Q10 9 16 12 Q19 21 7 29 Q9 22 4 20 Q0 16 6 12 Q8 9 6 4Z","url(#hollow)")
+ s+=path("M7 9 Q16 7 17 -2 Q21 -1 27 -6 "+ridge+" Q18 -6 14 -7 Q22 -4 12 3Z","url(#fold)")
+ s+=path("M20 -2 Q32 -8 23 1 Q18 6 16 16 Q15 8 12 9Z","url(#fold)")
+ s+=path("M15 22 Q16 17 23 10 Q21 17 15 22Z M7 12 Q2 14 4 19 Q6 15 10 16Z",shade)
+ s+=path("M1 22 Q1 15 8 16 Q11 17 7 20 Q5 22 8 28 Q4 27 1 22Z","url(#fold)")
+ s+=path(highlight,"none",light,1.1)
+ s+=tint("M4 2 Q5 -8 14 -10 Q5 -4 4 2Z M11 7 Q15 4 16 0 Q17 4 11 7Z M9 31 Q16 28 21 20 Q15 31 9 31Z",light,.74)
+ if side:
+  # Carry the warm light on the cheek through the open edge of the concha.
+  s+='<defs><linearGradient id="cheek"><stop stop-color="%s" stop-opacity="0"/><stop offset=".24" stop-color="%s"/><stop offset="1" stop-color="%s" stop-opacity="0"/></linearGradient></defs>'%[color(skin),color(skin),color(skin)]
+  s+=path("M-2 -2 Q6 0 9 13 L6 31 Q11 39 -2 40 Q-10 15 -2 -2Z","url(#cheek)")
+  s+=tint("M-1 -2 Q4 6 4 10 Q4 3 -1 -2Z M4 42 Q0 42 -3 39 Q1 44 4 42Z",shade,.72)
+  s+=path("M1 22 Q3 17 7 18 Q9 19 6 22 Q4 27 8 29 Q3 29 1 22Z","url(#fold)")
+ s+=accent
+ var clips:=""
+ if lock!=OPEN:
+  # Use a clipped recess so dyed locks cross the root without tinting the ear.
+  var id:="left" if left else "right"
+  clips='<defs><clipPath id="lock%s"><path d="%s H132 V-110 H-20 V-40Z"/></clipPath>'%[id,lock]
+  clips+='<clipPath id="ear%s"><path d="%sZ"/></clipPath></defs>'%[id,outline]
+  s+='<g clip-path="url(#ear%s)">'%id
+  for size:float in [10.,6.,2.]:
+   s+='<g opacity=".19">'+path(lock,"none","#261325",size)+'</g>'
+  s+='</g>'
+  s='<g clip-path="url(#lock%s)">'%id+s+'</g>'
+ var offset:=-91. if side else (-78. if left else 78.)
+ var stretch:=-1.34 if side else (-1. if left else 1.)
+ var lift:=1.12 if side else 1.
+ return '<g transform="translate(%s 0) scale(%s %s)">'%[offset,stretch,lift]+clips+s+'</g>'
 
 static func detail(kind:int,side:bool,skin:Color)->String:
- var shade:="#"+skin.darkened(.54).to_html(false)
+ var shade:=color(skin.darkened(.48))
  var s:=""
  match kind:
   ELF:
-   s=path("M31 16 Q50 22 61 10 Q54 21 41 21 L47 25Z","#bd6e47")
-   s+=path("M45 20 L49 23 45 29 42 23Z","url(#metal)",shade,.55)
+   s=tint("M31 16 Q50 22 61 10 Q54 21 41 21 L47 25Z","#a65735",.75)
+   s+=path("M45 20 L48 23 45 28 43 23Z","url(#metal)",shade,.55)
   GOBLIN:
-   s=path("M33 18 Q43 22 57 13 Q48 23 33 18 M43 27 l4 -3 2 3 -5 3Z M36 32 l3 -2 1 3 -3 1Z M52 22 l3 -1 1 2 -4 1Z",shade)
-   s+=path("M36 25 l2 -2 1 2 -2 1Z M48 32 l3 -1 -2 3Z","#"+skin.lightened(.46).to_html(false))
+   # Fine, scattered freckles in the shadow of the lower lid.
+   s+=tint("M33 18 Q43 22 57 13 Q50 22 33 18",shade,.72)
+   for spot:Vector3 in [Vector3(49,25,1.8),Vector3(42,28,1.2),Vector3(33,25,1.),Vector3(53,21,.85),Vector3(39,23,.7),Vector3(29,31,1.3),Vector3(45,34,.85),Vector3(56,27,1.),Vector3(21,29,.7)]:
+    s+='<circle cx="%s" cy="%s" r="%s" fill="%s" opacity=".8"/>'%[spot.x,spot.y,spot.z,shade]
+   s+=path("M36 25 l2 -2 1 2 -2 1Z M48 32 l3 -1 -2 3Z",color(skin.lightened(.46)))
   DEMON:
-   s=path("M27 15 Q51 18 63 5 L58 26 50 31 49 24 38 29 43 23Z M56 31 L51 46 46 48 49 35Z M46 32 L38 43 35 38Z","url(#horn)",shade,.65)
-   s+=path("M32 17 L52 19 59 13 53 22Z M53 25 L57 23 53 29Z M50 36 L54 33 51 41Z","#ff8440")
-   s+=path("M40 18 L50 18 53 17 50 20Z","#fff2a1")
+   s+=tint("M30 14 Q49 19 63 7 Q59 16 48 19 L51 17 Q41 19 30 14Z M60 17 Q57 23 49 25 L52 21Z M48 21 L40 27 43 22Z M54 26 L46 36 48 29Z M43 30 L40 35 40 31Z","url(#coal)",.94)
+   s+=path("M42 17 Q55 16 60 11 Q54 17 42 17Z M55 20 L57 19 52 23Z M49 29 L51 28 48 32Z","#ff9a4a")
+   s+=path("M44 17 L51 16 53 16 49 17Z","#fff2a1")
   MOON:
    s=path("M32 17 Q50 22 60 11 Q53 22 32 17 M44 22 Q36 39 55 34 Q37 44 44 22Z","#ebeaff")
    s+=path("M51 19 L52 25 57 26 52 27 51 32 50 27 46 26 50 25Z M34 23 l2 3 -2 2 -2 -2Z M30 31 l1.6 1.6 -1.6 1.6 -1.6 -1.6Z","#e2ffff")
   ORC:
-   s=path("M29 15 Q49 18 61 9 L52 19 56 19 45 31 49 21 36 23Z M56 26 L47 40 49 32Z",shade)
+   s=tint("M29 15 Q49 18 61 9 L52 19 56 19 45 31 49 21 36 23Z M56 26 L47 40 49 32Z",shade,.83)
  if side: return '<g transform="translate(33 3) scale(-.84 1)">'+s+'</g>'
  return s
 
-static func teeth(kind:int,side:bool,jaw:float,skin:Color)->String:
- var shade:="#"+skin.darkened(.62).to_html(false)
+# One side of the dental arch. The upper lip occludes the neck of a canine,
+# while the lower lip curls around the foot of an upward-pointing tusk.
+static func canine(kind:int)->String:
  var s:=""
- if kind==ORC:
-  # Lower tusks emerge from the lip, in front of the upper jaw.
-  s+=path("M-18 2 Q-6 7 3 -3 L3 4 Q-6 10 -18 2Z",shade)
-  s+=path("M-5 5 Q6 0 7 -22 Q16 0 6 7 Q0 11 -5 5Z","url(#ivory)",INK,1.2)
-  s+=path("M0 5 Q6 0 7 -13 Q7 2 0 5Z","#fff9e0")
- elif kind in [GOBLIN,DEMON]:
-  s+=path("M-16 0 Q-5 0 6 -4 L3 -1 Q-6 5 -16 0Z",shade)
-  s+=path("M-5 0 L3 -2 Q3 6 -1 11Z","url(#ivory)",INK,1.)
-  if kind==GOBLIN: s+=path("M6 -4 L10 -6 8 3Z","url(#ivory)",INK,.85)
- var x:=17.+jaw*12.
+ match kind:
+  ORC:
+   s=path("M10 3 Q18 1 20 -14 C23 -9 24 0 20 4 Q16 7 10 3Z","url(#ivory)",INK,.95)
+   s+=path("M14 3 Q20 -1 20 -9 Q22 0 14 3Z","#fffdf1")
+   s+=path("M10 3 Q16 6 22 1 Q18 8 10 3Z","#562a2d")
+  DEMON:
+   s=path("M9 0 Q13 -2 16 -1 C16 3 14 8 12 11 Q12 6 9 0Z","url(#ivory)",INK,.88)
+   s+=path("M11 1 L14 0 13 6Z","#fffbed")
+  GOBLIN:
+   s=path("M6 0 L10 0 8 4Z M11 0 Q14 -2 18 -2 Q17 4 13 9 Q14 5 11 0Z","url(#ivory)",INK,.85)
+   s+=path("M13 1 L16 0 14 5Z","#fffbed")
+ return s
+
+# The painted lip sits slightly higher on the tied and shoulder-length cuts.
+const LIPS:=[61.,61.,61.,57.,57.,58.,59.,62.,61.,64.,65.]
+
+static func mouth(kind:int,cut:int,side:bool,jaw:float,skin:Color)->String:
+ var lip:=skin.lerp(Color("983441"),.44)
+ var shade:=color(lip.darkened(.42))
+ var s:=""
  if side:
-  x=16.+jaw*12.
-  if kind==GOBLIN: x-=4.
-  if kind==ORC: x-=3.
- return '<g transform="translate(%s %s)">%s</g>'%[x,61 if side else 57,s]
+  var y:=62. if kind!=ORC else 65.
+  # The profile faces right. Follow the lateral projection of the lower jaw.
+  var x:=3.+jaw*8.
+  s+=tint("M0 -1 Q10 1 21 -3 L20 4 Q11 9 0 -1Z",color(lip),.77)
+  s+=path("M-1 -2 Q7 0 22 -2 Q19 2 14 3 Q7 2 -1 -2Z",INK)
+  if kind==ORC:
+   s+='<g transform="translate(-1 0)">'+canine(kind)+'</g>'
+  else:
+   s+='<g transform="translate(27 0) scale(-1 1)">'+canine(kind)+'</g>'
+   s+=path("M0 -2 Q9 0 22 -2 Q12 1 0 -2Z",shade)
+  return '<g transform="translate(%s %s)">'%[x,y]+s+'</g>'
+ var y:float=LIPS[cut]+(-2. if kind==GOBLIN else 1. if kind==ORC else 0.)
+ var width:=1.+jaw*.52
+ s+=tint("M-21 -3 C-10 -2 -6 -6 0 -3 C6 -6 10 -2 21 -3 Q0 16 -21 -3Z",color(lip),.78)
+ s+=path("M-23 -4 Q-12 -1 0 -2 Q12 -1 23 -4 Q12 4 0 4 Q-12 4 -23 -4Z",INK)
+ s+=tint("M-9 3 Q0 0 9 3 Q0 5 -9 3Z","#ba5158",.72)
+ s+=path("M-8 5 Q0 7 9 5 Q1 9 -8 5Z",color(lip.lightened(.42)))
+ s+=path("M-4 5 L2 5 0 6Z","#ffe2cb")
+ var fang:=canine(kind)
+ s+=fang+'<g transform="scale(-1 1)">'+fang+'</g>'
+ if kind!=ORC:
+  s+=path("M-24 -4 Q-12 -2 0 -2 Q12 -2 24 -4 Q14 -1 0 0 Q-14 -1 -24 -4Z",shade)
+ return '<g transform="translate(1 %s) scale(%s 1)">'%[y,width]+s+'</g>'
 
 static func render(a:Array,side:bool,scale:float,hood:bool=false)->Image:
  var kind:int=a[26]
  var ears:int=a[30]
- var horns:bool=kind==DEMON and a[31]==1
- if not kind and not ears: return null
+ var horns:int=a[31]
+ if not kind and not ears and not horns: return null
  var skin:=Color8(a[27],a[28],a[29])
  var jaw:=shape(a).z
  var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="544" height="364" viewBox="-312 -236 544 364">'+defs(skin)
  var half:=detail(kind,side,skin)
- if not a[10]: half+=teeth(kind,side,jaw,skin)
- if ears:
-  var root:=Vector2(-94,1) if side else Vector2(76,0)
-  if side and hood: root.x-=26.
-  # The root wraps around the original lobe. The outer rim starts
-  # higher on the skull in profile than in the frontal projection.
-  var base:="M2 -9 Q10 -28 26 -18 L26 13 Q13 51 3 35 Q-2 26 3 17Z" if side else "M1 -6 L12 -11 22 17 Q14 39 5 35 Q-2 30 1 17Z"
-  var concha:=path(base,"url(#rim)")
-  concha+=path("M0 -7 Q-5 -3 0 6 L-2 15 Q-2 25 6 29 Q-2 18 5 12 L5 3Z","url(#inner)")
-  if side: concha+=path("M0 -8 Q11 -29 25 -17 M0 30 Q4 49 15 38 L24 27","none",INK,1.3)
-  half+='<g transform="translate(%s %s) scale(%s 1)">'%[root.x,root.y,-1.34 if side else 1.]+concha+ear(ears,skin)+'</g>'
- if horns:
-  var temple:=Vector2(-61,-85) if side else Vector2(57,-76)
-  if a[4]>=8: temple.y+=11.
-  half+='<g transform="translate(%s %s) scale(%s 1.18)">'%[temple.x,temple.y,-1.52 if side else 1.]+ram()+'</g>'
  svg+=half
+ if not side: svg+='<g transform="scale(-1 1)">'+half+'</g>'
+ if not a[10] and kind in [GOBLIN,DEMON,ORC]: svg+=mouth(kind,a[4],side,jaw,skin)
+ if ears:
+  svg+=ear(ears,skin,side,a[4],false)
+  if not side: svg+=ear(ears,skin,false,a[4],true)
+ if horns:
+  var horn:=Horns.horn(horns-1,a[4],side,skin,hood)
+  svg+=horn
+  if not side: svg+='<g transform="scale(-1 1)">'+horn+'</g>'
  if not side:
-  svg+='<g transform="scale(-1 1)">'+half+'</g>'
   var height:=roundi((a[21]-50)*.135)
   if kind==ORC:
    svg+='<g transform="translate(0 %d)">'%height+path("M-12 38 Q-8 35 -4 41 L-9 40Z M12 38 Q8 35 4 41 L9 40Z","#"+skin.darkened(.68).to_html(false))
    svg+=path("M-6 39 C-11 53 11 53 6 39","none",INK,3.8)+path("M-6 39 C-11 53 11 53 6 39","none","url(#metal)",2.6)+'</g>'
   if kind==GOBLIN:
-   svg+='<g transform="translate(0 %d)">'%height+path("M-7 39 L0 46 7 39 3 45 0 48 -4 45Z","#"+skin.darkened(.45).to_html(false))+'</g>'
+   svg+='<g transform="translate(0 %d)">'%height+tint("M-8 42 Q-4 43 -2 46 Q-6 46 -8 42Z M7 42 Q4 43 2 46 Q6 46 7 42Z",color(skin.darkened(.5)),.76)+'</g>'
  elif kind==ORC:
   var ring:="M28 39 Q24 49 34 47 L36 43"
   svg+='<g transform="translate(0 %s)">'%((a[21]-50)*.094)+path(ring,"none",INK,3.6)+path(ring,"none","url(#metal)",2.6)+'</g>'

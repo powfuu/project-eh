@@ -46,9 +46,6 @@ func _init() -> void:
  quit()
 
 func free_fixture(node: Node) -> void:
- if node is StageScript.CreatorPortrait:
-  for horn: Sprite2D in node.horns:
-   horn.free()
  for property: Dictionary in node.get_property_list():
   if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and property.type == TYPE_OBJECT and property.name != "game":
    var child: Variant = node.get(property.name)

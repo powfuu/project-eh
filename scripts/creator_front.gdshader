@@ -18,6 +18,7 @@ uniform vec4 figure;
 uniform vec3 limbs;
 uniform vec2 features;
 uniform int lineage;
+uniform float lip_height;
 uniform vec4 bones;
 uniform vec3 detail;
 uniform bool close_view;
@@ -60,6 +61,23 @@ float profile_hand(vec2 p){
  edge=min(edge,max(end_y-y,tips));
  float wrist=y-453.+.23*(p.x-1084.);
  return smoothstep(-1.,1.,min(edge,wrist));
+}
+
+// Align the four painted openings to the nape in ViajeAnime pixels.
+// The back rim goes behind the neck and the near rim goes in front.
+vec4 profile_collar(vec2 point,vec4 throat){
+ float shift=vec4(12.,8.,21.,17.)[garb];
+ float slope=garb==3 ? .245 : .40;
+ float rim=90.+slope*(point.x-1044.);
+ float depth=rim-point.y;
+ // Fade out the shift above the shoulder plate and down the front seam.
+ float front=smoothstep(1040.,1110.,point.x);
+ point.x+=shift*(1.-smoothstep(95.+15.*front,138.+48.*front,point.y));
+ vec4 cloth=texture(travel,point/vec2(1448.,1086.));
+ float skin=throat.a*smoothstep(-.7,.7,depth);
+ throat.rgb*=mix(vec3(.59,.43,.40),vec3(1.),smoothstep(0.,6.,depth));
+ float under=cloth.a*(1.-skin);
+ return vec4((cloth.rgb*under+throat.rgb*skin)/max(.0001,skin+under),skin+under);
 }
 
 void fragment(){
@@ -162,13 +180,15 @@ void fragment(){
                           : vec2(361.,61.)+(body-vec2(512.,91.))*vec2(.686,.6917);
   // Only the skin samples the extended throat above the collar.
   cloth_uv=point/vec2(1448.,1086.);
-  if(lateral_view && body.y<156.){
+  if(lateral_view && point.y<124.){
    // Fit the painted throat to the profile, keeping the nape anchored.
    // Extend clean skin above the painted rim to overlap the portrait.
    point.y=max(point.y,78.);
-   float join=1.-smoothstep(102.,156.,body.y);
+   float join=garb<4 ? 1.-smoothstep(80.,124.,point.y) : 1.-smoothstep(102.,156.,body.y);
    float nape=1.-smoothstep(473.,485.,body.x);
-   point.x+=.69*(.50*max(body.x-470.,0.)-2.+10.5*nape)*join;
+   // The three close-cropped profiles expose a wider nape.
+   float back=haircut>=8 ? 18. : 12.;
+   point.x+=.69*(.50*max(body.x-470.,0.)-2.+back*nape)*join;
   }
   if(!lateral_view && lateral<39. && body.y<115.){
    point.y=max(point.y,76.);
@@ -199,10 +219,14 @@ void fragment(){
  if((body.y>617. && body.y<762. && lateral>165.) || body.y>1162.){skin=1.;}
  if(lateral_view){
   // Blend exposed skin before the portrait ends. Keep the tunic edge crisp.
-  float seam=107.+.00155*(body.x-453.)*(body.x-453.);
-  c.a*=fitted ? smoothstep(82.,104.,body.y) : smoothstep(seam-.8,seam+.8,body.y);
-  skin=((body.y>175. && body.y<250. && body.x>530.) ||
-   (body.y>620. && body.y<768. && lateral<36.) || body.y>1160.) ? 1. : 0.;
+  float seam=107.+.002*(body.x-448.)*(body.x-448.);
+  c.a*=fitted ? smoothstep(82.,104.,body.y) : smoothstep(seam-.3,seam+.5,body.y);
+  skin=((body.y>620. && body.y<768. && lateral<36.) || body.y>1160.) ? 1. : 0.;
+  if(!fitted && body.y>186. && body.y<250.){
+   // Follow the slanted opening so skin dye stays off the tan collar and trim.
+   float edge=max(537.,544.-.4*(body.y-190.));
+   skin=smoothstep(edge-1.,edge+1.,body.x)*smoothstep(.50,.65,c.g);
+  }
  }
  if(fitted){skin=smoothstep(.22,.46,c.g);}
  float warm=smoothstep(.03,.13,c.r-c.b)*smoothstep(.38,.62,c.r);
@@ -230,10 +254,10 @@ void fragment(){
  c.rgb*=mix(vec3(1.),body_tint,skin*warm);
  if(garb<4){
   vec2 atlas=cloth_uv*vec2(724.,543.);
-  vec4 cloth=texture(travel,cloth_uv);
+  vec4 cloth=(lateral_view && atlas.y<93.) ? profile_collar(atlas*2.,c) : texture(travel,cloth_uv);
   if(lateral_view ? atlas.x<489. : atlas.x>277.){cloth=vec4(0.);}
-  // Preserve the neck and hands while replacing the entire underlying silhouette.
-  float exposed=1.-smoothstep(55.,70.,atlas.y);
+  // The profile already includes the throat inside the collar.
+  float exposed=lateral_view ? 0. : 1.-smoothstep(55.,70.,atlas.y);
   if(atlas.y>219. && atlas.y<275.){
    if(lateral_view && atlas.x>528. && atlas.x<563.){
     vec2 hand_pixel=atlas*2.-vec2(garb==2 ? 10. : 0.,0.);
@@ -255,9 +279,20 @@ void fragment(){
   // Exclude adjacent crowns without clipping the long locks on either side.
   bool neighbor=(haircut==5 && q.y>=760. && q.x<970.) ||
                 (haircut==6 && q.y>=1108. && q.x>125. && q.x<255.) ||
-                (haircut==8 && q.y<798. && q.x>=970.);
+                (haircut==8 && q.y<798. && q.x>=970.) ||
+                (haircut==9 && q.y<1130. && abs(q.x-eye_origin.x)>70.);
   if(!neighbor && all(greaterThan(q,bounds.xy)) && all(lessThan(q,bounds.zw))){
    vec4 layer=texture(heads,q/vec2(1086.,1448.));
+   // Replace the closed lip seam below the open mouth, before skin tint.
+   // Work in atlas space so the jaw and nose sliders cannot expose it again.
+   if(lineage==2 || lineage==3 || lineage==5){
+    vec2 lip=q-eye_origin-vec2(1.,lip_height);
+    if(abs(lip.y)<7. && abs(lip.x)<28.){
+     vec2 cheek=eye_origin+vec2(sign(lip.x+0.001)*28.,lip.y+lip_height);
+     float seam=(1.-smoothstep(4.,7.,abs(lip.y)))*(1.-smoothstep(23.,28.,abs(lip.x)));
+     layer.rgb=mix(layer.rgb,textureLod(heads,cheek/vec2(1086.,1448.),0.).rgb,seam);
+    }
+   }
    vec3 base=layer.rgb;
    float flesh=smoothstep(.018,.105,base.r-base.b)*smoothstep(.25,.55,base.r);
    float socket=1.-smoothstep(.72,1.12,length(eye/vec2(45.,23.)));

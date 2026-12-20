@@ -5,7 +5,70 @@ const Portrait=preload("res://scripts/creator_front.gd")
 const Lineage=preload("res://scripts/female_lineage.gd")
 const Stage=preload("res://scripts/stage.gd")
 
+func coverage(layer:Image,x:int,y:int)->float:
+ return layer.get_pixelv(Vector2i(Lineage.ORIGIN)+Vector2i(x,y)).a
+
+func check_ears()->void:
+ # Sample the original helix, concha and lobe on the exposed scalp.
+ # A gap at any of these landmarks reveals a second painted contour.
+ var look:=Game.ICON_LOOK.duplicate()
+ for ear:int in range(1,Game.VALUES[30].size()):
+  look[30]=ear
+  look[4]=8
+  var front:=Lineage.render(look,false,1.)
+  var profile:=Lineage.render(look,true,1.)
+  for sign_x:int in [-1,1]:
+   assert(coverage(front,sign_x*91,-9)>.95)
+   assert(coverage(front,sign_x*91,16)>.95)
+   assert(coverage(front,sign_x*80,34)>.95)
+  assert(coverage(profile,-119,-9)>.95)
+  assert(coverage(profile,-123,12)>.95)
+  assert(coverage(profile,-108,37)>.95)
+  # With long hair the inner edge belongs behind the original locks.
+  look[4]=3
+  var fringe:=Lineage.render(look,false,1.)
+  var bob:=Lineage.render(look,true,1.)
+  assert(coverage(front,80,4)>.95 and coverage(fringe,80,4)<.05)
+  assert(coverage(profile,-94,6)>.95 and coverage(bob,-94,6)<.05)
+  assert(coverage(fringe,105,4)>.95 and coverage(bob,-126,4)>.95)
+
+func check_horns()->void:
+ # Horns also work on the human preset without enabling ears or face marks.
+ var look:=Game.ICON_LOOK.duplicate()
+ for cut:int in [6,8]:
+  look[4]=cut
+  for side:bool in [false,true]:
+   var shapes:=[]
+   for style:int in range(1,Game.VALUES[31].size()):
+    look[31]=style
+    var layer:=Lineage.render(look,side,1.)
+    var area:=layer.get_used_rect()
+    assert(area.has_area() and area.position.x>0 and area.position.y>0)
+    assert(area.end.x<layer.get_width() and area.end.y<Lineage.ORIGIN.y)
+    assert((area.end.x<Lineage.ORIGIN.x)==side)
+    assert(not shapes.has(area))
+    shapes.append(area)
+
+func check_teeth()->void:
+ var look:=Game.ICON_LOOK.duplicate()
+ for kind:int in [Lineage.GOBLIN,Lineage.DEMON,Lineage.ORC]:
+  look[26]=kind
+  Game.apply_lineage(look)
+  look[30]=0
+  look[31]=0
+  for side:bool in [false,true]:
+   look[10]=0
+   var teeth:=Lineage.render(look,side,1.)
+   look[10]=2
+   var covered:=Lineage.render(look,side,1.)
+   var lips:=Rect2i(Vector2i(Lineage.ORIGIN)+Vector2i(-30,54),Vector2i(60,24))
+   assert(teeth.get_region(lips).get_used_rect().has_area())
+   assert(not covered.get_region(lips).get_used_rect().has_area())
+
 func _init()->void:
+ check_ears()
+ check_horns()
+ check_teeth()
  var atlas:=preload("res://art/PerfilesAnime.png").get_image()
  var look:=Game.design_look(2,Game.ICON_LOOK)
  assert(Lineage.render(look,false,1.)==null)

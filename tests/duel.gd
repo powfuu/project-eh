@@ -9,6 +9,15 @@ var cues:Array[StringName]=[]
 
 func _init()->void:
  g.test_mode=true
+ var startup:=Game.new()
+ startup.hero=3
+ startup.select_starting_hero()
+ assert(startup.hero==0 and startup.female and startup.night_look[0]==1 and startup.profile.is_empty())
+ startup.hero=2
+ startup.profile={"look":Game.BASE_LOOK.duplicate(),"label":"Test"}
+ startup.select_starting_hero()
+ assert(startup.hero==0 and not startup.female and startup.hero_name(0)=="Test")
+ startup.free()
  g.combat_sound.connect(func(cue:StringName,_pitch:float)->void: cues.append(cue))
  for hz:int in [30,60,120]:
   dt=1./hz
@@ -106,8 +115,12 @@ func responses()->void:
  parry_at(.2)
  assert(g.life<100 and g.remaining("counter")==0.)
  duel()
+ g.target_lock(dt)
+ assert(is_same(g.focus_enemy,foe))
+ g.toggle_target()
  g.side=1
  parry_at(.055)
+ assert(g.focus_enemy.is_empty())
  assert(g.life<100 and foe.stun==0.)
  duel()
  foe.cool=4.

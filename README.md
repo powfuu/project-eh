@@ -23,10 +23,20 @@ El refugio conserva el perfil y el equipo de la partida anterior. Guarda los cam
 | Mayús | B | Esquiva. Elige la dirección con A y D o el stick. |
 | L | Stick derecho | Fija al rival para mantenerlo de frente. |
 
-**Aprende el ritmo.** Al conectar el primer o segundo golpe ligero, aparece un rombo turquesa a tus pies. Pulsa J o K mientras brilla para potenciar el siguiente golpe y gastar cinco puntos menos de energía. También puedes cancelar la recuperación con un desvío o una esquiva. Si fallas, quedas expuesto.
+**Ataca en el aire.** Con el personaje femenino creado, salta y pulsa J o K (LT o RT en mando). Puedes encadenar golpes y completar el ataque al aterrizar. Con armas cortas, espera a que empiece el descenso para alcanzar a rivales bajos. El arco y los conjuros apuntan al primer rival en alcance. El revólver abre con un disparo ligero y el golpe fuerte usa la daga.
+
+**Aprende el ritmo.** Al conectar el primer o segundo golpe ligero, aparece un rombo turquesa a tus pies. Pulsa J o K mientras brilla para potenciar el siguiente golpe y gastar cinco puntos menos de energía. En tierra también puedes cancelar la recuperación con un desvío o una esquiva. Si fallas, quedas expuesto.
 
 **Lee la defensa.** La barra roja indica la vida del enemigo. Llena la dorada para romper su postura. Cuando se vuelva turquesa, el siguiente golpe será crítico. A partir del rango A, algunos rivales levantan una defensa azul tras dos cortes seguidos. Rómpela con K o con un tercer golpe a ritmo. Un golpe ligero fuera de ritmo rebota y provoca una respuesta rápida.
 
 **Devuelve el golpe.** Tras un desvío o esquiva perfecta puedes pulsar J para iniciar otra cadena con Réplica o K para lanzar Eclipse. Puedes elegir durante la pausa del impacto. Si desvías en los últimos 67 ms, recuperas el coste completo del desvío y Eclipse añade un segundo corte.
 
 **Prueba otras armas.** El arma inicial cambia la velocidad, alcance y presión sobre la guardia. El arco y los conjuros alcanzan al primer rival en la línea de tiro. El revólver alterna disparo y daga. El escudo abarata el desvío, la daga potencia la respuesta y la katana recompensa el ritmo.
+
+## Sonido
+
+El roce que precede al ataque enemigo coincide con el aviso naranja. Un desvío perfecto deja una resonancia más larga y atenúa el ambiente durante un instante. Con el arco se oyen por separado la tensión, la suelta y el impacto. Si fallas, solo suenan las dos primeras fases.
+
+Las muestras originales de `audio/` están en Ogg Vorbis estéreo a 48 kHz. En `scripts/combat_audio.gd`, cada fila de `WEAPONS` asigna movimiento, impacto, guardia y tono del desvío. Los archivos con el mismo nombre y un dígito final son variaciones que se alternan sin repetir la última. Los bucles de ambiente se configuran en la importación.
+
+Ejecuta `godot --headless --path . --script tests/audio.gd` para comprobar el banco, la selección de armas y la secuencia del arco.

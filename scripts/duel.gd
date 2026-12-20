@@ -35,11 +35,16 @@ var weapon:int=-1
 var ranged:bool=false
 var released:bool=false
 var endpoint:=Vector2.ZERO
+# Keep the chosen swing through touchdown, including a late release.
+var aerial:bool=false
+var aim:float=0.
 
 static func impact(heavy:bool)->float:
  return .43 if heavy else .345
 
-func begin(heavy:bool,chain:int,counter:bool,perfect:bool,timed:bool,arm:int)->void:
+func begin(heavy:bool,chain:int,counter:bool,perfect:bool,timed:bool,arm:int,in_air:bool=false)->void:
+ aerial=in_air
+ aim=0.
  if counter:
   cut=Cut.ECLIPSE if heavy else Cut.REPLY
  elif heavy:
@@ -60,6 +65,20 @@ func begin(heavy:bool,chain:int,counter:bool,perfect:bool,timed:bool,arm:int)->v
  reach=style.w if ranged else REACH[cut]+style.y
  force=POSTURE[cut]*style.z
  if arm==9 and timed: force+=1.
+
+# Vertical extension below the feet at the bottom of each aerial cut.
+# The heavy pistol attack uses the dagger in the other hand.
+const DROP:=[.08,.46,.64,.15,.35,0.,0.,.32,.15,.41,0.,0.]
+
+func in_melee_arc(ahead:float,feet:float,height:float,heavy:bool)->bool:
+ if ahead<=-.36 or absf(ahead)>=reach: return false
+ if not aerial: return absf(feet)<=1.65
+ var drop:float=DROP[weapon] if weapon>=0 else 0.
+ if heavy: drop+=.14
+ # A high pass over a short opponent can miss. Long weapons reach lower,
+ # but the downward arc must stay inside the horizontal reach as well.
+ var below:float=maxf(0.,feet-height)
+ return feet>=-1.65 and below<=drop and ahead*ahead+below*below<reach*reach
 
 func bonus_damage()->int:
  if weapon==3 and countering(): return 2

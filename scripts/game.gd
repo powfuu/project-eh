@@ -145,6 +145,7 @@ func confirm_level()->void:
  var previous:int=max_life
  max_life=effect(0)
  life+=max_life-previous
+ combat_sound.emit(&"level",1.)
  set_bag_page(2)
 
 var female:=false
@@ -192,7 +193,34 @@ func phase_progress(phase:int)->float:
  return fposmod(day_minutes()-start,DAY_LENGTH)/fposmod(finish-start,DAY_LENGTH)
 
 const CYCLE:=2.08
-const WALK_SPEED:=CYCLE*192.0/120.0
+const WALK_SPEED:=5.0
+const SPRINT_SPEED:=9.4
+const STAMINA_MAX:=100.
+const ROLL_COST:=STAMINA_MAX*.70
+var stamina:float=STAMINA_MAX
+var stamina_trail:float=STAMINA_MAX
+var stamina_alpha:float=0.
+var exhausted:bool=false
+
+func refill_stamina()->void:
+ stamina=STAMINA_MAX
+ stamina_trail=STAMINA_MAX
+ stamina_alpha=0.
+ exhausted=false
+ timers.stamina_delay=0.
+
+func update_stamina(dt:float,sprinting:bool)->void:
+ if sprinting and not exhausted:
+  stamina=maxf(0.,stamina-14.*dt)
+  timers.stamina_delay=.45
+  exhausted=stamina<=0.
+ elif remaining("stamina_delay")<=0. and remaining("dash")<=0.:
+  stamina=minf(STAMINA_MAX,stamina+32.*dt)
+  if stamina>=30.: exhausted=false
+ stamina_trail=maxf(stamina,stamina_trail-65.*dt)
+ stamina_alpha=move_toward(stamina_alpha,1. if stamina<STAMINA_MAX else 0.,dt*(12. if stamina<STAMINA_MAX else 3.))
+
+
 const RUN_SPEED:=8.40
 const RUN_CYCLE:=3.50
 const TOGGLE_GAIT:=&"toggle_gait"
@@ -221,8 +249,11 @@ var rest_time:=2.0
 func parrying()->bool:
  return remaining("guard_raise")>0 or remaining("riposte")>0
 
-func action_ready()->bool:
- return grounded and not jump_pending and not parrying() and remaining("land")+remaining("dash")+remaining("attack")+remaining("draw")+remaining("heal")+remaining("flinch")+remaining("broken")==0.
+func action_ready(for_attack:bool=false)->bool:
+ var can_jump_attack:=for_attack and hero==0 and female
+ if not grounded and not can_jump_attack: return false
+ if remaining("land")>0. and not (can_jump_attack and duel.aerial and remaining("chain")>0.): return false
+ return not jump_pending and not parrying() and remaining("dash")+remaining("attack")+remaining("draw")+remaining("heal")+remaining("flinch")+remaining("broken")==0.
 
 const RAPID_PRESS_GAP:=.14
 const COMBAT_INPUTS:Array[StringName]=[&"jump",&"light_attack",&"heavy_attack",&"parry",&"dodge_roll",&"use_flask"]
@@ -238,6 +269,12 @@ func accept_combat_press()->bool:
 
 func request_attack(big:bool)->void:
  if remaining("buffer")>0.: return
+ if jump_pending and hero==0 and female:
+  # Both buttons can arrive between two physics frames. Launch first.
+  buffered_heavy=big
+  duel.queued_beat=false
+  timers.buffer=.1
+  return
  var response:float=maxf(remaining("riposte"),remaining("dash"))
  if remaining("counter")>0. and response>0.:
   buffered_heavy=big
@@ -246,7 +283,7 @@ func request_attack(big:bool)->void:
   return
  var tail:float=remaining("attack")
  var recovery:float=remaining("attack_recovery")
- if tail<=0. and recovery>0. and recovery<=.1 and action_ready():
+ if tail<=0. and recovery>0. and recovery<=.1 and action_ready(true):
   buffered_heavy=big
   duel.queued_beat=false
   timers.buffer=recovery+.06
@@ -258,6 +295,7 @@ func request_attack(big:bool)->void:
   timers.buffer=tail+.05
 
 func cancel_light()->void:
+ if not grounded or remaining("land")>0.: return
  if remaining("attack")<=0. or strong or combo>=3 or not duel.connected: return
  timers.attack=0.
  timers.chain=0.
@@ -274,6 +312,7 @@ func toggle_axe()->void:
  else:
   axe_out=not axe_out
   timers.draw=DRAW_TIME
+ combat_sound.emit(&"equip_weapon",1. if axe_out else .77)
 
 func start_parry()->void:
  var cost:int=PARRY_COST-6 if combat_arm()==7 else PARRY_COST
@@ -330,7 +369,7 @@ func stride_visible()->bool:
 
 func travel_step(dt:float)->float:
  if grounded:
-  run_blend=move_toward(run_blend,1.0 if running else 0.0,dt*6.0)
+  run_blend=move_toward(run_blend,1.0 if running and not exhausted else 0.0,dt*6.0)
  if parrying(): return 0.0
  if remaining("dash")>0:
   settle()
@@ -365,7 +404,7 @@ func travel_step(dt:float)->float:
  if focus_enemy.is_empty(): side=moving
  gait=move_toward(gait,1.0,dt*10.2)
  if not stride_visible(): return 0.0
- var dx:float=travel_factor()*pace*lerpf(WALK_SPEED,6.3,run_blend)*dt
+ var dx:float=travel_factor()*pace*lerpf(WALK_SPEED,SPRINT_SPEED,run_blend)*dt
  # One step per half cycle.
  stride=fposmod(stride+dx*side/stride_length(),1.0)
  return dx
@@ -531,8 +570,9 @@ func _ready() -> void:
   if baseline: upgrade(baseline)
   for look:Array in previous_looks: upgrade(look)
  test_mode = "--verify" in OS.get_cmdline_user_args()
- if test_mode or not restore():
-  spawn()
+ if not test_mode: restore()
+ select_starting_hero()
+ spawn()
  if test_mode:
   call_deferred("verify")
 
@@ -550,9 +590,19 @@ func restore() -> bool:
  for key: String in ["hero","souls","weather","owned","outfit","female","profile"]:
   set(key,cfg.get_value("vigilia",key,get(key)))
  restore_ranks(cfg)
- if profile: female=upgrade(profile.look)[0]==1
- spawn()
  return true
+
+var night_look:Array=[]
+
+func select_starting_hero()->void:
+ hero=0
+ if profile:
+  female=upgrade(profile.look)[0]==1
+ else:
+  female=true
+  var base:Array=BASE_LOOK.duplicate()
+  base[0]=1
+  night_look=design_look(2,base)
 
 func restore_ranks(cfg:ConfigFile)->void:
  ranks.fill(0)
@@ -565,6 +615,8 @@ func restore_ranks(cfg:ConfigFile)->void:
     ranks[i]=clampi(data[i],0,STAT_CAP)
  max_life=effect(0)
 
+const AUTO_LOCK_RANGE:=5.5
+var lock_released:bool=false
 var focus_enemy:Dictionary={}
 var lock_blend:float=0.
 var lock_offset:float=0.
@@ -590,8 +642,31 @@ func select_target(cycle:bool=false)->void:
  focus_enemy=chosen
  lock_blend=0.
 
+func toggle_target(cycle:bool=false)->void:
+ var previous:=focus_enemy
+ if focus_enemy.is_empty():
+  lock_released=false
+  select_target()
+ elif cycle:
+  select_target(true)
+ else:
+  focus_enemy={}
+  lock_released=true
+ if not is_same(previous,focus_enemy): combat_sound.emit(&"tick",.85 if focus_enemy.is_empty() else 1.15)
+
 func target_lock(dt:float)->void:
- if focus_enemy.is_empty(): return
+ if focus_enemy.is_empty():
+  var nearest:float=AUTO_LOCK_RANGE
+  for enemy:Dictionary in foes:
+   if enemy.hp<=0 or enemy.tile!=tile or enemy.arrival>0.: continue
+   var distance:float=absf(enemy.x-x)
+   if distance>=nearest: continue
+   if lock_released: return
+   nearest=distance
+   focus_enemy=enemy
+   lock_blend=0.
+  lock_released=false
+  if focus_enemy.is_empty(): return
  if focus_enemy.hp<=0 or focus_enemy.tile!=tile or absf(focus_enemy.x-x)>LOCK_RANGE+.5:
   select_target()
   if focus_enemy.is_empty(): return
@@ -607,6 +682,7 @@ func drink()->void:
   timers.buffer=0
   energy=minf(effect(4),energy+item(hero,1)*8)
   timers.sip=0.64
+  combat_sound.emit(&"potion",1.)
 
 const ASH_SECONDS:=[1.5,1.8,2.1,2.5,2.9,3.4,4.1,5.0]
 const RESPAWN_DELAY:=0.12
@@ -690,6 +766,7 @@ func spawn()->void:
  lock_offset=camera_lead
  grounded=true
  energy=effect(4)
+ refill_stamina()
  life=max_life
  drinks=3
  guarding=false
@@ -698,6 +775,7 @@ func spawn()->void:
  jump_pending=false
  fx.clear()
  focus_enemy={}
+ lock_released=false
  foes.clear()
  add_minion(1,0,PRACTICE_WEST)
  notify("←  Entrenamiento      ·      E  Conversar      ·      Tienda  →")
@@ -754,6 +832,7 @@ func transform_into(id:int)->void:
  focus_enemy={}
  pulse(x,y+1,Color.AQUAMARINE)
  notify("Ahora juegas como "+hero_name(hero))
+ combat_sound.emit(&"heal",.8)
  save_progress()
 
 func conversation(id:int)->void:
@@ -810,9 +889,12 @@ func interact()->void:
   side=1 if foes[0].x>x else -1
   notify("Práctica reiniciada")
 
+func sound_action_label()->String:
+ return tr("Activar sonido") if AudioServer.is_bus_mute(0) else tr("Silenciar sonido")
+
 func pause_game()->void:
  jump_pending=false
- menu("pause",tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas")])
+ menu("pause",tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas"),sound_action_label()])
 
 func close_pause_panel()->void:
  if panel=="bestiary":
@@ -844,6 +926,7 @@ func choose(n:int)->void:
    var variant_id:=equipment_ids[n]
    if variant_id!=0 and not owned.has(stock(variant_id)): return
    outfit[str(hero)+"/"+str(slot)]=variant_id
+   combat_sound.emit(&"equip",1.)
    shop(slot,true)
    save_progress()
   "shop":
@@ -852,6 +935,7 @@ func choose(n:int)->void:
     line="Te faltan %d."%(price-souls)
     return
    owned[stock(n)]=true
+   combat_sound.emit(&"coin" if price>0 else &"equip",1.)
    outfit[str(hero)+"/"+str(slot)]=n
    shop(slot)
    line="Ya es tuyo. Que te traiga de vuelta."
@@ -875,8 +959,10 @@ func choose(n:int)->void:
     0:
      life=max_life
      energy=effect(4)
+     refill_stamina()
      drinks=3
      vitals.demo=-1.
+     combat_sound.emit(&"heal",1.)
      line=tr("Vida, energía y frascos restaurados")
     1:
      menu("camp_stats",tr("Atributos"),"",[])
@@ -889,6 +975,9 @@ func choose(n:int)->void:
    elif n==2:
     folio=creature_id(foes[0]) if not foes.is_empty() else 0
     menu("bestiary",tr("Libro de criaturas"),"",[])
+   elif n==3:
+    AudioServer.set_bus_mute(0,not AudioServer.is_bus_mute(0))
+    options[n]=sound_action_label()
   "day_phase":
    day_offset=PHASE_HOURS[n]*60.0-DAY_START-elapsed
    if seated: close_pause_panel()
@@ -943,9 +1032,7 @@ func _unhandled_input(event:InputEvent)->void:
   get_viewport().set_input_as_handled()
   return
  if panel.is_empty() and (event.is_action_pressed(&"target_lock") or event.is_action_pressed(&"target_next")):
-  if focus_enemy.is_empty(): select_target()
-  elif event.is_action_pressed(&"target_next"): select_target(true)
-  else: focus_enemy={}
+  toggle_target(event.is_action_pressed(&"target_next"))
   get_viewport().set_input_as_handled()
   return
  if panel.is_empty() and event.is_action_pressed(&"interact"):
@@ -1010,7 +1097,7 @@ func _unhandled_input(event:InputEvent)->void:
   return
  if panel.is_empty() and event.is_action_pressed(TOGGLE_GAIT,false):
   running=not running
-  if gait==0.0: run_blend=1.0 if running else 0.0
+  if gait==0.0: run_blend=1.0 if running and not exhausted else 0.0
   get_viewport().set_input_as_handled()
 
 func bag_input(event:InputEvent)->bool:
@@ -1138,18 +1225,22 @@ func _input(event:InputEvent)->void:
   KEY_H:
    transform_into((hero+1)%FORMS.size())
 
-const ROLL_SECONDS:=0.56
-const ROLL_DISTANCE:=2.4
+const ROLL_SECONDS:=0.44
+const ROLL_DISTANCE:=3.2
 
 static func roll_curve(t:float)->float:
- return smoothstep(.055,.945,t)
+ return smoothstep(0.,.92,t)
 
 func roll_progress()->float:
  return 1.-clampf(remaining("dash")/ROLL_SECONDS,0.,1.)
 
 func dodge_roll()->void:
- if remaining("dash_cd")<=0. and energy>=22: cancel_light()
- if action_ready() and remaining("dash_cd")<=0 and spend(22):
+ if remaining("dash_cd")>0. or stamina<ROLL_COST or exhausted: return
+ cancel_light()
+ if action_ready():
+  stamina-=ROLL_COST
+  exhausted=stamina<=0.
+  timers.stamina_delay=ROLL_SECONDS+.35
   timers.guard_raise=0
   timers.riposte=0
   timers.parry=0
@@ -1161,7 +1252,7 @@ func dodge_roll()->void:
   timers.chain=0.
   timers.inv=maxf(remaining("inv"),0.26)
   if direction(): side=direction()
-  combat_sound.emit(&"swing",.68)
+  combat_sound.emit(&"roll",1.)
 
 func direction()->int:
  if panel=="inventory": return 0
@@ -1175,20 +1266,22 @@ func spend(cost:int)->bool:
  return true
 
 func combat_arm()->int:
- return profile.look[INITIAL_WEAPON_INDEX] if hero==0 and not profile.is_empty() else -1
+ if hero!=0: return -1
+ if profile: return profile.look[INITIAL_WEAPON_INDEX]
+ return night_look[INITIAL_WEAPON_INDEX] if female and not night_look.is_empty() else -1
 
 func attack(big:bool)->void:
- if not action_ready() or remaining("attack_recovery")>0.: return
+ if not action_ready(true) or remaining("attack_recovery")>0.: return
  var response:bool=remaining("counter")>0. and not duel.target.is_empty() and duel.target.hp>0
  var timed:bool=duel.queued_beat and remaining("chain")>0.
  var discount:int=12 if response else (5 if timed else 0)
  if not spend(attack_cost(big)-discount): return
  var chain:int=combo if remaining("chain")>0. and not response else 0
- duel.begin(big,chain,response,remaining("precision")>0.,timed,combat_arm())
+ duel.begin(big,chain,response,remaining("precision")>0.,timed,combat_arm(),not grounded)
  if response: side=1 if duel.target.x>x else -1
  var distance:float=free_distance(side)
  var step:float=Duel.ADVANCE[duel.cut]
- if not duel.ranged and distance<step+duel.reach-1.:
+ if not duel.aerial and not duel.ranged and distance<step+duel.reach-1.:
   duel.drive=clampf(distance-.12,0.,step)
  timers.counter=0.
  timers.perfect=0.
@@ -1199,6 +1292,7 @@ func attack(big:bool)->void:
  combo=0 if big else chain+1
  serial+=1
  timers.attack=duel.duration
+ if duel.ranged: combat_sound.emit(&"prepare",.18/(duel.duration*Duel.impact(big)))
  var finisher:bool=big or combo==3
  timers.chain=0. if finisher else timers.attack+.38
  if finisher: timers.attack_recovery=timers.attack+(.085 if big else .1)
@@ -1260,13 +1354,23 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
  timers.shake=.24 if critical or final_hit else (.17 if heavy else .088)
  e.hp=maxi(0,e.hp-damage)
  e.flash=0.16
- pulse(e.x-side*.24,e.lift+ENEMY_HEIGHT[e.kind]*.52,Color.GOLD if heavy else Color.WHITE,Feedback.HIT,damage)
+ var height:float=ENEMY_HEIGHT[e.kind]
+ var contact:=Vector2(e.x-side*.24,e.lift+height*.52)
+ if duel.aerial and not echo:
+  if duel.ranged:
+   contact=duel.endpoint
+  else:
+   # A descending strike meets the near shoulder before the torso.
+   contact.y=clampf(y+.69,contact.y,e.lift+height*.94)
+   contact.x-=side*.18*smoothstep(0.,1.4,y)
+ pulse(contact.x,contact.y,Color.GOLD if heavy else Color.WHITE,Feedback.HIT,damage)
  fx.back().critical=critical or final_hit
  fx.back().timed=duel.on_beat or echo
  fx.back().echo=echo
  var cue:StringName=&"crush" if critical or final_hit else (&"heavy" if heavy else &"hit")
- combat_sound.emit(cue,1.+.042*mini(hits-1,5))
+ combat_sound.emit(&"echo" if echo else cue,1.+.022*mini(hits-1,5))
  if e.hp==0:
+  combat_sound.emit(&"ash",1.)
   e.echo=0.
   e.fade=ASH_SECONDS[e.kind]+RESPAWN_DELAY
   timers.slow=.14
@@ -1301,21 +1405,33 @@ func separate_foe(e:Dictionary,start_x:float,dt:float)->void:
  if (x-e.x)*direction_x<spacing:
   x=clampf(e.x+direction_x*spacing,atlas.bounds().x,atlas.bounds().y)
 
-func release_shot()->void:
- # Fijar el primer blanco en el instante de soltar. Una flecha no atraviesa a otro rival.
- duel.released=true
+func aim_shot()->Dictionary:
  var distance:float=duel.reach
  var target:Dictionary={}
- duel.endpoint=Vector2(x+side*distance,y+1.33)
- combat_sound.emit(&"shot",.78 if strong else 1.)
- if x>=-8.: return
- for e:Dictionary in foes:
-  var ahead:float=(e.x-x)*side
-  if ahead<0. or ahead>distance or not solid_foe(e): continue
-  target=e
-  distance=ahead
+ if x< -8.:
+  for e:Dictionary in foes:
+   var ahead:float=(e.x-x)*side
+   if ahead<0. or ahead>distance: continue
+   # Overflying a rival removes body contact, not the line of fire.
+   if duel.aerial:
+    if e.tile!=tile or e.hp<=0 or e.arrival>0.: continue
+   elif not solid_foe(e): continue
+   target=e
+   distance=ahead
+ duel.endpoint=Vector2(x+side*distance,1.33 if duel.aerial else y+1.33)
+ if not target.is_empty():
+  duel.endpoint=Vector2(target.x,target.lift+ENEMY_HEIGHT[target.kind]*.52)
+ if duel.aerial:
+  var shoulder:float=1.65*(profile.look[13]/175. if profile else 1.)
+  duel.aim=clampf(atan2(y+shoulder-duel.endpoint.y,maxf(.01,distance)),-.62,1.46)
+ return target
+
+func release_shot()->void:
+ if duel.released: return
+ var target:=aim_shot()
+ duel.released=true
+ combat_sound.emit(&"shot",.9 if strong else 1.)
  if target.is_empty(): return
- duel.endpoint=Vector2(target.x,target.lift+ENEMY_HEIGHT[target.kind]*.52)
  resolve_cut(target,x-target.x)
 
 func resolve_cut(e:Dictionary,dist:float)->void:
@@ -1336,7 +1452,7 @@ func resolve_cut(e:Dictionary,dist:float)->void:
   timers.shake=.09
   hits=0
   pulse(e.x+e.side*.48,1.18,Color.LIGHT_BLUE,Feedback.BLOCK)
-  combat_sound.emit(&"guard",.72)
+  combat_sound.emit(&"block",1.)
   return
  duel.connected=true
  timers.beat=Duel.BEAT
@@ -1453,7 +1569,13 @@ func update_enemy(e:Dictionary,dt:float)->void:
   else: e.clock+=dt*.26/e.recovery
   var warn_at:float=CLAW_START*(1.-Duel.WARNING/e.wind)
   if old<warn_at and e.clock>=warn_at: combat_sound.emit(&"warn",1.)
-  if old<CLAW_START and e.clock>=CLAW_START: combat_sound.emit(&"swing",.84)
+  if old<CLAW_START and e.clock>=CLAW_START:
+   var sound:StringName=&"enemy_blade"
+   match e.move:
+    Tactics.Move.POUNCE,Tactics.Move.DIVE,Tactics.Move.RUSH: sound=&"claw"
+    Tactics.Move.SLAM,Tactics.Move.ERUPTION: sound=&"maul"
+    Tactics.Move.SIGIL,Tactics.Move.FROST: sound=&"enemy_magic"
+   combat_sound.emit(sound,clampf(1.33-ENEMY_HEIGHT[e.kind]*.17,.79,1.08))
   if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
    # Fallar el golpe deja al rival expuesto más tiempo y corta la serie.
    e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w)+.17
@@ -1470,8 +1592,8 @@ func update_enemy(e:Dictionary,dt:float)->void:
  e.x=clampf(e.x,left,right)
  separate_foe(e,start_x,dt)
  dist=x-e.x
- if not duel.ranged and e.last!=serial and phase()>=Duel.impact(strong) and phase()<.65 and absf(e.lift-y)<=1.65:
-  if -dist*side>-.36 and absf(dist)<duel.reach:
+ if not duel.ranged and e.last!=serial and phase()>=Duel.impact(strong) and phase()<.65:
+  if duel.in_melee_arc(-dist*side,y-e.lift,ENEMY_HEIGHT[e.kind],strong):
    resolve_cut(e,dist)
  if e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or e.clock>CLAW_END or not Tactics.in_arc(e,x,y): return
  if remaining("dash")>0 and remaining("inv")>0:
@@ -1482,7 +1604,7 @@ func update_enemy(e:Dictionary,dt:float)->void:
   timers.slow=0.22
   energy=minf(effect(4),energy+24)
   pulse(x,y+1,Color.AQUAMARINE,Feedback.EVADE)
-  combat_sound.emit(&"guard",1.33)
+  combat_sound.emit(&"evade",1.)
  elif remaining("inv")<=0:
   e.spent=true
   if remaining("parry")>0 and dist*side<=0.15:
@@ -1513,11 +1635,13 @@ func _physics_process(dt:float)->void:
   var healed:=mini(max_life-life,effect(3))
   life+=healed
   timers.sip=0
-  if healed>0: pulse(x,y+1,Color.AQUAMARINE,Feedback.HEAL,healed)
- if remaining("buffer")>0:
+  if healed>0:
+   pulse(x,y+1,Color.AQUAMARINE,Feedback.HEAL,healed)
+   combat_sound.emit(&"heal",1.)
+ if remaining("buffer")>0 and not jump_requested:
   var link:bool=not strong and combo<3 and phase()>=(.65 if duel.connected else .82)
   var answering:bool=remaining("counter")>0. and remaining("riposte")<=.105 and remaining("dash")<=0.
-  if (remaining("attack")>0. and link) or answering or (action_ready() and remaining("attack_recovery")<=0.):
+  if (remaining("attack")>0. and link) or answering or (action_ready(true) and remaining("attack_recovery")<=0.):
    var tail:=remaining("attack")
    if answering: timers.riposte=0.
    timers.attack=0
@@ -1530,7 +1654,7 @@ func _physics_process(dt:float)->void:
   var whoosh:float=Duel.impact(strong)*duel.duration-.083
   var age:float=duel.duration-remaining("attack")
   if age>=whoosh and age-dt<whoosh:
-   combat_sound.emit(&"swing",.82 if strong else 1.+combo*.09)
+   combat_sound.emit(&"swing",.88 if strong else 1.+(combo-1)*.045)
  guarding=remaining("parry")>0
  if remaining("rest_energy")+remaining("attack")+remaining("broken")<=0:
   energy=minf(effect(4),energy+dt*effect(2))
@@ -1538,8 +1662,13 @@ func _physics_process(dt:float)->void:
  target_lock(dt)
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
  if jump_requested and action_ready():
+  combat_sound.emit(&"jump",1.)
   vy=9.9
   grounded=false
+  if remaining("buffer")>0.:
+   timers.buffer=0.
+   attack(buffered_heavy)
+ var old_stride:=stride
  var space:float=free_distance(moving) if moving else INF
  if grounded and space<.012: moving=0
  var dx:float=travel_step(dt)
@@ -1550,7 +1679,11 @@ func _physics_process(dt:float)->void:
    if grounded and stride_visible():
     stride=fposmod(stride+(step-dx)*side/stride_length(),1.)
    dx=step
+ var previous_x:float=x
  x=clampf(x+dx,atlas.bounds().x,atlas.bounds().y)
+ update_stamina(dt,running and grounded and stride_visible() and x!=previous_x and remaining("dash")<=0.)
+ if grounded and stride_visible() and floori(old_stride*2.)!=floori(stride*2.):
+  combat_sound.emit(&"step",lerpf(.94,1.09,run_blend))
 
  var was:=grounded
  vy-=(29.0 if vy<0 else 23.0)*dt
@@ -1563,13 +1696,15 @@ func _physics_process(dt:float)->void:
   y=0.0
   vy=0
   if not was:
+   combat_sound.emit(&"land",1.)
    timers.land=0.18
    stride=0.0
    gait=absf(pace)
  else:
   air_time+=dt
- if duel.ranged and not duel.released and remaining("attack")>0. and phase()>=Duel.impact(strong):
-  release_shot()
+ if duel.ranged and not duel.released and remaining("attack")>0.:
+  if phase()>=Duel.impact(strong): release_shot()
+  elif duel.aerial: aim_shot()
  var close:=false
  for e:Dictionary in foes:
 
@@ -1630,18 +1765,33 @@ func verify_action_windows()->void:
   attack(false)
   assert(combo==1 and remaining("attack")>0.)
   spawn()
+  for tick:int in range(hz*7): update_stamina(dt,true)
+  assert(is_equal_approx(stamina,2.))
+  for tick:int in range(hz): update_stamina(dt,true)
+  assert(exhausted and stamina==0.)
+  dodge_roll()
+  assert(remaining("dash")==0.)
+  auto_move=0
+  for tick:int in range(hz*4): _physics_process(dt)
+  assert(not exhausted and stamina==STAMINA_MAX)
+  spawn()
   var initial:float=energy
   _unhandled_input(jump_event)
   dodge_roll()
   assert(jump_pending and energy==initial)
   _physics_process(dt)
   assert(not grounded)
+  request_attack(false)
+  if female:
+   assert(duel.aerial and remaining("attack")>0.)
+   initial-=attack_cost(false)
+  assert(energy==initial)
   while not grounded:
+   var before_input:float=energy
    dodge_roll()
    start_parry()
-   request_attack(false)
    drink()
-   assert(energy==initial and drinks==3)
+   assert(energy==before_input and drinks==3 and not parrying() and remaining("dash")==0.)
    _physics_process(dt)
   while remaining("land")>0.:
    dodge_roll()
@@ -1758,7 +1908,7 @@ func verify()->void:
  assert(running)
  moving=1
  for tick:int in range(120): travel_step(1.0/120.0)
- assert(is_equal_approx(travel_step(1.0/120.0)*120.0,6.3*travel_factor()))
+ assert(is_equal_approx(travel_step(1.0/120.0)*120.0,SPRINT_SPEED*travel_factor()))
  moving=0
  settle()
  var key:=InputEventKey.new()
@@ -1971,6 +2121,7 @@ func verify()->void:
   for facing:int in [-1,1]:
    auto_move=facing
    energy=50.
+   refill_stamina()
    timers.dash_cd=0.
    timers.rapid_press=0.
    timers.burst=0.
@@ -1978,13 +2129,14 @@ func verify()->void:
    if dodge_event is InputEventKey: dodge_event.pressed=true
    elif dodge_event is InputEventJoypadButton: dodge_event.pressed=true
    _unhandled_input(dodge_event)
-   assert(side==facing and energy==28. and remaining("inv")>=.26)
+   assert(side==facing and energy==50. and stamina==30. and remaining("inv")>=.26)
    _unhandled_input(dodge_event)
-   assert(energy==28. and roll_progress()==0.)
+   assert(energy==50. and stamina==30. and roll_progress()==0.)
    for progress:float in [.08,.32,.5,.75,.93]:
     timers.dash=ROLL_SECONDS*(1.-progress)
     await get_tree().process_frame
    timers.dash=0.
+  refill_stamina()
   energy=before_roll
   auto_move=1
   _physics_process(0.05)
@@ -2181,7 +2333,7 @@ func verify()->void:
  pause_game()
  await get_tree().process_frame
  await get_tree().process_frame
- assert(boxes.size()==3 and line.is_empty())
+ assert(boxes.size()==4 and line.is_empty())
  assert(not boxes[0].intersects(boxes[1]))
  choose(2)
  assert(panel=="bestiary")
@@ -2204,7 +2356,13 @@ func verify()->void:
  assert(folio==0)
  nav.action=&"ui_cancel"
  _unhandled_input(nav)
- assert(panel=="pause" and options.size()==3)
+ assert(panel=="pause" and options.size()==4)
+ var muted_before:bool=AudioServer.is_bus_mute(0)
+ var sound_label:String=options[3]
+ choose(3)
+ assert(panel=="pause" and AudioServer.is_bus_mute(0)!=muted_before and options[3]!=sound_label)
+ choose(3)
+ assert(AudioServer.is_bus_mute(0)==muted_before and options[3]==sound_label)
  choose(0)
  assert(panel.is_empty())
  pause_game()
@@ -3018,6 +3176,7 @@ func preview_mouse(event:InputEvent)->bool:
 var missing_name:=false
 
 func hero_name(id:int)->String:
+ if id==0 and female and profile.is_empty(): return tr(DESIGN_NAMES[2])
  return profile.label if id==0 and not profile.is_empty() else NAMES[FORMS[id]]
 
 func edit_profile()->void:

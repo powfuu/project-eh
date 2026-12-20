@@ -1,0 +1,69 @@
+extends SceneTree
+
+const Game=preload("res://scripts/game.gd")
+const Audio=preload("res://scripts/combat_audio.gd")
+const Arm=preload("res://scripts/origin_weapon.gd")
+
+func _initialize()->void:
+ call_deferred("run")
+
+func run()->void:
+ var game:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ root.add_child(game)
+ game.set_physics_process(false)
+ game.test_mode=true
+ var sound:Audio=game.get_node("CombatAudio")
+ if not sound.mixer: sound.start_audio()
+ var count:=0
+ for key:StringName in sound.samples:
+  var clips:Array=sound.samples[key]
+  for clip:AudioStreamOggVorbis in clips:
+   assert(clip.get_length()>.1)
+   assert(clip.loop==(key in Audio.BEDS))
+   count+=1
+  if clips.size()>1:
+   var last:=sound.take(key)
+   for i:int in range(10):
+    var next:=sound.take(key)
+    assert(next!=last)
+    last=next
+ for key:StringName in Audio.LEVELS: assert(sound.samples.has(key))
+ var motions:Array[StringName]=[]
+ var contacts:Array[StringName]=[]
+ for arm:int in range(Audio.WEAPONS.size()):
+  var motion:=sound.motion(arm,true)
+  var contact:=sound.contact(arm,true)
+  assert(sound.samples.has(motion) and sound.samples.has(contact))
+  assert(sound.samples.has(Audio.WEAPONS[arm][Audio.GUARD]))
+  assert(motion not in motions and contact not in contacts)
+  motions.append(motion)
+  contacts.append(contact)
+ assert(sound.motion(Arm.PISTOL,false)==&"offhand")
+ assert(sound.contact(Arm.PISTOL,false)==&"offhandhit")
+ for hero:int in range(Game.WEAPONS.size()):
+  game.hero=hero
+  game.profile={}
+  assert(sound.equipped()==Audio.HERO_ARM[hero])
+ game.hero=0
+ game.profile={"label":"Prueba","look":Game.BASE_LOOK.duplicate()}
+ game.profile.look[Game.INITIAL_WEAPON_INDEX]=Arm.BOW
+ game.spawn()
+ game.x=-13.
+ game.side=1
+ game.foes.clear()
+ game.add_minion(7,0,-10.6)
+ game.foes[0].arrival=0.
+ game.foes[0].cool=5.
+ sound.previous.clear()
+ game.attack(false)
+ assert(sound.previous.has(&"draw"))
+ for i:int in range(28): game._physics_process(1./120.)
+ assert(sound.previous.has(&"bow") and not sound.previous.has(&"arrow"))
+ await create_timer(.12).timeout
+ assert(sound.previous.has(&"arrow") and not sound.previous.has(&"slash"))
+ game.combat_sound.emit(&"perfect",1.)
+ assert(sound.dip==1. and sound.previous.has(&"perfect"))
+ game.queue_free()
+ await create_timer(.25).timeout
+ print("PASS Audio, %d muestras, %d armas y desvío perfecto"%[count,motions.size()])
+ quit()

@@ -19,11 +19,6 @@ var fitted:=false
 var direction:int=0
 var profile:=Sprite2D.new()
 var profile_ink:=ShaderMaterial.new()
-# Paired temple anchors in portrait pixels, relative to the midpoint of the eyes.
-const TEMPLES:=[Vector2(70,-89),Vector2(65,-83),Vector2(68,-85),Vector2(67,-88),
- Vector2(63,-83),Vector2(65,-84),Vector2(70,-91),Vector2(66,-82),
- Vector2(57,-76),Vector2(59,-80),Vector2(59,-77)]
-var horns:Array[Sprite2D]=[Sprite2D.new(),Sprite2D.new()]
 
 func _ready()->void:
  name="RetratoFrontal"
@@ -47,9 +42,6 @@ func _ready()->void:
  tail.show_behind_parent=true
  tail.draw.connect(draw_tail)
  add_child(tail)
- for i:int in range(2):
-  horns[i].name="Cuerno%d"%i
-  add_child(horns[i])
  hide()
 
 # Nonnegative values retain the original palette IDs. Negative values encode RGB24.
@@ -118,24 +110,14 @@ func present(a:Array,zoom:bool,palette:Array,side:int=0,base_view:bool=false)->v
    position.x=700.-position.x
  ink.set_shader_parameter("mark_right",a[35]==1)
  ink.set_shader_parameter("pigment",Color(hair_color(palette[23],a[23]),a[24]*.01 if a[9] else 0.))
- for i:int in range(2):
-  var horn:=horns[i]
-  horn.visible=side==0 and a[31]!=0 and not (a[26]==Lineage.DEMON and a[31]==1)
-  var temple:Vector2=TEMPLES[cut]*1.4
-  var sign_x:float=-1. if i==0 else 1.
-  horn.position=(eye+Vector2(sign_x*temple.x,temple.y))*ratio
-  horn.centered=false
-  horn.offset=Vector2(-224 if i==0 else -88,-280)
-  horn.scale=ratio*.81
-  horn.flip_h=i==1
  tail.visible=a[26]==Lineage.DEMON and not zoom and not ink.get_shader_parameter("dialogue_view")
  if tail.visible:
   tail.position=(Vector2(1130,1620)-frame.position)*ratio
   tail.scale=ratio*1.72
   tail.queue_redraw()
- relief.visible=side==0 and (a[26]!=0 or a[30]!=0)
+ relief.visible=side==0 and (a[26]!=0 or a[30]!=0 or a[31]!=0)
  if relief.visible:
-  var key:=[cut,a[20],a[21],a.slice(26,32)]
+  var key:=[cut,a[10],a[20],a[21],a.slice(26,32)]
   if key!=relief_key:
    var layer:=Lineage.render(a,false,2.)
    layer.fix_alpha_edges()
@@ -145,6 +127,7 @@ func present(a:Array,zoom:bool,palette:Array,side:int=0,base_view:bool=false)->v
   relief.position=(eye-Lineage.ORIGIN*1.4)*ratio
   relief.scale=ratio*.7
  ink.set_shader_parameter("lineage",a[26])
+ ink.set_shader_parameter("lip_height",Lineage.LIPS[cut])
  ink.set_shader_parameter("bones",Lineage.shape(a))
  ink.set_shader_parameter("close_view",zoom)
  ink.set_shader_parameter("eye_origin",EYES[cut])
