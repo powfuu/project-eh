@@ -2,7 +2,12 @@ extends Node
 const Book = preload("res://scripts/content.gd")
 const SAVE := "user://refugio.cfg"
 const NAMES := ["Errante","La Enmascarada","Eva","Sélene","Nara","Cayn"]
-const ENEMY := ["Enmascarada","Duende","Verdugo","Espectro","Rey de ceniza"]
+const ENEMY := ["Ratero de la cripta","Homúnculo","Viuda del velo","Verdugo de hierro","Devorador de escarcha","Caballero del ocaso","Serafín caído","Rey de las cenizas"]
+const RANKS := ["F","C","B","A","A+","S","S+","S++"]
+const ENEMY_HP := [7,12,16,22,28,36,46,60]
+const ENEMY_POWER := [1,2,3,5,6,8,10,12]
+const ENEMY_HEIGHT := [1.72,2.38,2.26,2.65,2.57,2.62,2.82,2.93]
+const LOCK_RANGE := 10.0
 const FORMS:=[0,2,3,4,1]
 const Atlas=preload("res://scripts/world_map.gd")
 const PEOPLE:=Atlas.REFUGE.people
@@ -10,18 +15,109 @@ const MERCHANT:=Atlas.REFUGE.merchant
 var atlas:=Atlas.new()
 var vitals:=preload("res://scripts/vital_motion.gd").new()
 var hero := 0
-var roster := 0
-var souls := 0
-# Development wallet is deliberately absent from the save schema.
-var unlimited_souls:=true
+const START_SOULS:=90000
+const PAGES_BAG:=["Inventario","Bendiciones","Stats"]
+const ATTRIBUTES:=["Vitalidad","Fuerza","Destreza","Inteligencia","Resistencia"]
+const EFFECTS:=["Vida máxima","Daño adicional del golpe fuerte","Energía recuperada por segundo","Curación por bebida","Energía máxima"]
+const STAT_CAP:=99
+const LEVEL_BUTTON:=Rect2(988,745,578,62)
+var souls:int=START_SOULS
+var ranks:=PackedInt32Array([0,0,0,0,0])
+var bag_page:int=0
+var stat_cursor:int=0
+var pending_ranks:PackedInt32Array=ranks.duplicate()
+var preview_steps:int=0
+var preview_cost:int=0
+var item_hint:bool=false
+var reviewing:bool=false
+var save_failed:bool=false
+
+func level()->int:
+ var total:int=1
+ for rank:int in ranks: total+=rank
+ return total
+
+func level_price(offset:int=0)->int:
+ var n:int=level()-1+offset
+ return 700+45*n+5*n*n+floori(n*n*n*.02)
+
+func guard_bonus(extra:int=0)->int:
+ return 2*mini(STAT_CAP,ranks[1]+extra)
+
+func effect(index:int,extra:int=0)->int:
+ var rank:int=mini(STAT_CAP,ranks[index]+extra)
+ var power:int=mini(rank,30)*2+maxi(0,rank-30)
+ match index:
+  0: return 100+power*2
+  1: return ceili(power/6.0)
+  2: return 35+rank+item(hero,3)*2+2*arm_points().w
+  3: return 50+power
+  4: return 100+power
+ return 0
+
+func set_bag_page(page:int)->void:
+ bag_page=posmod(page,PAGES_BAG.size())
+ item_hint=false
+ pending_ranks.fill(0)
+ preview_steps=0
+ preview_cost=0
+ reviewing=false
+ save_failed=false
+ boxes.clear()
+
+static func bag_tab(index:int)->Rect2:
+ return Rect2(975+index*136,4,134,42)
+
+static func stat_row(index:int)->Rect2:
+ return Rect2(988,155+index*79,578,73)
+
+static func stat_step(index:int,step:int)->Rect2:
+ return Rect2(stat_row(index).position+Vector2(374 if step<0 else 530,13),Vector2(46,46))
+
+func preview_rank(index:int,step:int)->void:
+ if not seated or panel!="camp_stats": return
+ stat_cursor=index
+ reviewing=false
+ save_failed=false
+ if step>0 and ranks[index]+pending_ranks[index]<STAT_CAP:
+  var next_price:int=level_price(preview_steps)
+  if seated and preview_cost+next_price>souls: return
+  preview_cost+=next_price
+  preview_steps+=1
+  pending_ranks[index]+=1
+ elif step<0 and pending_ranks[index]>0:
+  pending_ranks[index]-=1
+  preview_steps-=1
+  preview_cost-=level_price(preview_steps)
+
+func confirm_level()->void:
+ if not seated or panel!="camp_stats": return
+ if preview_steps==0: preview_rank(stat_cursor,1)
+ if preview_steps==0 or souls<preview_cost: return
+ if not reviewing:
+  reviewing=true
+  save_failed=false
+  return
+ reviewing=false
+ if not pay(preview_cost): return
+ for i:int in range(ranks.size()): ranks[i]+=pending_ranks[i]
+ save_failed=save_progress()!=OK
+ if save_failed:
+  for i:int in range(ranks.size()): ranks[i]-=pending_ranks[i]
+  souls+=preview_cost
+  return
+ var previous:int=max_life
+ max_life=effect(0)
+ life+=max_life-previous
+ set_bag_page(2)
+
 var female:=false
 
 func balance()->String:
- return "∞" if unlimited_souls else str(souls)
+ return str(souls)
 
 func pay(price:int)->bool:
- if unlimited_souls: return true
- if souls<price: return false
+ if price<0 or souls<price: return false
  souls-=price
  return true
 
@@ -116,7 +212,7 @@ func deflect()->void:
  timers.parry=0
  timers.guard_raise=0
  timers.riposte=0.245
- energy=minf(100,energy+item(hero,2))
+ energy=minf(effect(4),energy+item(hero,2))
  pulse(x,y+1,Color.AQUAMARINE)
 
 func settle()->void:
@@ -177,7 +273,6 @@ func camera_height()->float:
 
 var foes: Array[Dictionary] = []
 var fx: Array[Dictionary] = []
-var practice := 0
 var timers: Dictionary = {}
 var strong := false
 const PARRY_WINDOW:=0.14
@@ -237,15 +332,29 @@ func _bind_preview(action:StringName,code:Key,axis:JoyAxis,direction:float)->voi
  stick.axis_value=direction
  InputMap.action_add_event(action,stick)
 
-func bind_equipment_button(action:StringName,button:JoyButton)->void:
+func bind_equipment_button(action:StringName,button:JoyButton,code:Key=KEY_NONE)->void:
  if InputMap.has_action(action): return
  InputMap.add_action(action)
+ if code!=KEY_NONE:
+  var key:=InputEventKey.new()
+  key.keycode=code
+  InputMap.action_add_event(action,key)
  var event:=InputEventJoypadButton.new()
  event.button_index=button
  InputMap.action_add_event(action,event)
 
 func _ready() -> void:
- bind_equipment_button(&"equipment_confirm",JOY_BUTTON_A)
+ bind_equipment_button(&"wait_until_night",JOY_BUTTON_RIGHT_SHOULDER,KEY_5)
+ bind_equipment_button(&"wait_until_dawn",JOY_BUTTON_LEFT_SHOULDER,KEY_1)
+ bind_equipment_button(&"interact",JOY_BUTTON_A,KEY_E)
+ bind_equipment_button(&"practice_next",JOY_BUTTON_DPAD_DOWN,KEY_T)
+ bind_equipment_button(&"target_lock",JOY_BUTTON_RIGHT_STICK,KEY_L)
+ bind_equipment_button(&"target_next",JOY_BUTTON_RIGHT_SHOULDER,KEY_TAB)
+ bind_equipment_button(&"use_flask",JOY_BUTTON_DPAD_UP,KEY_Q)
+ bind_equipment_button(&"bag_prev",JOY_BUTTON_LEFT_SHOULDER,KEY_Q)
+ bind_equipment_button(&"bag_next",JOY_BUTTON_RIGHT_SHOULDER,KEY_R)
+ bind_equipment_button(&"bag_toggle",JOY_BUTTON_BACK,KEY_I)
+ bind_equipment_button(&"equipment_confirm",JOY_BUTTON_A,KEY_E)
  bind_equipment_button(&"equipment_cancel",JOY_BUTTON_B)
  _bind_preview(&"preview_in",KEY_EQUAL,JOY_AXIS_RIGHT_X,1.)
  _bind_preview(&"preview_out",KEY_MINUS,JOY_AXIS_RIGHT_X,-1.)
@@ -308,51 +417,111 @@ func _ready() -> void:
  if test_mode:
   call_deferred("verify")
 
-func save_progress() -> void:
- if test_mode: return
+func save_progress() -> Error:
+ if test_mode: return OK
  var cfg := ConfigFile.new()
  for key: String in ["hero","souls","weather","owned","outfit","female","profile"]:
   cfg.set_value("vigilia",key,get(key))
- cfg.save(SAVE)
+ cfg.set_value("vigilia","ranks",ranks)
+ return cfg.save(SAVE)
 
 func restore() -> bool:
  var cfg := ConfigFile.new()
  if cfg.load(SAVE)!=OK and cfg.load("user://ascension.cfg")!=OK: return false
  for key: String in ["hero","souls","weather","owned","outfit","female","profile"]:
   set(key,cfg.get_value("vigilia",key,get(key)))
+ restore_ranks(cfg)
  if profile: female=upgrade(profile.look)[0]==1
  spawn()
  return true
 
-var focus_enemy:Dictionary={}
-var locked:=false
+func restore_ranks(cfg:ConfigFile)->void:
+ ranks.fill(0)
+ if not cfg.has_section_key("vigilia","ranks"):
+  if souls<=0: souls=START_SOULS
+ else:
+  var data:Variant=cfg.get_value("vigilia","ranks")
+  if data is PackedInt32Array:
+   for i:int in range(mini(data.size(),ranks.size())):
+    ranks[i]=clampi(data[i],0,STAT_CAP)
+ max_life=effect(0)
 
-func target_lock()->void:
- focus_enemy={}
- if not locked: return
- var best:=5.6
+var focus_enemy:Dictionary={}
+var lock_blend:float=0.
+var lock_offset:float=0.
+
+func select_target(cycle:bool=false)->void:
+ var previous:Dictionary=focus_enemy
+ var best:float=LOCK_RANGE
+ var chosen:Dictionary={}
+ var after:bool=false
  for e:Dictionary in foes:
-  if e.hp>0 and e.tile==tile and absf(e.x-x)<best:
-   best=absf(e.x-x)
-   focus_enemy=e
- if not focus_enemy.is_empty() and remaining("attack")+remaining("dash")==0:
+  if is_same(e,previous):
+   after=true
+   continue
+  var distance:float=absf(e.x-x)
+  if e.hp<=0 or e.tile!=tile or distance>=LOCK_RANGE: continue
+  if cycle:
+   if chosen.is_empty() or after: chosen=e
+   if after: break
+  elif distance<best:
+   best=distance
+   chosen=e
+ if cycle and chosen.is_empty() and not previous.is_empty(): return
+ focus_enemy=chosen
+ lock_blend=0.
+
+func target_lock(dt:float)->void:
+ if focus_enemy.is_empty(): return
+ if focus_enemy.hp<=0 or focus_enemy.tile!=tile or absf(focus_enemy.x-x)>LOCK_RANGE+.5:
+  select_target()
+  if focus_enemy.is_empty(): return
+ lock_blend=minf(1.,lock_blend+dt*5.)
+ if not parrying() and remaining("attack")+remaining("dash")==0 and absf(focus_enemy.x-x)>.05:
   side=1 if focus_enemy.x>x else -1
 
 func drink()->void:
  if parrying() or remaining("draw")>0: return
- if drinks>0 and life<max_life and grounded and remaining("heal")+remaining("attack")+remaining("dash")+remaining("flinch")+remaining("broken")==0:
+ if drinks>0 and grounded and remaining("heal")+remaining("attack")+remaining("dash")+remaining("flinch")+remaining("broken")==0:
   drinks-=1
   timers.heal=0.94
   timers.armed=0
   timers.buffer=0
-  energy=minf(100,energy+item(hero,1)*8)
+  energy=minf(effect(4),energy+item(hero,1)*8)
   timers.sip=0.64
 
+const ASH_SECONDS:=[1.5,1.8,2.1,2.5,2.9,3.4,4.1,5.0]
+const RESPAWN_DELAY:=0.12
+const ARRIVAL_SECONDS:=0.75
+
+static func ash_progress(foe:Dictionary)->float:
+ return clampf(1.-(foe.fade-RESPAWN_DELAY)/ASH_SECONDS[foe.kind],0.,1.)
+const FOE_REACH:=1.85
+const FOE_SPEED:=1.72
+const FOE_RANGE:=2.85
+const CLAW_START:=.655
+const CLAW_END:=.9
+
 func add_minion(kind:int,loc:int,start:float)->void:
- var hp:=12
- foes.append({"x":start,"base":start,"tile":loc,"kind":kind,"hp":hp,"max":hp,"side":-1,"cool":0.65,"clock":0.0,"stun":0.0,"guard":0.0,"opened":0.0,"last":-1,"flash":0.0,"fade":0.0,"spent":false,"lunge":0.0,"lift":0.0,"step":0,"lag":float(hp)})
+ var hp:int=ENEMY_HP[kind]
+ foes.append({"x":start,"base":start,"tile":loc,"kind":kind,"hp":hp,"max":hp,"side":-1,"cool":0.65,"clock":0.0,"stun":0.0,"guard":0.0,"opened":0.0,"last":-1,"flash":0.0,"fade":0.0,"arrival":ARRIVAL_SECONDS,"spent":false,"lunge":0.0,"lift":0.0,"step":0,"stride":0.0,"motion":0.0,"lag":float(hp)})
+
+func next_rival()->void:
+ if foes.size()!=1 or foes[0].tile!=tile: return
+ var old:Dictionary=foes[0]
+ var locked:bool=is_same(old,focus_enemy)
+ var kind:int=(old.kind+1)%ENEMY.size()
+ foes.clear()
+ add_minion(kind,tile,old.base)
+ foes[0].x=old.x
+ foes[0].side=1 if x>old.x else -1
+ if locked:
+  focus_enemy=foes[0]
+  lock_blend=0.0
+ notify("%s  ·  %s"%[tr(ENEMY[kind]),RANKS[kind]])
 
 func spawn()->void:
+ seated=false
  axe_out=false
  rest_time=2.0
  settle()
@@ -365,18 +534,18 @@ func spawn()->void:
  unit=REFUGE_UNIT
  cam=Vector2(x+0.9,y+camera_height())
  camera_lead=0.65
+ lock_offset=camera_lead
  grounded=true
- energy=100
+ energy=effect(4)
  life=max_life
  drinks=3
  guarding=false
- practice=0
  hits=0
  timers.clear()
  fx.clear()
  focus_enemy={}
  foes.clear()
- add_minion(roster,0,-10.9)
+ add_minion(1,0,-10.9)
  notify("←  Entrenamiento      ·      E  Conversar      ·      Tienda  →")
 
 func remaining(key:String)->float:
@@ -404,7 +573,7 @@ func person()->int:
 func hint()->String:
  if grounded and (absf(x-MERCHANT)<1.6 or person()): return ""
  if remaining("notice")>0: return status
- if x < -5: return "T    Cambiar rival      ·      E    Reiniciar práctica"
+ if x < -5: return tr("E    Reiniciar práctica")
  return ""
 
 func menu(kind:String,heading:String,body:String,choices:Array)->void:
@@ -441,8 +610,37 @@ func conversation(id:int)->void:
   return
  menu("chat",NAMES[id],q[0],[q[1],q[2],"Volver a ser "+hero_name(0) if id==5 or FORMS[hero]==id else "Convertirme en "+NAMES[id]])
 
+const CAMP_X:float=1.875
+const CAMP_REACH:float=2.24
+var seated:bool=false
+
+func near_fire()->bool:
+ var distance:float=absf(x-CAMP_X)
+ if not grounded or distance>CAMP_REACH: return false
+ for i:int in range(PEOPLE.size()):
+  if i==hero and i!=0: continue
+  if absf(x-PEOPLE[i])<minf(distance,1.49): return false
+ return true
+
+func camp_menu()->void:
+ menu("camp",tr("Hoguera del refugio"),"",[tr("Descansar"),tr("Subir de nivel"),tr("Esperar hasta…"),tr("Levantarse")])
+
 func interact()->void:
- if not grounded: return
+ if not grounded or parrying(): return
+ if near_fire():
+  if remaining("attack")+remaining("dash")+remaining("heal")+remaining("flinch")+remaining("draw")+remaining("broken")>0: return
+  seated=true
+  side=1 if x<=CAMP_X else -1
+  moving=0
+  settle()
+  guarding=false
+  timers.jump=0.
+  timers.land=0.
+  timers.riposte=0.
+  timers.guard_raise=0.
+  timers.buffer=0.
+  camp_menu()
+  return
  if absf(x-MERCHANT)<1.6:
   shop(0)
   return
@@ -454,14 +652,20 @@ func interact()->void:
   cam.x=x
 
 func pause_game()->void:
- menu("pause",tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Cambiar hora")])
+ menu("pause",tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje")])
 
 func close_pause_panel()->void:
- if panel=="day_phase":
-  pause_game()
-  focus=2
- else:
-  panel=""
+ if panel in ["inventory","camp_stats"]: set_bag_page(0)
+ if seated:
+  if panel=="camp":
+   seated=false
+   panel=""
+  else:
+   var previous_panel:String=panel
+   camp_menu()
+   focus=2 if previous_panel=="day_phase" else 1
+  return
+ panel=""
 
 var answer:=0
 func choose(n:int)->void:
@@ -502,23 +706,56 @@ func choose(n:int)->void:
   "answer":
    if n==0: conversation(talker)
    else: panel=""
+  "camp":
+   match n:
+    0:
+     life=max_life
+     energy=effect(4)
+     drinks=3
+     vitals.demo=-1.
+     line=tr("Vida, energía y frascos restaurados")
+    1:
+     menu("camp_stats",tr("Atributos"),"",[])
+     set_bag_page(2)
+    2: open_day_menu()
+    3: close_pause_panel()
   "pause":
    if n==0: panel=""
    elif n==1: edit_profile()
-   elif n==2:
-    var labels:Array[String]=[]
-    for i:int in range(DAY_PHASES.size()):
-     labels.append("%02d:00   ·   %s"%[PHASE_HOURS[i],tr(DAY_PHASES[i])])
-    menu("day_phase",tr("Cambiar hora"),"",labels)
-    focus=day_phase()
   "day_phase":
    day_offset=PHASE_HOURS[n]*60.0-DAY_START-elapsed
-   panel=""
+   if seated: close_pause_panel()
+   else: panel=""
+
+func open_day_menu()->void:
+ var labels:Array[String]=[]
+ for i:int in range(DAY_PHASES.size()):
+  labels.append("%02d:00   ·   %s"%[PHASE_HOURS[i],tr(DAY_PHASES[i])])
+ menu("day_phase",tr("El paso del tiempo"),"",labels)
+ focus=day_phase()
 
 static func store_tab(j:int)->Rect2:
  return Rect2(710+j*130,179,128,82)
 
 func _unhandled_input(event:InputEvent)->void:
+ if panel.is_empty() and event.is_action_pressed(&"practice_next"):
+  next_rival()
+  get_viewport().set_input_as_handled()
+  return
+ if panel.is_empty() and (event.is_action_pressed(&"target_lock") or event.is_action_pressed(&"target_next")):
+  if focus_enemy.is_empty(): select_target()
+  elif event.is_action_pressed(&"target_next"): select_target(true)
+  else: focus_enemy={}
+  get_viewport().set_input_as_handled()
+  return
+ if panel.is_empty() and event.is_action_pressed(&"interact"):
+  interact()
+  get_viewport().set_input_as_handled()
+  return
+ if panel.is_empty() and event.is_action_pressed(&"use_flask"):
+  drink()
+  get_viewport().set_input_as_handled()
+  return
  if panel=="creator" and typing:
   name_input(event)
   get_viewport().set_input_as_handled()
@@ -546,6 +783,7 @@ func _unhandled_input(event:InputEvent)->void:
   else: return
   get_viewport().set_input_as_handled()
   return
+ if panel=="inventory" and bag_page!=0: return
  if event is InputEventJoypadButton and panel in ["inventory","shop"]:
   if event.is_action_pressed(&"ui_left"): move_equipment(-1,0)
   elif event.is_action_pressed(&"ui_right"): move_equipment(1,0)
@@ -556,7 +794,17 @@ func _unhandled_input(event:InputEvent)->void:
   else: return
   get_viewport().set_input_as_handled()
   return
- if event is InputEventJoypadButton and panel in ["pause","day_phase"]:
+ if panel=="day_phase":
+  var handled:bool=true
+  if event.is_action_pressed(&"wait_until_night"): choose(PHASE_HOURS.size()-1)
+  elif event.is_action_pressed(&"wait_until_dawn"): choose(0)
+  elif event.is_action_pressed(&"ui_right"): focus=PHASE_HOURS.size()-1
+  elif event.is_action_pressed(&"ui_left"): focus=0
+  else: handled=false
+  if handled:
+   get_viewport().set_input_as_handled()
+   return
+ if event is InputEventJoypadButton and panel in ["pause","day_phase","camp"]:
   if event.is_action_pressed(&"ui_down"): focus=(focus+1)%options.size()
   elif event.is_action_pressed(&"ui_up"): focus=posmod(focus-1,options.size())
   elif event.is_action_pressed(&"ui_accept"): choose(focus)
@@ -569,7 +817,48 @@ func _unhandled_input(event:InputEvent)->void:
   if gait==0.0: run_blend=1.0 if running else 0.0
   get_viewport().set_input_as_handled()
 
+func bag_input(event:InputEvent)->bool:
+ if not seated and (event.is_action_pressed(&"bag_prev") or event.is_action_pressed(&"bag_next")):
+  set_bag_page(bag_page+(-1 if event.is_action_pressed(&"bag_prev") else 1))
+  return true
+ var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+ if click and not seated:
+  for i:int in range(PAGES_BAG.size()):
+   if bag_tab(i).has_point(event.position):
+    set_bag_page(i)
+    return true
+ if bag_page==0:
+  if event is InputEventMouseMotion or click: item_hint=false
+  return false
+ if event.is_action_pressed(&"equipment_cancel") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"):
+  if reviewing: reviewing=false
+  else: close_pause_panel()
+ elif panel=="camp_stats" and seated:
+  if click:
+   if seated and LEVEL_BUTTON.has_point(event.position): confirm_level()
+   else:
+    for i:int in range(ATTRIBUTES.size()):
+     if stat_row(i).has_point(event.position):
+      var step:int=int(stat_step(i,1).has_point(event.position))-int(stat_step(i,-1).has_point(event.position))
+      preview_rank(i,step)
+      break
+  elif event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"ui_down"):
+   preview_rank(posmod(stat_cursor+(-1 if event.is_action_pressed(&"ui_up") else 1),ATTRIBUTES.size()),0)
+  elif event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"ui_right"):
+   preview_rank(stat_cursor,1 if event.is_action_pressed(&"ui_right") else -1)
+  elif seated and (event.is_action_pressed(&"equipment_confirm") or event.is_action_pressed(&"ui_accept")):
+   confirm_level()
+ return true
+
 func _input(event:InputEvent)->void:
+ if (panel.is_empty() or panel=="inventory") and event.is_action_pressed(&"bag_toggle"):
+  if panel.is_empty(): shop(slot,true)
+  else: close_pause_panel()
+  get_viewport().set_input_as_handled()
+  return
+ if panel in ["inventory","camp_stats"] and bag_input(event):
+  get_viewport().set_input_as_handled()
+  return
  if panel=="map":
   if event is InputEventMouse:
    event=event.xformed_by(Transform2D(0.0,-atlas_offset()))
@@ -582,7 +871,7 @@ func _input(event:InputEvent)->void:
   return
  if event is InputEventMouseMotion or event is InputEventMouseButton:
   if panel.is_empty(): return
-  var pos:Vector2=get_viewport().get_mouse_position()
+  var pos:Vector2=event.position if panel=="day_phase" else get_viewport().get_mouse_position()
   if panel=="shop" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
    for j:int in range(6):
     if store_tab(j).has_point(pos):
@@ -590,6 +879,7 @@ func _input(event:InputEvent)->void:
      return
   for i:int in range(boxes.size()):
    if boxes[i].has_point(pos):
+    if panel=="inventory": item_hint=true
     focus=i
     if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT: choose(i)
     return
@@ -599,7 +889,7 @@ func _input(event:InputEvent)->void:
   DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
   return
  if panel!="":
-  if key==KEY_ESCAPE or key==KEY_P or (panel=="inventory" and key==KEY_I):
+  if key==KEY_ESCAPE or key==KEY_P:
    close_pause_panel()
   elif panel=="shop" and hero==0 and profile.is_empty() and key==KEY_B:
    female=not female
@@ -614,30 +904,25 @@ func _input(event:InputEvent)->void:
    focus=posmod(focus+(1 if key==KEY_RIGHT else -1),options.size())
   elif key==KEY_DOWN: focus=(focus+1)%options.size()
   elif key==KEY_UP: focus=posmod(focus-1,options.size())
-  elif key in [KEY_SPACE,KEY_ENTER,KEY_E]: choose(focus)
+  elif key in [KEY_SPACE,KEY_ENTER,KEY_E]:
+   get_viewport().set_input_as_handled()
+   choose(focus)
   elif key>=KEY_1 and key<=KEY_4: choose(key-KEY_1)
   return
- if parrying() and key in [KEY_SPACE,KEY_UP,KEY_W,KEY_Q,KEY_J,KEY_K,KEY_SHIFT,KEY_C,KEY_H,KEY_E]: return
+ if parrying() and key in [KEY_SPACE,KEY_UP,KEY_W,KEY_J,KEY_K,KEY_SHIFT,KEY_C,KEY_H,KEY_E]: return
  match key:
   KEY_F6: vitals.toggle_preview()
   KEY_M:
    boxes.clear()
    atlas.open(x)
    panel="map"
-  KEY_I: shop(slot,true)
   KEY_P,KEY_ESCAPE: pause_game()
-  KEY_E: interact()
   KEY_V:
    menu("weather","El cielo del refugio","",CLIMATES.duplicate())
    focus=weather
   KEY_C: toggle_axe()
   KEY_H:
    transform_into((hero+1)%FORMS.size())
-  KEY_T:
-   roster=(roster+1)%5
-   practice=0
-   foes[0].kind=roster
-   notify("Patio   ·   "+ENEMY[roster])
   KEY_SPACE,KEY_W,KEY_UP: timers.jump=0.15
   KEY_J:
    if remaining("attack")>0 and remaining("attack")<0.24:
@@ -650,10 +935,6 @@ func _input(event:InputEvent)->void:
     buffered_heavy=true
    else: attack(true)
   KEY_F: start_parry()
-  KEY_L:
-   locked=not locked
-   notify("Fijación activada" if locked else "Cámara libre")
-  KEY_Q: drink()
   KEY_SHIFT:
    if remaining("dash_cd")<=0 and remaining("attack")<0.17 and spend(22):
     timers.guard_raise=0
@@ -696,8 +977,14 @@ func attack(big:bool)->void:
 func phase()->float:
  return 1-remaining("attack")/(0.82 if strong else 0.48)
 
-func pulse(px:float,py:float,color:Color,text:String="")->void:
- fx.append({"p":Vector2(px,py),"age":0.0,"duration":0.51,"color":color,"text":text,"value":0})
+enum Feedback { PULSE, HEAL, HIT, HURT }
+
+func pulse(px:float,py:float,color:Color,kind:Feedback=Feedback.PULSE,value:int=0)->void:
+ var label:String=str(value)
+ if kind==Feedback.HEAL: label="+"+label
+ elif kind==Feedback.HURT: label="−"+label
+ fx.append({"p":Vector2(px,py),"age":0.0,"duration":0.86 if kind==Feedback.HEAL else (0.51 if kind==Feedback.PULSE else 0.68),
+  "color":color,"kind":kind,"text":label,"value":value,"side":side,"lane":hits%2 if kind==Feedback.HIT else 0})
 
 func collect(all:bool=false)->void:
  for i:int in range(fx.size()-1,-1,-1):
@@ -706,7 +993,10 @@ func collect(all:bool=false)->void:
    fx.remove_at(i)
 
 func hurt(amount:int)->void:
- vitals.impact(amount)
+ if absf(x-CAMP_X)<1.25: return
+ var damage:int=clampi(amount,0,life-1)
+ life-=damage
+ vitals.impact()
  timers.sip=0
  timers.heal=0
  timers.buffer=0
@@ -720,19 +1010,18 @@ func hurt(amount:int)->void:
  timers.attack=0
  timers.shake=0.19
  hits=0
- pulse(x,y+1,Color.SALMON,"−"+str(amount))
+ if damage>0: pulse(x,y+1,Color.SALMON,Feedback.HURT,damage)
 
 func strike(e:Dictionary,damage:int)->void:
  hits=hits+1 if remaining("hits")>0 else 1
  timers.hits=1.42
  timers.freeze=0.084 if damage>=6 else (0.07 if strong else 0.04)
  timers.shake=0.21 if strong else 0.11
- practice+=mini(damage,e.hp)
  e.hp=maxi(0,e.hp-damage)
  e.flash=0.16
- pulse(e.x,0.0+1.4,Color.GOLD if damage>=5 else Color.WHITE,str(damage))
+ pulse(e.x,e.lift+1.4,Color.GOLD if damage>=5 else Color.WHITE,Feedback.HIT,damage)
  if e.hp==0:
-  e.fade=1.62
+  e.fade=ASH_SECONDS[e.kind]+RESPAWN_DELAY
 
 func update_enemy(e:Dictionary,dt:float)->void:
  if e.hp<=0:
@@ -741,12 +1030,21 @@ func update_enemy(e:Dictionary,dt:float)->void:
    e.hp=e.max
    e.lag=float(e.max)
    e.x=e.base
+   e.arrival=ARRIVAL_SECONDS
+   e.lift=0.0
+   e.flash=0.0
+   e.side=1 if x>e.x else -1
    e.clock=0.0
+   e.step=0
+   e.motion=0.0
    e.cool=0.72
    e.stun=0.0
    e.dazed=0.0
    e.opened=0.0
    e.guard=0.0
+  return
+ if e.arrival>0.:
+  e.arrival=maxf(0.,e.arrival-dt)
   return
  e.flash=maxf(0,e.flash-dt)
  e.lag=maxf(e.hp,e.lag-dt*e.max*0.68)
@@ -758,26 +1056,31 @@ func update_enemy(e:Dictionary,dt:float)->void:
  var dist:float=x-e.x
  var far:=absf(dist)
  var high:float=0.0
- var ready:bool=e.stun<=0 and far<2.6 and x < -8.0
+ var ready:bool=e.stun<=0 and far<3.65 and x < -8.0
+ var start_x:float=e.x
  if e.stun>0: e.clock=0.0
  if e.clock<=0:
   e.side=1 if dist>0 else -1
-  if ready and far<(3.4 if e.kind==3 else 2.48) and e.cool<=0:
+  if ready and far<(3.18 if e.kind==3 else FOE_RANGE) and e.cool<=0:
    e.step+=1
    e.clock=0.001
-   e.cool=1.94
-   e.lunge=clampf(far-0.68,0,2.55 if e.kind==3 else 1.6)
+   e.cool=(1.57 if e.step%2 else 1.94)-0.055*(e.kind-1)
+   e.lunge=clampf(far-1.08,0.,FOE_RANGE-1.08)
    e.spent=false
-  elif ready and far>0.92: e.x+=e.side*dt*(1.55 if e.kind==1 else 1.08)
+  elif ready and far>0.92:
+   e.x+=e.side*minf(far-0.92,dt*FOE_SPEED*(0.94+0.06*e.kind))
   elif not ready and e.stun<=0: e.x=move_toward(e.x,e.base,dt)
- var fast:bool=e.kind==1 or (e.kind!=2 and e.step%2==0)
+ var walking:float=absf(clampf(e.x,-12.4,-9.2)-start_x)
+ e.motion=move_toward(e.motion,float(walking>0.0001),dt*8.0)
+ e.stride=fmod(e.stride+walking*7.0,TAU)
+ var fast:bool=e.step%2==0
  if e.clock>0:
   var old:float=e.clock
-  e.clock+=dt*(0.68 if e.kind==2 and e.clock<0.44 else (1.28 if fast else 1.0))
-  e.x+=e.side*e.lunge*(smoothstep(0.34,0.88,e.clock)-smoothstep(0.34,0.88,old))
+  e.clock+=dt*(1.18 if fast else 1.0)
+  e.x+=e.side*e.lunge*(smoothstep(.48,.75,e.clock)-smoothstep(.48,.75,old))
   if e.clock>1.16: e.clock=0.0
- var leap:=clampf((e.clock-0.34)/0.54,0,1)
- e.lift=leap*(1-leap)*(0.66 if fast else 3.64)
+ var leap:=clampf((e.clock-.48)/.31,0,1)
+ e.lift=sin(PI*leap)**2*(.09 if fast else .16)
  var left:=-12.4
  var right:=-9.2
  e.x=clampf(e.x,left,right)
@@ -788,26 +1091,26 @@ func update_enemy(e:Dictionary,dt:float)->void:
   var back:bool=e.clock>0.72 and dist*e.side< -0.24 and strong
   var crit:bool=back or e.opened>0 or remaining("perfect")>0
   timers.perfect=0
-  e.guard+=5.0 if strong else (3.0 if combo==3 else 1.6)
+  e.guard+=(5.0 if strong else (3.0 if combo==3 else 1.6))*(1.0+guard_bonus()*.01)
   if e.guard>=5:
    e.stun=maxf(e.stun,0.95)
    e.opened=0.95
    e.guard=0.0
   elif e.clock<0.26: e.stun=maxf(e.stun,0.16)
   if crit:
-   energy=minf(100,energy+14+3*arm_points().z)
+   energy=minf(effect(4),energy+14+3*arm_points().z)
    timers.rest_energy=0.12
    e.opened=0.0
    notify("Golpe por la espalda" if back else "Contraataque crítico")
   e.x=clampf(e.x+side*(0.42 if strong else 0.16),left,right)
-  var damage:=4 if strong else (3 if combo==3 else 2)
+  var damage:=4+effect(1) if strong else (3 if combo==3 else 2)
   strike(e,damage+weapon_damage()+(item(hero,4) if combo==3 and not strong else 0)+4*int(crit)+int(not grounded and vy<0))
- if e.hp==0 or e.stun>0 or e.spent or e.clock<0.655 or e.clock>0.9 or dist*e.side < -0.24 or absf(dist)>1.48 or absf(y-high-e.lift)>1.26: return
+ if e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or e.clock>CLAW_END or dist*e.side < -0.24 or absf(dist)>FOE_REACH or absf(y-high-e.lift)>1.26: return
  if remaining("dash")>0 and remaining("inv")>0:
   e.spent=true
   timers.perfect=0.74
   timers.slow=0.22
-  energy=minf(100,energy+24)
+  energy=minf(effect(4),energy+24)
   notify("Esquiva perfecta")
  elif remaining("inv")<=0:
   e.spent=true
@@ -820,10 +1123,10 @@ func update_enemy(e:Dictionary,dt:float)->void:
    e.lift=0.0
    e.clock=0.0
    notify("Desvío perfecto   ·   Contraataca")
-  else: hurt(3 if e.kind==2 else 2)
+  else: hurt(ENEMY_POWER[e.kind])
 
 func world_running()->bool:
- return panel.is_empty() or panel=="inventory"
+ return not seated and (panel.is_empty() or panel=="inventory")
 
 func _physics_process(dt:float)->void:
  if panel=="creator" and not typing and not get_viewport().gui_get_focus_owner() is LineEdit:
@@ -841,10 +1144,10 @@ func _physics_process(dt:float)->void:
  for o:Dictionary in fx: o.age+=dt
  collect()
  if sipping and remaining("sip")==0:
-  var healed:=mini(max_life-life,50)
+  var healed:=mini(max_life-life,effect(3))
   life+=healed
   timers.sip=0
-  pulse(x,y+1,Color.AQUAMARINE,"+%d HP"%healed)
+  if healed>0: pulse(x,y+1,Color.AQUAMARINE,Feedback.HEAL,healed)
  if remaining("buffer")>0:
   var link:=hero==0 and not strong and phase()>=0.76
   if link or remaining("attack")<=0:
@@ -855,9 +1158,9 @@ func _physics_process(dt:float)->void:
 
  guarding=remaining("parry")>0
  if remaining("rest_energy")+remaining("attack")+remaining("broken")<=0:
-  energy=minf(100,energy+dt*(35+item(hero,3)*2+2*arm_points().w))
+  energy=minf(effect(4),energy+dt*effect(2))
  moving=0 if parrying() or remaining("broken")+remaining("heal")>0 else direction()
- if not parrying(): target_lock()
+ target_lock(dt)
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
  if grounded: timers.coyote=0.1
  if not parrying() and remaining("attack")+remaining("heal")+remaining("broken")+remaining("flinch")+remaining("dash")==0 and remaining("jump")>0 and remaining("coyote")>0:
@@ -898,8 +1201,9 @@ func _physics_process(dt:float)->void:
  else: rest_time=0.0
  var lead_target:float=side*0.65+(0.0 if close or (grounded and gait>0.0 and not stride_visible()) else lerpf(0.36,1.13,run_blend)*pace)
  camera_lead=lerpf(camera_lead,lead_target,1.0-exp(-6.5*dt))
- var aim:float=x+camera_lead
- if not focus_enemy.is_empty(): aim=lerpf(x,focus_enemy.x,0.42)
+ var framing:float=camera_lead if focus_enemy.is_empty() else (focus_enemy.x-x)*.42
+ lock_offset=framing if focus_enemy.is_empty() else lerpf(lock_offset,framing,1.-exp(-12.*dt))
+ var aim:float=x+lock_offset
  cam.x=lerpf(cam.x,clampf(aim,-6.0,13.0),1-exp(-6.2*dt))
  var rise:float=maxf(0.0,y-0.18)*0.37
  cam.y=lerpf(cam.y,camera_height()+rise,1-exp(-4.4*dt))
@@ -919,16 +1223,17 @@ func verify()->void:
  assert(day_minutes()==0.0 and day_phase()==4)
  panel=original_panel
  elapsed=original_time
+ seated=true
+ camp_menu()
  for i:int in range(DAY_PHASES.size()):
-  pause_game()
   choose(2)
   assert(panel=="day_phase" and focus==day_phase())
   choose(i)
-  assert(panel.is_empty() and day_phase()==i and elapsed==original_time)
- pause_game()
+  assert(panel=="camp" and day_phase()==i and elapsed==original_time)
  choose(2)
  close_pause_panel()
- assert(panel=="pause" and focus==2 and day_phase()==4)
+ assert(panel=="camp" and focus==2 and day_phase()==4)
+ close_pause_panel()
  day_offset=0.0
  panel=original_panel
  var toggle:=InputEventKey.new()
@@ -992,15 +1297,36 @@ func verify()->void:
   if i==155: assert(vitals.hp<0.2 and vitals.stamina<0.15)
   if i==259: assert(vitals.heal>0 and vitals.hp>0.5)
  assert(vitals.demo<0 and vitals.hp>0.99 and life==100 and energy==100)
- vitals.impact(2)
- vitals.advance(0.1,1,1)
- assert(vitals.hp<0.9 and life==100)
- vitals.advance(1.6,1,1)
- assert(vitals.hp>0.99)
+ hurt(3)
+ assert(life==97)
+ hurt(max_life)
+ hurt(2)
+ assert(life==1)
+ for tick:int in range(120):
+  _physics_process(1./60.)
+  vitals.advance(1./60.,float(life)/max_life,1.)
+ assert(life==1 and vitals.hp<.02 and vitals.heal==0.)
+ var flask_event:=InputEventAction.new()
+ flask_event.action=&"use_flask"
+ flask_event.pressed=true
+ _unhandled_input(flask_event)
+ drink()
+ assert(drinks==2 and life==1)
+ for tick:int in range(60): _physics_process(1./60.)
+ assert(life==51)
+ drink()
+ for tick:int in range(60): _physics_process(1./60.)
+ assert(life==max_life and drinks==1)
+ _unhandled_input(flask_event)
+ assert(drinks==0 and remaining("heal")>0 and remaining("sip")>0)
+ for tick:int in range(60): _physics_process(1./60.)
+ drink()
+ assert(life==max_life and drinks==0 and remaining("heal")==0)
+ drinks=3
  _input(key)
  _input(key)
  assert(vitals.demo<0)
- print("PASS HUD animado, daño temporal, recuperación y F6")
+ print("PASS HUD animado, daño persistente, mínimo de 1 HP, frascos y F6")
  key.keycode=KEY_M
  _input(key)
  assert(panel=="map" and life==100)
@@ -1067,7 +1393,7 @@ func verify()->void:
  assert(equipment_ids.size()==7 and focus==0 and equipment_ids[0]==3)
  key.keycode=KEY_DOWN
  _input(key)
- assert(focus==2)
+ assert(focus==2 and item_hint)
  _input(key)
  assert(focus==4)
  _input(key)
@@ -1090,6 +1416,70 @@ func verify()->void:
  assert(item(1,0)==3 and focus==0)
  panel=""
  print("PASS Equipo, pestañas y variantes filtradas")
+ shop(0,true)
+ var wallet:int=souls
+ shop_pad.button_index=JOY_BUTTON_RIGHT_SHOULDER
+ _input(shop_pad)
+ assert(bag_page==1)
+ await get_tree().process_frame
+ _input(shop_pad)
+ assert(bag_page==2)
+ await get_tree().process_frame
+ var price:int=level_price()
+ var plus:=InputEventMouseButton.new()
+ plus.pressed=true
+ plus.button_index=MOUSE_BUTTON_LEFT
+ plus.position=stat_step(0,1).get_center()
+ _input(plus)
+ shop_pad.button_index=JOY_BUTTON_DPAD_RIGHT
+ _input(shop_pad)
+ shop_pad.button_index=JOY_BUTTON_A
+ _input(shop_pad)
+ key.keycode=KEY_RIGHT
+ _input(key)
+ preview_rank(0,1)
+ confirm_level()
+ assert(not reviewing and level()==1 and souls==wallet and preview_cost==0 and preview_steps==0)
+ await get_tree().process_frame
+ set_bag_page(2)
+ assert(preview_steps==0 and preview_cost==0)
+ seated=true
+ panel="camp_stats"
+ confirm_level()
+ assert(reviewing and souls==wallet)
+ confirm_level()
+ assert(level()==2 and max_life==104 and souls==wallet-price and level_price()>price)
+ var record:=ConfigFile.new()
+ record.set_value("vigilia","ranks",ranks.duplicate())
+ var decoded:=ConfigFile.new()
+ assert(decoded.parse(record.encode_to_text())==OK)
+ ranks.fill(0)
+ restore_ranks(decoded)
+ assert(level()==2 and max_life==104)
+ ranks.fill(STAT_CAP)
+ confirm_level()
+ assert(not reviewing and souls==wallet-price)
+ restore_ranks(record)
+ confirm_level()
+ assert(reviewing)
+ var cancel_event:=InputEventJoypadButton.new()
+ cancel_event.pressed=true
+ cancel_event.button_index=JOY_BUTTON_B
+ _input(cancel_event)
+ assert(not reviewing and souls==wallet-price and panel=="camp_stats")
+ souls=0
+ confirm_level()
+ assert(not reviewing and level()==2)
+ restore_ranks(record)
+ assert(souls==0 and level()==2)
+ restore_ranks(ConfigFile.new())
+ assert(souls==START_SOULS and level()==1)
+ seated=false
+ souls=wallet
+ life=max_life
+ set_bag_page(0)
+ panel=""
+ print("PASS Progresión, saldo y migración")
  for id:int in range(5):
   transform_into(id)
   await get_tree().process_frame
@@ -1109,6 +1499,72 @@ func verify()->void:
   attack(false)
   await get_tree().process_frame
   panel=""
+ spawn()
+ for direction:int in [-1,1]:
+  x=CAMP_X+direction*(CAMP_REACH+0.01)
+  assert(not near_fire())
+  x=CAMP_X+direction*1.5
+  interact()
+  assert(seated and panel=="camp" and side==-direction)
+  close_pause_panel()
+ x=CAMP_X-CAMP_REACH
+ assert(near_fire())
+ if hero!=1:
+  x=PEOPLE[1]-1.0
+  assert(not near_fire() and person()!=0)
+ x=CAMP_X
+ life=1
+ drinks=0
+ interact()
+ assert(seated and panel=="camp" and not world_running())
+ await get_tree().process_frame
+ choose(0)
+ hurt(10)
+ assert(life==max_life and drinks==3)
+ choose(1)
+ assert(panel=="camp_stats" and bag_page==2 and not world_running())
+ await get_tree().process_frame
+ shop_pad.button_index=JOY_BUTTON_RIGHT_SHOULDER
+ _input(shop_pad)
+ assert(bag_page==2)
+ var total_price:int=0
+ for n:int in range(12):
+  total_price+=level_price(n)
+  preview_rank(0 if n<3 else 2,1)
+ assert(pending_ranks[0]==3 and pending_ranks[2]==9 and preview_cost==total_price)
+ preview_rank(0,-1)
+ assert(preview_steps==11 and pending_ranks[2]==9 and preview_cost==total_price-level_price(11))
+ preview_rank(0,1)
+ var before_level:int=level()
+ var before_souls:int=souls
+ var before_ranks:PackedInt32Array=ranks.duplicate()
+ confirm_level()
+ assert(reviewing and souls==before_souls)
+ confirm_level()
+ assert(level()==before_level+12 and souls==before_souls-total_price)
+ assert(ranks[0]==before_ranks[0]+3 and ranks[2]==before_ranks[2]+9 and preview_steps==0)
+ ranks=before_ranks
+ souls=before_souls
+ max_life=effect(0)
+ life=max_life
+ close_pause_panel()
+ choose(2)
+ await get_tree().process_frame
+ await get_tree().process_frame
+ assert(panel=="day_phase" and boxes.size()==DAY_PHASES.size())
+ choose(0)
+ assert(day_minutes()==360.0)
+ choose(2)
+ var night_jump:=InputEventAction.new()
+ night_jump.action=&"wait_until_night"
+ night_jump.pressed=true
+ _unhandled_input(night_jump)
+ assert(day_minutes()==1320.0)
+ assert(day_phase()==4 and panel=="camp")
+ choose(3)
+ assert(not seated and world_running())
+ day_offset=0.
+ print("PASS Hoguera, descanso, atributos y espera")
  spawn()
  for i:int in range(5):
   x=PEOPLE[i]
@@ -1131,11 +1587,31 @@ func verify()->void:
  assert(foes.size()==1)
  for i:int in range(120): _physics_process(1.0/120)
  cam.x=-6
- for rival:int in range(5):
-  foes[0].kind=rival
-  for t:float in [0.0,0.1,0.42,0.75]:
+ select_target()
+ var cycle_rival:=InputEventAction.new()
+ cycle_rival.action=&"practice_next"
+ cycle_rival.pressed=true
+ for rival:int in range(ENEMY.size()):
+  _unhandled_input(cycle_rival)
+  assert(foes.size()==1 and foes[0].kind==(rival+2)%ENEMY.size())
+  assert(is_same(focus_enemy,foes[0]))
+  lock_blend=1.
+  assert(foes[0].arrival==ARRIVAL_SECONDS)
+  for i:int in range(6):
+   update_enemy(foes[0],ARRIVAL_SECONDS/6.)
+   await get_tree().process_frame
+  assert(foes[0].arrival==0.)
+  for t:float in [0.0,0.1,0.42,0.75,0.86,1.05]:
    foes[0].clock=t
    await get_tree().process_frame
+  var fallen:Dictionary=foes[0]
+  fallen.hp=0
+  for progress:float in [.02,.18,.36,.59,.88,1.]:
+   fallen.fade=ASH_SECONDS[fallen.kind]*(1.-progress)+RESPAWN_DELAY
+   await get_tree().process_frame
+  update_enemy(fallen,RESPAWN_DELAY+.01)
+  assert(fallen.hp==fallen.max and fallen.arrival==ARRIVAL_SECONDS)
+  focus_enemy=fallen
  cam.x=13
  await get_tree().process_frame
  var weather_stage:=get_node("Stage")
@@ -1160,14 +1636,13 @@ func verify()->void:
  pause_game()
  await get_tree().process_frame
  await get_tree().process_frame
- assert(boxes.size()==3 and line.is_empty())
- for i:int in range(1,boxes.size()):
-  assert(not boxes[i-1].intersects(boxes[i]))
+ assert(boxes.size()==2 and line.is_empty())
+ assert(not boxes[0].intersects(boxes[1]))
  choose(2)
- await get_tree().process_frame
- await get_tree().process_frame
- assert(boxes.size()==DAY_PHASES.size())
- close_pause_panel()
+ assert(panel=="pause" and options.size()==2)
+ choose(0)
+ assert(panel.is_empty())
+ pause_game()
  choose(1)
  assert(panel=="creator")
  var saved_look:Array=draft.look.duplicate()
@@ -1619,6 +2094,7 @@ func move_equipment(dx:int,dy:int)->void:
   if dx: shop(posmod(slot+dx,SLOTS.size()))
   else: focus=posmod(focus+dy,options.size())
   return
+ item_hint=true
  var slots:int=SLOTS.size()
  var spare:int=options.size()-slots
  if focus<slots:
@@ -1643,6 +2119,7 @@ func shop(s:int,inventory:bool=false)->void:
  equipment_ids.clear()
  inventory_slots.clear()
  if inventory:
+  set_bag_page(0)
   for category:int in range(SLOTS.size()):
    inventory_slots.append(category)
    equipment_ids.append(item(hero,category))
@@ -1660,7 +2137,7 @@ func shop(s:int,inventory:bool=false)->void:
  for i:int in range(4):
   equipment_ids.append(i)
   var label:String=["Original","Carmesí","Escarcha","Amatista"][i]
-  var state:="Equipado" if item(hero,s)==i else ("%d almas"%cost(i) if not unlimited_souls and cost(i)>0 else "Equipar")
+  var state:="Equipado" if item(hero,s)==i else ("%d almas"%cost(i) if cost(i)>0 else "Equipar")
   choices.append(label+"     ·     "+state)
  menu("shop","Osario","¿Qué buscas? Mi espalda agradecerá cualquier venta.",choices)
  focus=maxi(0,equipment_ids.find(item(hero,s)))

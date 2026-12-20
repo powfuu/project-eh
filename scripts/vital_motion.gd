@@ -10,8 +10,6 @@ var heal:=0.0
 var spend:=0.0
 var recharge:=0.0
 var parry:=0.0
-var wound:=0.0
-var wound_time:=0.0
 var demo:=-1.0
 var time:=0.0
 var target_hp:=1.0
@@ -19,13 +17,9 @@ var target_energy:=1.0
 
 func toggle_preview()->void:
  demo=0.0 if demo<0 else -1.0
- wound=0
- wound_time=0
 
-func impact(amount:int)->void:
+func impact()->void:
  demo=-1
- wound=minf(0.82,wound+amount*0.085)
- wound_time=1.55
  hit=1
 
 func advance(dt:float,health:float,energy:float)->void:
@@ -35,9 +29,7 @@ func advance(dt:float,health:float,energy:float)->void:
  spend=maxf(0,spend-dt/0.38)
  recharge=maxf(0,recharge-dt/0.6)
  parry=maxf(0,parry-dt/0.56)
- wound_time=maxf(0,wound_time-dt)
- if wound_time<=0: wound=0
- var h:=maxf(0,health-wound)
+ var h:=health
  var e:=energy
  if demo>=0:
   demo+=dt

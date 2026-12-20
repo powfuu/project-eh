@@ -1,0 +1,57 @@
+extends SceneTree
+
+const GameScript = preload("res://scripts/game.gd")
+const StageScript = preload("res://scripts/stage.gd")
+
+func _init() -> void:
+ var game: GameScript = GameScript.new()
+ var stage: StageScript = StageScript.new()
+ stage.game = game
+ game.elapsed = 720.0 - game.DAY_START
+ stage.update_sun(0.0)
+ stage.advance_weather(0.0)
+ var noon: Color = stage.daylight
+ game.elapsed += 180.0
+ stage.update_sun(0.25)
+ stage.advance_weather(0.25)
+ stage.advance_weather(0.25)
+ var early: Color = stage.daylight
+ assert(early.b < noon.b and early.b > 0.6)
+ assert(stage.climate() == 2 and stage.weather_strength > 0.0 and stage.weather_strength < 1.0)
+ stage.update_sun(6.0)
+ stage.advance_weather(6.0)
+ assert(stage.daylight.b < early.b and stage.daylight.r > stage.daylight.b)
+ game.elapsed += 300.0
+ stage.advance_weather(0.5)
+ assert(stage.climate() == 2 and stage.weather_strength < 1.0)
+ stage.advance_weather(4.0)
+ stage.advance_weather(4.0)
+ stage.update_sun(6.0)
+ assert(stage.climate() == 1 and stage.daylight.b > stage.daylight.r)
+ for minute: int in range(1440):
+  game.elapsed = minute + game.DAY_LENGTH - game.DAY_START
+  stage.advance_weather(1.0)
+  stage.update_sun(1.0)
+  if game.phase_progress(game.day_phase()) > 0.05:
+   assert(stage.climate() == [0,2,0,2,1][game.day_phase()])
+ game.weather = 4
+ stage.advance_weather(5.0)
+ stage.advance_weather(5.0)
+ game.day_offset = 361.0
+ stage.advance_weather(5.0)
+ assert(stage.climate() == 4 and stage.weather_strength == 1.0)
+ # Los nodos de presentación se adoptan en _ready, que aquí no se ejecuta.
+ free_fixture(stage)
+ free_fixture(game)
+ quit()
+
+func free_fixture(node: Node) -> void:
+ if node is StageScript.CreatorPortrait:
+  for horn: Sprite2D in node.horns:
+   horn.free()
+ for property: Dictionary in node.get_property_list():
+  if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and property.type == TYPE_OBJECT and property.name != "game":
+   var child: Variant = node.get(property.name)
+   if is_instance_valid(child) and child is Node and child != node and child.get_parent() == null:
+    free_fixture(child)
+ node.free()
