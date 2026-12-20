@@ -587,6 +587,7 @@ func _draw()->void:
    if e.hp<=0 or e.arrival>0.: continue
    var foot:Vector2=pos(e.x,e.lift)
    if is_same(game.focus_enemy,e): rival_status(e,foot)
+   if e.guard>0. or e.break_flash>0.: guard_meter(e,foot)
  atmosphere.layer(self,true)
  if game.panel.is_empty():
   last_voice=-1
@@ -1766,6 +1767,17 @@ func monster(e:Dictionary)->void:
    draw_arc(Vector2(.41,-1.15),1.36+claw*.085,end-.74,end,18,Color(.96,.76,.78,sin(PI*slash)*.86),.025,true)
   draw_set_transform(Vector2.ZERO)
 
+func guard_meter(e:Dictionary,foot:Vector2)->void:
+ if foot.x < -54. or foot.x > 1654.: return
+ var origin:Vector2=foot-Vector2(54.,u*(Game.ENEMY_HEIGHT[e.kind]+.28)+4.)
+ var fill:float=clampf(e.guard/Duel.POISE[e.kind],0.,1.)
+ var alpha:float=1.
+ if e.break_flash>0.:
+  fill=1.
+  alpha=smoothstep(0.,Duel.BREAK_FLASH*.7,e.break_flash)
+ draw_rect(Rect2(origin-Vector2.ONE,Vector2(110,5)),Color(INK,.78*alpha))
+ draw_rect(Rect2(origin,Vector2(108.*fill,3)),Color(GOLD,alpha))
+
 func rival_status(e:Dictionary,foot:Vector2)->void:
  var opacity:float=game.lock_blend
  var center:Vector2=foot-Vector2(0,u*Game.ENEMY_HEIGHT[e.kind]*.5)
@@ -1924,10 +1936,18 @@ func minimap()->void:
  var unit:=172.0/reach
  var c:=Vector2(800,51)
  var origin:=c.x-mid*unit
- rule(c+Vector2.DOWN,406,Color("000000a0"))
- rule(c,406,Color("ffffffcc"))
+ draw_texture_rect(glow,Rect2(c-Vector2(224,19),Vector2(448,38)),false,Color("08080d88"))
+ var silver:=Color(PEARL,.67)
+ wash(Rect2(c-Vector2(197,.4),Vector2(187,.8)),Color(PEARL,0.),silver,false)
+ wash(Rect2(c+Vector2(10,-.4),Vector2(187,.8)),silver,Color(PEARL,0.),false)
+ for metre:int in range(ceili(maxf(limits.x,mid-reach)/5.),floori(minf(limits.y,mid+reach)/5.)+1):
+  var offset:float=(metre*5.-mid)*unit
+  var opacity:float=.50*smoothstep(10.,20.,absf(offset))*(1.-smoothstep(145.,172.,absf(offset)))
+  var tick:=c+Vector2(offset,0)
+  draw_line(tick-Vector2(0,2.4),tick+Vector2(0,2.4),Color(PEARL,opacity),.8,true)
  for side:int in [-1,1]:
-  middle("O" if side<0 else "E",c+Vector2(side*207,5),16,PEARL if side==g.side else SILVER,true)
+  var accent:Color=GOLD if side==g.side else SILVER
+  middle(tr("O") if side<0 else tr("E"),c+Vector2(side*207,5),16,accent,true)
  for area:Array in Game.Atlas.REGIONS[a.region].areas:
   var at:float=origin+area[0]*unit
   if absf(at-c.x)<173: draw_line(Vector2(at,47),Vector2(at,55),SILVER,1,true)
@@ -1936,27 +1956,26 @@ func minimap()->void:
   var dx:float=(Game.PEOPLE[i]-mid)*unit
   if absf(dx)>173: continue
   var point:=c+Vector2(dx,-10)
-  diamond(point,5,Color("000000bb"))
-  diamond(point,3.4,PEARL)
+  diamond(point,4,Color("00000088"))
+  diamond(point,2.8,PEARL)
  for enemy:Dictionary in g.foes:
   var dx:float=(enemy.x-mid)*unit
   if enemy.hp<=0 or absf(dx)>173: continue
   var point:=c+Vector2(dx,10)
-  draw_polyline(PackedVector2Array([point+Vector2(-4,3),point+Vector2(0,-2),point+Vector2(4,3)]),Color("ef897c"),2,true)
+  draw_polyline(PackedVector2Array([point+Vector2(-4,3),point+Vector2(0,-2),point+Vector2(4,3)]),Color("ef897c"),1.2,true)
  var shop:=Vector2(origin+Game.MERCHANT*unit,40)
  if absf(shop.x-c.x)<=173:
-  draw_arc(shop,6,0,TAU,28,UI_ACCENT,1.3,true)
+  draw_arc(shop,6,0,TAU,28,UI_ACCENT,.9,true)
   diamond(shop,3,UI_ACCENT)
- var here:=c
  var dir:=Vector2.RIGHT*g.side
- var arrow:=PackedVector2Array([here+dir*8,here-dir*6+Vector2(0,5),here-dir*3,here-dir*6-Vector2(0,5)])
- draw_colored_polygon(arrow,PEARL)
- draw_polyline(PackedVector2Array([arrow[0],arrow[1],arrow[2],arrow[3],arrow[0]]),Color("000000"),1,true)
+ var tail:=c-dir*4.
+ draw_polyline(PackedVector2Array([tail+Vector2.UP*4.,c+dir*5.,tail+Vector2.DOWN*4.]),PEARL,1.25,true)
  if a.pins.has(a.region):
   var target:float=a.pins[a.region]
   var pin:=Vector2(clampf(origin+target*unit,628,972),23)
-  diamond(pin,6,UI_ACCENT)
-  draw_line(pin+Vector2.DOWN*6,Vector2(pin.x,48),Color(UI_ACCENT,0.64),1)
+  diamond(pin,5.,GOLD)
+  diamond(pin,3.,INK)
+  draw_line(pin+Vector2.DOWN*6,Vector2(pin.x,34),Color(GOLD,.85),1.,true)
   var distance:=absf(target-g.x)
   if distance>Game.Atlas.ARRIVAL_RADIUS: middle("%.1f m"%distance,Vector2(800,87),16,UI_ACCENT,true)
 

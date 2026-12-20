@@ -698,7 +698,7 @@ func add_minion(kind:int,loc:int,start:float)->void:
  var hp:int=ENEMY_HP[kind]
  foes.append({"x":start,"base":start,"tile":loc,"kind":kind,"form":0,"move":Tactics.PRIMARY[kind*3],
   "wind":.65,"active":.2,"recovery":.6,"mark":start,"missed":false,"evaded":false,"hp":hp,"max":hp,
-  "side":-1,"cool":0.65,"clock":0.0,"stun":0.0,"guard":0.0,"opened":0.0,"last":-1,"flash":0.0,
+  "side":-1,"cool":0.65,"clock":0.0,"stun":0.0,"guard":0.0,"break_flash":0.,"opened":0.0,"last":-1,"flash":0.0,
   "fade":0.0,"arrival":ARRIVAL_SECONDS,"spent":false,"lunge":0.0,"lift":0.0,"step":0,"stride":0.0,
   "motion":0.0,"lag":float(hp),"dazed":0.,"rest":0.,"brace":0.,"recoil":0.,
   "echo":0.,"retort":false})
@@ -1464,7 +1464,7 @@ func resolve_cut(e:Dictionary,dist:float)->void:
   if back: notify("Golpe por la espalda")
  elif e.dazed<=0.:
   var force:float=duel.force+(.85 if duel.on_beat else 0.)
-  if braced: force+=Duel.POISE[e.kind]
+  if braced: force+=1.25
   shattered=Duel.pressure(e,force*(1.+guard_bonus()*.01))
   if not shattered and e.clock<.26 and absf(dist)<2.6:
    Duel.interrupt(e,.16)
@@ -1505,6 +1505,7 @@ func update_enemy(e:Dictionary,dt:float)->void:
    e.dazed=0.0
    e.opened=0.0
    e.guard=0.0
+   e.break_flash=0.
    e.rest=0.
    e.recoil=0.
    e.brace=0.

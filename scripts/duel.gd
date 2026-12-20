@@ -7,7 +7,8 @@ const POWER:=[2,2,3,4,4,6,2,5]
 const POSTURE:=[1.6,1.8,3.,4.6,3.8,5.6,1.6,4.]
 const REACH:=[1.98,2.06,2.22,2.36,2.18,2.46,2.2,2.5]
 const ADVANCE:=[.26,.32,.38,.43,.98,.46,2.55,2.55]
-const POISE:=[4.5,5.,5.6,6.2,6.8,7.4,8.,8.6]
+const POISE:=[6.5,8.,9.5,11.,12.5,14.,16.,18.]
+const BREAK_FLASH:=.36
 const BEAT:=.115
 const PRECISION:=.067
 const WARNING:=.21
@@ -114,6 +115,7 @@ static func pressure(e:Dictionary,amount:float)->bool:
  e.rest=1.05
  if e.guard<POISE[e.kind]: return false
  expose(e,OPEN_TIME)
+ e.break_flash=BREAK_FLASH
  return true
 
 # Los rivales acorazados se cubren tras dos cortes consecutivos.
@@ -121,6 +123,7 @@ static func can_brace(e:Dictionary)->bool:
  return e.kind>=3 and e.stun<=.18 and e.clock==0. and e.opened<=0. and e.hp>0
 
 static func tick(e:Dictionary,dt:float)->void:
+ e.break_flash=maxf(0.,e.break_flash-dt)
  e.brace=maxf(0.,e.brace-dt)
  e.rest=maxf(0.,e.rest-dt)
  if e.rest<=0.: e.guard=maxf(0.,e.guard-dt*1.65)

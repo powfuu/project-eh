@@ -79,7 +79,15 @@ func contact(big:bool)->void:
  assert(false,"El corte no ha conectado")
 
 func routes(facing:int)->void:
+ for rank:int in range(Duel.POISE.size()):
+  duel(rank*3,facing)
+  assert(not Duel.pressure(foe,Duel.POISE[rank]-.5))
+  assert(Duel.pressure(foe,.5))
+  assert(foe.guard==0. and foe.break_flash>0. and foe.opened>0.)
+  Duel.tick(foe,.5)
+  assert(foe.break_flash==0.)
  duel(21,facing)
+ foe.guard=Duel.POISE[foe.kind]-6.5
  foe.cool=8.
  contact(false)
  assert(g.combo==1 and foe.hp==58)
@@ -101,7 +109,11 @@ func routes(facing:int)->void:
  duel(21,facing)
  foe.cool=8.
  for i:int in range(3): contact(false)
- assert(g.duel.cut==Duel.Cut.THIRD and foe.hp==51 and foe.opened>0.)
+ assert(g.duel.cut==Duel.Cut.THIRD and foe.hp==51 and foe.opened==0.)
+ assert(foe.guard>0. and foe.guard<Duel.POISE[foe.kind] and cues.count(&"break")==0)
+ var pressure:float=foe.guard
+ tick(ceili(1.3/dt))
+ assert(foe.guard<pressure)
 
 func responses()->void:
  duel()
