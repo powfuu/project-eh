@@ -459,7 +459,7 @@ func actor_region(tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,ash_rank:int=-1,b
   return
  var a:Vector2=dst.position
  var b:Vector2=dst.end
- var tag:=Vector2(4,0) if tex==eva_actions or tex==eva_run or tex==EVA_WALK or tex==EVA_ICON or tex==EVA_REFUGE else Vector2(2,0)
+ var tag:=Vector2(4,0) if tex==eva_actions or tex==EVA_RUN or tex==EVA_WALK or tex==EVA_ICON or tex==EVA_REFUGE else Vector2(2,0)
  if tex==RIVALS or tex in ARMED or tex in BESTIARY: tag.x=6.0
  if ash_rank>=0: tag.y+=16.+2.*ash_rank
  if dialogue_portrait: tag=Vector2(0,2)
@@ -744,14 +744,9 @@ const REST_PERIOD:=[4.55,4.0,3.8,3.6,4.6]
 const WINDUP:=[0.35,0.28,0.21,0.27,0.38]
 
 const EVA_WALK: Texture2D = preload("res://art/Eva_Trote_24_1.png")
-const EVA_RUN := preload("res://art/Eva_Run_Anime.png")
-const RUN_EDGES:=[0,390,727,1090,1536]
-const RUN_HIPS:=[213,596,948,1330]
-const RUN_BASE:=[456,455,455,475,459,456,456,475]
-@onready var eva_run:Texture2D=preload("res://scripts/eva_atlas.gd").prepare(EVA_RUN,4)
+const EVA_RUN: Texture2D = preload("res://art/Eva_Sprint_48.png")
 const EVA_ICON := preload("res://art/EVA_FULL_BODY (2).png")
-const EVA_REFUGE:Texture2D=preload("res://art/EvaRefugio.png")
-const EVA_REFUGE_REGION:=Rect2(389,107,412,1144)
+const EVA_REFUGE:Texture2D=preload("res://art/Eva_Frontal_Cel_24_12fps.png")
 const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
 const EVA_IDLE: Texture2D = preload("res://art/Eva_Idle_24_12fps.png")
 const EVA_IDLE_TINT := Color(0.914,0.914,0.914,1.0)
@@ -768,12 +763,9 @@ func eva_pose(at:Vector2,h:float,dir:int,tint:Color,step:int=-1,tilt:float=0.0,a
   actor_region(EVA_ICON,Rect2(at.x-width*0.5,at.y-height,width,height),Rect2(665,187,876,3120),tint)
   return
  if step>=0 and game.run_blend>=0.5:
-  var col:int=step%4
-  var left:float=RUN_EDGES[col]
-  var region:=Rect2(left,512 if step>=4 else 0,RUN_EDGES[col+1]-left,512)
-  var pivot:=Vector2(RUN_HIPS[col]-left,RUN_BASE[step])
-  canvas.draw_set_transform(at,tilt,Vector2(dir,0.975 if step%4==1 else 1.0)*h/449.0)
-  actor_region(eva_run,Rect2(-pivot,region.size),region,tint)
+  var region: Rect2 = Rect2((step%8)*608,(step>>3)*864,608,864)
+  canvas.draw_set_transform(at,tilt,Vector2(dir,1)*(h/822.0))
+  actor_region(EVA_RUN,Rect2(-304,-842,608,864),region,tint)
  elif step>=0:
   var src_walk: Rect2 = Rect2((step%6)*512,floori(step/6.0)*864,512,864)
   canvas.draw_set_transform(at,tilt,Vector2(dir,1)*(h/822.0))
@@ -816,15 +808,16 @@ func eva_player(p:Vector2,face:int,tint:Color,frame:int)->void:
   action=2
   tilt=clampf(-game.vy*0.009,-0.09,0.09)
  elif frame==28 and game.gait>0:
-  var frames: int = 8 if game.run_blend>=0.5 else 24
+  var frames: int = 48 if game.run_blend>=0.5 else 24
   step=int(game.stride*frames)%frames
  eva_pose(p,SIZE[1]*u,face,tint,step,tilt*face,action)
 
 func front_pose(id:int,at:Vector2,time:float)->void:
  if id==1:
-  var height:float=SIZE[1]*u*(1.+.004*sin(clock*TAU/3))
-  var width:float=height*EVA_REFUGE_REGION.size.aspect()
-  actor_region(EVA_REFUGE,Rect2(at.x-width*.5,at.y-height,width,height),EVA_REFUGE_REGION,lighting(at))
+  var cel: int = int(clock*12.0)%24
+  var region: Rect2 = Rect2((cel%8)*320,(cel>>3)*880,320,880)
+  var unit: float = SIZE[1]*u/839.0
+  actor_region(EVA_REFUGE,Rect2(at-Vector2(160,867)*unit,region.size*unit),region,lighting(at))
   return
  var src:Rect2=PORTRAITS[id]
  var h:float=(2.65 if id==5 else SIZE[id])*u*(1+0.005*sin(time*2.1))
