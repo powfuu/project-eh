@@ -1,6 +1,8 @@
 shader_type canvas_item;
 
 varying vec4 paint_tint;
+varying flat float floor_shadow;
+uniform vec4 shadow_color : source_color = vec4(0.070588,0.058824,0.12549,1.0);
 uniform float floor_scroll;
 uniform float wall_x;
 uniform float wall_y;
@@ -10,6 +12,12 @@ uniform vec4 combat_tint : source_color;
 uniform int weather;
 uniform float weather_strength;
 uniform float weather_time;
+uniform float wind_pressure;
+uniform float airflow;
+uniform float sheet_light;
+uniform float fire_x;
+uniform float twilight;
+uniform sampler2D air_noise : filter_linear, repeat_enable;
 uniform sampler2D masonry : source_color, filter_linear, repeat_disable;
 uniform sampler2D sky_art : source_color, filter_linear, repeat_disable;
 uniform vec2 sources[5];
@@ -20,6 +28,7 @@ varying float eva;
 varying float rival;
 varying float hearth;
 varying float flask;
+varying flat float air_pass;
 varying float ash_age;
 varying vec2 ash_uv;
 varying float ash_rank;
@@ -28,6 +37,8 @@ uniform sampler2D paving_art : source_color, filter_linear, repeat_disable;
 
 void vertex() {
  // The creator already displays the painted travel palette directly.
+ floor_shadow = float(UV.x < -0.5);
+ UV.x += 2.0 * floor_shadow;
  ash_age = -1.0;
  if (UV.y >= 15.9) {
   ash_rank = floor((UV.y-16.0)*0.5);
@@ -38,6 +49,8 @@ void vertex() {
   ash_age = COLOR.a;
   COLOR.a = 1.0;
  }
+ air_pass = step(13.9,UV.y);
+ UV.y -= air_pass*14.0;
  flask = step(11.9,UV.y);
  UV.y -= flask*12.0;
  hearth = step(7.9,UV.y);
@@ -71,21 +84,56 @@ float grain(vec2 p) {
  return mix(mix(seed(i),seed(i+vec2(1,0)),f.x),mix(seed(i+vec2(0,1)),seed(i+1.0),f.x),f.y);
 }
 
+// Keep the light shafts fixed to the openings as the camera moves.
+vec4 atmosphere(vec2 pixel) {
+ vec2 wall = (pixel-vec2(wall_x,wall_y))/1.14;
+ if (wall.x<0.0) wall.x+=1236.0;
+ if (wall.x>1672.0) wall.x-=1184.0;
+ float x = wall.x+(wall.y-370.0)*0.46;
+ float shafts = opening(x,751.0,851.0)+opening(x,874.0,1045.0)+opening(x,1068.0,1177.0);
+ float streak = texture(air_noise,vec2(x*0.003,0.12)).r;
+ float beam = shafts*(0.36+0.74*streak+0.47*smoothstep(0.61,0.64,streak));
+ beam *= smoothstep(198.0,396.0,wall.y)*(1.0-smoothstep(423.0,755.0,wall.y));
+ vec3 sun = mix(vec3(1.0,0.88,0.62),vec3(0.44,0.66,1.0),twilight);
+ vec3 hue = sun;
+ float rays = 0.18;
+ if (weather==1) {
+  hue=vec3(0.61,0.82,1.0);
+  rays=0.052+sheet_light*0.38;
+ } else if (weather==2) {
+  hue=vec3(1.0,0.78,0.59);
+  rays=0.24;
+ } else if (weather==3) {
+  hue=vec3(0.55,0.84,0.91);
+  rays=0.087;
+ } else if (weather==4) {
+  hue=vec3(0.78,0.9,1.0);
+ } else if (weather==5) {
+  hue=vec3(1.0,0.34,0.105);
+ } else if (weather==6) {
+  hue=vec3(0.37,0.91,1.0);
+  rays=0.24;
+ } else if (weather==7) {
+  hue=mix(vec3(0.26,0.87,1.0),vec3(0.68,0.36,1.0),smoothstep(750.0,1177.0,x));
+  rays=0.16;
+ }
+ float alpha = beam*mix(0.18,rays,weather_strength);
+ alpha = alpha*(1.0-0.64*twilight)+sheet_light*0.14;
+ return vec4(mix(sun,hue,weather_strength),alpha);
+}
+
 vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
  if (weather==0) return stone;
  vec3 dry = stone;
  float t = weather_time;
  float fleck = seed(floor(p*vec2(0.75,1.5)));
- float patchiness = grain(p*vec2(0.009,0.028))*0.72+grain(p*vec2(0.047,0.13))*0.28;
+ vec2 plane = p/vec2(1340.0,398.0);
+ float patchiness = 0.73*texture(air_noise,plane).r+0.27*texture(air_noise,plane*3.71).r;
  if (weather==1 || weather==6) {
   bool rain = weather==1;
-  float pool = rain ? smoothstep(0.5,0.56,patchiness) : 0.78;
-  vec2 cell = p/vec2(69.0,23.0);
-  float h = seed(floor(cell));
-  float age = fract(t*1.65+h*37.0);
-  float d = length(fract(cell)-0.25-0.5*vec2(h,fract(h*13.0)));
-  float ripple = rain ? (1.0-smoothstep(0.0,0.04,abs(d-age*0.24)))*(1.0-age) : 0.0;
-  float wobble = rain ? sin(p.y*0.73+t*2.7)*1.6+ripple*8.0 : (patchiness-0.5)*7.0;
+  float pool = rain ? smoothstep(0.48,0.53,patchiness) : 0.78;
+  float wave = texture(air_noise,plane*vec2(2.0,12.0)-vec2(airflow*0.12,t*0.18)).r;
+  float wobble = rain ? (wave-0.5)*16.0 : (patchiness-0.5)*7.0;
   float x = (screen_x-wall_x+wobble)/1.14;
   if (x<0.0) x+=1236.0;
   if (x>1672.0) x-=1184.0;
@@ -95,14 +143,26 @@ vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
   reflected = mix(reflected,texture(sky_art,vec2(screen_x/1600.0,coord.y/850.0)).rgb,window);
   reflected += vec3(1.0,0.58,0.23)*candle_pulse*(1.0-smoothstep(0.0,48.0,length(coord-vec2(1520,510))));
   stone = mix(stone*(rain ? 0.82 : 1.0),reflected*vec3(0.74,0.87,1.0),pool*0.49);
-  stone += vec3(0.55,0.79,1.0)*(ripple*(0.14+0.38*pool)+ridge*pool*0.12);
+  float rim = pool*(1.0-pool);
+  stone += vec3(0.55,0.79,1.0)*(rim*0.31+pool*(0.12*ridge+sheet_light*0.29));
+  if (rain) stone += vec3(0.43,0.72,1.0)*pool*0.28*smoothstep(0.69,0.81,wave);
   if (!rain) {
-   float frost = smoothstep(0.52,0.8,patchiness+fleck*0.11);
+   float frost = smoothstep(0.45,0.7,patchiness);
+   vec2 cut = abs(fract(plane*mat2(vec2(8.7,4.1),vec2(3.1,-6.8))+patchiness*0.28)-0.5);
+   float facet = min(cut.x,cut.y);
+   frost += (1.0-smoothstep(0.0,0.017,facet))*smoothstep(0.56,0.71,patchiness);
    stone += vec3(0.48,0.78,1.0)*(0.09+0.24*frost+0.14*ridge);
   }
  } else if (weather==4) {
-  float snow = smoothstep(0.29,0.63,patchiness+fleck*0.06+0.28*exp(-p.y*0.042));
-  stone = mix(stone,vec3(0.57,0.64,0.73)+0.085*fleck+0.13*light,snow*0.86);
+  float heat = 1.0-smoothstep(42.0,167.0,length(vec2(screen_x-fire_x,(p.y-51.0)*1.8)));
+  float bank = texture(air_noise,plane*vec2(0.54,0.49)).r;
+  float drift = 0.55*bank+0.45*patchiness+0.36*exp(-p.y*0.035)-0.51*heat;
+  drift -= 0.097*exp(-abs(p.y-51.0)*0.024);
+  float snow = smoothstep(0.449,0.486,drift);
+  float crest = smoothstep(0.484,0.511,drift);
+  vec3 powder = mix(vec3(0.41,0.53,0.64),vec3(0.76,0.83,0.92),smoothstep(0.45,0.68,drift));
+  powder += 0.091*crest+0.04*fleck+0.11*light;
+  stone = mix(stone,powder,snow*(0.6+0.2*crest));
  } else if (weather==5) {
   stone += vec3(1.0,0.31,0.08)*smoothstep(0.55,0.83,patchiness)*(0.09+0.17*ridge)*(0.86+0.14*sin(t*3.0+p.x*0.025));
  } else if (weather==7) {
@@ -149,7 +209,7 @@ vec3 weather_light(vec3 result, vec2 pos, float top, vec3 paint) {
  float t = weather_time;
  if (weather==1) {
   float sheen = pow(max(0.0,sin(pos.x*0.32+pos.y*0.08-t*3.8)),12.0);
-  result = result*vec3(0.78,0.83,0.91)+vec3(0.6,0.8,1.0)*(top*0.13+sheen*paint.g*0.18);
+  result = result*vec3(0.78,0.83,0.91)+vec3(0.6,0.8,1.0)*(top*0.13+sheet_light*(top*0.26+0.08)+sheen*paint.g*0.18);
  } else if (weather==4 || weather==6) {
   result += vec3(0.68,0.84,1.0)*top*(weather==4 ? 0.36 : 0.23);
  } else if (weather==5) {
@@ -157,7 +217,7 @@ vec3 weather_light(vec3 result, vec2 pos, float top, vec3 paint) {
  } else if (weather==7) {
   result += mix(vec3(0.48,0.22,0.95),vec3(0.2,0.76,1.0),0.5+0.5*sin(pos.y*0.04+t))*top*0.34;
  } else {
-  result *= 1.0+0.065*sin(t*(weather==3 ? 3.8 : 1.5)-pos.x*0.023);
+  result *= 0.96+0.08*texture(air_noise,pos*0.002-vec2(airflow*0.08,0.0)).r;
  }
  return mix(dry,result,weather_strength);
 }
@@ -176,7 +236,31 @@ float flame(vec2 p, float height, float width, float phase, float bend) {
 void fragment() {
  vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
  // Lower the black point of the masonry without dimming the windows.
- if (size.x == 1672.0 && size.y == 941.0) {
+ if (air_pass > 0.5) {
+  COLOR = atmosphere(UV*vec2(1600.0,900.0));
+ } else if (floor_shadow > 0.5) {
+  float height = clamp(2.0 * paint_tint.r - 0.5, 0.0, 1.0);
+  float blur = smoothstep(0.66, 0.98, height);
+  vec4 coords = vec4(UV, paint_tint.gb);
+  vec4 dx = dFdx(coords);
+  vec4 dy = dFdy(coords);
+  float mask = COLOR.a;
+  if (blur > 0.0) {
+   float radius = 1.45 * blur / (900.0 * SCREEN_PIXEL_SIZE.y);
+   float sum = 0.0;
+   for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+     vec4 tap = coords + radius * (float(x) * dx + float(y) * dy);
+     if (all(greaterThanEqual(tap.zw,vec2(0.0))) && all(lessThanEqual(tap.zw,vec2(1.0)))) {
+      float weight = exp(-0.5 * float(x*x + y*y));
+      sum += weight * textureLod(TEXTURE,tap.xy,0.0).a;
+     }
+    }
+   }
+   mask = sum * 0.16210282 * paint_tint.a;
+  }
+  COLOR = vec4(shadow_color.rgb, mask * mix(1.0, 0.24, height));
+ } else if (size.x == 1672.0 && size.y == 941.0) {
   vec2 pixel = UV*size;
   if (pixel.y >= 728.0) {
    COLOR = paint_tint*vec4(paving(pixel),1.0);
@@ -185,6 +269,13 @@ void fragment() {
    float green = max(0.0,facade.g-max(facade.r,facade.b));
    COLOR.a *= 1.0-smoothstep(0.025,0.85,green);
    COLOR.g = min(COLOR.g,max(COLOR.r,COLOR.b)+0.012);
+   COLOR.rgb += vec3(0.21,0.29,0.39)*sheet_light*(0.14+facade.r);
+   if (weather==4 || weather==6) {
+    vec3 above = texture(TEXTURE,UV-vec2(0.0,0.004)).rgb;
+    float lip = smoothstep(0.08,0.32,max(facade.r-above.r,above.g-above.r));
+   lip *= 0.37+0.62*texture(air_noise,UV*3.0).r;
+    COLOR.rgb += vec3(0.42,0.54,0.63)*lip*weather_strength;
+   }
   }
   vec3 stone = max(COLOR.rgb - vec3(0.055), vec3(0.0));
   COLOR.rgb = stone * vec3(1.015, 1.045, 1.075) + vec3(0.005,0.006,0.009);
@@ -205,6 +296,7 @@ void fragment() {
  if (hearth > 0.5) {
   float t = weather_time*5.2;
   vec2 p = vec2(UV.x-0.5,0.76-UV.y);
+  p.x -= 0.21*wind_pressure*max(p.y,0.0);
   float body = flame(p,0.62+0.075*sin(t)+0.04*sin(1.8*t),0.205,t,0.12);
   float left = flame(p+vec2(0.13,0.0),0.36+0.08*sin(t*1.3),0.112,t+2.1,0.035);
   float right = flame(p-vec2(0.12,0.0),0.44+0.09*cos(t*1.1),0.115,t+4.0,0.085);
@@ -217,7 +309,7 @@ void fragment() {
   float logs = COLOR.a*(1.0-smoothstep(0.02,0.11,p.y));
   COLOR = vec4(mix(COLOR.rgb,fire,mask/max(0.001,mask+logs*(1.0-mask))),mask+logs*(1.0-mask));
  }
- if (sprite && hearth<0.5 && eva<0.5 && travel_piece<0.5 && COLOR.a > 0.01) {
+ if (floor_shadow < 0.5 && sprite && hearth<0.5 && eva<0.5 && travel_piece<0.5 && COLOR.a > 0.01) {
   vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);
   vec2 dy = vec2(0.0, TEXTURE_PIXEL_SIZE.y);
   float edge = min(min(texture(TEXTURE,UV+dx).a,texture(TEXTURE,UV-dx).a),

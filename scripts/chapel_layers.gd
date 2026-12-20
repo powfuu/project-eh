@@ -39,6 +39,7 @@ func build(source: Texture2D, ink: Material) -> void:
  show_behind_parent = true
  sky = sprite(self,"Clouds",CLOUDS,Vector2.ZERO)
  galaxy.shader = preload("res://scripts/galaxy_sky.gdshader")
+ sky.material = galaxy
  sky.offset = Vector2(-1086,0)
  sky.scale = Vector2.ONE*1.02
  sky.modulate = Color(0.82,0.84,0.86)
@@ -109,21 +110,21 @@ func build(source: Texture2D, ink: Material) -> void:
 const EXPOSURE := [Color.WHITE,Color("96a7bf"),Color("fff1d2"),Color("89909f"),Color("edf7ff"),Color("ff986a"),Color("a3d8ff"),Color("493771")]
 const FORCE := [1.0,1.55,1.35,3.8,0.72,1.18,0.52,0.38]
 
-func animate(t: float, travel: float, mode: int, gust: float, strength: float) -> void:
+func animate(t: float, travel: float, mode: int, pressure: float, strength: float, flow: float, flash: float, dusk: float) -> void:
  sky.self_modulate=EXPOSURE[0].lerp(EXPOSURE[mode],strength)
- if mode==7:
-  if sky.material!=galaxy: sky.material=galaxy
-  galaxy.set_shader_parameter("sky_time",t)
-  galaxy.set_shader_parameter("weather_strength",strength)
- elif sky.material!=null:
-  sky.material=null
- var pressure:float=gust*strength
+ galaxy.set_shader_parameter("sky_time",t)
+ galaxy.set_shader_parameter("weather",mode)
+ galaxy.set_shader_parameter("weather_strength",strength)
+ galaxy.set_shader_parameter("airflow",flow)
+ galaxy.set_shader_parameter("sheet_light",flash)
+ galaxy.set_shader_parameter("twilight",dusk)
+ wind.set_shader_parameter("pressure",pressure)
  wind.set_shader_parameter("force",lerpf(FORCE[0],FORCE[mode],strength))
  sky.position.x = 905.0+travel*0.69+12.0*sin(t*0.045)
  far_trees.position.x = travel*0.54
  near_trees.position.x = travel*0.33
  wind.set_shader_parameter("wind_time",t)
- bell.rotation = 0.085+0.033*sin(t*1.52)
+ bell.rotation = 0.085+0.033*sin(t*1.52)-0.055*pressure
  ribbon.rotation = -bell.rotation+0.078*sin(t*1.52-0.8)+0.04*sin(t*2.7)-0.32*pressure
  for i: int in range(flames.size()):
   var phase: float = t*5.2+WICKS[i].x

@@ -194,7 +194,7 @@ func phase_progress(phase:int)->float:
 
 const CYCLE:=2.08
 const WALK_SPEED:=5.0
-const SPRINT_SPEED:=9.4
+const SPRINT_SPEED:=8.6
 const STAMINA_MAX:=100.
 const ROLL_COST:=STAMINA_MAX*.70
 var stamina:float=STAMINA_MAX
@@ -224,7 +224,11 @@ func update_stamina(dt:float,sprinting:bool)->void:
 const RUN_SPEED:=8.40
 const RUN_CYCLE:=3.50
 const TOGGLE_GAIT:=&"toggle_gait"
-var running:bool=false
+var running:bool=false:
+ set(held):
+  if running==held: return
+  running=held
+  if gait==0.0: run_blend=1.0 if held and not exhausted else 0.0
 var run_blend:float=0.0
 
 func stride_length()->float:
@@ -489,6 +493,9 @@ func bind_equipment_button(action:StringName,button:JoyButton,code:Key=KEY_NONE)
  event.button_index=button
  InputMap.action_add_event(action,event)
 
+func _init()->void:
+ bind_equipment_button(TOGGLE_GAIT,JOY_BUTTON_LEFT_STICK,KEY_SHIFT)
+
 func _ready() -> void:
  bind_equipment_button(&"wait_until_night",JOY_BUTTON_RIGHT_SHOULDER,KEY_5)
  bind_equipment_button(&"wait_until_dawn",JOY_BUTTON_LEFT_SHOULDER,KEY_1)
@@ -501,7 +508,7 @@ func _ready() -> void:
  _bind_preview(&"light_attack",KEY_J,JOY_AXIS_TRIGGER_LEFT,1.)
  _bind_preview(&"heavy_attack",KEY_K,JOY_AXIS_TRIGGER_RIGHT,1.)
  bind_equipment_button(&"parry",JOY_BUTTON_LEFT_SHOULDER,KEY_F)
- bind_equipment_button(&"dodge_roll",JOY_BUTTON_B,KEY_SHIFT)
+ bind_equipment_button(&"dodge_roll",JOY_BUTTON_B,KEY_CTRL)
  bind_equipment_button(&"interact",JOY_BUTTON_A,KEY_E)
  bind_equipment_button(&"practice_kill",JOY_BUTTON_Y,KEY_O)
  bind_equipment_button(&"practice_form",JOY_BUTTON_X,KEY_Y)
@@ -549,14 +556,6 @@ func _ready() -> void:
   InputMap.action_add_event(&"pause_game",start)
  _bind_direction(&"move_left",KEY_A,KEY_LEFT,JOY_BUTTON_DPAD_LEFT,-1.0)
  _bind_direction(&"move_right",KEY_D,KEY_RIGHT,JOY_BUTTON_DPAD_RIGHT,1.0)
- if not InputMap.has_action(TOGGLE_GAIT):
-  InputMap.add_action(TOGGLE_GAIT)
-  var control:=InputEventKey.new()
-  control.keycode=KEY_CTRL
-  InputMap.action_add_event(TOGGLE_GAIT,control)
-  var stick:=InputEventJoypadButton.new()
-  stick.button_index=JOY_BUTTON_LEFT_STICK
-  InputMap.action_add_event(TOGGLE_GAIT,stick)
  var window:Window=get_window()
  if DisplayServer.get_name()!="headless" and window.mode==Window.MODE_WINDOWED and not window.is_embedded() and window.size==Vector2i(1280,720):
   var available:Rect2i=DisplayServer.screen_get_usable_rect(window.current_screen)
@@ -1095,9 +1094,8 @@ func _unhandled_input(event:InputEvent)->void:
   else: return
   get_viewport().set_input_as_handled()
   return
- if panel.is_empty() and event.is_action_pressed(TOGGLE_GAIT,false):
-  running=not running
-  if gait==0.0: run_blend=1.0 if running and not exhausted else 0.0
+ if panel.is_empty() and event.is_action(TOGGLE_GAIT):
+  running=event.is_pressed()
   get_viewport().set_input_as_handled()
 
 func bag_input(event:InputEvent)->bool:
@@ -1620,6 +1618,7 @@ func _physics_process(dt:float)->void:
   var shift:float=Input.get_axis(&"preview_down",&"preview_up")
   if magnify!=0. or shift!=0.: move_preview(exp(magnify*dt*1.35),380.,shift*dt*760.)
  if not world_running(): return
+ running=panel.is_empty() and Input.is_action_pressed(TOGGLE_GAIT)
  if remaining("freeze")>0:
   timers.freeze=maxf(0.,timers.freeze-dt)
   return
@@ -1862,19 +1861,17 @@ func verify()->void:
  day_offset=0.0
  panel=original_panel
  var toggle:=InputEventKey.new()
- toggle.keycode=KEY_CTRL
+ toggle.keycode=KEY_SHIFT
  toggle.pressed=true
- toggle.ctrl_pressed=true
+ toggle.shift_pressed=true
  assert(not running and run_blend==0.0)
  _unhandled_input(toggle)
  assert(running and run_blend==1.0)
  toggle.echo=true
  _unhandled_input(toggle)
+ assert(running)
  toggle.echo=false
  toggle.pressed=false
- _unhandled_input(toggle)
- assert(running)
- toggle.pressed=true
  _unhandled_input(toggle)
  assert(not running and run_blend==0.0)
  var motion_stage:Node=get_node("Stage")
@@ -1909,6 +1906,11 @@ func verify()->void:
  moving=1
  for tick:int in range(120): travel_step(1.0/120.0)
  assert(is_equal_approx(travel_step(1.0/120.0)*120.0,SPRINT_SPEED*travel_factor()))
+ stick.pressed=false
+ _unhandled_input(stick)
+ assert(not running)
+ for tick:int in range(30): travel_step(1.0/120.0)
+ assert(is_equal_approx(travel_step(1.0/120.0)*120.0,WALK_SPEED*travel_factor()))
  moving=0
  settle()
  var key:=InputEventKey.new()

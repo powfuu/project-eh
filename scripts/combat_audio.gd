@@ -182,8 +182,8 @@ func _process(dt:float)->void:
  blend(&"refuge",gain*.074,dt)
  blend(&"fire",gain*.16*fire,dt)
  blend(&"rain",gain*.144*strength if weather==1 else 0.,dt)
- blend(&"gust",gain*wind*strength,dt)
- # La lluvia usa el mismo ciclo de relámpagos que Stage.conditions().
- var cycle:=floori((stage.clock*.64-PI*.5)/TAU)
+ var gust:float=stage.atmosphere.gust(stage.clock)
+ blend(&"gust",gain*wind*strength*(.54+.71*gust),dt)
+ var cycle:=stage.atmosphere.thunder_cycle(stage.clock)
  if cycle!=storm_cycle and weather==1 and strength>.42: voice(&"thunder",-19.,rng.randf_range(.8,1.09))
  storm_cycle=cycle

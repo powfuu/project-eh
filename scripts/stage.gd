@@ -129,7 +129,10 @@ func advance_menu(dt:float)->void:
 var item_card:StyleBoxFlat=skin_style("030405bd","00000000")
 var item_badge:StyleBoxFlat=skin_style("ffffff15","00000000")
 
+var atmosphere:=preload("res://scripts/atmosphere.gd").new()
+
 func _ready()->void:
+ atmosphere.build()
  item_card.set_border_width_all(0)
  item_card.set_corner_radius_all(16)
  item_badge.set_border_width_all(0)
@@ -138,11 +141,13 @@ func _ready()->void:
  prepare_ash()
  var ink:=stage_ink
  ink.shader=preload("res://scripts/tinta.gdshader")
+ ink.set_shader_parameter("air_noise",atmosphere.noise)
  ink.set_shader_parameter("paving_art",preload("res://art/chapel_paving.png"))
  material=ink
  chapel.name="ChapelLayers"
  add_child(chapel)
  chapel.build(CHAPEL,ink)
+ chapel.galaxy.set_shader_parameter("air_noise",atmosphere.noise)
  menu_layer.name="MenuLayer"
  menu_layer.use_parent_material=true
  menu_layer.hide()
@@ -453,6 +458,8 @@ var dialogue_portrait:bool=false
 
 # The vertex shader restores tagged UVs before sampling.
 func actor_region(tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,ash_rank:int=-1,book_rival:bool=false)->void:
+ if projecting_hero and game.hero!=0:
+  project_piece(tex,dst,src,piece_transform)
  var travel_piece:bool=tex in TravelClothes.SHEETS
  if not book_rival and ash_rank<0 and not world_actors and not dialogue_portrait and not travel_piece:
   canvas.draw_texture_rect_region(tex,dst,src,tint)
@@ -492,16 +499,59 @@ func update_sun(delta:float)->void:
  var target_shift:float=54.0*cos(PI*clampf((hour-5.0)/15.0,0.0,1.0))*(1.0-dusk)
  shadow_shift=lerpf(shadow_shift,target_shift,blend)
 
-func shadow(p:Vector2,opacity:float=1.)->void:
- for light:Vector2 in chapel.LIGHTS:
-  var distance:float=p.x-(chapel.position.x+chapel.scale.x*light.x)
-  var strength:float=1.0-smoothstep(100.0,360.0,absf(distance))
-  if strength<=0.0: continue
-  var direction:=Vector2(clampf(distance*0.32+shadow_shift,-96,96),32)
-  draw_set_transform(p+direction*0.52,direction.angle(),Vector2(direction.length()/55.0,0.32))
-  shine(Vector2.ZERO,62,Color(0.025,0.035,0.07,0.55*strength*opacity))
- draw_set_transform(p,0,Vector2(1,0.18))
- shine(Vector2.ZERO,u*0.86,Color("060916",.863*opacity))
+var projecting_hero:bool=false
+var floor_projection:Transform2D
+var shadow_opacity:float
+var shadow_floor:float
+var shadow_height:float
+var shadow_points:=PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
+var shadow_uv:=PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
+var shadow_colors:=PackedColorArray([Color.BLACK,Color.BLACK,Color.BLACK,Color.BLACK])
+var piece_transform:Transform2D
+
+func project_piece(tex:Texture2D,dst:Rect2,src:Rect2,pose:Transform2D)->void:
+ draw_set_transform_matrix(floor_projection*pose)
+ shadow_points[0]=dst.position
+ shadow_points[1]=Vector2(dst.end.x,dst.position.y)
+ shadow_points[2]=dst.end
+ shadow_points[3]=Vector2(dst.position.x,dst.end.y)
+ var start_uv:Vector2=src.position/tex.get_size()
+ var end_uv:Vector2=src.end/tex.get_size()
+ shadow_uv[0]=start_uv
+ shadow_uv[1]=Vector2(end_uv.x,start_uv.y)
+ shadow_uv[2]=end_uv
+ shadow_uv[3]=Vector2(start_uv.x,end_uv.y)
+ # Use the same height reference for every articulated piece.
+ for i:int in range(4):
+  var height:float=(shadow_floor-(pose*shadow_points[i]).y)/shadow_height
+  # Negative UV marks a shadow. RGB carries height and coordinates inside the atlas cell.
+  shadow_uv[i].x-=2.
+  var local:Vector2=(shadow_points[i]-dst.position)/dst.size
+  shadow_colors[i]=Color(clampf(.25+.5*height,0.,1.),local.x,local.y,shadow_opacity)
+ draw_polygon(shadow_points,shadow_colors,shadow_uv,tex)
+ draw_set_transform_matrix(pose)
+
+func pose_transform(pose:Transform2D)->void:
+ piece_transform=pose
+ canvas.draw_set_transform_matrix(pose)
+
+func shadow(p:Vector2,opacity:float=1.,lift:float=0.,body_scale:float=1.)->void:
+ var airborne:float=smoothstep(0.,1.4,lift)
+ var span:float=u*body_scale
+ var density:float=opacity*(1.-.7*airborne)
+ var fire_distance:float=(p.x-pos(Game.CAMP_X,0).x)/u
+ var warmth:float=1.-smoothstep(.7,3.8,absf(fire_distance))
+ var slope:float=lerpf(shadow_shift/110.,.68*clampf(fire_distance,-1.,1.),warmth)
+ var depth:float=.29+.09*warmth
+ floor_projection=Transform2D(Vector2.RIGHT,Vector2(-slope,-depth),Vector2(slope*p.y,p.y*(1.+depth)))
+ shadow_floor=p.y-lift*u
+ shadow_height=span*2.45
+ shadow_opacity=.70*density
+ draw_set_transform(p,0,Vector2(1,.18+.09*airborne))
+ shine(Vector2.ZERO,span*(.9+.16*airborne),Color("060916",.22*density))
+ if airborne<1.:
+  draw_set_transform(p,0,Vector2(1,.12))
+  shine(Vector2.ZERO,span*.52,Color("030309",.34*opacity*(1.-airborne)))
  draw_set_transform(Vector2.ZERO)
 
 func _draw()->void:
@@ -515,6 +565,7 @@ func _draw()->void:
   chapel.visible=not mapping
   material=null if mapping else stage_ink
  if mapping: return
+ atmosphere.update(clock,climate(),weather_strength,center,pos(game.x,game.y+1.93),dusk)
  environment()
  if game.panel=="creator": return
  draw_campfire()
@@ -536,7 +587,7 @@ func _draw()->void:
    if e.hp<=0 or e.arrival>0.: continue
    var foot:Vector2=pos(e.x,e.lift)
    if is_same(game.focus_enemy,e): rival_status(e,foot)
- conditions()
+ atmosphere.layer(self,true)
  if game.panel.is_empty():
   last_voice=-1
   hud()
@@ -682,7 +733,7 @@ func environment()->void:
  chapel.scale=Vector2.ONE*scale_px
  tone*=daylight
  chapel.modulate=tone
- chapel.animate(clock,travel,climate(),breeze(),weather_strength)
+ chapel.animate(clock,travel,climate(),breeze(),weather_strength,atmosphere.flow,atmosphere.flash,dusk)
  chapel.sky.self_modulate*=daylight
  for flame_sprite:Sprite2D in chapel.flames:
   flame_sprite.self_modulate=Color.WHITE/daylight
@@ -703,6 +754,11 @@ func environment()->void:
  ink.set_shader_parameter("weather",climate())
  ink.set_shader_parameter("weather_strength",weather_strength)
  ink.set_shader_parameter("weather_time",clock)
+ ink.set_shader_parameter("airflow",atmosphere.flow)
+ ink.set_shader_parameter("wind_pressure",atmosphere.pressure)
+ ink.set_shader_parameter("twilight",dusk)
+ ink.set_shader_parameter("sheet_light",atmosphere.flash)
+ ink.set_shader_parameter("fire_x",pos(Game.CAMP_X,0).x)
  ink.set_shader_parameter("floor_scroll",800.0-center.x)
  ink.set_shader_parameter("wall_x",origin.x)
  ink.set_shader_parameter("wall_y",origin.y)
@@ -716,7 +772,11 @@ func environment()->void:
   var strength:=0.75+0.12*sin(t)+0.08*sin(t*2.7)
   shine(flame,(75+45*dusk)*strength,Color("f396423a"))
   shine(flame,13*strength,Color("ffba60b0"))
- chapel_dust(origin,scale_px)
+ # UV band 14 selects the window light shafts in tinta.
+ draw_colored_polygon(PackedVector2Array([Vector2.ZERO,Vector2(1600,0),FULL.end,Vector2(0,900)]),WHITE,
+  PackedVector2Array([Vector2(0,14),Vector2(1,14),Vector2(1,15),Vector2(0,15)]),atmosphere.noise)
+ atmosphere.dust(self,origin,scale_px)
+ if game.panel!="creator": atmosphere.layer(self,false)
  wash(Rect2(0,0,1600,126),Color("05050740"),Color("05050700"))
  wash(Rect2(0,765,1600,135),Color("05050700"),Color("05050748"))
  var vendor:=pos(Game.MERCHANT,0)
@@ -725,16 +785,6 @@ func environment()->void:
   shadow(vendor)
   front_pose(5,vendor,clock)
   world_actors=false
-
-func chapel_dust(origin:Vector2,scale_px:float)->void:
- for i:int in range(34):
-  var depth:=fposmod(i*0.618,1.0)
-  var t:=clock*(0.25+depth*0.26)
-  var y:=fposmod(i*167.4+t*19,420)
-  var x:=fposmod(i*93.7+t*11+8*sin(t+i),432)
-  var at:=origin+Vector2(739+x,204+y)*scale_px
-  var fade:=sin(PI*y/420)*sin(PI*x/432)
-  draw_circle(at,0.5+depth,Color(0.98,0.92,0.79,fade*(0.28+0.18*sin(t*2+i))),true,-1,true)
 
 # One character owns a contiguous set of cels. 24..27 are the guard strip.
 const BODY_BASE:=5
@@ -764,21 +814,21 @@ func eva_pose(at:Vector2,h:float,dir:int,tint:Color,step:int=-1,tilt:float=0.0,a
   return
  if step>=0 and game.run_blend>=0.5:
   var region: Rect2 = Rect2((step%8)*608,(step>>3)*864,608,864)
-  canvas.draw_set_transform(at,tilt,Vector2(dir,1)*(h/822.0))
+  pose_transform(Transform2D(tilt,Vector2(dir,1)*(h/822.0),0.,at))
   actor_region(EVA_RUN,Rect2(-304,-842,608,864),region,tint)
  elif step>=0:
   var src_walk: Rect2 = Rect2((step%6)*512,floori(step/6.0)*864,512,864)
-  canvas.draw_set_transform(at,tilt,Vector2(dir,1)*(h/822.0))
+  pose_transform(Transform2D(tilt,Vector2(dir,1)*(h/822.0),0.,at))
   actor_region(EVA_WALK,Rect2(-256,-842,512,864),src_walk,tint)
  elif action==0:
   var cel: int = int(clock*12.0)%24
   var idle_region: Rect2 = Rect2((cel%8)*320,(cel>>3)*880,320,880)
-  canvas.draw_set_transform(at,tilt,Vector2(dir,1)*(h/839.0))
+  pose_transform(Transform2D(tilt,Vector2(dir,1)*(h/839.0),0.,at))
   actor_region(EVA_IDLE,Rect2(-160,-867,320,880),idle_region,tint*EVA_IDLE_TINT)
  else:
   var unit:=h/(486.0 if action<3 else 462.0)
   var src:=Rect2(action%3*512,action/3*512,512,512)
-  canvas.draw_set_transform(at,tilt,Vector2(dir,1)*unit)
+  pose_transform(Transform2D(tilt,Vector2(dir,1)*unit,0.,at))
   actor_region(eva_actions,Rect2(-EVA_PIVOTS[action],src.size),src,tint)
  canvas.draw_set_transform(Vector2.ZERO)
 
@@ -817,11 +867,14 @@ func front_pose(id:int,at:Vector2,time:float)->void:
   var cel: int = int(clock*12.0)%24
   var region: Rect2 = Rect2((cel%8)*320,(cel>>3)*880,320,880)
   var unit: float = SIZE[1]*u/839.0
-  actor_region(EVA_REFUGE,Rect2(at-Vector2(160,867)*unit,region.size*unit),region,lighting(at))
+  var dst:=Rect2(at-Vector2(160,867)*unit,region.size*unit)
+  if world_actors: project_piece(EVA_REFUGE,dst,region,Transform2D.IDENTITY)
+  actor_region(EVA_REFUGE,dst,region,lighting(at))
   return
  var src:Rect2=PORTRAITS[id]
  var h:float=(2.65 if id==5 else SIZE[id])*u*(1+0.005*sin(time*2.1))
  var w:=h*src.size.x/src.size.y
+ if world_actors: project_piece(cast_art,Rect2(at.x-w*(0.58 if id==0 else 0.5),at.y-h,w,h),src,Transform2D.IDENTITY)
  actor_region(cast_art,Rect2(at.x-w*(0.58 if id==0 else 0.5),at.y-h,w,h),src,lighting(at))
 
 # The rig is driven by distance travelled and vertical velocity. All pins use
@@ -1055,6 +1108,8 @@ func stand(id:int,p:Vector2,face:int,tint:Color,breath:Vector2)->void:
  if kit:
   tex=kit
   start=Vector2.ZERO
+ if projecting_hero:
+  project_piece(tex,Rect2(-data[4]*size.x,-size.y,size.x,size.y),Rect2(start,size),Transform2D(0.,Vector2(face*s,s),0.,p))
  draw_set_transform(p+Vector2.DOWN,0,Vector2(face*s,s))
  if worn(id,0) and id<2:
   blade(id,0,Vector2(-data[4]*size.x,-size.y)+breath*0.68,grip_axis(id,0,region),tint)
@@ -1090,7 +1145,7 @@ func draw_rig(id:int,p:Vector2,face:int,tint:Color)->void:
  for part:Array in parts:
   var at:=Vector2(part[1],part[2])
   var tone:float=part[6]
-  draw_set_transform_matrix(base*Transform2D(part[5],Vector2(part[7],part[8]),0,at))
+  pose_transform(base*Transform2D(part[5],Vector2(part[7],part[8]),0,at))
   var index:int=part[0]
   var dst:=Rect2(-part[3],-part[4],256,256)
   var src:=Rect2(256*index,256*id,256,256)
@@ -1125,7 +1180,7 @@ func character(id:int,frame:int,p:Vector2,face:int,tint:Color=Color.WHITE,lean:f
  var tex:=art[sheet]
  var kit:=tailored(id,frame,region,sheet)
  var s:=height_px/region.size.y
- draw_set_transform(p+Vector2.DOWN,lean*face,Vector2(face*s,s))
+ pose_transform(Transform2D(lean*face,Vector2(face*s,s),0.,p+Vector2.DOWN))
  var origin:=Vector2(-region.size.x*data[4],-region.size.y)
  var weapon:=worn(id,0)
  if weapon and id<2:
@@ -1147,14 +1202,7 @@ func draw_campfire()->void:
  draw_colored_polygon(PackedVector2Array([origin,origin+Vector2(extent.x,0),origin+extent,origin+Vector2(0,extent.y)]),WHITE,
   PackedVector2Array([Vector2(0,8),Vector2(1,8),Vector2(1,9),Vector2(0,9)]),CAMP_FIRE)
  shine(core,u*.89,Color(1.,.7,.24,.14+.21*flicker))
- for i:int in range(34):
-  var age:float=fposmod(clock*(.28+.07*(i%5))+i*.618034,1.)
-  var drift:float=.32*sin(i*7.1)+age*(.28+.3*sin(i+clock*1.7))
-  var spark:Vector2=core+Vector2(drift,.18-age*(1.1+.36*(i%5)))*u
-  var fade:float=sin(PI*age)
-  var ember:=Color(1.,.85-.52*age,.29,fade)
-  if i%3==0: shine(spark,9.,Color(ember,.55*fade))
-  diamond(spark,(1.6+i%3)*fade,ember)
+ atmosphere.hearth(self,core,u)
 
 func residents()->void:
  for i:int in range(Game.PEOPLE.size()):
@@ -1234,7 +1282,6 @@ func player_frame()->int:
  if not g.grounded or g.remaining("land")>0 or g.stride_visible(): return 28
  return 0
 
-const TRACK_COLORS := [Color.WHITE,Color("b1dcff"),GOLD,WHITE,Color("edfaff"),Color("ff9651"),AQUA,Color("cbb2ff")]
 var tracks:PackedVector4Array=PackedVector4Array()
 var next_track:int=0
 var track_mode:int=-1
@@ -1266,7 +1313,6 @@ func _physics_process(delta:float)->void:
 func draw_tracks()->void:
  var m:int=climate()
  if m==0 or m!=track_mode: return
- var color:Color=TRACK_COLORS[m]
  for mark:Vector4 in tracks:
   if mark.w<=0: continue
   var p:Vector2=pos(mark.x,0)+Vector2(0,mark.y)
@@ -1275,24 +1321,14 @@ func draw_tracks()->void:
    draw_set_transform(p,0,Vector2(mark.z,0.28))
    draw_circle(Vector2(-4,0),4,Color("27364b",mark.w*0.23*weather_strength),true,-1,true)
    draw_circle(Vector2(4,0),6,Color("27364b",mark.w*0.23*weather_strength),true,-1,true)
-   if m==1 and age<0.6:
-    draw_arc(Vector2.ZERO,4+age*61,0,TAU,24,Color(color,(0.62-age)*weather_strength),1.6,true)
    draw_set_transform(Vector2.ZERO)
+   if m==1 and age<0.6: atmosphere.footprint(self,p,age)
   if age>0.41: continue
-  var f:float=age/0.41
-  for j:int in range(7):
-   var height:float=(12+j%4*6)*f*(1.0-f)*4.0
-   var at:Vector2=p+Vector2((j-3)*13*f,-height)
-   if m==1: draw_line(at,at+Vector2((j-3)*0.8,3*(2*f-1)),Color(color,(1-f)*weather_strength),1.4,true)
-   elif m==5 or m==7: shine(at,9*(1-f),Color(color,(1-f)*weather_strength))
-   else: diamond(at,(3+j%2)*(1-f),Color(color,0.83*weather_strength))
+  atmosphere.kick(self,p,age/.41,mark.z,roundi(mark.x*100.),weather_strength,m)
 
 func dust(p:Vector2,age:float,dir:int)->void:
  if weather_strength>=1.: return
- for i:int in range(7):
-  var t:=clampf(age*(1.0+0.07*i),0,1)
-  var at:=p+Vector2(-dir*u*t*(0.15+0.082*i),-u*t*(1-t)*(0.22+0.13*(i%4)))
-  draw_circle(at,(1.0-t)*(2.2+i%3),Color(0.94,0.84,0.72,0.54*(1-t)*(1.-weather_strength)))
+ atmosphere.kick(self,p,age,dir,floori((clock-age*.18)*.5),1.-weather_strength,0)
 
 func roll_tuck(t:float)->float:
  return smoothstep(0.,.235,t)*(1.-smoothstep(.745,1.,t))
@@ -1329,7 +1365,7 @@ func draw_hero()->void:
  if sit_weight>0.:
   p.x=lerpf(p.x,pos(Game.CAMP_X-g.side*2.0,0).x,smoothstep(0.,1.,sit_weight))
   root=p
- if g.grounded: shadow(p)
+ shadow(Vector2(p.x,center.y),1.,g.y,SIZE[g.hero]/2.45)
  if a<1:
   var impact:=Duel.impact(g.strong)
   var lunge:=smoothstep(impact-0.09,impact+0.08,a)*(1-smoothstep(0.58,0.90,a))
@@ -1341,10 +1377,12 @@ func draw_hero()->void:
   if q<0.12: dust(p-Vector2(g.side*u*(0.25+q)*g.stride_length(),0),q/0.12,g.side)
  if g.remaining("land")>0 and g.grounded:
   for dir:int in [-1,1]: dust(p,1-g.remaining("land")/0.18,dir)
+ projecting_hero=true
  if (sit_weight>0. or g.remaining("dash")>0.) and g.hero!=0:
   draw_rig(g.hero,root,g.side,lighting(root))
  else:
   character(g.hero,frame,root,g.side,Color("ffbdb3") if g.remaining("flinch")>0.2 else Color.WHITE,lean)
+ projecting_hero=false
  if g.remaining("heal")>0:
   var elapsed:float=.94-g.remaining("heal")
   var warmth:float=smoothstep(.28,.64,elapsed)*(1.-smoothstep(.64,.94,elapsed))
@@ -1623,9 +1661,10 @@ func armed_rival(e:Dictionary,foot:Vector2,height:float,tone:Color,sway:float,op
  var scale_factor:float=u*height/ARMED_CELLS[row].size.y
  var breath:float=1.0+0.009*sin(game.elapsed*3.0) if pose==0 else 1.0
  var lean:float=sway-0.09*smoothstep(0.0,0.2,e.stun)
- draw_set_transform(foot,lean*e.side,Vector2(e.side,breath)*scale_factor)
+ var mount_pose:=Transform2D(lean*e.side,Vector2(e.side,breath)*scale_factor,0.,foot)
  tone.a=opacity
  var origin:=Vector2(-ARMED_FEET[index],-src.size.y)
+ project_piece(ARMED[sheet],Rect2(origin,src.size),src,mount_pose)
  # La punta de la daga queda debajo de la mano de la pose contigua.
  if sheet==0 and pose==6:
   var tip:=Rect2(423,1130,18,80)
@@ -1665,7 +1704,8 @@ func monster(e:Dictionary)->void:
  var p:=pos(e.x,0)
  if p.x< -230 or p.x>1830: return
  var opacity:float=1.-smoothstep(.24,.81,ash_age)
- if opacity>0.: shadow(p,opacity)
+ if opacity>0.:
+  shadow(p,opacity,e.lift,Game.ENEMY_HEIGHT[e.kind]/2.45)
  var phase:float=e.clock
  var dazed:float=e.get("dazed",0.0) if e.hp>0 else 0.0
  var age:=Game.STUN_TIME-dazed
@@ -1696,7 +1736,7 @@ func monster(e:Dictionary)->void:
   var recoil:float=.16 if e.move==Game.Tactics.Move.SLAM or e.move==Game.Tactics.Move.RUSH else .075
   lean+=-wind*recoil if index==base+1 else .07*wind
   var body:=Transform2D(lean*e.side,Vector2(e.side,1.+.009*sin(game.elapsed*3.))*factor,0.,foot-Vector2(0,lift_step))
-  draw_set_transform_matrix(body)
+  project_piece(idle_sheet(id),Rect2(Vector2(-FORM_PIVOTS[index],-src.size.y),src.size),src,body)
   actor_region(idle_sheet(id),Rect2(Vector2(-FORM_PIVOTS[index],-src.size.y),src.size),src,tone)
   if id==22:
    var eye:Vector2=Vector2(-FORM_PIVOTS[index],-src.size.y)+RivalArt.EYE[index-base]
@@ -1708,7 +1748,7 @@ func monster(e:Dictionary)->void:
  elif e.form==0:
   var src:Rect2=DEMON_CELLS[frame]
   var rise:float=1.+.009*sin(game.elapsed*3.) if frame==0 else 1.
-  draw_set_transform(foot,sway*e.side,Vector2(e.side,rise)*u*height/396.)
+  project_piece(RIVALS,Rect2(-DEMON_PIVOTS[frame],src.size),src,Transform2D(sway*e.side,Vector2(e.side,rise)*u*height/396.,0.,foot))
   actor_region(RIVALS,Rect2(-DEMON_PIVOTS[frame],src.size),src,tone)
   # The low swipe extends beneath the neighbouring recoil cel.
   if frame==6 or frame==7:
@@ -2351,19 +2391,21 @@ func day_medallion(p:Vector2)->void:
 
 func stamina_ring()->void:
  if game.stamina_alpha<=0.: return
+ var opacity:float=smoothstep(0.,1.,game.stamina_alpha)
  var ratio:float=game.stamina/Game.STAMINA_MAX
  var height:float=SIZE[game.hero]
  if game.hero==0: height*=appearance()[13]/175.
  var anchor:Vector2=pos(game.x,game.y)+Vector2(-.66*game.side,-height*.97)*u
  anchor=anchor.clamp(Vector2(24,24),Vector2(1576,876))
  var radius:float=11.+(game.stamina_trail-game.stamina)/Game.STAMINA_MAX
+ radius*=lerpf(.82,1.,opacity)
  var start:float=-PI*.5
  var end:float=start-TAU*ratio
  var ink:=Color("ed4245") if game.exhausted or ratio<=.2 else GOLD
  if ratio<1.:
-  draw_arc(anchor,radius,end,start-TAU,64,Color("080e0c"),5.,true)
+  draw_arc(anchor,radius,end,start-TAU,64,Color("080e0c",opacity),5.,true)
  if ratio>0.:
-  draw_arc(anchor,radius,start,end,64,ink,5.,true)
+  draw_arc(anchor,radius,start,end,64,Color(ink,opacity),5.,true)
 
 func hud()->void:
  var g:=game
@@ -2467,7 +2509,7 @@ func refuge_choices(phases:bool)->void:
   game.boxes.append(row)
   var selected:bool=game.focus==i
   var label:String=game.options[i]
-  var size:int=23 if phases else 27
+  var size:int=23 if phases else 22
   var limit:float=350. if phases else 436.
   while size>16 and serif.get_string_size(label,0,-1,size).x>limit:
    size-=1
@@ -2518,7 +2560,6 @@ func popup()->void:
  middle("↑ ↓    Elegir         Intro    Confirmar         Esc    Volver",Vector2(800,782),16,UI_ACCENT)
 
 const WEATHER_SECONDS:=[0.,3.2,1.8,2.6,4.,3.,3.5,4.]
-const WIND_FORCE:=[0.16,0.65,0.46,1.5,0.28,0.45,0.21,0.12]
 const WEATHER_LIGHT:=[Color("d4dff8"),Color("c4d6ef"),WHITE,Color("d4d7de"),Color("e7faff"),Color("ffb690"),Color("afdfff"),Color("d5bdff")]
 var active_weather:int=-1
 var weather_progress:float=0.
@@ -2546,8 +2587,7 @@ func climate()->int:
  return maxi(0,active_weather)
 
 func breeze()->float:
- var force:float=lerpf(WIND_FORCE[0],WIND_FORCE[climate()],weather_strength)
- return force*(0.57+0.29*sin(clock*2.7)+0.21*sin(clock*4.3+0.5)+0.11*cos(clock*7.7))
+ return atmosphere.pressure
 
 func lighting(p:Vector2)->Color:
  var base:Color=WEATHER_LIGHT[0].lerp(WEATHER_LIGHT[climate()],weather_strength)
@@ -2561,65 +2601,6 @@ func lighting(p:Vector2)->Color:
 func icon(sheet:int,src:Rect2,dst:Rect2,col:Color=Color.WHITE)->void:
  var s:=art[sheet].get_width()/627.0
  canvas.draw_texture_rect_region(art[sheet],dst,Rect2(src.position*s,src.size*s),col)
-
-const WEATHER_COUNT:=[0,310,48,140,175,125,86,138]
-const WEATHER_SPEED:=[Vector2.ZERO,Vector2(260,1070),Vector2(94,33),Vector2(550,86),Vector2(37,98),Vector2(69,-138),Vector2(21,52),Vector2(6,15)]
-
-func conditions()->void:
- var m:int=climate()
- if m==0 or weather_strength<=0.: return
- var hue:Color=TRACK_COLORS[m]
- var wind:float=breeze()
- wash(FULL,Color(hue,0.06*weather_strength),Color(hue,0.01*weather_strength))
- if m==1:
-  var flash:float=pow(maxf(0.0,sin(clock*0.64)),150)*absf(sin(clock*15))
-  box(FULL,Color(0.73,0.85,1.0,0.18*flash*weather_strength))
- var count:int=WEATHER_COUNT[m]
- var dx:float=WEATHER_SPEED[m].x
- var speed:float=WEATHER_SPEED[m].y
- for i:int in range(count):
-  var d:float=0.45+fposmod(i*0.75488,0.62)
-  var phase:float=clock*(1.3+d)+i
-  var x:float=fposmod(i*437.72+(clock*dx-game.cam.x*u)*d+sin(phase)*dx*0.09,1720)-60
-  var y:float=fposmod(i*273.13+clock*speed*d+game.cam.y*u*d,960)-30
-  var p:=Vector2(x,y)
-  match m:
-   1:
-    draw_line(p,p+Vector2(5+wind*6,27)*d,Color(hue,0.31*d*weather_strength),1.1,true)
-   2,3:
-    p.y+=sin(phase)*13
-    var wing:=Vector2(cos(phase)*5,2.2*sin(phase*1.6))*d
-    if m==3 and i%3!=0:
-     draw_line(p,p+Vector2(48+wind*25,-7+sin(phase)*9)*d,Color(hue,0.13*d*weather_strength),1.1,true)
-    else:
-     draw_line(p-wing,p+wing,Color(GOLD,0.65*d*weather_strength),2.6*d,true)
-     draw_line(p,p+wing,Color(WHITE,0.54*d*weather_strength),1.0,true)
-   4:
-    p.x+=sin(phase)*23
-    var radius:float=(1.6+0.9*sin(i))*d
-    draw_line(p-Vector2(0,radius),p+Vector2(0,radius),Color(hue,0.89*d*weather_strength),radius*1.65,true)
-   5:
-    p.x+=sin(phase)*18
-    var heat:float=0.63+0.35*sin(phase*2)
-    if i%3==0: shine(p,18*d,Color(hue,heat*weather_strength))
-    draw_line(p,p+Vector2(1,-5)*d,Color(GOLD,heat*weather_strength),1.8*d,true)
-   6:
-    var axis:=Vector2.from_angle(phase)*d*4
-    draw_line(p-axis,p+axis,Color(hue,0.72*weather_strength),1.5,true)
-    if i%3==0: draw_line(p-axis.orthogonal()*0.5,p+axis.orthogonal()*0.5,Color(WHITE,0.87*weather_strength),1.0,true)
-   7:
-    p+=Vector2.from_angle(phase*0.35)*30
-    var pulse:float=0.52+0.46*sin(phase)
-    if i%4==0: shine(p,16*d,Color(hue,pulse*weather_strength))
-    diamond(p,(1.4+2.7*pulse)*d,Color(WHITE,pulse*weather_strength))
- if m==1:
-  for i:int in range(52):
-   var f:float=fposmod(clock*3.1+i*0.714,1)
-   var at:=Vector2(fposmod(i*391.2+floor(clock*3.1+i*0.714)*57-game.cam.x*u,1640)-20,center.y-41+fposmod(i*72.3,285))
-   var rise:=Vector2(f*6,-23*f*(1-f))
-   draw_line(at+rise,at+rise*1.4,Color(hue,0.78*(1-f)*weather_strength),1.3,true)
-   rise.x*=-1
-   draw_line(at+rise,at+rise*1.4,Color(hue,0.78*(1-f)*weather_strength),1.3,true)
 
 const ENAMEL:=[WHITE,Color("ff684e"),Color("83ccff"),Color("ce89ff")]
 func flask_frame(t:float)->Rect2:
@@ -3238,6 +3219,11 @@ func skin_piece(index:int,n:int,tint:Color,clip:Rect2=FULL_BODY,direction:int=1)
  if n and index in [1,2,4,5,7,8,11] and not (game.female and index==5):
   var original:int=[0,3,2,1,3,2,0,2,2,0,0,2][index]
   if original!=n: tint*=METAL[n]
+ if projecting_hero:
+  var tex:Texture2D=layer[0]
+  var scale_uv:Vector2=tex.get_size()/area.size
+  if index==0 and traits: scale_uv=Vector2.ONE*layer[3]
+  project_piece(tex,dst,Rect2((dst.position-area.position)*scale_uv,dst.size*scale_uv),piece_transform)
  if ((traits[1]!=0 or game.female) and index in [2,3,13,4,6,7,9,10]) or (index==2 and (traits[14]!=50 or traits[15]!=50 or traits[16]!=50)) or (index in [3,13] and (traits[16]!=50 or traits[18]!=50 or traits[19]!=50)) or (index in [4,6,7,9,10] and (traits[17]!=50 or traits[19]!=50)):
   body_bands(index,layer,dst,tint,traits)
   return
@@ -3379,7 +3365,7 @@ func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array
   var fold:=maxf(motion.tuck,motion.sit)
   var size:=lerpf(1.,.34,motion.tuck)
   var sacrum:=motion.hip-Vector2(0,motion.inhale)
-  canvas.draw_set_transform_matrix(base*Transform2D(0.,Vector2.ONE*size,0.,sacrum))
+  pose_transform(base*Transform2D(0.,Vector2.ONE*size,0.,sacrum))
   var speed:=motion.drive*lerpf(.5,1.,motion.run)
   Lineage.tail(canvas,Game.complexion(traits),tint,clock,speed,motion.air,fold)
  var weapon:OriginWeapon=motion.weapon
@@ -3401,14 +3387,14 @@ func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array
  female_arm(body,0,travel if jacket else null,equipment,arm_width,far_tint)
  female_legs(base,travel if pants else null,equipment,figure,limbs,tint)
  if not jacket:
-  canvas.draw_set_transform_matrix(body)
+  pose_transform(body)
   skin_piece(2,equipment[2],tint)
  var neck:=Vector2(430,298)
  var head_mount:Transform2D=mount(body,Vector2(386,298),Vector2(425,343),motion.head,Vector2.ONE*1.065) if jacket else mount(body,neck,neck,motion.head)
- canvas.draw_set_transform_matrix(head_mount)
+ pose_transform(head_mount)
  skin_piece(1,equipment[1],tint)
  skin_piece(0,equipment[1],tint,FULL_BODY,dir)
- canvas.draw_set_transform_matrix(body)
+ pose_transform(body)
  if jacket:
   var chest:float=296.*(1.+figure.x+.45*figure.y+.35*figure.z+.2*figure.w)
   actor_region(travel,Rect2(443.-chest*.5,294,chest,686),TravelClothes.CHEST,tint)
@@ -3429,13 +3415,13 @@ func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array
    if weapon.id==OriginWeapon.FISTS:
     weapon.draw_part(canvas,hand*Transform2D(PI-.13,FemaleMotion.FIST),OriginWeapon.FISTS,shade*OriginWeapon.DYE[steel])
    else:
-    canvas.draw_set_transform_matrix(hand)
+    pose_transform(hand)
     skin_piece(4 if equipment[4] else 14,equipment[4],shade,Rect2(298,895,131,110))
  if motion.sip>0.:
   var phase:float=motion.sip
   var tilt:float=smoothstep(.19,.33,phase)*(1.-smoothstep(.59,.78,phase))
   var hand:Vector2=motion.lower[1]*FemaleMotion.FIST
-  canvas.draw_set_transform_matrix(body*Transform2D(-.15-1.79*tilt-.065*sin(phase*41.)*tilt,hand))
+  pose_transform(body*Transform2D(-.15-1.79*tilt-.065*sin(phase*41.)*tilt,hand))
   var fade:float=smoothstep(0.,.11,phase)*(1.-smoothstep(.88,1.,phase))
   draw_flask(Rect2(-69,-112,138,179),phase,Color(tint,tint.a*fade))
  canvas.draw_set_transform(Vector2.ZERO)
@@ -3451,23 +3437,23 @@ func female_legs(base:Transform2D,travel:Texture2D,equipment:Array[int],figure:V
   var up:Vector2=knee-start
   var down:Vector2=ankle-knee
   if travel:
-   canvas.draw_set_transform_matrix(base*Transform2D(Vector2.DOWN.angle_to(up),Vector2(1,up.length()/375.),0,start))
+   pose_transform(base*Transform2D(Vector2.DOWN.angle_to(up),Vector2(1,up.length()/375.),0,start))
    actor_region(travel,Rect2(-thigh_width*.5,-96,thigh_width,538),TravelClothes.THIGH,shade)
   else:
-   canvas.draw_set_transform_matrix(base)
+   pose_transform(base)
    canvas.draw_line(start,knee,shade*Color("291d25"),130,true)
    canvas.draw_line(start,knee,shade*Color("47303b"),114,true)
    canvas.draw_circle(knee,65.,shade*Color("47303b"))
   var shin:=mount(base,Vector2(310,1250),knee,Vector2.DOWN.angle_to(down),Vector2(1,down.length()/385.))
   var shoe:=mount(base,Vector2(219,1635),ankle,motion.foot_angles[i])
-  canvas.draw_set_transform_matrix(shin)
+  pose_transform(shin)
   if travel and not equipment[5]:
    actor_region(travel,Rect2(310.-calf_width*.5,1193,calf_width,489),TravelClothes.SHIN,shade)
-   canvas.draw_set_transform_matrix(shoe)
+   pose_transform(shoe)
    actor_region(travel,Rect2(136,1577,255,229),TravelClothes.FOOT,shade)
   else:
    skin_piece(5,equipment[5],shade)
-   canvas.draw_set_transform_matrix(shoe)
+   pose_transform(shoe)
    skin_piece(15,equipment[5],shade)
    skin_piece(8,equipment[5],shade)
  if not travel: female_skirt(base,equipment[3],figure,limbs,tint)
@@ -3506,17 +3492,17 @@ func female_skirt(base:Transform2D,variant:int,figure:Vector4,limbs:Vector3,tint
    var k:int=row*2
    triangles.append_array(PackedInt32Array([k-2,k-1,k,k,k-1,k+1]))
  var dye:Color=[Color.WHITE,Color("8e4950"),Color("6399dc"),Color("ad75d5")][variant]
- canvas.draw_set_transform_matrix(base)
+ pose_transform(base)
  submit_body(layer,triangles,vertices,PackedColorArray([tint*dye]),uv,tint)
 
 func female_arm(body:Transform2D,i:int,travel:Texture2D,equipment:Array[int],width:float,tint:Color)->void:
- canvas.draw_set_transform_matrix(body*motion.upper[i])
+ pose_transform(body*motion.upper[i])
  if travel:
   actor_region(travel,Rect2(340.-113.*width,302,226.*width,378),TravelClothes.SLEEVE,tint)
  else:
   skin_piece(6,equipment[2],tint)
   skin_piece(7,equipment[2],tint)
- canvas.draw_set_transform_matrix(body*motion.lower[i])
+ pose_transform(body*motion.lower[i])
  if equipment[4]:
   skin_piece(4,equipment[4],tint)
  else:
@@ -3717,20 +3703,20 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
      knee=start.lerp(ankle,.5)+Vector2(leg_axis.y,-leg_axis.x).normalized()*knee_height
     var up:=knee-start
     var down:=ankle-knee
-    canvas.draw_set_transform_matrix(mount(base,Vector2(385,895),start,Vector2(-74,366).angle_to(up),Vector2(1-0.09*relaxed,up.length()/370)))
+    pose_transform(mount(base,Vector2(385,895),start,Vector2(-74,366).angle_to(up),Vector2(1-0.09*relaxed,up.length()/370)))
     skin_piece(3,equipment[3],leg_tint)
     var axis_down:=Vector2(-93,386)
     var shin:=mount(base,Vector2(310,1250),knee,axis_down.angle_to(down),Vector2(1,down.length()/385))
-    canvas.draw_set_transform_matrix(shin*Transform2D(0,Vector2(0,-7)))
+    pose_transform(shin*Transform2D(0,Vector2(0,-7)))
     skin_piece(5,equipment[5],Color(0.04,0.02,0.03,0.48*tint.a),Rect2(190,1190,230,130))
-    canvas.draw_set_transform_matrix(shin)
+    pose_transform(shin)
     skin_piece(5,equipment[5],leg_tint)
-    canvas.draw_set_transform_matrix(mount(base,Vector2(219,1635),ankle,angle))
+    pose_transform(mount(base,Vector2(219,1635),ankle,angle))
     skin_piece(8,equipment[5],leg_tint)
   if near:
-   canvas.draw_set_transform_matrix(trunk*Transform2D(0,Vector2(0,10)))
+   pose_transform(trunk*Transform2D(0,Vector2(0,10)))
    skin_piece(2,equipment[2],Color(0.08,0.04,0.03,0.44*tint.a),Rect2(250,779,440,220))
-   canvas.draw_set_transform_matrix(trunk)
+   pose_transform(trunk)
    skin_piece(2,equipment[2],tint)
    skin_piece(11,equipment[2],tint)
    # Counter the spine pitch at the base of the neck. The collar stays
@@ -3741,13 +3727,13 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
    stabilize-=0.012*sway
    stabilize+=0.36*crouch-0.13*pain+0.09*stagger-0.115*lift
    stabilize+=0.08*load-0.12*follow_through-0.06*snap
-   canvas.draw_set_transform_matrix(mount(trunk,neck,neck,stabilize))
+   pose_transform(mount(trunk,neck,neck,stabilize))
    skin_piece(1,equipment[1],tint)
    skin_piece(0,equipment[1],tint,FULL_BODY,dir)
    if equipment[1] and not equipment[2]:
-    canvas.draw_set_transform_matrix(trunk*Transform2D(0,Vector2(0,6)))
+    pose_transform(trunk*Transform2D(0,Vector2(0,6)))
     skin_piece(12,equipment[1],Color(0.05,0.03,0.04,0.55*tint.a))
-    canvas.draw_set_transform_matrix(trunk)
+    pose_transform(trunk)
     skin_piece(12,equipment[1],tint)
   var arm_color:=tint if near else tint*Color(0.68,0.68,0.72)
   var socket:=Vector2(353,408) if near else Vector2(503,372)
@@ -3831,23 +3817,23 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
   var lower:=mount(upper,elbow,elbow,lower_angle-upper_angle)
   if drawn and not (drinking and near):
    assert((lower*grasp).distance_to(trunk*axe_grip(blade,near))<0.01*maxf(1,scale_px))
-  canvas.draw_set_transform_matrix(upper)
+  pose_transform(upper)
   skin_piece(7,equipment[2],arm_color)
   skin_piece(6,equipment[2],arm_color)
   if not near: support_arm=lower
   if near and drawn:
    axe_socket(trunk*Transform2D(blade.z,Vector2(blade.x,blade.y)),equipment[0],tint)
    # The shaft passes behind the knuckles on both sides.
-   canvas.draw_set_transform_matrix(support_arm)
+   pose_transform(support_arm)
    skin_piece(4 if equipment[4] else 10,equipment[4],tint*Color(0.77,0.77,0.82),Rect2(grasp-Vector2(69,60),Vector2(138,128)))
-  canvas.draw_set_transform_matrix(lower)
+  pose_transform(lower)
   if equipment[4]: skin_piece(9,equipment[2],arm_color)
   skin_piece(4 if equipment[4] else 10,equipment[4],arm_color)
   if near and drinking:
    var tip:=smoothstep(0.19,0.33,sip)*(1-smoothstep(0.59,0.78,sip))
    var hand:=lower*Vector2(369,943)
    var bottle:=Transform2D((-.15-1.79*tip-.065*sin(sip*41.)*tip)*dir,Vector2(scale_px*dir,scale_px),0,hand)
-   canvas.draw_set_transform_matrix(bottle)
+   pose_transform(bottle)
    var fade:=smoothstep(0,0.08,sip)*(1-smoothstep(0.88,1,sip))
    if manual: fade=smoothstep(0.12,0.24,sip)*(1-smoothstep(0.78,0.9,sip))
    draw_flask(Rect2(-69,-112,138,179),sip,Color(tint,tint.a*fade))
