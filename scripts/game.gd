@@ -287,7 +287,10 @@ func phase_progress(phase:int)->float:
 
 const CYCLE:=2.08
 const WALK_SPEED:=5.0
+const MFU_TROT_ANIMATION_RATE: float = 0.60
 const SPRINT_SPEED:=8.6
+const MFU_SPRINT_SPEED_RATE: float = 0.85
+const MFU_SPRINT_ANIMATION_RATE: float = 0.60
 const STAMINA_MAX:=100.
 const ROLL_COST:=STAMINA_MAX*.70
 const EVA_DASH_COST: float = STAMINA_MAX*0.15
@@ -327,6 +330,10 @@ var running:bool=false:
 var run_blend:float=0.0
 
 func stride_length()->float:
+ if playing_beta():
+  # El ciclo avanza por distancia, así que compensamos la reducción de velocidad.
+  var sprint_cycle: float = RUN_CYCLE*MFU_SPRINT_SPEED_RATE/MFU_SPRINT_ANIMATION_RATE
+  return lerpf(CYCLE/MFU_TROT_ANIMATION_RATE,sprint_cycle,run_blend)
  return lerpf(CYCLE,RUN_CYCLE,run_blend)
 var follow_attack:=false
 var buffered_heavy:=false
@@ -342,18 +349,42 @@ var air_time:=0.0
 var eva_air_speed: float = 0.0
 const JUMP_SPEED: float = 9.9
 const FALL_GRAVITY: float = 29.0
+const MFU_RISE_RATE: float = 1.20
+const MFU_CROUCH_FRAMES: Array[int] = [0,14,1,2,13,12,11,10]
+const MFU_CROUCH_SECONDS: float = 8.0/60.0/0.8
+const MFU_LAND_SECONDS: float = 0.18/0.8
+const MFU_REST_DELAY: float = 60.0
+const MFU_STAND_SECONDS: float = 16.0/48.0
+var after_stand: StringName = &""
+const MFU_JUMP_SPEED: float = JUMP_SPEED*sqrt(0.90)
+const MFU_FALL_RATE: float = 1.10*1.15
 var contact_arc:=1.0
 var stride := 0.0
 var pace:=0.0
 var gait:=0.0
-var rest_time:=2.0
+var rest_time: float = 0.0
 
 func parrying()->bool:
  return remaining("guard_raise")>0 or remaining("riposte")>0
 
-func action_ready(for_attack:bool=false, eva_dash: bool = false)->bool:
- var can_jump_attack:=for_attack and hero==0 and female
- if not grounded and not can_jump_attack and not (eva_dash and hero==1): return false
+func is_mfu()->bool:
+ return hero==0 and female
+
+static func beta_model(data: Dictionary)->bool:
+ if not data.has("mfu_base"): return false
+ var base: Array = data.mfu_base
+ var look: Array = data.look
+ if base.size()!=look.size() or look[0]!=1: return false
+ for i: int in range(look.size()):
+  if i!=INITIAL_WEAPON_INDEX and base[i]!=look[i]: return false
+ return true
+
+func playing_beta()->bool:
+ return is_mfu() and beta_model(profile)
+
+func action_ready(for_attack:bool=false)->bool:
+ var can_jump_attack:=for_attack and is_mfu()
+ if not grounded and not can_jump_attack: return false
  if remaining("land")>0. and not (can_jump_attack and duel.aerial and remaining("chain")>0.): return false
  return not jump_pending and not parrying() and remaining("dash")+remaining("attack")+remaining("draw")+remaining("heal")+remaining("flinch")+remaining("broken")==0.
 
@@ -371,7 +402,7 @@ func accept_combat_press()->bool:
 
 func request_attack(big:bool)->void:
  if remaining("buffer")>0. or remaining("parry_buffer")>0.: return
- if jump_pending and hero==0 and female:
+ if jump_pending and is_mfu():
   # Both buttons can arrive between two physics frames. Launch first.
   buffered_heavy=big
   duel.queued_beat=false
@@ -538,8 +569,10 @@ func travel_step(dt:float)->float:
  if remaining("dash")>0:
   if grounded: settle()
   var progress:float=roll_progress()
-  var advance:float=roll_curve(progress)-roll_curve(progress-dt/ROLL_SECONDS)
-  return travel_factor()*side*ROLL_DISTANCE*advance
+  var eva_dash: bool = remaining("eva_dash")>0.0
+  var advance:float=roll_curve(progress)-roll_curve(progress-dt/roll_duration(eva_dash))
+  var distance: float = ROLL_DISTANCE*1.30 if not eva_dash and playing_beta() else ROLL_DISTANCE
+  return travel_factor()*side*distance*advance
  var busy:=guarding or remaining("attack")+remaining("heal")+remaining("broken")+remaining("flinch")>0
  if not grounded:
   push_time=0
@@ -573,7 +606,8 @@ func travel_step(dt:float)->float:
  if focus_enemy.is_empty(): side=moving
  gait=move_toward(gait,1.0,dt*10.2)
  if not stride_visible(): return 0.0
- var dx:float=travel_factor()*pace*lerpf(WALK_SPEED,SPRINT_SPEED,run_blend)*dt
+ var sprint_speed: float = SPRINT_SPEED*MFU_SPRINT_SPEED_RATE if playing_beta() else SPRINT_SPEED
+ var dx:float=travel_factor()*pace*lerpf(WALK_SPEED,sprint_speed,run_blend)*dt
  # One step per half cycle.
  stride=fposmod(stride+dx*side/stride_length(),1.0)
  return dx
@@ -676,6 +710,7 @@ func bind_equipment_button(action:StringName,button:JoyButton,code:Key=KEY_NONE)
 
 func _init()->void:
  bind_equipment_button(TOGGLE_GAIT,JOY_BUTTON_LEFT_STICK,KEY_SHIFT)
+ bind_equipment_button(&"creator_beta",JOY_BUTTON_RIGHT_STICK,KEY_B)
 
 func _ready() -> void:
  bind_equipment_button(&"wait_until_night",JOY_BUTTON_RIGHT_SHOULDER,KEY_5)
@@ -750,7 +785,7 @@ func _ready() -> void:
  if draft:
   upgrade(draft.look)
   if baseline: upgrade(baseline)
-  for look:Array in previous_looks: upgrade(look)
+  for snapshot: Dictionary in previous_looks: upgrade(snapshot.look)
  test_mode = "--verify" in OS.get_cmdline_user_args()
  if not test_mode: restore()
  select_starting_hero()
@@ -955,6 +990,7 @@ func next_rival(change_form:bool=false)->void:
  notify("%s  ·  %s"%[tr(CREATURES[creature_id(foes[0])][0]),RANKS[GRADE[kind]]])
 
 func spawn()->void:
+ after_stand=&""
  impacts.clear()
  souls=earned_souls()
  soul_flights.clear()
@@ -963,7 +999,7 @@ func spawn()->void:
  strong=false
  seated=false
  axe_out=false
- rest_time=2.0
+ rest_time=0.0
  settle()
  panel=""
  tile=0
@@ -1029,9 +1065,10 @@ func menu(kind:String,heading:String,body:String,choices:Array)->void:
  boxes.clear()
 
 func transform_into(id:int)->void:
+ after_stand=&""
  duel=Duel.new()
  axe_out=false
- rest_time=2.0
+ rest_time=0.0
  settle()
  if person():
   x=-1.53
@@ -1108,6 +1145,9 @@ func sound_action_label()->String:
  return tr("Activar sonido") if AudioServer.is_bus_mute(0) else tr("Silenciar sonido")
 
 func pause_game()->void:
+ after_stand=&""
+ if jump_pending and playing_beta():
+  timers.buffer=0.0
  jump_pending=false
  menu("pause",tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas"),sound_action_label()])
 
@@ -1216,23 +1256,45 @@ static func store_pager(direction:int)->Rect2:
 func combat_press(event:InputEvent,action:StringName)->bool:
  return event.is_action_pressed(action) and (not event is InputEventJoypadMotion or Input.is_action_just_pressed_by_event(action,event))
 
+func interrupt_rest()->void:
+ if rest_time>=MFU_REST_DELAY and playing_beta():
+  var seated_fraction: float = clampf((rest_time-MFU_REST_DELAY)*24.0/15.0,0.0,1.0)
+  timers.stand=MFU_STAND_SECONDS*seated_fraction
+ rest_time=0.0
+
+func perform_action(action: StringName)->void:
+ if remaining("stand")>0.0:
+  if after_stand==&"": after_stand=action
+  return
+ match action:
+  &"jump":
+   if action_ready():
+    jump_pending=true
+    if playing_beta(): timers.mfu_crouch=MFU_CROUCH_SECONDS
+  &"light_attack": request_attack(false)
+  &"heavy_attack": request_attack(true)
+  &"parry": request_parry()
+  &"dodge_roll": dodge_roll()
+  &"use_flask": drink()
+  &"interact": interact()
+  &"dash": dodge_roll(true)
+
 func _unhandled_input(event:InputEvent)->void:
  if panel.is_empty():
+  if rest_time>0.0 and playing_beta():
+   for action: StringName in [&"move_left",&"move_right",TOGGLE_GAIT,&"interact",&"target_lock",&"target_next"]:
+    if event.is_action_pressed(action):
+     interrupt_rest()
+     break
   if event is InputEventKey: using_pad=false
   elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.5):
    using_pad=true
   for action:StringName in COMBAT_INPUTS:
    if not combat_press(event,action): continue
+   interrupt_rest()
    get_viewport().set_input_as_handled()
    if not accept_combat_press(): return
-   match action:
-    &"jump":
-     if action_ready(): jump_pending=true
-    &"light_attack": request_attack(false)
-    &"heavy_attack": request_attack(true)
-    &"parry": request_parry()
-    &"dodge_roll": dodge_roll()
-    &"use_flask": drink()
+   perform_action(action)
    return
  if panel.is_empty() and event.is_action_pressed(&"practice_kill"):
   defeat_rival()
@@ -1256,7 +1318,7 @@ func _unhandled_input(event:InputEvent)->void:
   get_viewport().set_input_as_handled()
   return
  if panel.is_empty() and event.is_action_pressed(&"interact"):
-  interact()
+  perform_action(&"interact")
   get_viewport().set_input_as_handled()
   return
  if panel=="creator" and typing:
@@ -1317,14 +1379,14 @@ func _unhandled_input(event:InputEvent)->void:
   return
  if panel.is_empty() and event.is_action(TOGGLE_GAIT):
   running=event.is_pressed()
-  if hero==1:
+  if grounded and (hero==1 or playing_beta()):
    if event.is_action_released(TOGGLE_GAIT):
     timers.run_released=remaining("run_tap")
    elif event.is_action_pressed(TOGGLE_GAIT):
     if remaining("run_released")>0.0:
      timers.run_tap=0.0
      timers.run_released=0.0
-     if accept_combat_press(): dodge_roll(true)
+     if accept_combat_press(): perform_action(&"dash")
     else:
      timers.run_tap=DASH_TAP_WINDOW
   get_viewport().set_input_as_handled()
@@ -1523,31 +1585,34 @@ const ROLL_DISTANCE:=3.2
 static func roll_curve(t:float)->float:
  return smoothstep(0.,.92,t)
 
+func roll_duration(eva_dash: bool)->float:
+ return ROLL_SECONDS/0.80 if not eva_dash and playing_beta() else ROLL_SECONDS
+
 func roll_progress()->float:
- return 1.-clampf(remaining("dash")/ROLL_SECONDS,0.,1.)
+ return 1.-clampf(remaining("dash")/roll_duration(remaining("eva_dash")>0.0),0.,1.)
 
 func dodge_roll(eva_dash: bool = false)->void:
+ if not grounded: return
  var cost: float = EVA_DASH_COST if eva_dash else ROLL_COST
  if remaining("dash_cd")>0. or stamina<cost or exhausted: return
  cancel_light()
- if action_ready(false,eva_dash):
+ if action_ready():
   stamina-=cost
   exhausted=stamina<=0.
-  timers.stamina_delay=ROLL_SECONDS+.35
+  var duration: float = roll_duration(eva_dash)
+  timers.stamina_delay=duration+.35
   timers.guard_raise=0
   timers.riposte=0
   timers.parry=0
-  timers.dash=ROLL_SECONDS
+  timers.dash=duration
   timers.eva_dash=ROLL_SECONDS if eva_dash else 0.0
   timers.armed=0
   timers.buffer=0
-  timers.dash_cd=ROLL_SECONDS+.12
+  timers.dash_cd=duration+.12
   timers.attack=0
   timers.chain=0.
   timers.inv=maxf(remaining("inv"),ROLL_INVULNERABILITY)
   if direction(): side=direction()
-  if not grounded and eva_dash:
-   eva_air_speed=absf(eva_air_speed)*side
   combat_sound.emit(&"roll",1.)
 
 func direction()->int:
@@ -1636,6 +1701,8 @@ func collect(all:bool=false)->void:
 
 func hurt(amount:int)->void:
  if absf(x-CAMP_X)<1.25: return
+ interrupt_rest()
+ after_stand=&""
  guarding=false
  timers.parry_buffer=0.
  timers.precision=0.
@@ -2085,7 +2152,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   # El desvío cancela el reloj. Guardar la coordenada barrida antes de resolverlo.
   collision_x=Tactics.shot_x(e,flight-contact_lag/e.active)
  elif e.clock>CLAW_END or not Tactics.in_arc(e,x,y): return
- var roll_age:float=ROLL_SECONDS-remaining("dash")-contact_lag
+ var roll_age:float=roll_duration(remaining("eva_dash")>0.0)-remaining("dash")-contact_lag
  if remaining("dash")>0. and roll_age>=0. and roll_age<=ROLL_INVULNERABILITY:
   consume_attack(e,id,collision_x)
   e.evaded=true
@@ -2132,16 +2199,28 @@ func _physics_process(dt:float)->void:
  if remaining("slow")>0: dt*=0.5
  elapsed+=dt
  impacts.advance(dt)
+ if after_stand!=&"" and remaining("stand")<=0.0:
+  var action: StringName = after_stand
+  after_stand=&""
+  if panel.is_empty(): perform_action(action)
+  if not world_running(): return
  var jump_requested:bool=jump_pending
- jump_pending=false
+ jump_pending=jump_requested and remaining("mfu_crouch")>0.000001
+ if jump_pending and (not grounded or remaining("flinch")+remaining("broken")>0.0):
+  jump_pending=false
+  jump_requested=false
+  timers.buffer=0.0
  var parry_delay:float=remaining("parry_buffer")
  var sipping:=remaining("sip")>0
  held_step=advance_charge(dt)
  for k:String in timers.keys():
+  if jump_pending and k=="buffer": continue
   var step_dt:float=dt
   if held_step>0. and (k=="attack" or k=="attack_recovery" or k=="armed"):
    step_dt-=held_step
   timers[k]=maxf(0,timers[k]-step_dt)
+ if timers.has("stand") and remaining("stand")<0.000001:
+  timers.erase("stand")
  for o:Dictionary in fx: o.age+=dt
  collect()
  if not soul_flights.is_empty(): advance_soul_flights(dt)
@@ -2177,11 +2256,15 @@ func _physics_process(dt:float)->void:
  if remaining("rest_energy")+remaining("attack")+remaining("broken")<=0:
   energy=minf(effect(4),energy+dt*effect(2))
  moving=0 if charge_held or parrying() or remaining("broken")+remaining("heal")>0 else direction()
+ if moving and rest_time>=MFU_REST_DELAY and playing_beta(): interrupt_rest()
+ if remaining("stand")>0.0 or after_stand!=&"": moving=0
  target_lock(dt)
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
  if jump_requested and action_ready():
   combat_sound.emit(&"jump",1.)
-  vy=JUMP_SPEED
+  timers.erase("run_tap")
+  timers.erase("run_released")
+  vy=MFU_JUMP_SPEED if playing_beta() else JUMP_SPEED
   if hero==1:
    eva_air_speed=pace*lerpf(WALK_SPEED,SPRINT_SPEED,run_blend) if stride_visible() else 0.0
   grounded=false
@@ -2206,8 +2289,11 @@ func _physics_process(dt:float)->void:
   combat_sound.emit(&"step",lerpf(.94,1.09,run_blend))
 
  var was:=grounded
- vy-=(FALL_GRAVITY if vy<0 else 23.0)*dt
- y+=vy*dt
+ var vertical_dt: float = dt
+ if not grounded and playing_beta():
+  vertical_dt*=MFU_FALL_RATE if vy<0.0 else MFU_RISE_RATE
+ vy-=(FALL_GRAVITY if vy<0 else 23.0)*vertical_dt
+ y+=vy*vertical_dt
  grounded=false
  grounded=y<=0
  if grounded:
@@ -2217,7 +2303,7 @@ func _physics_process(dt:float)->void:
   vy=0
   if not was:
    combat_sound.emit(&"land",1.)
-   timers.land=0.18
+   timers.land=MFU_LAND_SECONDS if playing_beta() else 0.18
    stride=0.0
    gait=absf(pace)
  else:
@@ -2235,7 +2321,14 @@ func _physics_process(dt:float)->void:
  if queued_age>=0. and remaining("parry_cd")<=PARRY_EPSILON: start_parry(queued_age)
  atlas.update_arrival(x,dt)
  var idle_now:=grounded and not moving and gait==0 and not guarding and focus_enemy.is_empty()
- if idle_now and not close and remaining("attack")+remaining("dash")+remaining("flinch")+remaining("guard_raise")+remaining("heal")==0:
+ if playing_beta():
+  if moving or x!=previous_x or not action_ready() or guarding or charge_held or remaining("stand")>0.0:
+   rest_time=0.0
+  elif panel.is_empty():
+   rest_time+=dt
+   if absf(rest_time-MFU_REST_DELAY)<0.000001:
+    rest_time=MFU_REST_DELAY
+ elif idle_now and not close and remaining("attack")+remaining("dash")+remaining("flinch")+remaining("guard_raise")+remaining("heal")==0:
   rest_time+=dt
  else: rest_time=0.0
  var lead_target:float=side*0.65+(0.0 if close or (grounded and gait>0.0 and not stride_visible()) else lerpf(0.36,1.13,run_blend)*pace)
@@ -2299,12 +2392,94 @@ func verify_action_windows()->void:
    for pressed: bool in [true,false,true,false]:
     tap.pressed=pressed
     _unhandled_input(tap)
-   assert(remaining("eva_dash")==ROLL_SECONDS and stamina==STAMINA_MAX-EVA_DASH_COST)
+   assert(remaining("eva_dash")==0.0 and stamina==STAMINA_MAX)
    assert(vy==before_vy)
    _physics_process(dt)
    assert(air_time>before_air and vy<before_vy)
    while not grounded: _physics_process(dt)
    assert(y==0.0)
+  var saved_profile: Dictionary = profile
+  var saved_female: bool = female
+  hero=0
+  female=true
+  var look: Array = BASE_LOOK.duplicate()
+  look[0]=1
+  profile={"look":look,"mfu_base":look.duplicate()}
+  spawn()
+  assert(rest_time==0.0)
+  rest_time=MFU_REST_DELAY-dt-1e-10
+  _physics_process(dt)
+  assert(rest_time>=MFU_REST_DELAY)
+  panel="inventory"
+  _physics_process(dt)
+  assert(is_equal_approx(rest_time,MFU_REST_DELAY))
+  panel=""
+  rest_time=MFU_REST_DELAY+1.0
+  auto_move=-1
+  _physics_process(dt)
+  assert(remaining("stand")>0.0 and moving==0 and rest_time==0.0)
+  auto_move=0
+  spawn()
+  rest_time=MFU_REST_DELAY+1.0
+  var before_hit: int = life
+  hurt(3)
+  assert(life==before_hit-3 and remaining("stand")>0.0 and rest_time==0.0)
+  spawn()
+  rest_time=MFU_REST_DELAY+1.0
+  _unhandled_input(jump_event)
+  assert(rest_time==0.0 and after_stand==&"jump" and not jump_pending)
+  for tick: int in range(ceili(MFU_STAND_SECONDS*hz)):
+   _physics_process(dt)
+  assert(remaining("stand")<0.000001)
+  for tick: int in range(ceili(MFU_CROUCH_SECONDS*hz)):
+   _physics_process(dt)
+   assert(jump_pending and grounded and y==0.0 and vy==0.0)
+  _physics_process(dt)
+  assert(not grounded)
+  var flight: float = dt
+  var peak: float = y
+  var rise: float = dt
+  while not grounded and flight<1.0:
+   if flight<2.0*dt or (vy<0.0 and vy>-2.0):
+    for pressed: bool in [true,false,true,false]:
+     tap.pressed=pressed
+     _unhandled_input(tap)
+    dodge_roll(true)
+    assert(remaining("dash")==0.0 and remaining("run_tap")==0.0 and stamina==STAMINA_MAX)
+   _physics_process(dt)
+   flight+=dt
+   if y>peak:
+    peak=y
+    rise=flight
+  assert(grounded and absf(rise-MFU_JUMP_SPEED/23.0/1.2)<=dt)
+  assert(is_equal_approx(remaining("land"),0.225))
+  assert(absf(peak-JUMP_SPEED*JUMP_SPEED*0.90/46.0)<MFU_JUMP_SPEED*dt)
+  assert(absf(flight-rise-sqrt(2.0*peak/FALL_GRAVITY)/1.265)<2.0*dt)
+  spawn()
+  _unhandled_input(jump_event)
+  request_attack(false)
+  for tick: int in range(ceili(MFU_CROUCH_SECONDS*hz)+1):
+   _physics_process(dt)
+  assert(not grounded and duel.aerial and remaining("attack")>0.0)
+  spawn()
+  dodge_roll()
+  assert(is_equal_approx(remaining("dash"),0.55) and roll_progress()==0.0)
+  timers.dash=0.275
+  assert(is_equal_approx(roll_progress(),0.5))
+  spawn()
+  dodge_roll(true)
+  assert(remaining("dash")==ROLL_SECONDS and roll_progress()==0.0)
+  for dash: bool in [false,true]:
+   var duration: float = roll_duration(dash)
+   var distance: float = 0.0
+   for tick: int in range(1,ceili(duration*hz)):
+    timers.dash=duration-tick*dt
+    timers.eva_dash=timers.dash if dash else 0.0
+    distance+=travel_step(dt)
+   assert(is_equal_approx(absf(distance),travel_factor()*(3.2 if dash else 4.16)))
+  profile=saved_profile
+  female=saved_female
+  hero=1
   var walk_distance: float = 0.0
   for direction_input: int in [0,-1,1,-1,1]:
    spawn()
@@ -2507,6 +2682,32 @@ func verify()->void:
  assert(not running)
  for tick:int in range(30): travel_step(1.0/120.0)
  assert(is_equal_approx(travel_step(1.0/120.0)*120.0,WALK_SPEED*travel_factor()))
+ var prior_profile: Dictionary = profile
+ var prior_actor: int = hero
+ var prior_female: bool = female
+ hero=0
+ female=true
+ var beta_look: Array = BASE_LOOK.duplicate()
+ beta_look[0]=1
+ profile={"look":beta_look,"mfu_base":beta_look.duplicate()}
+ var beta_start: float = stride
+ var beta_distance: float = 0.0
+ for tick: int in range(120): beta_distance+=travel_step(1.0/120.0)
+ assert(is_equal_approx(beta_distance,WALK_SPEED*travel_factor()))
+ assert(absf(stride-fposmod(beta_start+beta_distance*0.60/CYCLE,1.0))<0.0001)
+ running=true
+ for tick: int in range(30): travel_step(1.0/120.0)
+ beta_start=stride
+ beta_distance=0.0
+ for tick: int in range(120): beta_distance+=travel_step(1.0/120.0)
+ var full_speed_distance: float = SPRINT_SPEED*travel_factor()
+ assert(is_equal_approx(beta_distance,full_speed_distance*0.85))
+ assert(absf(stride-fposmod(beta_start+full_speed_distance*0.60/RUN_CYCLE,1.0))<0.0001)
+ running=false
+ run_blend=0.0
+ profile=prior_profile
+ hero=prior_actor
+ female=prior_female
  moving=0
  settle()
  var key:=InputEventKey.new()
@@ -3171,6 +3372,22 @@ func verify()->void:
  select_page(0)
  assert(not bare_preview)
  assert(RANDOM_BUTTON.position.x>RESET_BUTTON.end.x)
+ var before_beta: Dictionary = draft.duplicate(true)
+ style_click.position=BETA_BUTTON.get_center()
+ creator_input(style_click)
+ assert(draft.label=="MFU" and draft.look[0]==1)
+ assert(beta_model(draft))
+ draft.look[0]=0
+ assert(not beta_model(draft))
+ draft.look[0]=1
+ assert(draft.look[INITIAL_WEAPON_INDEX]==before_beta.look[INITIAL_WEAPON_INDEX])
+ draft.look[INITIAL_WEAPON_INDEX]=0
+ await get_tree().process_frame
+ await get_tree().process_frame
+ assert(beta_model(draft) and can_save_profile() and not stage.front.visible)
+ style_click.position=UNDO_BUTTON.get_center()
+ creator_input(style_click)
+ assert(draft==before_beta)
  assert(ROTATE_BUTTON.position.x>OUTFIT_BUTTON.end.x)
  for i:int in range(DESIGN_NAMES.size()):
   style_click.position=gallery_cell(0,i,true).get_center()
@@ -3299,7 +3516,7 @@ func verify()->void:
   assert(draft.look[32]==arm and draft.look[4]==3)
   roll_look()
   assert(draft.look[32]==arm)
-  draft.look=previous_looks.pop_back()
+  draft=previous_looks.pop_back()
   assert(Rect2(Vector2.ZERO,stage.ORIGIN_ARMS.get_size()).encloses(stage.ARM_REGIONS[arm]))
   await get_tree().process_frame
  select_page(0)
@@ -3337,7 +3554,7 @@ func verify()->void:
   var loaded:=ConfigFile.new()
   assert(loaded.parse(saved.encode_to_text())==OK)
   assert(upgrade(loaded.get_value("vigilia","profile").look)[field]==-1)
-  draft.look=previous_looks.pop_back()
+  draft=previous_looks.pop_back()
   assert(draft.look[field]==previous)
  draft.look[0]=1
  apply_design(2,false)
@@ -3350,14 +3567,14 @@ func verify()->void:
  select_page(7)
  roll_look()
  assert(not arm_ready())
- draft.look=previous_looks.pop_back()
+ draft=previous_looks.pop_back()
  creator_input(style_click)
  creator_step(1,true)
  assert(page==7 and not typing and not arm_ready())
  await get_tree().process_frame
  adjust_feature(-1)
  assert(draft.look[32]==ARM_ORDER.back())
- draft.look=previous_looks.pop_back()
+ draft=previous_looks.pop_back()
  assert(not arm_ready())
  adjust_feature(1)
  assert(draft.look[32]==ARM_ORDER.front())
@@ -3401,7 +3618,7 @@ func verify()->void:
  submit.pressed=true
  name_input(submit)
  assert(not typing and profile.label==DESIGN_NAMES[2])
- assert(hero==0 and female)
+ assert(is_mfu())
  for inventory:bool in [true,false]:
   shop(0,inventory)
   await get_tree().process_frame
@@ -3779,9 +3996,23 @@ static func upgrade(a:Array)->Array:
  return a
 
 func remember()->void:
- if previous_looks.size()>0 and previous_looks.back()==draft.look: return
- previous_looks.append(draft.look.duplicate())
+ if previous_looks.size()>0 and previous_looks.back()==draft: return
+ previous_looks.append(draft.duplicate(true))
  if previous_looks.size()>64: previous_looks.pop_front()
+
+func apply_mfu_beta()->void:
+ var base: Array = BASE_LOOK.duplicate()
+ base[0]=1
+ base[INITIAL_WEAPON_INDEX]=draft.look[INITIAL_WEAPON_INDEX]
+ var look: Array = design_look(2,base)
+ if draft.label=="MFU" and draft.look==look and beta_model(draft): return
+ remember()
+ draft.look=look
+ draft.mfu_base=look.duplicate()
+ draft.label="MFU"
+ dragging=-1
+ ruler_drag=false
+ restore_visible_page()
 
 const CREATOR_CONTENT_TOP:=222
 const ARROW_LEFT_X:=965.
@@ -3901,6 +4132,7 @@ var name_index:int=-1
 const UNDO_BUTTON:=Rect2(1124,55,116,50)
 const RESET_BUTTON:=Rect2(1248,55,136,50)
 const RANDOM_BUTTON:=Rect2(1392,55,102,50)
+const BETA_BUTTON:=Rect2(1502,55,82,50)
 const VIEW_BUTTON:=Rect2(85,780,150,56)
 const OUTFIT_BUTTON:=Rect2(245,780,170,56)
 const ROTATE_BUTTON:=Rect2(425,780,200,56)
@@ -4102,6 +4334,10 @@ func creator_input(event:InputEvent)->void:
   elif stage.color_navigation(event):
    get_viewport().set_input_as_handled()
   return
+ if event.is_action_pressed(&"creator_beta"):
+  apply_mfu_beta()
+  get_viewport().set_input_as_handled()
+  return
  if event.is_action_pressed(&"creator_color") and creator_fields()[row] in CUSTOM_DYES:
   stage.open_skin_dialog(creator_fields()[row])
   get_viewport().set_input_as_handled()
@@ -4147,9 +4383,12 @@ func creator_input(event:InputEvent)->void:
   if PREVIOUS_BUTTON.has_point(p):
    creator_step(-1)
    return
+  if BETA_BUTTON.has_point(p):
+   apply_mfu_beta()
+   return
   if RANDOM_BUTTON.has_point(p): roll_look()
   if UNDO_BUTTON.has_point(p):
-   if previous_looks: draft.look=previous_looks.pop_back()
+   if previous_looks: draft=previous_looks.pop_back()
    restore_visible_page()
   if NEXT_BUTTON.has_point(p):
    creator_step(1)
@@ -4201,7 +4440,7 @@ func creator_input(event:InputEvent)->void:
   KEY_D,KEY_RIGHT: adjust_feature(1)
   KEY_Z:
    if event.ctrl_pressed or event.meta_pressed:
-    if previous_looks: draft.look=previous_looks.pop_back()
+    if previous_looks: draft=previous_looks.pop_back()
     restore_visible_page()
    else: closeup=not closeup
   KEY_ENTER,KEY_KP_ENTER: creator_step(1)

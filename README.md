@@ -2,6 +2,8 @@
 
 Abre project.godot con Godot 4.6 y ejecuta la escena Vigilia. Consulta la [guía visual de la interfaz](GUIA_UI.md) para diseñar nuevas pantallas.
 
+**MFU (Modelo Femenino Universal)** designa al modelo femenino del creador de personajes en todas sus razas, apariencias y variantes de equipo. Incluye la base femenina previa a la personalización. Eva y los demás personajes independientes quedan fuera. En código se identifica con `is_mfu()` y conserva el nombre elegido por el jugador.
+
 - A y D para moverte, espacio para saltar y E para interactuar.
 - H cambia de personaje. P abre la pausa y el editor de personaje.
 - A la derecha está la tienda de Osario. I abre el inventario.

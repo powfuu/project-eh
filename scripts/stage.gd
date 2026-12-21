@@ -379,7 +379,8 @@ func advance_female_preview(dt:float,walking:bool)->void:
   preview_cycle=0.
   preview_step=-1
   return
- preview_cycle=fposmod(preview_cycle+dt*Game.WALK_SPEED/Game.CYCLE,1.)
+ var rate: float = Game.MFU_TROT_ANIMATION_RATE if Game.beta_model(game.draft) else 1.0
+ preview_cycle=fposmod(preview_cycle+dt*Game.WALK_SPEED*rate/Game.CYCLE,1.)
  preview_step=int(preview_cycle*24)
  if preview_side==0: preview_side=1
 
@@ -455,7 +456,7 @@ func _process(dt:float)->void:
   tab_target=-1.
  advance_female_preview(dt,frontal and not game.bare_preview and not game.typing and not game.closeup and Input.is_action_pressed(Game.TOGGLE_GAIT))
  var armed_preview:bool=frontal and preview_side!=0 and preview_weapon()
- if frontal and preview_step<0 and not armed_preview:
+ if frontal and preview_step<0 and not armed_preview and not Game.beta_model(game.draft):
   if game.draft.look!=front.last: front_details(game.draft.look,front)
   var direction:int=preview_side
   if direction!=0 and (front.direction!=direction or front.last!=game.draft.look or portrait_job.is_started() or not front.visible):
@@ -465,7 +466,7 @@ func _process(dt:float)->void:
   preview_mount.position=Vector2(350,game.preview_foot)-Vector2(350,738)*game.preview_scale
  else:
   if front.visible and not fading_out: front.hide()
- if game.female and game.panel in ["shop","inventory"] and game.shop_hero()==0:
+ if game.female and game.panel in ["shop","inventory"] and game.shop_hero()==0 and not game.playing_beta():
   var traits:Array=appearance()
   if fitting_front.last!=traits:
    front_details(traits,fitting_front)
@@ -480,7 +481,7 @@ func _process(dt:float)->void:
   fitting_front.show()
  elif fitting_front.visible and not fading_out:
   fitting_front.hide()
- if game.panel in ["chat","reply","answer"] and game.speaker==0 and game.hero==0 and game.female and not game.profile.is_empty():
+ if game.panel in ["chat","reply","answer"] and game.speaker==0 and game.is_mfu() and not game.profile.is_empty():
   var traits:Array=appearance()
   if dialogue_front.last!=traits:
    front_details(traits,dialogue_front)
@@ -489,7 +490,7 @@ func _process(dt:float)->void:
   dialogue_front.show()
  elif dialogue_front.visible and not fading_out:
   dialogue_front.hide()
- if game.panel=="" and game.hero==0 and game.female:
+ if game.panel=="" and game.is_mfu():
   var look:Array=appearance()
   if hud_face.last!=look:
    front_details(look,hud_face)
@@ -611,6 +612,7 @@ func actor_region(tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,ash_rank:int=-1,b
  var a:Vector2=dst.position
  var b:Vector2=dst.end
  var tag:=Vector2(4,0) if tex==eva_actions or tex==EVA_DASH or tex==EVA_ROLL or tex==EVA_JUMP or tex==EVA_RUN or tex==EVA_WALK or tex==EVA_ICON or tex==EVA_REFUGE else Vector2(2,0)
+ if tex in MFU_SHEETS: tag.x=4.0
  if tex==RIVALS or tex in ARMED or tex in BESTIARY: tag.x=6.0
  if ash_rank>=0: tag.y+=16.+2.*ash_rank
  if dialogue_portrait: tag=Vector2(0,2)
@@ -1038,6 +1040,13 @@ const EVA_RUN: Texture2D = preload("res://art/Eva_Sprint_48.png")
 const EVA_JUMP: Texture2D = preload("res://art/Eva_Salto_48.png")
 const EVA_ROLL: Texture2D = preload("res://art/Eva_Voltereta_48.png")
 const EVA_DASH: Texture2D = preload("res://art/Eva_Dash_20.png")
+enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND }
+const MFU_SHEETS: Array[Texture2D] = [
+ preload("res://art/MFU_Idle_Frontal.png"), preload("res://art/MFU_Idle.png"),
+ preload("res://art/MFU_Trote.png"), preload("res://art/MFU_Sprint.png"),
+ preload("res://art/MFU_Salto.png"), preload("res://art/MFU_Voltereta.png"),
+ preload("res://art/MFU_Dash.png"), preload("res://art/MFU_Descanso.png"),
+ preload("res://art/MFU_Levantarse.png")]
 const EVA_ICON := preload("res://art/EVA_FULL_BODY (2).png")
 const EVA_REFUGE:Texture2D=preload("res://art/Eva_Frontal_Cel_24_12fps.png")
 const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
@@ -1087,6 +1096,80 @@ func eva_pose(at:Vector2,h:float,dir:int,tint:Color,step:int=-1,tilt:float=0.0,a
   pose_transform(Transform2D(tilt,Vector2(dir,1)*unit,0.,at))
   actor_region(eva_actions,Rect2(-EVA_PIVOTS[action],src.size),src,tint)
  canvas.draw_set_transform(Vector2.ZERO)
+
+var mfu_arms := preload("res://scripts/mfu_arms.gd").new()
+
+# Compensa la trayectoria dibujada en la hoja para que el salto siga la física.
+const MFU_JUMP_PIVOTS: Array[Vector2] = [
+ Vector2(144,620), Vector2(144,620), Vector2(144,620), Vector2(157,620),
+ Vector2(172,550), Vector2(187,506), Vector2(202,489), Vector2(218,501),
+ Vector2(233,543), Vector2(252,620), Vector2(240,620), Vector2(240,620),
+ Vector2(240,620), Vector2(240,620), Vector2(240,620), Vector2(240,620)]
+
+# El avance del dash ya lo aplica la física. Centrar cada pose sobre su eje.
+const MFU_DASH_X: Array[int] = [80,100,116,150,205,267,362,462,542,597,635,652,652,647,636,626]
+
+func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose, phase: float)->void:
+ var sheet: Texture2D = MFU_SHEETS[pose]
+ var idle: bool = pose==MfuPose.FRONT or pose==MfuPose.IDLE
+ var cols: int = 8
+ var rows: int = 3 if idle else 6
+ var compact_sheet: bool = pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.JUMP,MfuPose.DASH,MfuPose.REST,MfuPose.STAND]
+ if compact_sheet:
+  rows=8 if pose==MfuPose.REST else 2
+ var cell: Vector2 = sheet.get_size()/Vector2(cols,rows)
+ var index: int = int(clock*12.0)%(cols*rows) if idle else clampi(int(phase*cols*rows),0,cols*rows-1)
+ var src: Rect2 = Rect2(Vector2(index%cols,floori(float(index)/cols))*cell,cell)
+ var pivot: Vector2 = Vector2(cell.x*0.5,867 if idle else 842)
+ var unit: float = height/(839.0 if idle else 822.0)
+ if compact_sheet:
+  pivot=MFU_JUMP_PIVOTS[index] if pose==MfuPose.JUMP else Vector2(cell.x*0.5,492.0)
+  if pose==MfuPose.DASH:
+   pivot.x=MFU_DASH_X[index]
+  elif pose in [MfuPose.REST,MfuPose.STAND]:
+   pivot.x=306.0
+  unit=height/469.0
+ pose_transform(Transform2D(0.0,Vector2(-1 if face<0 else 1,1)*unit,0.0,at))
+ if pose==MfuPose.JUMP and index>=4 and index<=13 and cell==Vector2(384,640):
+  mfu_arms.draw_jump(canvas,sheet,index,src,pivot,tint,world_actors)
+ elif pose in [MfuPose.TROT,MfuPose.SPRINT] and cell==Vector2(384,512):
+  mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,world_actors)
+ else:
+  actor_region(sheet,Rect2(-pivot,cell),src,tint)
+ canvas.draw_set_transform(Vector2.ZERO)
+
+func draw_beta_player(at: Vector2)->void:
+ var g: Game = game
+ var pose: MfuPose = MfuPose.IDLE
+ var phase: float = 0.0
+ if g.remaining("stand")>0.0:
+  pose=MfuPose.STAND
+  phase=1.0-g.remaining("stand")/Game.MFU_STAND_SECONDS
+ elif g.remaining("dash")>0.0:
+  pose=MfuPose.DASH if g.remaining("eva_dash")>0.0 else MfuPose.ROLL
+  phase=g.roll_progress()
+ elif g.jump_pending and g.grounded:
+  pose=MfuPose.JUMP
+  var progress: float = 1.0-g.remaining("mfu_crouch")/Game.MFU_CROUCH_SECONDS
+  var step: int = clampi(ceili(progress*Game.MFU_CROUCH_FRAMES.size()-0.000001)-1,0,Game.MFU_CROUCH_FRAMES.size()-1)
+  phase=Game.MFU_CROUCH_FRAMES[step]/16.0
+ elif not g.grounded or g.remaining("land")>0.0:
+  pose=MfuPose.JUMP
+  if g.grounded:
+   phase=(9.0+7.0*(1.0-g.remaining("land")/Game.MFU_LAND_SECONDS))/16.0
+  elif g.vy>=0.0:
+   phase=(6.0-roundf(3.0*g.vy/Game.MFU_JUMP_SPEED))/16.0
+  else:
+   var impact_speed: float = sqrt(g.vy*g.vy+2.0*Game.FALL_GRAVITY*g.y)
+   phase=(6.0+roundf(-3.0*g.vy/impact_speed))/16.0
+ elif g.rest_time>=Game.MFU_REST_DELAY:
+  pose=MfuPose.REST
+  var frame: int = floori((g.rest_time-Game.MFU_REST_DELAY)*24.0)
+  phase=float(frame if frame<16 else 16+(frame-16)%48)/64.0
+ elif g.stride_visible():
+  pose=MfuPose.SPRINT if g.run_blend>=0.5 else MfuPose.TROT
+  phase=g.stride
+ draw_mfu(at,SIZE[0]*u*g.profile.look[13]/175.0,g.side,lighting(at),pose,phase)
 
 func eva_player(p:Vector2,face:int,tint:Color,frame:int)->void:
  var step:=-1
@@ -1679,14 +1762,15 @@ func roll_mount(base:Transform2D,height:float,t:float)->Transform2D:
  return mount(base,pivot,center,TAU*turn)
 
 func roll_trail(p:Vector2,face:int,t:float,ink:Color)->void:
- var weight:float=roll_tuck(t)
- var center:Vector2=p-Vector2(0,u*.83)
- draw_set_transform(center,0.,Vector2(face,1))
- for i:int in range(2):
-  var turn:float=FemaleMotion.roll_turn(t) if game.hero==0 and game.female else Game.roll_curve(t)
-  var end:float=PI*(1.12+2.*turn-.17*i)
-  draw_arc(Vector2(-u*.18*i,0.),u*(.78+.055*i),end-weight*(1.9-.3*i),end,20,Color(ink,.19*weight/(i+1)),2.-.4*i,true)
- draw_set_transform(Vector2.ZERO)
+ if not game.playing_beta():
+  var weight:float=roll_tuck(t)
+  var center:Vector2=p-Vector2(0,u*.83)
+  draw_set_transform(center,0.,Vector2(face,1))
+  for i:int in range(2):
+   var turn:float=FemaleMotion.roll_turn(t) if game.is_mfu() else Game.roll_curve(t)
+   var end:float=PI*(1.12+2.*turn-.17*i)
+   draw_arc(Vector2(-u*.18*i,0.),u*(.78+.055*i),end-weight*(1.9-.3*i),end,20,Color(ink,.19*weight/(i+1)),2.-.4*i,true)
+  draw_set_transform(Vector2.ZERO)
  if game.grounded:
   if t<.44: dust(p,t/.44,face)
   elif t>.73: dust(p,(t-.73)/.27,face)
@@ -1714,10 +1798,13 @@ func draw_hero()->void:
   var q:=fposmod(g.stride,0.5)
   if q<0.12: dust(p-Vector2(g.side*u*(0.25+q)*g.stride_length(),0),q/0.12,g.side)
  if g.remaining("land")>0 and g.grounded:
-  for dir:int in [-1,1]: dust(p,1-g.remaining("land")/0.18,dir)
+  var land_seconds: float = Game.MFU_LAND_SECONDS if g.playing_beta() else 0.18
+  for dir:int in [-1,1]: dust(p,1-g.remaining("land")/land_seconds,dir)
  soul_heart=root-Vector2(0,SIZE[g.hero]*u*.69)
  projecting_hero=true
- if g.hero==1 and g.remaining("dash")>0.:
+ if g.playing_beta() and (g.remaining("stand")>0.0 or (frame in [0,28] and sit_weight==0.0 and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
+  draw_beta_player(root)
+ elif g.hero==1 and g.remaining("dash")>0.:
   var dash: bool = g.remaining("eva_dash")>0.0
   var cel: int = roundi(g.roll_progress()*(19.0 if dash else 47.0))
   var region: Rect2 = Rect2((cel%5)*960,floori(cel/5.0)*864,960,864) if dash else Rect2((cel%8)*768,(cel>>3)*864,768,864)
@@ -1763,9 +1850,9 @@ func draw_hero()->void:
     draw_line(c+ray*radius,c+ray*(radius+fade*0.42*u),Color(AQUA,fade),2,true)
  if a<1.:
   if g.duel.ranged:
-   var source:Vector2=shot_origin if g.hero==0 and g.female else p+Vector2(g.side*.76,-1.36)*u
+   var source:Vector2=shot_origin if g.is_mfu() else p+Vector2(g.side*.76,-1.36)*u
    CombatFX.shot(self,g,source,u,pos(g.duel.endpoint.x,g.duel.endpoint.y))
-  elif not (g.hero==0 and g.female): CombatFX.blade(self,g,p,u,accent)
+  elif not g.is_mfu(): CombatFX.blade(self,g,p,u,accent)
  if g.remaining("glow")>0: shine(p-Vector2(0,u),110,Color(1,1,1,g.remaining("glow")*2))
 
 # Hand-trimmed regions and ground anchors in the irregular 1254 px atlas.
@@ -4380,6 +4467,9 @@ var bag_look:Array=[]
 func fitting(id:int)->void:
  var factor:float=bag_scale()
  var anchor:Vector2=BAG_FOOT
+ if id==0 and game.playing_beta():
+  draw_mfu(anchor,626.0*factor,0,Color.WHITE,MfuPose.FRONT,0.0)
+  return
  if id==0 and fitting_front.visible:
   if display_arm()!=0:
    var unit:float=626.*factor/1790.*appearance()[13]/175.
@@ -5970,7 +6060,10 @@ func draw_creator()->void:
   shine(Vector2.ZERO,224,Color("030303ec"))
   canvas.draw_set_transform(Vector2.ZERO)
  if preview_side<0: foot.x=700-foot.x
- if not front.visible: cayn_pose(foot,h,preview_side,Vector2.ZERO,Color.WHITE)
+ if Game.beta_model(g.draft):
+  var pose: MfuPose = MfuPose.FRONT if preview_side==0 else MfuPose.IDLE
+  draw_mfu(foot,h*height_factor,preview_side,Color.WHITE,MfuPose.TROT if preview_step>=0 else pose,preview_cycle)
+ elif not front.visible: cayn_pose(foot,h,preview_side,Vector2.ZERO,Color.WHITE)
  g.female=prior
  creator_view=false
  previewing=false
@@ -6174,6 +6267,8 @@ func draw_creator()->void:
    middle(tr(caption),Vector2(center_tile.x,rect.end.y-10),15 if g.page==2 else 16,ice if sel else WHITE)
  reveal_tab()
  ui_tile(Game.RANDOM_BUTTON,false,Game.RANDOM_BUTTON.has_point(m))
+ ui_tile(Game.BETA_BUTTON,false,Game.BETA_BUTTON.has_point(m))
+ middle(tr("BETA"),Game.BETA_BUTTON.get_center()+Vector2(0,8),17,WHITE)
  ui_tile(Game.UNDO_BUTTON,false,not g.previous_looks.is_empty() and Game.UNDO_BUTTON.has_point(m))
  var locked:bool=g.page==7 and not g.arm_ready()
  if not locked: ui_tile(Game.NEXT_BUTTON,true,Game.NEXT_BUTTON.has_point(m))
