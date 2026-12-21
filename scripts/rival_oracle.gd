@@ -30,6 +30,8 @@ static func gesture(move:int,frame:float)->Vector4:
 var sleeve:Layer.Part
 var forearm:Layer.Part
 var palm:Layer.Part
+var fingers:Array[Layer.Part]=[]
+const SPREAD:=Vector4(1.,.34,-.42,-.96)
 var lining:int
 var rest_indices:PackedInt32Array
 var spell_indices:PackedInt32Array
@@ -43,33 +45,55 @@ static func piece(mesh:Layer,pixels:Array)->Layer.Part:
  return mesh.part(row)
 
 func _init(mesh:Layer)->void:
- rest_indices=mesh.indices.duplicate()
  # Prolongar los pliegues de la propia túnica detrás de los dedos.
  lining=mesh.points.size()
- var cloth:Layer.Part=piece(mesh,[0,0, 56,203,62,191,73,190,89,205,107,222,107,257,96,270,79,266,71,258,76,223])
+ var cloth:Layer.Part=piece(mesh,[0,0, 55,205,61,191,74,190,88,203,102,211,109,225,
+  109,256,105,268,97,273,79,269,64,256,66,247,72,232,63,218])
  for i:int in range(cloth.start,cloth.end):
   mesh.points[i]+=Vector2(43,-54)*mesh.size/mesh.cell.size
- var trim:Layer.Part=piece(mesh,[146,207, 146,207,151,207,157,212,157,221,145,221])
- var edge:Vector2=mesh.local(Vector2(148,169)*100./mesh.cell.size)
+ var trim:Layer.Part=piece(mesh,[149,206, 145,206,151,205,158,209,161,214,158,222,144,222,145,213])
+ var edge:Vector2=mesh.local(Vector2(150,165)*100./mesh.cell.size)
  for i:int in range(trim.start,trim.end):
-  mesh.points[i]=edge+(mesh.points[i]-trim.pivot)*Vector2(1.,2.)
+  mesh.points[i]=edge+(mesh.points[i]-trim.pivot)*Vector2(1.03,2.58)
  sleeve=piece(mesh,[106,109, 83,145,86,123,93,108,101,98,111,96,120,101,123,111,
   117,124,122,139,122,146,115,153,104,155,98,163,96,156,87,162,89,148])
  forearm=piece(mesh,[111,148, 101,154,103,148,109,141,114,139,119,141,124,150,
   132,157,135,163,130,171,124,169,116,163])
+ # La palma relajada y la abierta comparten el contorno exterior.
+ # Durante el conjuro cada uña gira desde su propio nudillo.
+ var wrist:int=mesh.indices.size()
  palm=piece(mesh,[128,164, 121,165,124,159,130,155,141,165,151,171,159,181,
   159,191,156,199,156,184,146,177,152,187,152,198,149,207,141,213,145,204,
   145,190,139,180,143,191,141,202,134,210,128,212,123,209,129,208,136,201,
   136,186,133,179,131,192,126,200,121,203,117,201,115,196,121,199,127,193,127,179])
+ rest_indices=mesh.indices
+ mesh.indices=rest_indices.slice(0,wrist)
+ var knuckles:Layer.Part=piece(mesh,[128,164,121,165,124,159,130,155,141,165,145,167.4,
+  142,174.8,137,176.1,127,179,124,173])
+ palm.end=knuckles.end
+ fingers.append(piece(mesh,[129,176,124.4,173.7,128,171.3,132,174.1,133,179,131,192,
+  126,200,121,203,117,201,115,196,121,199,127,193,127,179]))
+ fingers.append(piece(mesh,[134,175,129,174,132,170,136.7,171.4,139,180,143,191,
+  141,202,134,210,128,212,123,209,129,208,136,201,136,186,133,179]))
+ fingers.append(piece(mesh,[139,173,134,171,137,168,141,169,146,177,152,187,152,198,
+  149,207,141,213,145,204,145,190,139,180]))
+ fingers.append(piece(mesh,[144,171,139,170,141,165,151,171,159,181,159,191,156,199,156,184,146,177]))
  spell_indices=mesh.indices
  mesh.posed.resize(mesh.points.size())
 
-func pose(mesh:Layer,skin:PackedVector2Array,angles:Vector4)->void:
+func pose(mesh:Layer,skin:PackedVector2Array,angles:Vector4,carry:Vector3)->void:
  mesh.indices=rest_indices if angles.is_zero_approx() else spell_indices
  var root:Vector2=mesh.anchor(skin,sleeve.pivot)
  var base:float=(mesh.anchor(skin,sleeve.pivot+Vector2(.065,0))-root).angle()
  for i:int in range(lining,sleeve.start):
   mesh.posed[i]=mesh.anchor(skin,mesh.points[i])
- mesh.pin(sleeve,root,base-deg_to_rad(angles.x))
- mesh.pin(forearm,sleeve.pose*forearm.pivot,base-deg_to_rad(angles.y))
- mesh.pin(palm,forearm.pose*palm.pivot,base-deg_to_rad(angles.z))
+ carry*=1.-smoothstep(0.,38.,maxf(absf(angles.x),absf(angles.y)))
+ mesh.pin(sleeve,root,base+carry.x-deg_to_rad(angles.x))
+ mesh.pin(forearm,sleeve.pose*forearm.pivot,base+carry.y-deg_to_rad(angles.y))
+ var tilt:float=base+carry.z-deg_to_rad(angles.z)
+ mesh.pin(palm,forearm.pose*palm.pivot,tilt)
+ var fan:float=.15*tanh((angles.x-.74*angles.z)/66.)
+ if fan<0.: fan*=.39
+ for i:int in range(fingers.size()):
+  var digit:Layer.Part=fingers[i]
+  mesh.pin(digit,palm.pose*digit.pivot,tilt+SPREAD[i]*fan)

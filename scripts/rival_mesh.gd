@@ -40,6 +40,17 @@ func pin(limb:Part,at:Vector2,turn:float)->void:
  limb.pose=Transform2D(turn,at-limb.pivot.rotated(turn))
  for i:int in range(limb.start,limb.end): posed[i]=limb.pose*points[i]
 
+# Escorzo de un asta al girar hacia el espectador. Su grosor se
+# conserva y ambas empuñaduras siguen el mismo eje proyectado.
+static func shaft_view(axis:Vector2,depth:float)->Transform2D:
+ var u:Vector2=axis.normalized()
+ return Transform2D(Vector2.RIGHT-u*(u.x*depth),Vector2.DOWN-u*(u.y*depth),Vector2.ZERO)
+
+func pin_shaft(limb:Part,at:Vector2,turn:float,view:Transform2D)->void:
+ limb.pose=Transform2D(turn,Vector2.ZERO)*view
+ limb.pose.origin=at-limb.pose*limb.pivot
+ for i:int in range(limb.start,limb.end): posed[i]=limb.pose*points[i]
+
 func local(p:Vector2)->Vector2:
  return origin+p*size*.01
 

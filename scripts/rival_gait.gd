@@ -1,5 +1,7 @@
 extends RefCounted
 
+const REST_STEP:float=.28
+
 # Un ciclo recorre dos pasos. Distancia en alturas del personaje, elevación
 # del tobillo, fracción de apoyo y reparto del paso entre ambas piernas.
 const STEP:Array[Vector4]=[
@@ -275,14 +277,21 @@ static func advance(e:Dictionary,id:int,walking:float,speed:float,height:float,d
  var drive:float=smoothstep(.01,.37,absf(stride_speed))
  var step:Vector4=stride(id,e.run)
  var support:float=step.z
+ var previous_motion:float=e.motion
  e.motion=move_toward(e.motion,drive,dt/(.087+.088*support if drive>e.motion else .095+.24*support))
  e.drive=move_toward(e.drive,signf(stride_speed)*drive,dt*6.8)
  var before:float=e.stride/TAU
  var after:float=before+walking/(height*step.x)
  e.stride=fposmod(after,1.)*TAU
  if id in GLIDE: return
- if e.motion==0. and absf(walking)<.00001:
-  # Volver a la fase con ambas suelas abiertas sólo con el dibujo en reposo.
+ var resting:bool=e.motion==0. and absf(walking)<.00001
+ if previous_motion>=REST_STEP and e.motion<REST_STEP:
+  # Una acción interrumpida puede seguir cargando el pie de la carrera.
+  # Su reloj de mezcla libera el apoyo cuando termina de absorber el golpe.
+  resting=resting or (e.get("clock",0.)<=0. and e.get("brace",0.)<=0. and e.get("stun",0.)<=0. and e.get("dazed",0.)<=0.)
+ if resting:
+  # Al terminar la frenada los dos pies ya vuelven a la guardia.
+  # Reiniciar la fase antes de que un nuevo paso herede las piernas cruzadas.
   e.stride=0.
  # Al acelerar cambia la longitud del paso. Conservar la planta en
  # coordenadas del mundo hasta despegar, incluso al frenar o retroceder.
@@ -291,7 +300,7 @@ static func advance(e:Dictionary,id:int,walking:float,speed:float,height:float,d
   var offset:float=.5 if i==0 else 0.
   var p:float=fposmod(before+offset,1.)
   var q:float=fposmod(after+offset,1.)
-  if e.motion<.001 or absf(q-p)>.5:
+  if resting or e.motion<.001 or absf(q-p)>.5:
    lock[i]=0.
   elif p<=previous.z and q<=support:
    lock[i]+=(previous.z*.5-p)*previous.x-walking/height-(support*.5-q)*step.x
@@ -304,7 +313,7 @@ static func advance(e:Dictionary,id:int,walking:float,speed:float,height:float,d
   marks[j].y+=dt
   if marks[j].y>=.36: marks.remove_at(j)
  if e.has("footfalls"): e.footfalls=marks
- if absf(walking)<.00001 or e.motion<.28: return
+ if absf(walking)<.00001 or e.motion<REST_STEP: return
  # En marcha atrás el pie toca el suelo por el extremo opuesto del arco.
  var edge:float=0. if walking>0. else support
  if floori((before-edge)*2.)==floori((after-edge)*2.): return

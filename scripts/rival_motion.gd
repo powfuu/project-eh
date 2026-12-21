@@ -7,6 +7,7 @@ const Scythe=preload("res://scripts/rival_scythe.gd")
 const Oracle=preload("res://scripts/rival_oracle.gd")
 const CryptMotion=preload("res://scripts/crypt_motion.gd")
 const Gesture=preload("res://scripts/rival_gesture.gd")
+const Footwork=preload("res://scripts/rival_footwork.gd")
 const Move=Tactics.Move
 const FRAMES:=48
 # Los fotogramas 23 y 32 son los dos bordes de la ventana activa.
@@ -178,6 +179,7 @@ var body:=Vector4.ZERO
 var detail:=Vector4.ZERO
 var gait:=0.
 var foot_lock:=Vector2.ZERO
+var footwork:Footwork
 var weight:=0.
 var landing:=0.
 var fall:=0.
@@ -187,6 +189,8 @@ var stroke:=Vector4.ZERO
 # Canales propios de la criatura. Se conservan junto con el gesto al
 # interrumpir el ataque o congelar la pose de derrota.
 var articulation:=Vector4.ZERO
+# Giro del codo, orientación de la palma y apoyo sobre el arma.
+var balance:Vector3=Vector3.ZERO
 var passage:=1.
 var intensity:=0.
 var float_height:=0.
@@ -365,6 +369,23 @@ func bake(id:int,action:State,move:int)->Clip:
     d.y=.038*load_up*(1.-swing)-.112*sin(PI*smoothstep(17.,37.,i))+.039*sin(PI*reset)
     d.z=.031*load_up*(1.-settle)
     d.w=.066*sin(PI*smoothstep(10.,CONTACT-1.,i))
+    # La pisada del temblor coincide con la onda. En el aplastamiento
+    # el pie frena antes y el peso del arma sigue por encima del hombro.
+    if move==Move.QUAKE:
+     d.w=.128*sin(PI*smoothstep(5.,CONTACT,i))
+     b.w-=.033*push
+     b.y+=.037*sin(PI*smoothstep(18.,36.,i))
+    elif move==Move.CRUSH:
+     d.w=.074*sin(PI*smoothstep(7.,19.,i))
+     b+=Vector4(-.067,-.033,-.074,.018)*push
+    elif move==Move.REAP:
+     # La torsión nace en la cadera. La cara sigue al objetivo y
+     # el manto cruza el eje después de haber pasado la mano.
+     b.w-=.041*sin(PI*smoothstep(2.,18.,i))
+     d.y+=.083*sin(TAU*smoothstep(11.,39.,i))
+     d.x+=.057*coil
+    elif move==Move.BOLT:
+     b+=Vector4(-.061,.014,-.082,-.03)*sin(PI*smoothstep(CONTACT,33.,i))
     # El antebrazo y la capa terminan de oscilar después de recoger el pie.
     var recoil:float=sin(TAU*reset)*(1.-reset)
     var heavy:float=1.35 if Tactics.charged(move) or move==Move.SLAM else .85
@@ -431,6 +452,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
  passage=1.
  stroke=Vector4.ZERO
  articulation=Vector4.ZERO
+ balance=Vector3.ZERO
  intensity=0.
  shock=0.
  gait=e.stride
@@ -439,6 +461,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
  seconds=time+fposmod(e.get("base",0.)*.379,1.73)
  effort=Vector4.ZERO
  foot_lock=e.get("foot_lock",Vector2.ZERO)
+ footwork=null
  run=e.get("run",0.)
  wing=0.
  wing_lag=0.
@@ -528,6 +551,14 @@ func solve(e:Dictionary,id:int,time:float)->void:
   # El alzado se lee antes del aviso. La descarga dura una fracción
   # corta de la preparación incluso en los golpes de mayor peso.
   var arc:Vector4=ARC[move]
+  if id<CryptMotion.Atlas.FIRST and id not in [3,Tactics.WOLF,5,7]:
+   # La siega parte de atrás. El barrido va a media altura y la
+   # embestida conserva la punta baja mientras gana terreno.
+   match move:
+    Move.SWEEP: arc.x=.56
+    Move.RUSH: arc.x=.45
+    Move.QUAKE: arc.x=.52 if id==10 else (.69 if id!=Oracle.ID else arc.x)
+    Move.CRUSH: arc.x=.86
   # Los filos largos necesitan espacio para recorrer el arco sin saltar.
   var sweep:float=10. if id>=24 or id in [1,3,9,10,11,12,14,15,16,17,18,21] else 6.6
   var span:float=clampf(CONTACT*.208/maxf(.001,e.wind),sweep,10.5)
@@ -550,6 +581,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
   effort.w=(windup*(1.-swing)-.86*follow)
   if id>=CryptMotion.Atlas.FIRST:
    articulation=CryptMotion.gesture(id,move,frame)
+   balance=CryptMotion.balance(id,move,frame)
   elif id==3 or id==Tactics.WOLF:
    articulation=scratch(id,move,frame)
   elif id==5:
@@ -573,6 +605,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
    detail.w*=.14
   elif id!=Oracle.ID:
    articulation=Gesture.attack(id,move,frame)
+   if id in [0,1,2,6,11,17,19,20,22,23]: balance=Gesture.off_hand(id,move,frame)
   # El reloj del golpe determina el recorrido, incluso durante el hitstop.
   # La mano arranca antes del cambio de dibujo y llega a tiempo al contacto.
   var withdraw:float=28. if cast else 32.
@@ -702,10 +735,13 @@ class Flow:
  var start_stroke:=Vector4.ZERO
  var articulation:=Vector4.ZERO
  var start_articulation:=Vector4.ZERO
+ var balance:Vector3=Vector3.ZERO
+ var start_balance:Vector3=Vector3.ZERO
  var start_intensity:=0.
  var intensity:=0.
  var gait:=0.
  var foot_lock:=Vector2.ZERO
+ var footwork:Footwork
  var altitude:=0.
  var core:=Vector4.ZERO
  var cloth:=Vector4.ZERO
@@ -728,7 +764,10 @@ class Flow:
  var arm_time:=.18
  var age:=1.
  var heading:=1.
- var free_turn:bool=false
+ var fold:float=0.
+ var turn_span:float=.24
+ var turn_rate:float=0.
+ var coil_frame:float=-1.
  var momentum:=0.
  var run:=0.
  var wing:=0.
@@ -742,7 +781,7 @@ var tuck:float=0.
 
 # Al invertir el rumbo se recoge el brazo, se carga la rodilla de apoyo
 # y se abre el paso hacia el otro lado. El giro se puede deshacer a medias.
-func turn_pose(heading:float,free_turn:bool=true)->void:
+func turn_pose(heading:float,fold:float=1.)->void:
  var extent:float=absf(heading)
  pivot=1.-smoothstep(0.,1.,extent)
  tuck=0.
@@ -750,8 +789,11 @@ func turn_pose(heading:float,free_turn:bool=true)->void:
  if pivot<=0.: return
  # Durante el cruce del filo no se puede recoger el codo y extenderlo
  # a la vez. Aplazar la flexión hasta que se descargue el peso.
+ if fold>0.:
+  tuck=fold*(1.-lerpf(extent,Scythe.arc(extent),.44))
+  stroke*=1.-tuck
+  balance*=1.-tuck
  pivot*=1.-.86*smoothstep(.04,.68,stroke.y+.48*stroke.x)
- if free_turn: tuck=1.-Scythe.arc(extent)
  body+=Vector4(-.088,.042,-.13,-.033)*pivot
  detail+=Vector4(-.048,.062,-.018,.034)*pivot
 
@@ -788,6 +830,23 @@ func present(e:Dictionary,id:int,time:float)->void:
  var changed:bool=flow.state!=state
  var walking:bool=state in [State.WALK,State.IDLE]
  var hit:bool=state in [State.HIT,State.STUN,State.BREAK]
+ var to_contact:float=0.
+ if state==State.ATTACK and frame<CONTACT:
+  to_contact=e.wind*maxf(0.,1.-e.clock/Game.CLAW_START)
+ var turning:bool=absf(flow.heading)==1. and flow.heading!=e.side
+ var early_turn:bool=turning and to_contact>0. and to_contact+dt>.12
+ if changed:
+  flow.coil_frame=0. if state==State.ATTACK and flow.fold>0. and absf(flow.heading)<.999 else -1.
+ if early_turn and frame<9. and to_contact>.33: flow.coil_frame=frame
+ if flow.coil_frame>=0. and frame<CONTACT:
+  # Al salir de un giro ya hay impulso. Evitar que la muñeca haga
+  # toda la carga desde la cadera en los pocos cuadros que quedan.
+  # El aviso del cuerpo y el instante de contacto se conservan.
+  var charge:float=(.59 if id==Tactics.WOLF else .5)*(1.-smoothstep(5.,9.,flow.coil_frame))
+  var reach:float=1.-charge*smoothstep(flow.coil_frame,flow.coil_frame+4.,frame)*(1.-smoothstep(12.,CONTACT,frame))
+  stroke.x*=reach
+  articulation*=reach
+  balance*=reach
  var drive:float=e.get("drive",0.)
  flow.momentum=lerpf(flow.momentum,drive,1.-exp(-dt/(.042+.084*step.z)))
  # Usar la misma lectura que guía las decisiones del rival. Ante varios
@@ -813,6 +872,7 @@ func present(e:Dictionary,id:int,time:float)->void:
   detail+=Vector4(-.052*brake,-.092*brake*BODY[id].z,0.,0.)
  # Si el jugador cruza detrás tras el impacto, el combate adelanta el
  # reloj a la recogida. Enlazar el brazo desde la postura que alcanzó.
+ var releasing:bool=state==State.ATTACK and flow.frame<CONTACT and frame>=CONTACT and frame<RELEASE
  var turn_after_hit:bool=state==State.ATTACK and e.read.crossed and frame>=RELEASE
  var retract:bool=turn_after_hit and flow.state==State.ATTACK and flow.frame<RELEASE and frame-flow.frame>2.
  if retract or (changed and not (walking and flow.state in [State.WALK,State.IDLE])):
@@ -826,6 +886,7 @@ func present(e:Dictionary,id:int,time:float)->void:
   flow.fabric=flow.cloth
   flow.start_stroke=flow.stroke
   flow.start_articulation=flow.articulation
+  flow.start_balance=flow.balance
   # El impacto detiene el avance. La mano y el extremo del arma aún
   # recorren el arco pendiente, incluso al interrumpir una finta o un giro.
   flow.arm_time=flow.duration
@@ -852,6 +913,8 @@ func present(e:Dictionary,id:int,time:float)->void:
    articulation=flow.start_articulation.lerp(articulation,reach)
   if state!=State.ATTACK or flow.start_stroke!=Vector4.ZERO or flow.age==0.:
    stroke=flow.start_stroke.lerp(stroke,reach)
+  if state!=State.ATTACK or flow.start_balance!=Vector3.ZERO or flow.age==0.:
+   balance=flow.start_balance.lerp(balance,reach)
  if flow.age<flow.duration:
   var s:float=flow.age/flow.duration
   var phase:Vector4=phase_at(s)
@@ -908,6 +971,7 @@ func present(e:Dictionary,id:int,time:float)->void:
  flow.foot_lock=foot_lock
  flow.stroke=stroke
  flow.articulation=articulation
+ flow.balance=balance
  flow.intensity=intensity
  flow.vital=vital
  flow.effort=effort
@@ -915,22 +979,88 @@ func present(e:Dictionary,id:int,time:float)->void:
  flow.state=state
  flow.frame=frame
  flow.time=time
+ if id not in Gait.GLIDE:
+  if flow.footwork==null: flow.footwork=Footwork.new()
+  footwork=flow.footwork
+  footwork.time=time
+  var height:float=Game.ENEMY_HEIGHT[id/3]
+  footwork.position=e.get("x",0.)/height
+  footwork.side=e.side
+  footwork.goal=e.side
+  var rush:bool=state==State.ATTACK and e.move==Move.RUSH
+  footwork.walking=walking or rush or state==State.BAIT
+  footwork.pace=-1.
+  if rush or state==State.BAIT:
+   footwork.pace=e.motion if e.clock<Game.CLAW_START else 0.
+  footwork.striking=state==State.ATTACK and not rush
+  if footwork.striking:
+   var jump:bool=e.move in [Move.POUNCE,Move.DIVE] and id not in [20,22]
+   var travel:float=0. if jump else maxf(0.,e.lunge-e.plant)/height
+   var launch:float=.54 if Tactics.charged(e.move) else .4
+   var reach:=Vector2(.136 if e.move==Move.THRUST else .114,.066)
+   if e.move==Move.QUAKE: reach.y=.128
+   elif e.move==Move.CRUSH: reach.y=.074
+   if id==7: reach.x=.075
+   elif id==Oracle.ID and articulation!=Vector4.ZERO: reach=Vector2(.028,.012)
+   footwork.strike(e.clock,Game.CLAW_START,launch,travel,frame,reach)
+ if flow.heading==e.side:
+  facing=e.side
+  return
  # Guardar la base sin el giro para no aplicarlo dos veces al cambiar de estado.
  # Conservar el tipo de giro hasta terminarlo. Si el ataque acaba a
  # medio giro, la mano debe completar su arco de salida sin saltar
  # a la posición que usaría al cambiar de dirección en reposo.
- if absf(flow.heading)==1.: flow.free_turn=walking
- var turn:float=.225+.021*step.z
- if turn_after_hit:
-  turn=.30
- elif state==State.ATTACK and frame>=CONTACT and Tactics.ranged(e.move):
-  # El disparo ya tiene rumbo. La mirada se vuelve antes que el manto.
-  turn=.27
- elif state==State.ATTACK and not flow.free_turn and flow.heading*e.side<0.:
-  var remaining:float=e.wind*maxf(0.,1.-e.clock/Game.CLAW_START)
-  turn=minf(turn,maxf(.085,remaining*1.75))
- flow.heading=move_toward(flow.heading,e.side,2.*dt/turn)
- turn_pose(flow.heading,flow.free_turn)
+ if turning:
+  # El disparo ya lleva su propio rumbo. Para un golpe consumido,
+  # dejar primero que el puño recorra la distancia hasta el pecho.
+  var fired:bool=state==State.ATTACK and frame>=CONTACT and not releasing and Tactics.ranged(e.move)
+  flow.fold=1. if walking or state==State.RECOVER or turn_after_hit or fired else 0.
+  flow.turn_rate=0.
+  # Las zarpas se pliegan junto al pecho. Con un arma hay que
+  # compensar también la inercia de la hoja antes de volver a correr.
+  var inertia:float=.018 if id in [3,4,12,14,18,22] else .056
+  flow.turn_span=.225+.021*step.z+inertia*weight
+  if fired or turn_after_hit:
+   flow.turn_span=.49 if id in [1,7,9,10,11,16,17,19,20,23,37,41] else .43
+   if id==7 and fired: flow.turn_span=.59
+  elif early_turn:
+   # Con el filo ya en alto hace falta más tiempo para devolverlo
+   # a la guardia. Recoger sólo la parte del arco que quepa en el aviso.
+   var high:float=smoothstep(4.,11.,frame)
+   var span:float=.31+.135*high
+   if id in [7,9,16,17,19,23,37]: span+=.05+.122*high
+   if id==Tactics.WOLF or id==7: span+=.122
+   elif e.move==Move.RISE: span+=.073
+   elif id in [0,27,52]: span+=.064
+   var available:float=to_contact+dt
+   var share:float=.88 if id==0 else lerpf(.72,.88,high)
+   flow.turn_span=minf(available*share,span)
+   flow.fold=smoothstep(.12,span,available)
+ var turn:float=flow.turn_span
+ if state==State.ATTACK and flow.fold==0. and flow.heading*e.side<0.:
+  # El juego resuelve el cruce antes de soltar el golpe. Incluso si el
+  # blanco cambia de lado en el último paso, mirar hacia el lado que daña.
+  turn=minf(turn,maxf(.001,maxf(1.8*dt,to_contact*1.75)))
+ var rate:float=signf(e.side-flow.heading)*2./turn
+ var previous:float=flow.heading
+ # Si el jugador vuelve a cruzar a mitad del giro, agotar el impulso
+ # que llevaba el brazo antes de cambiar el sentido del recorrido.
+ if flow.fold>0. and flow.turn_rate!=0. and flow.turn_rate!=rate:
+  var next:float=move_toward(flow.turn_rate,rate,dt*34.*absf(rate))
+  flow.heading=clampf(flow.heading+.5*(flow.turn_rate+next)*dt,-1.,1.)
+  flow.turn_rate=next
+ else:
+  flow.heading=move_toward(flow.heading,e.side,2.*dt/turn)
+  flow.turn_rate=rate
+ # En un segundo cruce, reservar el recorrido de vuelta antes del
+ # contacto. La pausa de impacto no consume tiempo de esta trayectoria.
+ if dt>0. and flow.fold>0. and (to_contact>0. or releasing):
+  var required:float=(e.side-previous)/(to_contact+dt)
+  if (flow.heading-previous)*e.side<required*dt*e.side:
+   flow.heading=move_toward(previous,e.side,absf(required)*dt)
+   flow.turn_rate=required
+ turn_pose(flow.heading,flow.fold)
+ if footwork!=null: footwork.side=facing
 
 func arriving(e:Dictionary,id:int,time:float)->void:
  var flow:Flow=e.get("_flow")
@@ -963,8 +1093,10 @@ func last_pose(flow:Flow,id:int,t:float)->void:
  detail=flow.cloth+Vector4(-.074,.039,0.,0.)*recoil
  gait=flow.gait
  foot_lock=flow.foot_lock
+ footwork=flow.footwork
  stroke=flow.stroke
  articulation=flow.articulation
+ balance=flow.balance
  intensity=flow.intensity
  weight=flow.weight
  run=flow.run
@@ -974,4 +1106,4 @@ func last_pose(flow:Flow,id:int,t:float)->void:
  effort=flow.effort
  seconds=flow.seconds
  step=Gait.stride(id,run)
- turn_pose(flow.heading,flow.free_turn)
+ turn_pose(flow.heading,flow.fold)

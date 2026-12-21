@@ -18,6 +18,7 @@ var hour:Layer.Part
 var kind:int
 var legs:Array[Layer.Part]=[]
 var tendrils:Array[Layer.Part]=[]
+var spines:Array[Layer.Part]=[]
 
 func _init(id:int,mesh:Layer)->void:
  kind=id
@@ -41,7 +42,7 @@ func _init(id:int,mesh:Layer)->void:
   27:
    tail=mesh.part([23,71, 0,38,25,38,27,45,11,45,7,56,9,66,13,70,23,70,24,71,19,75,18,77,6,79,0,66])
   34:
-   lower=mesh.part([44,39, 0,96,0,67,13,59,28,51,43,37,48,37,38,60,28,74,14,90,3,96])
+   lower=mesh.part([44,39, 0,96,0,67,13,59,28,51,43,37,48,37,41.1,42.4,39,47.2,39,55.8,36.1,60.6,28,74,14,90,3,96])
    upper=mesh.part([48,34, 0,67,0,54,20,36,39,29,53,28,49,38,35,52,24,59,12,61,1,67])
    feelers=mesh.part([73,24, 32,0,79,0,79,28,75,29,70,21,60,17,37,13])
   40:
@@ -50,10 +51,22 @@ func _init(id:int,mesh:Layer)->void:
    lower=mesh.part([50,28, 1,34,3,22,32,20,52,26,49,32,39,39,21,36,26,33])
    upper=mesh.part([51,27, 16,7,33,7,50,21,55,26,46,29,25,24])
   45:
-   tail=mesh.part([39,50, 0,58,0,47,19,34,32,34,41,41,37,49,31,60,21,67,13,75,15,88,0,86])
+   tail=mesh.part([39,50, 0,58,0,47,19,34,32,34,39,40,35.5,45,32,54,27.4,61.2,20.1,66.7,13,75,15,88,0,86])
   46:
    plume=mesh.part([46,21, 0,51,0,34,17,21,28,16,43,17,51,20,41,48,29,50,31,45,15,55,21,43,5,49])
    lower=mesh.part([40,32, 0,54,10,38,47,24,42,38,28,49,25,56,17,62,7,89,0,92])
+  52:
+   # Los arranques de las púas quedan debajo de las placas del dorso.
+   spines.append(mesh.part([55,18, 44,9.5,49,7,55.6,12.6,58.7,18.7,54,20,50,13]))
+   spines.append(mesh.part([48.8,19, 30,14,36,9,44,10,49.5,14,51.4,19.6,46.6,21,42,14]))
+   spines.append(mesh.part([41.3,21.8, 21,23,25,18,34,15,40,16.3,44.5,20.7,38.6,25,34,22]))
+   spines.append(mesh.part([33.7,27.4, 14,31.5,21,25,31,23,36.6,26,32.7,31.2,25,29]))
+   spines.append(mesh.part([27.8,35.2, 8,40.2,14,33,23,31,29.8,33.4,27.3,38.4,20,37]))
+   spines.append(mesh.part([22.3,43.5, 2.8,52.4,7,46,15,40,24.5,40.9,21.6,47.3,14,46.5]))
+   spines.append(mesh.part([18,53.6, 0,66.1,1,59,10,51.6,20,49.9,18,56.9,10.3,56.8,5.9,60.2]))
+   spines.append(mesh.part([15.7,64.4, 0,75,0,70.2,6,64.1,17.4,60.2,16.5,66.9,9,67]))
+   spines.append(mesh.part([14,73.2, 0,82.6,0,77.5,7.3,71.4,16,69.6,14.9,75.8,9,75.3]))
+   spines.append(mesh.part([13.5,81, 0,91.7,0,85.6,5.3,80.9,15.3,78,14.7,83.5,8,83.5]))
 
 func sleeve(mesh:Layer)->void:
  # El asta del Prior descubre la cintura y el forro al separarse.
@@ -124,6 +137,12 @@ func pose(mesh:Layer,skin:PackedVector2Array,m:Motion,hand:Layer.Part)->void:
   var wave:float=.147*sin(m.seconds*3.7-.85*i)+.074*m.weight*cos(m.gait-.94*i)
   var spread:float=(i-1)*.16*m.stroke.x-.18*m.stroke.y+.09*m.effort.y
   mesh.pin(tip,mesh.anchor(skin,tip.pivot),wave+spread)
+ for i:int in range(spines.size()):
+  var spine:Layer.Part=spines[i]
+  var wave:float=.047*sin(3.1*m.seconds-.64*i)+.092*m.weight*cos(m.gait-.5*i)
+  var raise:float=(.14-.008*i)*m.stroke.x-(.086-.006*i)*m.stroke.y
+  var shock:float=.12*m.effort.y-.06*m.effort.x
+  mesh.pin(spine,mesh.anchor(skin,spine.pivot),wave+raise+shock)
  if feelers!=null:
   # La polilla abanica primero el ala anterior y recoge la inferior
   # un instante después. Las antenas flexionan al frenar la cabeza.

@@ -500,16 +500,27 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
  layer.follow(dynamics.skin)
  if stride!=null:
   var cycle:float=fposmod(m.gait/TAU,1.)
+  var gait:Vector4=m.step
+  var amount:float=m.weight
+  if m.footwork!=null:
+   if m.footwork.pace>=0.: amount=m.footwork.pace
+   m.footwork.begin(amount,gait)
+   # En plena carga el pie despega antes y vuelve más tarde. Recortar
+   # ambos extremos por igual mantiene el centro del apoyo en el mundo.
+   var airborne:float=.128*m.footwork.dash
+   cycle=fposmod(cycle-.5*airborne,1.)
+   gait.z-=airborne
   for i:int in range(2):
    var phase:float=fposmod(cycle+.5,1.) if i==0 else cycle
-   paths[i]=stride.foot_arc(phase,m.step.z,foot_path(phase,m.step.z))
+   paths[i]=stride.foot_arc(phase,gait.z,foot_path(phase,gait.z))
   # Mantener el talón de atrás fijo y dar el paso con la pierna libre.
   var advance:float=.018*m.stroke.x+.124*m.stroke.y+.032*m.stroke.z
   if stride.oracle!=null and not m.articulation.is_zero_approx(): advance*=.21
   sole.y+=advance*(.61 if stride.scythe!=null else 1.)
-  stride.update(posed,m.step,m.weight,m.run,m.foot_lock,sole,paths,m.detail.w,m.effort.x)
+  stride.update(posed,gait,amount,m.run,m.foot_lock,sole,paths,m.detail.w,m.effort.x,m.footwork)
+  if stride.striking_arm!=null: stride.crypt_arm(posed,dynamics.skin,m)
+  if stride.free_hand!=null: stride.counterweight(posed,dynamics.skin,m)
   if stride.striking_arm!=null:
-   stride.crypt_arm(posed,dynamics.skin,m)
    if stride.appendages!=null: stride.appendages.pose(stride,dynamics.skin,m,stride.gauntlet)
    return
   if stride.appendages!=null: stride.appendages.pose(stride,dynamics.skin,m,null)
@@ -536,17 +547,23 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
    var lag:float=cos(m.gait-1.09)
    var swing:float=m.weight*(1.-smoothstep(0.,.78,m.stroke.x+m.stroke.y))
    rake+=Vector4(3.+23.*lead,27.+13.*lead,21.+12.*lag,32.-24.*lead+9.*m.run)*swing*(1.+.17*m.run)
-  if m.tuck>0.: rake=rake.lerp(Motion.Gesture.TURN[stride.rival],m.tuck)
+  if m.tuck>0.:
+   # La guadaña aún se está desplegando al cerrar el conjuro.
+   # Apoyar el peso en la cadera antes de recoger el mango.
+   var hold:float=m.tuck
+   if stride.scythe!=null: hold*=m.tuck*(2.-m.tuck)
+   rake=rake.lerp(Motion.Gesture.TURN[stride.rival],hold)
   # El eje de un mango rígido se toma del esqueleto, nunca de un pliegue
   # del manto que pase por el mismo píxel que el codo.
-  stride.equipment(posed,m.gait,m.weight,m.run,m.detail.y,m.body.z,arm_stroke,rake,m.tuck)
-  if stride.axe!=null: stride.axe.pose(stride,posed,m.stroke,rake)
+  var garment:PackedVector2Array=dynamics.skin if stride.oracle!=null else posed
+  stride.equipment(garment,m.gait,m.weight,m.run,m.detail.y,m.body.z,arm_stroke,rake,m.tuck)
+  if stride.axe!=null: stride.axe.pose(stride,posed,m.stroke,rake,m.tuck)
   if stride.scythe!=null: stride.scythe.pose(stride,posed,rake)
-  if stride.weapons!=null: stride.weapons.pose(stride,posed,m.stroke,stride.upper_arm,rake)
+  if stride.weapons!=null: stride.weapons.pose(stride,posed,m.stroke,stride.upper_arm,rake,m.tuck)
   var wind:float=flow.travel if adjust and flow.cel in [Cel.LOAD,Cel.READY] else 0.
   stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind,arm_stroke,rake)
  elif wing!=null:
-  wing.update(posed,m)
+  wing.update(posed,dynamics.skin,m)
 
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)

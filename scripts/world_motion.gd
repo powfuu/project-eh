@@ -240,6 +240,7 @@ static func foreground(s:Node2D,view:int,opacity:float)->void:
  var snow:=view in [8,9,10,11]
  var sand:=view in [12,14,15]
  var col:=Color("ffa54c") if ash else Color("f4d893") if sand else Color("ecfaff") if snow else Color("ebc6ff") if view in [3,6,31] else Color("f56244") if view in [20,21,36] else Color("cbe682") if leaf else LIGHT
+ if view==0: col=Color("ffbbd3")
  var wind:float=s.breeze()
  for i:int in (46 if ash or leaf or snow else 23):
   var seed_value:=i*21.91

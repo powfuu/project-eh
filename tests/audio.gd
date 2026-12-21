@@ -54,6 +54,7 @@ func run()->void:
  game.profile.look[Game.INITIAL_WEAPON_INDEX]=Arm.BOW
  game.spawn()
  game.x=-13.
+ game.realm.update_window(game)
  game.side=1
  game.foes.clear()
  game.add_minion(7,0,-10.6)

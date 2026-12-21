@@ -182,7 +182,8 @@ func preview(s:Node2D,selected:int)->void:
  var fade:=smoothstep(0.,.2,t-preview_since)
  var view:=Atlas.view(selected,1)
  var tex:Texture2D=Art.VIEWS[view/2] if selected else s.REFUGE_PLATE
- var src:=tex.get_size()*Vector2(1.,.5 if selected else 1.)
+ if selected==1: tex=Art.Valley.VISTAS[1]
+ var src:=tex.get_size()*Vector2(1.,.5 if selected>1 else 1.)
  var width:=minf(src.x,src.y*1.95)
  var offset:=(src.x-width)*(.5+.32*sin(t*.17))
  var rect:=Rect2(1159,96,415,230)
@@ -361,7 +362,11 @@ func local(s:Node2D,r:Realm,mouse:Vector2)->void:
  var a:RefCounted=g.atlas
  var area:int=r.sector(g.x)
  var view:=Atlas.view(r.id,area)
- Art.panorama(s,view,300.+a.center_x+sin(s.clock*.18)*48.,93.,Color("a7a3b2"))
+ if r.id==1:
+  var tex:Texture2D=Art.Valley.VISTAS[area]
+  var width:float=740.*tex.get_size().aspect()
+  s.canvas.draw_texture_rect(tex,Rect2((1600.-width)*(.5+.32*sin(s.clock*.18)),93.,width,740.),false,Color("a7a3b2"))
+ else: Art.panorama(s,view,300.+a.center_x+sin(s.clock*.18)*48.,93.,Color("a7a3b2"))
  if view<24 and view!=19:
   Motion.flock(s,Vector2(fposmod(s.clock*92.+484.,1680.),245.+23.*sin(s.clock)),s.clock,13.,Color("16142abb"),6)
  for i:int in 53:

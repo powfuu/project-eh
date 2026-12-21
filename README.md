@@ -13,7 +13,7 @@ Abre project.godot con Godot 4.6 y ejecuta la escena Vigilia. Consulta la [guía
 - M abre y cierra el atlas. Tab cambia entre zona y mundo. Espacio vuelve a tu posición o región.
 - En el mundo, usa WASD o las flechas para elegir una región por dirección. Z/X cambia de hoguera, F filtra las regiones visitadas, R traza una ruta y E viaja fuera de combate.
 - En la zona, A/D salta entre lugares, W/S cambia el zoom, E marca un destino y R lo borra. También puedes arrastrar el plano, usar la rueda y marcar o borrar con clic izquierdo o derecho.
-- V cambia el clima.
+- Abre la rueda con V o desde Pausa → Clima. Previsualiza con el ratón, la rueda, las flechas o la palanca izquierda. Confirma con clic, E o A del mando. Esc, clic derecho o B cancelan. Natural recupera el clima de la zona y la hora.
 - En el patio de la izquierda, T cambia de rival, Y alterna sus tres variantes y E reinicia la práctica.
 - L fija el objetivo, Tab cambia de blanco y C desenfunda o guarda el arma del personaje creado.
 

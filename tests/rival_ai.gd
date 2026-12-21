@@ -23,6 +23,7 @@ func _init()->void:
     pursuit(id,facing)
     repertoire(id,facing)
     rear_turn(id,facing)
+   intercept(facing)
    adaptation(facing)
    bull(facing)
    roll_past_bull(facing)
@@ -361,6 +362,23 @@ func area_and_bait(facing:int)->void:
   game.update_enemy(foe,dt)
   assert(foe.side==-facing)
  assert(game.life<100 and warnings==1)
+
+func intercept(facing:int)->void:
+ reset(0,facing,3.2)
+ assert(Tactics.choose(0,foe,3.2,false)==-1)
+ game.pace=facing
+ game.update_enemy(foe,dt,-1.,game.x-facing*dt*4.)
+ assert(foe.step==1 and foe.move==Move.POUNCE)
+ # Anticipar la retirada desde el primer sello y fijarlo al iniciar el gesto.
+ reset(6,facing,3.)
+ for tick:int in range(ceili(.1/dt)):
+  foe.read.observe(3.*facing,0.,dt*3.*facing,dt)
+ Tactics.begin(foe,6,Move.SIGIL,game.x,1.3)
+ var mark:float=foe.mark
+ assert((mark-game.x)*facing>.15)
+ game.x-=facing
+ game.update_enemy(foe,dt)
+ assert(foe.mark==mark)
 
 func adaptation(facing:int)->void:
  # Dos saltos reales sobre el filo bajo, incluso si al decidir ya ha aterrizado.
