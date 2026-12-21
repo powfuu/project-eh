@@ -1,6 +1,9 @@
 shader_type canvas_item;
 
 varying vec4 paint_tint;
+varying flat float landscape_pass;
+uniform float land_scroll;
+uniform float land_edge;
 varying flat float floor_shadow;
 uniform vec4 shadow_color : source_color = vec4(0.070588,0.058824,0.12549,1.0);
 uniform float floor_scroll;
@@ -42,6 +45,8 @@ varying vec2 impact_point;
 void vertex() {
  impact_pass=vec2(-1.,0.);
  impact_point=VERTEX;
+ landscape_pass=float(UV.y < -0.75)+float(UV.y < -2.75)+float(UV.y < -4.75);
+ UV.y+=landscape_pass*2.0;
  if (UV.x>=9.9) {
   impact_pass=floor((UV-vec2(9.9,-.1))*.5);
   UV-=vec2(10.,0.)+impact_pass*2.;
@@ -277,7 +282,26 @@ float masonry_detail(vec3 center, vec3 adjacent) {
 void fragment() {
  vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
  // Lower the black point of the masonry without dimming the windows.
- if (impact_pass.x>=0.) {
+ if (landscape_pass>0.5) {
+  // Moving light follows the distant terrain. Keep architectural edges still.
+  vec2 p=impact_point+vec2(land_scroll,0.);
+  float shaft=p.x+0.38*p.y;
+  float veil=texture(air_noise,vec2(shaft*0.00094-weather_time*0.014,0.42+weather_time*0.009)).r;
+  float sun=smoothstep(0.52,0.57,veil)+0.4*smoothstep(0.68,0.70,veil);
+  if (landscape_pass>1.5) {
+   float border=impact_point.x-land_edge+0.29*(impact_point.y-350.)+145.*(veil-.5);
+   COLOR.a*=smoothstep(-345.,345.,landscape_pass>2.5 ? -border : border);
+  }
+  vec3 base=COLOR.rgb;
+  float luma=dot(base,vec3(0.299,0.587,0.114));
+  vec3 hue=mix(vec3(1.,0.83,0.55),vec3(0.47,0.66,1.),twilight);
+  float planes=0.84+0.10*smoothstep(0.21,0.25,luma)+0.10*smoothstep(0.52,0.56,luma);
+  vec3 ink=mix(vec3(luma),base,0.79)*planes;
+  vec2 d=TEXTURE_PIXEL_SIZE*0.85;
+  vec3 around=texture(TEXTURE,UV+d).rgb+texture(TEXTURE,UV-d).rgb;
+  vec3 edge=clamp(base*2.-around*paint_tint.rgb,vec3(-0.15),vec3(0.15));
+  COLOR.rgb=ink+0.24*edge+hue*sun*(0.025+0.11*luma);
+ } else if (impact_pass.x>=0.) {
   COLOR=impact_pixel(UV,impact_point,paint_tint,impact_pass.x,impact_pass.y*.173);
  } else if (air_pass > 0.5) {
   COLOR = atmosphere(UV*vec2(1600.0,900.0));

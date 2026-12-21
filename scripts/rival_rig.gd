@@ -5,6 +5,8 @@ const Cel=Motion.Cel
 const Stride=preload("res://scripts/rival_stride.gd")
 const Flight=preload("res://scripts/rival_flight.gd")
 const MeshLayer=preload("res://scripts/rival_mesh.gd")
+const Dynamics=preload("res://scripts/rival_dynamics.gd")
+var dynamics:Dynamics
 var stride:Stride
 var paths:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
 var wing:Flight
@@ -82,7 +84,7 @@ static func knee(hip:Vector2,ankle:Vector2)->Vector2:
 func _init(id:int,cel:int,tex:Texture2D,src:Rect2,pivot:Vector2,ref_height:float,sheet:int,index:int,mask:BitMap,limb:=Rect2())->void:
  source=tex
  flying=id in Motion.Gait.GLIDE
- long_robe=id in [6,7,8,20]
+ long_robe=id in [6,7,8,20,26,29,30,32,33,34,35,37,38,39,41,46,47,49,51,53]
  # Las celdas que se recortan en dos rectángulos deben compartir exactamente
  # la misma transformación en la costura, incluso en la desintegración.
  split=index<0 and ((sheet<0 and cel in [Cel.LOW,Cel.RECOIL]) or (sheet==0 and cel==Cel.LOW))
@@ -137,6 +139,8 @@ func _init(id:int,cel:int,tex:Texture2D,src:Rect2,pivot:Vector2,ref_height:float
   stride=Stride.new(id,src,pivot,height,tex,COLS,ROWS,limb,mask)
  elif cel==Cel.REST and flying:
   wing=Flight.new(id,src,pivot,height,tex,COLS,ROWS)
+ if stride!=null or wing!=null:
+  dynamics=Dynamics.new(id,stride if stride!=null else wing,points)
 
 # Integral de área sobre el contorno. Los lados comunes de dos celdas
 # ocupadas se cancelan. Sólo se guardan las aristas con cobertura distinta.
@@ -180,6 +184,9 @@ func support_pose(m:Motion,face:Vector2)->Transform2D:
  slope+=m.stroke.dot(Vector4(-.063,.16,.022,.076))
  limit+=.28*action
  var angle:float=limit*tanh(slope/limit)
+ # Los depredadores van encorvados. Antes de invertir el apoyo se
+ # enderezan sobre la cadera para que el hocico pase cerca del centro.
+ angle-=clampf(upper.x-.174,0.,.26)*m.tuck*(.48 if flying else .85)
  if stride!=null and stride.rival==Motion.Tactics.WOLF:
   angle+=.061*m.weight*sin(2.*m.gait-.59)
  var axis:float=feet.y if angle>0. else feet.x
@@ -194,7 +201,17 @@ func support_pose(m:Motion,face:Vector2)->Transform2D:
   x+=m.stroke.dot(Vector4(-.019,.063,.021,0.))
   bounce+=axis*sin(angle)+.71*m.body.y*action+.032*m.stroke.y+.025*m.stroke.w
   if stride.rival==13: bounce-=.056*m.stroke.y
-  bounce+=.066*m.intensity
+  # Ante una rotura de guardia el cuerpo baja sólo hasta que la
+  # mano o el manto toca el suelo. El peso restante flexiona el cuello.
+  var sink:float=.066
+  match stride.rival:
+   4: sink=-.03
+   8,20: sink=.003
+   14,17,22: sink=.033
+  bounce+=sink*m.intensity
+  if stride.striking_arm!=null:
+   # Con grebas cortas el peso queda entre las rodillas al descargar.
+   bounce=axis*sin(angle)+.074*tanh((bounce-axis*sin(angle))/.074)
   if long_robe:
    # La túnica roza el suelo y oculta los apoyos. Pivotar sobre el dobladillo.
    angle*=1.-.43*action
@@ -235,8 +252,9 @@ func constrain_skin(base:Transform2D,prop_pose:Transform2D)->void:
  var correction:=Transform2D(prop.x-base.x.lerp(prop_pose.x,amount),
   prop.y-base.y.lerp(prop_pose.y,amount),Vector2.ZERO)
  correction.origin=-correction.basis_xform(Vector2(upper.z,upper.w))
+ var excess:float=1.-amount
  for i:int in range(points.size()):
-  posed[i]=base*points[i]+residual[i]*amount
+  posed[i]-=residual[i]*excess
   if rigid[i]>0.: posed[i]+=(correction*points[i])*rigid[i]
  # Los detalles externos, como el ojo del draco, siguen la misma cara.
  var head:=Vector2(upper.x,upper.y)
@@ -475,6 +493,11 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   posed[i]=at
  constrain_skin(base,prop_pose)
  if m.weight>.0001: articulate_stride(m)
+ if dynamics==null: return
+ var layer:MeshLayer=stride if stride!=null else wing
+ dynamics.pose(layer,posed,m)
+ head_pose=dynamics.head*head_pose
+ layer.follow(dynamics.skin)
  if stride!=null:
   var cycle:float=fposmod(m.gait/TAU,1.)
   for i:int in range(2):
@@ -484,23 +507,46 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   var advance:float=.018*m.stroke.x+.124*m.stroke.y+.032*m.stroke.z
   if stride.oracle!=null and not m.articulation.is_zero_approx(): advance*=.21
   sole.y+=advance*(.61 if stride.scythe!=null else 1.)
-  stride.update(posed,m.step,m.weight,m.run,m.foot_lock,sole,paths,m.detail.w)
-  var rake:Vector4=m.articulation if stride.rival==3 or stride.rival==Motion.Tactics.WOLF or stride.oracle!=null else Vector4.ZERO
-  var arm_stroke:Vector4=m.stroke if rake==Vector4.ZERO else Vector4.ZERO
+  stride.update(posed,m.step,m.weight,m.run,m.foot_lock,sole,paths,m.detail.w,m.effort.x)
+  if stride.striking_arm!=null:
+   stride.crypt_arm(posed,dynamics.skin,m)
+   if stride.appendages!=null: stride.appendages.pose(stride,dynamics.skin,m,stride.gauntlet)
+   return
+  if stride.appendages!=null: stride.appendages.pose(stride,dynamics.skin,m,null)
+  var rake:Vector4=m.articulation
+  var arm_stroke:Vector4=m.stroke
+  if stride.rival==3 or stride.rival==Motion.Tactics.WOLF or stride.oracle!=null:
+   if rake!=Vector4.ZERO: arm_stroke=Vector4.ZERO
+   if stride.oracle==null:
+    # Antes de tensar la zarpa, la palma acompaña el aliento un
+    # instante después del hombro. Las uñas se pliegan al inspirar.
+    var grasp:float=1.-smoothstep(.0,.32,m.stroke.x+m.stroke.y)
+    rake+=Vector4(1.7*m.vital.x,2.4*m.vital.y,3.8*m.vital.y,-2.1*m.vital.x)*grasp
+  elif stride.scythe!=null:
+   var lead:float=m.weight*cos(m.gait-.61)
+   var trail:float=m.weight*cos(m.gait-1.18)
+   var poise:=Vector4(6.*lead,10.*trail+2.4*m.vital.x,4.+4.8*trail+2.6*m.vital.y,0.)
+   rake+=poise*(1.-smoothstep(.0,.47,m.stroke.x+m.stroke.y))
+  else:
+   var carry:Vector4=Motion.Gesture.carry(stride.rival,m.gait,m.weight,m.run,m.vital,m.effort,m.pivot)
+   rake+=carry*(1.-smoothstep(.0,.85,m.stroke.x+m.stroke.y))
   if stride.rival==Motion.Tactics.WOLF and m.weight>0.:
    # Cada hombro acompaña a la pata contraria. La muñeca llega la última.
    var lead:float=cos(m.gait-.54)
    var lag:float=cos(m.gait-1.09)
    var swing:float=m.weight*(1.-smoothstep(0.,.78,m.stroke.x+m.stroke.y))
    rake+=Vector4(3.+23.*lead,27.+13.*lead,21.+12.*lag,32.-24.*lead+9.*m.run)*swing*(1.+.17*m.run)
-  stride.equipment(posed,m.gait,m.weight,m.run,m.detail.y,m.body.z,arm_stroke,rake)
-  if stride.axe!=null: stride.axe.pose(stride,posed,m.stroke)
-  if stride.scythe!=null: stride.scythe.pose(stride,posed,m.articulation)
-  if stride.weapons!=null: stride.weapons.pose(stride,posed,m.stroke,stride.upper_arm)
+  if m.tuck>0.: rake=rake.lerp(Motion.Gesture.TURN[stride.rival],m.tuck)
+  # El eje de un mango rígido se toma del esqueleto, nunca de un pliegue
+  # del manto que pase por el mismo píxel que el codo.
+  stride.equipment(posed,m.gait,m.weight,m.run,m.detail.y,m.body.z,arm_stroke,rake,m.tuck)
+  if stride.axe!=null: stride.axe.pose(stride,posed,m.stroke,rake)
+  if stride.scythe!=null: stride.scythe.pose(stride,posed,rake)
+  if stride.weapons!=null: stride.weapons.pose(stride,posed,m.stroke,stride.upper_arm,rake)
   var wind:float=flow.travel if adjust and flow.cel in [Cel.LOAD,Cel.READY] else 0.
   stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind,arm_stroke,rake)
  elif wing!=null:
-  wing.update(posed,m.wing,m.wing_lag,m.weight,m.stroke,m.articulation)
+  wing.update(posed,m)
 
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)

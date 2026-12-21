@@ -8,7 +8,7 @@ var uv:=PackedVector2Array()
 var floor_uv:=PackedVector2Array()
 var colors:=PackedColorArray()
 var indices:=PackedInt32Array()
-var bindings:=PackedVector3Array()
+var bindings:PackedVector4Array=PackedVector4Array()
 var origin:Vector2
 var size:Vector2
 var cell:Rect2
@@ -91,21 +91,26 @@ func cut_body(hem:PackedVector2Array,region:Rect2)->void:
    for piece:PackedVector2Array in pieces: polygon(piece)
    while bindings.size()<points.size()-clipped_start:
     var p:Vector2=(points[clipped_start+bindings.size()]-origin)/size*Vector2(cols,rows)-Vector2(i,j)
-    bindings.append(Vector3(j*(cols+1)+i,p.x,p.y))
+    var k:int=j*(cols+1)+i
+    var side:int=k+(1 if p.x>=p.y else cols+1)
+    bindings.append(Vector4(k,side,absf(p.x-p.y),minf(p.x,p.y)))
  posed=points.duplicate()
 
 func follow(skin:PackedVector2Array)->void:
- var columns:int=grid_size.x
+ var diagonal:int=grid_size.x+2
  for i:int in range(skin.size()): posed[body_start+i]=skin[i]
  for i:int in range(bindings.size()):
-  var link:Vector3=bindings[i]
+  var link:Vector4=bindings[i]
   var k:int=int(link.x)
-  var p:Vector2=skin[k]+(skin[k+columns+2]-skin[k])*minf(link.y,link.z)
-  p+=(skin[k+1]-skin[k])*maxf(0.,link.y-link.z)+(skin[k+columns+1]-skin[k])*maxf(0.,link.z-link.y)
-  posed[clipped_start+i]=p
+  var p:Vector2=skin[k]
+  posed[clipped_start+i]=p+(skin[int(link.y)]-p)*link.z+(skin[k+diagonal]-p)*link.w
 
 func anchor(skin:PackedVector2Array,point:Vector2)->Vector2:
  var columns:int=grid_size.x
  var f:Vector2=((point-origin)/size*Vector2(grid_size)).clamp(Vector2.ZERO,Vector2(grid_size)-.001*Vector2.ONE)
  var k:int=int(f.x)+int(f.y)*(columns+1)
- return skin[k].lerp(skin[k+1],fmod(f.x,1.)).lerp(skin[k+columns+1].lerp(skin[k+columns+2],fmod(f.x,1.)),fmod(f.y,1.))
+ # El pivote debe seguir el mismo triángulo que su píxel del dibujo.
+ var d:Vector2=f-f.floor()
+ var side:int=k+(1 if d.x>=d.y else columns+1)
+ var p:Vector2=skin[k]
+ return p+(skin[side]-p)*absf(d.x-d.y)+(skin[k+columns+2]-p)*minf(d.x,d.y)

@@ -19,14 +19,78 @@ func check_routes()->void:
    if A.seal(id,dest)==0: queue.append(dest)
  assert(visited.size()==A.LAST+1)
 
+func check_directions()->void:
+ var r:=R.new()
+ for start:int in A.FIRST_INN:
+  var queue:Array[int]=[start]
+  var seen:Dictionary={start:true}
+  while queue:
+   var current:int=queue.pop_front()
+   for direction:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+    var next:=r.neighbor(current,direction)
+    if next in seen: continue
+    assert(direction.dot(r.map_pos(next)-r.map_pos(current))>0)
+    seen[next]=true
+    queue.append(next)
+  assert(seen.size()==A.FIRST_INN,"Regiones inaccesibles desde %d"%start)
+
+func check_fire_discovery()->void:
+ var cfg:ConfigFile=ConfigFile.new()
+ var realm:R=R.new()
+ assert(realm.stones.size()==109 and realm.stones.has("10/0"))
+ realm.read(cfg)
+ assert(realm.destinations().size()==109)
+ cfg.set_value("vigilia","hero",0)
+ realm.read(cfg)
+ assert(realm.destinations().size()==109)
+ assert(realm.home=="0/0" and realm.visited=={0:true} and realm.cleared.is_empty())
+ cfg.set_value("vigilia","realm",{"stones":{"0/0":true,"1/1":true},"home":"1/1"})
+ realm.read(cfg)
+ assert(realm.destinations().size()==109 and realm.home=="1/1")
+
 func key(g:G,button:Key)->void:
  var event:=InputEventKey.new()
  event.keycode=button
  event.pressed=true
  g._input(event)
 
+func pad(g:G,button:JoyButton)->void:
+ var event:=InputEventJoypadButton.new()
+ event.button_index=button
+ event.pressed=true
+ g._input(event)
+
+func check_refuge_map(g:G)->void:
+ var r:=g.realm
+ key(g,KEY_M)
+ pad(g,JOY_BUTTON_DPAD_RIGHT)
+ assert(g.using_pad and r.point_x in r.local_sites(g))
+ pad(g,JOY_BUTTON_A)
+ assert(g.atlas.pins["refugio"]==r.point_x)
+ pad(g,JOY_BUTTON_X)
+ assert(not g.atlas.pins.has("refugio"))
+ pad(g,JOY_BUTTON_Y)
+ pad(g,JOY_BUTTON_DPAD_UP)
+ assert(r.global_view and r.selected==1)
+ pad(g,JOY_BUTTON_LEFT_SHOULDER)
+ assert(r.waypoint==2)
+ pad(g,JOY_BUTTON_RIGHT_SHOULDER)
+ assert(r.waypoint==0)
+ var event:=InputEventMouseButton.new()
+ event.pressed=true
+ event.button_index=MOUSE_BUTTON_LEFT
+ event.position=r.map_pos(10)+g.atlas_offset()
+ g._input(event)
+ assert(r.selected==10 and r.mouse_active)
+ key(g,KEY_SPACE)
+ assert(r.selected==0 and not r.mouse_active)
+ key(g,KEY_ESCAPE)
+ assert(g.panel.is_empty())
+
 func run()->void:
  check_routes()
+ check_directions()
+ check_fire_discovery()
  var g:G=load("res://scenes/Vigilia.tscn").instantiate()
  root.add_child(g)
  g.test_mode=true
@@ -35,45 +99,76 @@ func run()->void:
  var r:=g.realm
  r.build(0)
  g.spawn()
+ check_refuge_map(g)
  g.souls=100
  g.interact()
- assert(g.tile==1 and g.x==1.5)
- g.x=8.
+ assert(g.tile==1 and g.x==r.origin+1.5)
+ g.x=r.origin+8.
  g.interact()
  assert(r.home=="1/0" and g.panel=="camp")
  g.choose(0)
  g.choose(3)
  assert(not g.seated)
- g.x=11.
+ g.x=r.origin+11.
  g.hurt(999)
  g._physics_process(.02)
- assert(g.x==8. and g.life==g.max_life and g.souls==75)
- g.x=11.
+ assert(g.x==r.origin+8. and g.life==g.max_life and g.souls==75)
+ g.x=r.origin+11.
  g.interact()
  assert(g.souls==100 and r.grave.is_empty())
  key(g,KEY_M)
+ key(g,KEY_D)
+ assert(r.point_x>g.x)
+ var location:=r.point_x
+ key(g,KEY_W)
+ assert(g.atlas.zoom>1.)
+ key(g,KEY_E)
+ assert(g.atlas.pins[g.atlas.region]==location)
+ key(g,KEY_R)
+ assert(not g.atlas.pins.has(g.atlas.region))
  key(g,KEY_TAB)
  assert(g.panel=="map" and r.global_view)
+ key(g,KEY_X)
+ assert(r.waypoint==1)
+ key(g,KEY_TAB)
+ assert(r.point_x==location and g.atlas.zoom>1.)
+ key(g,KEY_TAB)
+ assert(r.waypoint==1)
+ key(g,KEY_Z)
+ assert(r.waypoint==0)
+ r.select_region(12)
+ key(g,KEY_F)
+ assert(r.travel_filter and r.selected in r.visited)
+ key(g,KEY_SPACE)
+ assert(not r.travel_filter and r.selected==1)
  key(g,KEY_RIGHT)
+ g.focus_enemy=g.foes.front()
  key(g,KEY_E)
  assert(g.panel=="map" and g.tile==1)
- key(g,KEY_LEFT)
- key(g,KEY_LEFT)
+ g.focus_enemy={}
+ key(g,KEY_SPACE)
+ key(g,KEY_DOWN)
+ assert(r.selected==0)
  key(g,KEY_E)
  assert(g.panel=="" and g.tile==0)
- # Before defeating the guardian, a route must approach from the main entrance.
+ key(g,KEY_M)
+ key(g,KEY_TAB)
+ r.select_region(10)
+ assert(not r.visited.has(10) and r.first_fire(10)==0)
+ key(g,KEY_E)
+ assert(g.panel=="" and g.tile==10 and r.home=="10/0" and r.nearest(g.x).key=="10/0")
+ r.warp(g,"0/0")
+ # The compass follows the contiguous terrain independently of shortcuts.
  r.open_map(g,true)
  r.select_region(25)
  key(g,KEY_R)
  assert(r.next_exit==1)
- g.interact()
- assert(r.next_exit==2 or r.next_exit==4)
- var steps:=0
- while r.goal!=-1 and steps<6:
-  var target:=r.marker(g.x)
+ var steps:int=0
+ while r.goal!=-1 and steps<A.TERRAIN.size():
+  var target:float=r.marker(g.x)
   assert(is_finite(target))
-  g.x=target
-  g.interact()
+  g.x=target+.01
+  r.locate(g)
   steps+=1
  assert(g.tile==25 and r.goal==-1)
  var types:Dictionary={}
@@ -85,11 +180,11 @@ func run()->void:
  var hunts:=0
  for id:int in range(1,A.LAST+1):
   r.travel(g,id,0)
-  assert(g.tile==id and g.atlas.bounds().y==r.data[2])
+  assert(g.tile==id and g.atlas.bounds().y==r.origin+r.data[2])
   length+=int(r.data[2])
   var paths:=0
   var hunter:Dictionary={}
-  for foe:Dictionary in g.foes:
+  for foe:Dictionary in r.world[id].foes:
    var idx:=g.creature_id(foe)
    types[idx]=true
    count+=1
@@ -98,7 +193,7 @@ func run()->void:
   if r.farm.y>0:
    if not hunter: print("Coto vacío ",id)
    else: hunts+=1
-  if id in A.TOWNS or A.inn(id): assert(g.foes.is_empty())
+  if id in A.TOWNS or A.inn(id): assert(r.world[id].foes.is_empty())
   for p:Dictionary in r.points:
    g.x=p.x
    assert(r.nearest(g.x)==p)
@@ -122,24 +217,24 @@ func run()->void:
     "npc": markets+=1
   assert(paths==A.neighbors(id).size())
   if A.vault(id):
-   var boss:Dictionary=g.foes.back()
+   var boss:Dictionary=r.world[id].foes.back()
    assert(boss.warden)
    g.x=boss.x-2.
    boss.arrival=0.
    g.strike(boss,boss.max+1)
    assert(id in r.cleared)
    g.timers.clear()
-   g.x=r.data[2]-1.5
+   g.x=r.origin+r.data[2]-1.5
    g.interact()
    assert(g.tile==A.VAULTS[id-A.FIRST_VAULT][2])
   await process_frame
  r.travel(g,1,1)
  r.goal=25
  r.guide()
- assert(r.next_exit==25)
+ assert(r.next_exit==r.east and r.marker(g.x)>g.x)
  # Kills in a hunting area return after the cooldown. The others wait for rest.
  var prey:Dictionary={}
- for e:Dictionary in g.foes:
+ for e:Dictionary in r.world[r.id].foes:
   if e.farm:
    prey=e
    break
@@ -169,8 +264,8 @@ func run()->void:
    if point.kind=="stairs" and point.value==0:
     g.x=point.x
     g.interact()
-    assert(g.tile==A.FIRST_DEPTH+idx-A.FIRST_VAULT and g.x==1.5)
-    g.x=r.data[2]-1.5
+    assert(g.tile==A.FIRST_DEPTH+idx-A.FIRST_VAULT and g.x==r.origin+1.5)
+    g.x=r.origin+r.data[2]-1.5
     g.interact()
     assert(g.tile==idx and r.nearest(g.x).value==1)
     break

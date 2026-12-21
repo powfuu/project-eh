@@ -112,6 +112,46 @@ static func hips(id:int,a:float)->Vector4:
    drop=drop*drop+.24*stride
    drive+=.47*drop
    arm-=.36*sin(2.*a-.78)
+  24,30,33: # La mano adelantada retiene la herramienta al pasar la rodilla.
+   drive=.6*stride-.29*load
+   drop=drop*drop+.12*stride
+   arm=-sin(a-.21)-.32*cos(2.*a-1.)
+  25,28,50: # Grilletes y mazas. El hombro queda bajo en el segundo apoyo.
+   drive=.49*cos(a-.35)+.37*push
+   drop=drop*drop-.28*cos(a)
+   arm=-sin(a-1.19)+.18*load
+  26,32,41,49: # Mantener una línea de punta legible al avanzar.
+   drive=.36*sin(a+.45)-.21*load
+   drop=.38+.29*load-.09*stride
+   arm=.73*cos(a-.42)-.31*push
+  27,31,40: # El depredador se estira y repliega antes de pisar.
+   drive+=.55*sin(2.*a+.9)
+   drop-=.31*sin(a-.62)
+   arm=.83*cos(a-.61)+.39*push
+  29,35,39,51: # El peso va de un lado al otro por debajo de la túnica.
+   drive=.47*cos(a-.53)+.16*push
+   drop=.4+.53*sin(a-.45)
+   arm=-.68*sin(a-.87)+.27*load
+  34,43,46: # Apoyo rápido y un instante en extensión antes de bajar.
+   drive-=.44*load
+   drop=drop*drop-.17*push
+   arm=.74*cos(a-.93)-.35*push
+  36,38,44: # Puños de piedra o metal, contrapeso corto y pesado.
+   drive=.68*drop+.33*cos(a)
+   drop=drop*drop*drop+.21*stride
+   arm=-.87*sin(a-.78)-.29*load
+  37,42,48: # Impulso desde el talón y la espalda al cargar.
+   drive+=.57*cos(2.*a-.17)
+   drop=.74*drop+.16*stride
+   arm=.57*sin(2.*a-.68)+.82*cos(a-.65)
+  45,52,53: # La cola o los penachos frenan después del pecho.
+   drive=.48*cos(a-.31)+.24*sin(3.*a-.8)
+   drop+=.16*cos(a+.61)
+   arm=cos(a-.76)+.19*push
+  47: # El Relojero apoya en dos tiempos, sin romper la tangente.
+   drive=.43*push+.11*sin(4.*a)
+   arm=-stride*stride*stride
+   drop=drop*drop
  return Vector4(style.x*(1.+drive),style.y*drop,style.z*arm,style.w*(push+step.w*stride))
 
 # Un gesto espaciado sobre el ciclo respiratorio. Pecho, pelvis, arma, mirada.
@@ -147,10 +187,37 @@ static func gesture(id:int,phase:float)->Vector4:
   21: return Vector4(-.026*tilt,-.012*tilt,.062*follow,-.057*tilt) # levanta el mentón
   22: return Vector4(-.045*tilt,.021*beat,-.094*beat,.096*follow) # exhala
   23: return Vector4(.018*follow,.009*tilt,.114*tilt,.072*follow) # inclina la espada
- # La amplitud sigue la masa y la cadencia del rival.
- var style:Vector4=SWAY[id]
- var watch:float=twitch if id in [27,31,34,40,43,45,52] else follow
- return Vector4(style.x*tilt,style.y*watch*.6,-style.z*follow,style.w*beat*2.7)
+  24: return Vector4(.038*tilt,.009*twitch,-.15*tilt,.058*follow) # comprueba la daga
+  25: return Vector4(-.033*follow,.023*tilt,.18*follow,-.084*beat) # tira del grillete
+  26: return Vector4(-.019*tilt,-.007*tilt,-.089*follow,.074*twitch)
+  27: return Vector4(.028*beat,.014*tilt,-.085*twitch,-.077*beat)
+  28: return Vector4(.044*tilt,.022*follow,-.21*tilt,-.057*follow)
+  29: return Vector4(-.041*tilt,-.016*tilt,-.19*follow,.067*tilt)
+  30: return Vector4(.054*follow,.024*follow,.13*tilt,-.08*twitch)
+  31: return Vector4(.067*tilt,.031*tilt,-.13*twitch,-.11*beat)
+  32: return Vector4(.026*tilt,.005*tilt,-.123*tilt,-.078*follow) # encara la ballesta
+  33: return Vector4(-.033*tilt,.017*tilt,.177*follow,.054*tilt)
+  34: return Vector4(-.018*tilt,-.006*follow,-.091*twitch,.087*follow)
+  35: return Vector4(-.025*tilt,.004*follow,-.143*tilt,.104*follow)
+  36: return Vector4(.051*beat,.035*beat,-.136*tilt,.047*beat) # sopla el horno
+  37: return Vector4(.049*tilt,.016*tilt,.156*follow,-.11*tilt)
+  38: return Vector4(.064*follow,.028*tilt,.12*tilt,-.044*beat)
+  39: return Vector4(-.035*tilt,-.012*follow,-.17*tilt,.11*follow)
+  40: return Vector4(.053*follow,.035*tilt,.148*twitch,-.123*tilt)
+  41: return Vector4(.023*tilt,-.012*follow,-.093*tilt,-.072*twitch)
+  42: return Vector4(.062*beat,.021*tilt,-.11*beat,.094*tilt)
+  43: return Vector4(-.027*beat,.007*twitch,-.113*twitch,-.073*follow)
+  44: return Vector4(-.039*follow,.031*tilt,.082*tilt,.064*follow)
+  45: return Vector4(-.031*twitch,.013*follow,-.174*tilt,.122*twitch)
+  46: return Vector4(.052*tilt,.012*follow,-.16*follow,-.113*beat)
+  47: return Vector4(.022*beat,.012*beat,.096*beat,-.078*twitch)
+  48: return Vector4(.074*tilt,.032*tilt,.15*follow,.087*beat)
+  49: return Vector4(-.021*tilt,-.009*follow,-.108*tilt,.074*follow)
+  50: return Vector4(.041*tilt,.025*follow,-.22*tilt,.088*twitch)
+  51: return Vector4(-.057*follow,-.012*tilt,-.173*follow,-.062*tilt)
+  52: return Vector4(.045*twitch,.014*tilt,-.14*twitch,.11*beat)
+  53: return Vector4(-.056*tilt,.026*follow,-.12*beat,-.089*follow)
+ return Vector4.ZERO
 
 # La velocidad se conserva en coordenadas del mundo. En un cruce hay
 # que frenar antes de salir hacia el otro lado. El retroceso es más corto.

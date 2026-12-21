@@ -2,6 +2,7 @@ extends RefCounted
 
 const Atlas=preload("res://scripts/territories.gd")
 const GATE:=-1.53
+const THRESHOLD:float=preload("res://scripts/world_map.gd").REFUGE.limits.y
 const SERVICES:=["Armería","Tabernera","Alquimia","Caravana","Exploradora","Centinela"]
 const PEOPLE:=[
  ["Orso","Vera","Lys","Samir","Sena","Darel"],
@@ -17,7 +18,7 @@ var id:=0
 var data:Array=Atlas.zone(0)
 var points:Array[Dictionary]=[]
 var visited:Dictionary={0:true}
-var stones:Dictionary={"0/0":true}
+var stones:Dictionary={}
 var spoils:Dictionary={}
 var cleared:Dictionary={}
 var home:="0/0"
@@ -31,16 +32,125 @@ var farm:=Vector2.ZERO
 var goal:=-1
 var next_exit:=-1
 var fallen:Dictionary={}
+var west:int=-1
+var east:int=-1
+var origin:float=0.
+
+class District:
+ var data:Array
+ var points:Array[Dictionary]
+ var foes:Array[Dictionary]
+ var west:int
+ var east:int
+ var origin:float
+ var farm:Vector2
+ var merchant:String
+
+var world:Array[District]=[]
+
+const CELL:float=8.
+var limits:Vector2=Vector2(-17.5,THRESHOLD)
+var population:Array[Dictionary]=[]
+var cells:Dictionary[int,Array]={}
+var active_cell:int=-999
+
+func prepare(g:Node)->void:
+ if not world.is_empty(): return
+ var practice:Array[Dictionary]=g.foes.duplicate()
+ var cursor:float=limits.x
+ world.resize(Atlas.LAST+1)
+ for index:int in Atlas.TERRAIN.size():
+  var region:int=Atlas.TERRAIN[index]
+  var district:=District.new()
+  points=district.points
+  merchant_title="Armería"
+  build(region)
+  district.data=data
+  district.merchant=merchant_title
+  district.west=Atlas.TERRAIN[index-1] if index>0 else -1
+  district.east=Atlas.TERRAIN[index+1] if index<Atlas.LAST else -1
+  district.origin=cursor if region else 0.
+  origin=district.origin
+  for site:Dictionary in points: site.x+=origin
+  if farm.y>0.: farm+=Vector2.ONE*origin
+  district.farm=farm
+  world[region]=district
+  cursor+=data[2]
+  if region==0: district.foes=practice
+  else: populate(g)
+ limits.y=cursor
+ bind_district(g,0)
+ index_population(g)
+
+# Spatial cells refer to the same actors in every overlapping patrol range.
+func index_population(g:Node)->void:
+ population.clear()
+ cells.clear()
+ for district:District in world:
+  for enemy:Dictionary in district.foes:
+   population.append(enemy)
+   if not enemy.has("arena"): continue
+   for cell:int in range(floori((enemy.arena.x-22.)/CELL),floori((enemy.arena.y+22.)/CELL)+1):
+    if not cells.has(cell): cells[cell]=[]
+    cells[cell].append(enemy)
+ active_cell=-999
+ update_window(g)
+
+func update_window(g:Node)->void:
+ var cell:int=floori(g.x/CELL)
+ if active_cell==cell: return
+ active_cell=cell
+ for enemy:Dictionary in g.foes:
+  if enemy.hp<=0 and enemy.has("tag"): enemy.sleep_time=g.elapsed
+ g.foes.clear()
+ if cell<=2: g.foes.append_array(world[0].foes)
+ if cells.has(cell): g.foes.append_array(cells[cell])
+ for enemy:Dictionary in g.foes:
+  if enemy.has("sleep_time"):
+   enemy.fade-=maxf(0.,g.elapsed-enemy.sleep_time)
+   enemy.erase("sleep_time")
+
+func bind_district(g:Node,region:int)->void:
+ var district:District=world[region]
+ id=region
+ data=district.data
+ points=district.points
+ farm=district.farm
+ merchant_title=district.merchant
+ west=district.west
+ east=district.east
+ origin=district.origin
+ g.tile=id
+ g.atlas.region="refugio" if id==0 else "land_%d"%id
+ g.atlas.extent=Vector2(origin,origin+data[2])
+
+func rest_world(g:Node)->void:
+ fallen.clear()
+ prepare(g)
+ var current:int=id
+ for region:int in range(1,world.size()):
+  if region not in visited and region!=current: continue
+  bind_district(g,region)
+  populate(g)
+ bind_district(g,current)
+ index_population(g)
+ g.focus_enemy={}
+
+func _init()->void:
+ for key:String in destinations(true):
+  stones[key]=true
 
 func state()->Dictionary:
  return {"visited":visited,"stones":stones,"spoils":spoils,"cleared":cleared,"home":home,"grave":grave}
 
 func read(cfg:ConfigFile)->void:
+ world.clear()
  var save:Variant=cfg.get_value("vigilia","realm",{})
  if not save is Dictionary: return
- for key:String in ["visited","stones","spoils","cleared","grave"]:
+ for key:String in ["visited","spoils","cleared","grave"]:
   if save.get(key) is Dictionary: set(key,save[key])
- stones["0/0"]=true
+ if save.get("stones") is Dictionary:
+  stones.merge(save.stones)
  visited[0]=true
  var point:String=str(save.get("home","0/0"))
  home=point if point in stones and point in destinations() else "0/0"
@@ -48,16 +158,16 @@ func read(cfg:ConfigFile)->void:
   if not grave.has_all(["id","x","amount"]) or not grave.id is int or grave.id<1 or grave.id>Atlas.LAST or not grave.amount is int or grave.amount<=0 or not (grave.x is float or grave.x is int):
    grave.clear()
 
-func destinations()->Array[String]:
+func destinations(include_unlit:bool=false)->Array[String]:
  var result:Array[String]=["0/0"]
  for region:int in range(1,Atlas.FIRST_INN):
   for i:int in 3:
    var key:="%d/%d"%[region,i]
-   if key in stones: result.append(key)
+   if include_unlit or key in stones: result.append(key)
  return result
 
 func point(at:float,kind:String,label:String,action:String,value:int=0)->void:
- points.append({"x":at,"kind":kind,"label":label,"action":action,"value":value,"key":"%d/%d"%[id,value]})
+ points.append({"area":id,"x":at,"kind":kind,"label":label,"action":action,"value":value,"key":"%d/%d"%[id,value]})
 
 func npc(at:float,job:int)->void:
  var settlement:=Atlas.TOWNS.find(Atlas.parent(id))
@@ -68,6 +178,10 @@ func npc(at:float,job:int)->void:
 func build(region:int)->void:
  id=region
  data=Atlas.zone(id)
+ var order:int=Atlas.HIGHWAY.find(id)
+ west=Atlas.HIGHWAY[order-1] if order>0 else -1
+ east=Atlas.HIGHWAY[order+1] if order>=0 and order+1<Atlas.HIGHWAY.size() else -1
+ origin=0.
  points.clear()
  farm=Vector2.ZERO
  if id==0:
@@ -75,6 +189,12 @@ func build(region:int)->void:
   return
  var width:float=data[2]
  var links:=Atlas.neighbors(id)
+ if west>=0:
+  links.erase(west)
+  links.push_front(west)
+ if east>=0:
+  links.erase(east)
+  links.insert(1,east)
  var names:PackedStringArray=data[7].split("|")
  if id>=Atlas.FIRST_DEPTH:
   point(1.5,"stairs","Subir al oeste","Ascender",0)
@@ -147,18 +267,30 @@ func climate(phase:int,x:float)->int:
 
 func sector(x:float)->int:
  if id==0 or id>=Atlas.FIRST_INN: return 0
- return clampi(floori(3.*x/data[2]),0,2)
+ return clampi(floori(3.*(x-origin)/data[2]),0,2)
+
+func area_at(x:float)->int:
+ var area:int=id
+ if world.is_empty(): return area
+ while area>0 and x<world[area].origin: area=world[area].west
+ while world[area].east>=0 and x>=world[world[area].east].origin: area=world[area].east
+ return area
 
 func elevation(x:float)->float:
- if id==0 or id in Atlas.TOWNS or Atlas.inn(id): return 0.
- var amp:=1.45 if id in [9,11,14,21,23] else .48
- return amp*sin(x*.097+id)+.19*sin(x*.213)
+ var area:int=area_at(x)
+ if area==0 or area in Atlas.TOWNS or Atlas.inn(area): return 0.
+ var district:District=world[area]
+ x-=district.origin
+ var amp:float=1.45 if area in [9,11,14,21,23] else .48
+ var edge:float=smoothstep(0.,14.,minf(x,district.data[2]-x))
+ return edge*(amp*sin(x*.097+area)+.19*sin(x*.213))
 
 func pack(g:Node,unit:int,at:float,arena:Vector2,repeatable:=false,boss:=false)->void:
- var tag:="%d:%d"%[id,roundi(at*10)]
+ var tag:="%d:%d"%[id,roundi((at-origin)*10)]
  if tag in fallen or (boss and id in cleared): return
  g.add_creature(unit,id,at,arena)
- var foe:Dictionary=g.foes.back()
+ var foe:Dictionary=g.foes.pop_back()
+ world[id].foes.append(foe)
  foe.tag=tag
  foe.farm=repeatable
  foe.warden=boss
@@ -169,18 +301,18 @@ func pack(g:Node,unit:int,at:float,arena:Vector2,repeatable:=false,boss:=false)-
   foe.lag=float(foe.max)
 
 func populate(g:Node)->void:
- g.foes.clear()
+ world[id].foes.clear()
  var roster:Array=data[6]
  if roster.is_empty(): return
  var width:float=data[2]
  var vault:=Atlas.vault(id)
  # Each patrol is leashed to its stretch of trail between safe landmarks.
- var left:=0.
+ var left:float=origin
  var index:=0
  for p:Dictionary in points:
   if p.kind not in ["road","fire","npc","vault","stairs"]: continue
   var right:float=p.x-4.
-  if vault and right>width*.8: right=width-55.
+  if vault and right>origin+width*.8: right=origin+width-55.
   var count:=floori((right-left)/17.)
   if count>0:
    var span:float=(right-left)/count
@@ -194,40 +326,63 @@ func populate(g:Node)->void:
     index+=1
   left=p.x+4.
  if vault:
-  pack(g,Atlas.VAULTS[id-Atlas.FIRST_VAULT][4],width-34.,Vector2(width-53,width-17),false,true)
+  pack(g,Atlas.VAULTS[id-Atlas.FIRST_VAULT][4],origin+width-34.,Vector2(origin+width-53,origin+width-17),false,true)
+
+func locate(g:Node)->void:
+ if world.is_empty(): return
+ update_window(g)
+ var region:int=area_at(g.x)
+ if region==id: return
+ bind_district(g,region)
+ g.atlas.arrival_time=0.
+ if goal==id: goal=-1
+ guide()
+ if not visited.has(id):
+  visited[id]=true
+  g.save_progress()
 
 func travel(g:Node,region:int,anchor:int=-1,rest:=false,stair:int=-1)->void:
  var previous:=id
- var vitals:=[g.life,g.energy,g.stamina,g.drinks]
- g.spawn()
- build(region)
- g.tile=id
- g.atlas.region="refugio" if id==0 else "land_%d"%id
- g.atlas.extent=Vector2(0,data[2])
+ var framing:Vector2=g.cam-Vector2(g.x,elevation(g.x))
+ var shortcut:bool=not rest and anchor<0
+ prepare(g)
+ if rest:
+  g.spawn()
+  rest_world(g)
+ else:
+  g.focus_enemy={}
+  g.duel.target={}
+  g.panel=""
+  g.souls=g.earned_souls()
+  g.soul_flights.clear()
+  g.impacts.clear()
+  g.fx.clear()
+ bind_district(g,region)
  g.atlas.zoom=1.
  g.atlas.arrival_time=0.
- if rest: fallen.clear()
- if id:
-  populate(g)
-  g.x=8.
+ if id==0:
+  g.x=GATE
+  g.cam=Vector2(g.x+.9,g.camera_height())
+ else:
+  g.x=origin+8.
   for p:Dictionary in points:
    if (stair>=0 and p.kind=="stairs" and p.value==stair) or (anchor>=0 and p.kind=="fire" and p.value==anchor) or (anchor<0 and p.kind in ["road","vault"] and p.value==previous):
     g.x=p.x
     break
-  g.side=-1 if g.x>data[2]*.75 else 1
+  if not shortcut: g.side=-1 if g.x>origin+data[2]*.75 else 1
   g.cam=Vector2(g.x+g.side*.9,g.camera_height()+elevation(g.x))
- if not rest:
-  g.life=vitals[0]
-  g.energy=vitals[1]
-  g.stamina=vitals[2]
-  g.stamina_trail=g.stamina
-  g.exhausted=g.stamina<=0.
-  g.drinks=vitals[3]
+ if shortcut:
+  g.lock_released=false
+  if absf(framing.x)<4.: g.cam=Vector2(g.x,elevation(g.x))+framing
+ update_window(g)
+ finish_trip(g,shortcut)
+
+func finish_trip(g:Node,shortcut:bool=false)->void:
  if goal==id: goal=-1
  guide()
  g.timers.notice=0.
  global_view=false
- arrival=3.4
+ arrival=3. if shortcut else 3.4
  if not visited.has(id):
   visited[id]=true
   g.save_progress()
@@ -244,6 +399,9 @@ func defeated(g:Node,e:Dictionary)->void:
  if e.warden:
   cleared[id]=true
   guide()
+  for district:District in world:
+   for p:Dictionary in district.points:
+    if p.kind=="vault" and p.value==id and p.action=="Atajo sellado": p.action="Cruzar"
   for p:Dictionary in points:
    if p.action=="Atajo sellado": p.action="Cruzar"
   g.notify("Guardián vencido   ·   Atajo abierto")
@@ -254,7 +412,12 @@ func advance(g:Node,dt:float)->bool:
  if g.life<=0:
   var loss:=floori(g.earned_souls()*.25)
   if loss>0:
-   grave={"id":id,"x":g.x,"amount":loss}
+   if not grave.is_empty() and not world.is_empty():
+    var old:Array[Dictionary]=world[grave.id].points
+    for i:int in range(old.size()-1,-1,-1):
+     if old[i].kind=="grave": old.remove_at(i)
+   grave={"id":id,"x":g.x-origin,"amount":loss}
+   point(g.x,"grave","%d almas"%loss,"Recuperar")
    g.souls=g.earned_souls()-loss
    g.soul_flights.clear()
   warp(g,home)
@@ -301,6 +464,7 @@ func interact(g:Node)->bool:
   "grave":
    g.souls+=grave.amount
    grave.clear()
+   points.erase(p)
    g.notify("Almas recuperadas")
    g.save_progress()
   "npc":
@@ -337,7 +501,7 @@ func visit(g:Node,n:int)->void:
   g.notify("Necesitas %d almas"%price)
   return
  if service==1:
-  fallen.clear()
+  rest_world(g)
   g.life=g.max_life
   g.energy=g.effect(4)
   g.refill_stamina()
@@ -350,54 +514,157 @@ func visit(g:Node,n:int)->void:
  g.combat_sound.emit(&"heal",1.)
  g.save_progress()
 
+var point_x:float=INF
+var mouse_active:bool=false
+var travel_filter:bool=false
+var repeat_at:int=0
+
 func open_map(g:Node,world:bool)->void:
- map_notice=""
+ travel_filter=false
+ point_x=INF
  global_view=world
- selected=Atlas.parent(id)
- waypoint=0
+ mouse_active=false
+ select_region(Atlas.parent(id))
  g.atlas.open(g.x)
  g.panel="map"
  g.boxes.clear()
 
+func first_fire(zone:int)->int:
+ for i:int in 3:
+  if ("%d/%d"%[zone,i]) in stones: return i
+ return -1
+
 func select_region(to:int)->void:
  map_notice=""
  selected=to
- waypoint=0
+ waypoint=maxi(0,first_fire(to))
+
+# Score screen distance and lateral error, ignoring destinations behind the key.
+func neighbor(from:int,axis:Vector2)->int:
+ var origin:=map_pos(from)
+ var best:=INF
+ var result:=from
+ for i:int in Atlas.FIRST_INN:
+  if travel_filter and not i in visited: continue
+  var offset:=map_pos(i)-origin
+  var distance:=offset.length()
+  if offset.dot(axis)<=distance*.44: continue
+  var score:=distance+absf(axis.cross(offset))*1.35
+  if score<best:
+   best=score
+   result=i
+ return result
+
+func toggle_filter()->void:
+ travel_filter=not travel_filter
+ if travel_filter and not selected in visited:
+  var closest:=INF
+  var to:=0
+  for i:int in Atlas.FIRST_INN:
+   var d:=map_pos(selected).distance_squared_to(map_pos(i))
+   if d<closest and i in visited:
+    closest=d
+    to=i
+  select_region(to)
+
+func local_sites(g:Node)->Array[float]:
+ var locations:Array[float]=[]
+ if not id:
+  locations.assign([g.MERCHANT,g.CAMP_X,GATE])
+  for i:int in g.PEOPLE.size():
+   if i!=g.hero or i==0: locations.append(g.PEOPLE[i])
+ else:
+  for p:Dictionary in points:
+   if active(p): locations.append(p.x)
+ locations.sort()
+ return locations
+
+func step_site(g:Node,step:int)->void:
+ var locations:=local_sites(g)
+ if locations.is_empty(): return
+ if step<0: locations.reverse()
+ var current:float=point_x if is_finite(point_x) else g.x
+ point_x=locations[0]
+ for at:float in locations:
+  if (at-current)*step>.01:
+   point_x=at
+   break
+ g.atlas.pan(point_x)
+
+func local_input(g:Node,key:int)->bool:
+ var a:RefCounted=g.atlas
+ match key:
+  KEY_A,KEY_LEFT: step_site(g,-1)
+  KEY_D,KEY_RIGHT: step_site(g,1)
+  KEY_UP,KEY_W,KEY_DOWN,KEY_S,KEY_EQUAL,KEY_PLUS,KEY_MINUS,KEY_KP_ADD,KEY_KP_SUBTRACT:
+   var zoom_in:bool=key in [KEY_UP,KEY_W,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]
+   a.magnify(1.35 if zoom_in else 1./1.35,800.)
+   if is_finite(point_x): a.pan(point_x)
+  KEY_SPACE:
+   point_x=INF
+   a.pan(g.x)
+  KEY_E,KEY_ENTER,KEY_KP_ENTER:
+   a.arrival_time=0.
+   a.pins[a.region]=point_x if is_finite(point_x) else a.center_x
+  KEY_R,KEY_DELETE,KEY_BACKSPACE: a.clear_pin()
+  _: return false
+ return true
 
 func map_input(g:Node,event:InputEvent)->bool:
- var key:int=event.keycode if event is InputEventKey and event.pressed and not event.echo else 0
- if event is InputEventJoypadButton and event.pressed:
+ var key:int=0
+ if event is InputEventKey and event.pressed:
+  key=event.keycode
+  var now:=Time.get_ticks_msec()
+  if event.echo and (now<repeat_at or key not in [KEY_A,KEY_D,KEY_S,KEY_W,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_Z,KEY_X]): return true
+  repeat_at=now+105
+  g.using_pad=false
+ elif event is InputEventJoypadButton and event.pressed:
+  g.using_pad=true
   key={JOY_BUTTON_A:KEY_E,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_Y:KEY_TAB,JOY_BUTTON_X:KEY_R,
+   JOY_BUTTON_LEFT_SHOULDER:KEY_Z,JOY_BUTTON_RIGHT_SHOULDER:KEY_X,JOY_BUTTON_RIGHT_STICK:KEY_SPACE,JOY_BUTTON_LEFT_STICK:KEY_F,
    JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,
    JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN}.get(event.button_index,0)
-  if not global_view and key!=KEY_TAB:
-   if key==KEY_ESCAPE: g.panel=""
-   if key in [KEY_UP,KEY_DOWN]: g.atlas.magnify(1.35 if key==KEY_UP else 1./1.35,800.)
-   if key in [KEY_LEFT,KEY_RIGHT]: g.atlas.pan(g.atlas.center_x+(-110. if key==KEY_LEFT else 110.)/g.atlas.scale_px())
-   if key==KEY_E: g.atlas.pins[g.atlas.region]=g.atlas.center_x
-   if key==KEY_R: g.atlas.clear_pin()
-   return true
- if key or (event is InputEventMouseButton and event.pressed): map_notice=""
  var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+ if key:
+  mouse_active=false
+  map_notice=""
+  g.atlas.held=false
+  g.atlas.dragged=false
+ elif (event is InputEventMouseButton and event.pressed) or (event is InputEventMouseMotion and event.relative.length_squared()>1.):
+  mouse_active=true
+  point_x=INF
+  g.using_pad=false
  if key==KEY_TAB or (click and Rect2(35,21,422,72).has_point(event.position)):
-  open_map(g,not global_view if key==KEY_TAB or event.position.x<110 else event.position.x>=259.)
+  global_view=not global_view if key==KEY_TAB or event.position.x<110 else event.position.x>=259.
+  g.atlas.held=false
+  g.atlas.dragged=false
   return true
- if not global_view: return false
+ if key in [KEY_ESCAPE,KEY_M]:
+  g.panel=""
+  return true
+ if not global_view: return local_input(g,key)
  if key==KEY_R or (click and ROUTE.has_point(event.position)):
+  if goal==-1 and selected==id: return true
   goal=-1 if selected in [id,goal] else selected
   guide()
   g.panel=""
   g.notify("Ruta hacia "+Atlas.zone(goal)[0] if goal>=0 else "Ruta borrada")
- elif key in [KEY_ESCAPE,KEY_M]:
-  g.panel=""
- elif key in [KEY_A,KEY_LEFT,KEY_RIGHT,KEY_D]:
-  select_region(posmod(selected+(-1 if key in [KEY_A,KEY_LEFT] else 1),Atlas.FIRST_INN))
- elif key in [KEY_UP,KEY_DOWN]:
-  waypoint=posmod(waypoint+(1 if key==KEY_DOWN else -1),1 if selected==0 else 3)
- elif key in [KEY_ENTER,KEY_E]:
+ elif key in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D,KEY_UP,KEY_W,KEY_DOWN,KEY_S]:
+  var axis:Vector2=Vector2.LEFT if key in [KEY_LEFT,KEY_A] else Vector2.RIGHT if key in [KEY_RIGHT,KEY_D] else Vector2.UP if key in [KEY_UP,KEY_W] else Vector2.DOWN
+  var next:=neighbor(selected,axis)
+  if next!=selected: select_region(next)
+ elif key in [KEY_Z,KEY_X]:
+  waypoint=posmod(waypoint+(1 if key==KEY_X else -1),1 if selected==0 else 3)
+ elif key==KEY_F or (click and FILTER.has_point(event.position)): toggle_filter()
+ elif key==KEY_SPACE:
+  travel_filter=false
+  select_region(Atlas.parent(id))
+ elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_E]:
   fast_travel(g)
  elif click:
+  map_notice=""
   for i:int in Atlas.FIRST_INN:
+   if travel_filter and not i in visited: continue
    if map_pos(i).distance_to(event.position)<24.:
     select_region(i)
     return true
@@ -408,32 +675,18 @@ func map_input(g:Node,event:InputEvent)->bool:
   if TRAVEL.has_point(event.position): fast_travel(g)
  return true
 
+
 # Route only through open doors. The personal map pin remains independent.
 func guide()->void:
  next_exit=-1
- if goal<0 or id==goal: return
- var queue:Array[int]=[goal]
- var seen:Dictionary={goal:true}
- while queue:
-  var node:int=queue.pop_front()
-  for other:int in Atlas.neighbors(node):
-   if other in seen: continue
-   var seal:=Atlas.seal(node,other)
-   if seal and not seal in cleared: continue
-   if other==id:
-    next_exit=node
-    return
-   seen[other]=true
-   queue.append(other)
+ if goal<0 or id==goal or world.is_empty(): return
+ next_exit=east if world[goal].origin>origin else west
 
-func marker(x:float)->float:
- var best:=INF
- if next_exit<0: return best
- for p:Dictionary in points:
-  if p.kind in ["road","vault"] and p.value==next_exit: return p.x
-  if p.kind=="stairs" and id>=Atlas.FIRST_DEPTH and absf(p.x-x)<absf(best-x): best=p.x
- return best
+func marker(_x:float)->float:
+ if next_exit<0: return INF
+ return world[east].origin if next_exit==east else origin
 
+const FILTER:=Rect2(922,21,222,58)
 const ROUTE:=Rect2(1186,739,346,52)
 const TRAVEL:=Rect2(1186,673,346,59)
 static func row(i:int)->Rect2:
@@ -444,7 +697,9 @@ static func map_pos(zone:int)->Vector2:
 
 func fast_travel(g:Node)->void:
  var key:="%d/%d"%[selected,waypoint]
- if not key in stones: return
+ if not key in stones:
+  map_notice="Enciéndela primero"
+  return
  map_notice="Viaje bloqueado en combate"
  if g.life<=0 or not g.action_ready() or not g.focus_enemy.is_empty(): return
  for e:Dictionary in g.foes:

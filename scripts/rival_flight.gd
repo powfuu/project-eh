@@ -1,5 +1,7 @@
 extends "res://scripts/rival_mesh.gd"
 
+const Motion=preload("res://scripts/rival_motion.gd")
+
 # Hombro y silueta del ala. La raíz queda debajo del cabello y la coraza.
 const PROFILES:={
  23:[55,43, 0,34,36,34,43,35,55,29,58,43,53,53,44,63,37,74,30,80,24,83,16,91,0,96],
@@ -11,7 +13,7 @@ const TALONS:={
 # Muñeca y dirección del pliegue hacia el hueco entre rémiges.
 const FOLD:={5:Vector4(43,20,33,50),19:Vector4(36,24,30,55),23:Vector4(33,59,39,81)}
 const BACK:={
- 23:[0,34,36,34,43,35,50,31,53,43,51,53,42,63,35,74,29,79,23,82,15,91,0,96],
+ 23:[0,34,36,34,43,35,50,31,53,43,51,53,42,63,35,74,29,79,25,84,17,93,0,96],
  5:[57.8,33,51.3,34.5,49.3,37.1,46.1,40.4,36.6,52.1,34.3,54.3,27.1,60.3,24.5,64.8,25.8,67,23.5,71.5,28.4,70.4,32.7,67.4,30.4,73.4,34,73.8,38.2,73.4,40.8,71.2,44.4,71.2,45.8,75.3,43.5,80.9,39.5,84.3,47.7,83.9,52.6,79,54.6,73.8,54.6,70.8,52,69.7,48.7,66.7,46.7,63.3,51.6,61.4,53.6,59.6,59.5,53.6,62.7,53.9],
  19:[54,0,54,11,45,19,42,26,39,33,37,44,32,51,29,69,23,78,21,96,0,96]}
 # Rémiges y jirones del propio atlas. Los extremos se abren en abanico
@@ -76,7 +78,7 @@ func _init(id:int,src:Rect2,foot:Vector2,height:float,tex:Texture2D,cols:int,row
  var row:Array=PROFILES[id]
  pivot=local(Vector2(row[0],row[1]))
  cloak=id==23
- sweep=.216 if cloak else (.73 if id==5 else .62)
+ sweep=.216 if cloak else .62
  var path:=PackedVector2Array()
  for i:int in range(2,row.size(),2): path.append(Vector2(row[i],row[i+1]))
  var fold:Vector4=FOLD[id]
@@ -152,9 +154,13 @@ func section(path:PackedVector2Array,center:Vector2,edge:Vector2,side:float)->vo
   center+edge*150.-normal*8.,center-normal*6.,center-edge*150.-normal*8.])
  for piece:PackedVector2Array in Geometry2D.intersect_polygons(path,clip): polygon(piece)
 
-func update(skin:PackedVector2Array,beat:float,lag:float,weight:float,stroke:Vector4=Vector4.ZERO,bat:Vector4=Vector4.ZERO)->void:
+func update(skin:PackedVector2Array,m:Motion)->void:
  active=true
- follow(skin)
+ var beat:float=m.wing
+ var lag:float=m.wing_lag
+ var weight:float=m.weight
+ var stroke:Vector4=m.stroke
+ var bat:Vector4=m.articulation
  var root:Vector2=anchor(skin,pivot)
  var base:float=(anchor(skin,pivot+Vector2(.08,0))-root).angle()
  # Abrir las alas al cargar y recogerlas al golpear. El manto sigue
@@ -172,7 +178,10 @@ func update(skin:PackedVector2Array,beat:float,lag:float,weight:float,stroke:Vec
   # se sirve de una batida ascendente desde el suelo.
   angle+=.13*brace-.17*hit+bat.dot(Vector4(-.18*hit,.39*hit,.46*hit-.56,.14*hit))
   flex+=.11*brace-.19*hit+.14*low
-  spread+=.18*brace+.18*bat.y
+  spread+=.18*brace+.18*bat.y-.062*lag
+ else:
+  angle+=.24*m.effort.x-.16*m.effort.y+deg_to_rad(m.articulation.w)
+  flex+=.038*m.vital.y-.13*m.effort.x
  for layer:int in range(1 if cloak else 2):
   var far:bool=not cloak and layer==0
   var turn:float=angle+(spread if far else 0.)
@@ -196,9 +205,11 @@ func update(skin:PackedVector2Array,beat:float,lag:float,weight:float,stroke:Vec
  if blade!=null:
   var aim:float=base-.16*weight+.066*lag if cloak else base
   aim-=2.17*brace+1.26*hit+.37*thrust-.35*low
+  aim-=deg_to_rad(m.articulation.z)+.037*m.vital.y+.14*m.effort.z
+  aim+=m.tuck*(.52 if cloak else .59)
   pin(blade,anchor(skin,blade.pivot),aim)
  if tail!=null:
-  bat_head(skin,beat,lag,weight,stroke,bat)
+  bat_head(skin,m)
   var tuck:float=.105+base*.32-.37*weight-.21*hit+.12*lag
   pin(haunch,anchor(skin,haunch.pivot),tuck)
   pin(hind_foot,haunch.pose*hind_foot.pivot,tuck+.69*weight+.24*hit-.09*beat)
@@ -211,27 +222,34 @@ func update(skin:PackedVector2Array,beat:float,lag:float,weight:float,stroke:Vec
   var lead:float=-.54*brace-.74*hit+.14*low+.33*bat.x-.21*bat.z-.18*bat.y
   lead+=bat.x*(.97*low-1.09*thrust)+.31*bat.w*hit
   var reach:float=base+lead-.28*weight+.17*lag-.052*beat
+  reach+=.36*m.tuck
   pin(forearm,anchor(skin,forearm.pivot),reach)
-  pin(hand,forearm.pose*hand.pivot,reach+.17*weight-.18*beat+.29*brace-.21*hit)
+  pin(hand,forearm.pose*hand.pivot,reach+.17*weight-.18*beat+.29*brace-.21*hit+.42*m.tuck)
  var start:int=legs_start
  for i:int in range(knees.size()):
   var knee:Vector2=knees[i]
   var curl:float=(.42-.21*i)*weight-.135*lag
+  curl+=(.42-.17*i)*m.effort.x
   if tail!=null:
    curl=.45*weight-.13*lag+.055*beat
   var at:Vector2=anchor(skin,knee)
   for j:int in range(start,ends[i]): posed[j]=at+(points[j]-knee).rotated(curl+base)
   start=ends[i]
 
-func bat_head(skin:PackedVector2Array,beat:float,lag:float,weight:float,stroke:Vector4,bat:Vector4)->void:
+func bat_head(skin:PackedVector2Array,m:Motion)->void:
+ var beat:float=m.wing
+ var lag:float=m.wing_lag
+ var weight:float=m.weight
+ var bat:Vector4=m.articulation
  var neck:Vector2=anchor(skin,skull.pivot)
  var pitch:float=(anchor(skin,skull.pivot+Vector2(.077,0))-neck).angle()*.46
- var wind:float=stroke.x
- var strike:float=stroke.y
+ var wind:float=m.stroke.x
+ var strike:float=m.stroke.y
  var bite:float=bat.x
  var scream:float=bat.y
  var twitch:float=tanh(4.*(lag-beat))
  pitch+=.053*lag-.081*weight-.15*wind-.22*scream+.13*bite*strike-.24*bat.z*strike
+ pitch+=.028*m.vital.y-.11*m.vital.z+.049*m.effort.y
  pin(skull,neck,pitch)
  # Las orejas se abaten al ganar velocidad y vuelven con distinto retardo.
  var fold:float=.20*weight+.27*strike+.18*bite-.13*wind

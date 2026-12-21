@@ -804,6 +804,7 @@ func _ready() -> void:
  select_starting_hero()
  realm.build(0)
  spawn()
+ realm.prepare(self)
  if realm.home!="0/0":
   realm.travel(self,int(realm.home.get_slice("/",0)),int(realm.home.get_slice("/",1)),true)
  if test_mode:
@@ -981,7 +982,7 @@ func defeat_rival()->void:
   strike(target,target.hp)
 
 func next_rival(change_form:bool=false)->void:
- if foes.size()!=1 or foes[0].tile!=tile or foes[0].has("arena"): return
+ if foes.is_empty() or foes[0].tile!=tile or foes[0].has("arena"): return
  impacts.clear()
  var old:Dictionary=foes[0]
  timers.counter=0.
@@ -998,8 +999,12 @@ func next_rival(change_form:bool=false)->void:
  duel.target={}
  var locked:bool=is_same(old,focus_enemy)
  var kind:int=old.kind if change_form else (old.kind+1)%ENEMY.size()
- foes.clear()
+ foes.pop_front()
  add_creature(kind*3+((old.form+1)%3 if change_form else old.form),tile,old.base)
+ foes.push_front(foes.pop_back())
+ if not realm.world.is_empty():
+  realm.world[0].foes[0]=foes[0]
+  realm.population[0]=foes[0]
  foes[0].x=old.x
  foes[0].side=1 if x>old.x else -1
  if locked:
@@ -1045,6 +1050,10 @@ func spawn()->void:
  lock_released=false
  foes.clear()
  add_minion(1,0,PRACTICE_WEST)
+ if not realm.world.is_empty():
+  realm.world[0].foes[0]=foes[0]
+  realm.population[0]=foes[0]
+  realm.active_cell=-999
  notify(tr("E   Salir al valle       ·       M   Mapa       ·       Tab   Mundo"))
 
 func remaining(key:String)->float:
@@ -1236,10 +1245,8 @@ func choose(n:int)->void:
   "camp":
    match n:
     0:
-     if tile:
-      realm.fallen.clear()
-      realm.populate(self)
-     else:
+     realm.rest_world(self)
+     if not tile:
       realm.home="0/0"
       save_progress()
      life=max_life
@@ -1859,7 +1866,7 @@ func separate_foe(e:Dictionary,start_x:float,dt:float)->void:
  var east:float=e.arena.y if e.has("arena") else PRACTICE_EAST
  e.x=clampf(x-direction_x*spacing,west,east)
  if (x-e.x)*direction_x<spacing:
-  x=clampf(e.x+direction_x*spacing,atlas.bounds().x,atlas.bounds().y)
+  x=clampf(e.x+direction_x*spacing,realm.limits.x,realm.limits.y)
 
 func aim_shot()->Dictionary:
  var distance:float=duel.reach
@@ -2363,7 +2370,8 @@ func _physics_process(dt:float)->void:
     stride=fposmod(stride+(step-dx)*side/stride_length(),1.)
    dx=step
  var previous_x:float=x
- x=clampf(x+dx,atlas.bounds().x,atlas.bounds().y)
+ x=clampf(x+dx,realm.limits.x,realm.limits.y)
+ realm.locate(self)
  update_stamina(dt,running and run_blend>0. and grounded and stride_visible() and x!=previous_x and remaining("dash")<=0.)
  if grounded and stride_visible() and floori(old_stride*2.)!=floori(stride*2.):
   combat_sound.emit(&"step",lerpf(.94,1.09,run_blend))
@@ -2418,7 +2426,7 @@ func _physics_process(dt:float)->void:
  lock_offset=framing if focus_enemy.is_empty() else lerpf(lock_offset,framing,1.-exp(-12.*dt))
  var aim:float=x+lock_offset
  var patio:float=smoothstep(8.15,11.8,-x)
- cam.x=lerpf(cam.x,aim if tile else clampf(aim,CAMERA_WEST-3.85*patio,13.0),1-exp(-6.2*dt))
+ cam.x=lerpf(cam.x,aim if tile else clampf(aim,CAMERA_WEST-3.85*patio,Atlas.REFUGE.limits.y),1-exp(-6.2*dt))
  var rise:float=maxf(0.0,y-0.18)*0.37
  cam.y=lerpf(cam.y,camera_height()+realm.elevation(x)+rise,1-exp(-4.4*dt))
  unit=REFUGE_UNIT

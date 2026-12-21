@@ -6,7 +6,7 @@ const MeshLayer=preload("res://scripts/rival_mesh.gd")
 # articulaciones se expresan como porcentajes de la celda de reposo.
 const HEMS:={
  0:[0,33,25,33,36,31,26,39,23,56,30,63,38,61,44,65,56,67,61,60,78,67,100,84],
- 1:[0,100,13,100,20,91,21,85,26,81,30,74,33,66,38,61,37,51,45,37,49,38,46,47,49,60,55,65,62,70,65,62,78,64,100,80],
+ 1:[0,47,25,51,25,64,18,80,22,81,26,81,30,74,33,66,38,61,37,51,45,37,49,38,46,47,49,60,55,65,62,70,65,62,78,64,100,80],
  2:[0,38,25,38,45,29,51,31,33,42,30,59,38,64,54,67,59,61,69,62,82,76,100,90],
  10:[0,55,17,53,21,48,29,48,33,57,38,62,49,62,54,55,62,53,65,48,100,48],
  11:[0,100,18,100,18,68,24,49,29,50,28,39,34,32,44,33,40,43,42,52,48,58,56,63,62,69,70,71,79,61,100,70],
@@ -73,11 +73,15 @@ var other_grip:Vector2
 var elbow_turn:Vector4
 var wrist_turn:Vector4
 var chain:MeshLayer.Part
+var link:MeshLayer.Part
+var ball:MeshLayer.Part
 
 func build(mesh:MeshLayer,id:int,flail:MeshLayer.Part=null)->void:
  chain=flail
  if chain!=null:
   arm=mesh.part(ARMS[id])
+  link=mesh.part([21.5,69, 17,68,24,68,24,73,23,81,16,81,16,76])
+  ball=mesh.part([20,79, 0,79,13,78,17,78,22,78,27,81,30,86,34,91,32,100,0,100])
   mesh.posed.resize(mesh.points.size())
   # La bola cruza delante de las grebas al iniciar el barrido.
   var back:=PackedInt32Array()
@@ -114,14 +118,21 @@ func build(mesh:MeshLayer,id:int,flail:MeshLayer.Part=null)->void:
  wrist_turn=SWING[kind][1]
  mesh.posed.resize(mesh.points.size())
 
-func pose(mesh:MeshLayer,skin:PackedVector2Array,stroke:Vector4,upper:MeshLayer.Part)->void:
+func pose(mesh:MeshLayer,skin:PackedVector2Array,stroke:Vector4,upper:MeshLayer.Part,angles:Vector4)->void:
  if chain!=null:
   var hinge:Vector2=mesh.anchor(skin,arm.pivot)
   var base_line:Vector2=chain.pivot-arm.pivot
   var tilt:float=base_line.angle_to(chain.pose*chain.pivot-hinge)
-  mesh.pin(arm,upper.pose*arm.pivot,tilt+stroke.dot(Vector4(-2.58,-2.,-.15,.18)))
-  var arc:float=stroke.dot(Vector4(-3.41,-1.92,-.32,.28))
-  mesh.pin(chain,arm.pose*chain.pivot,chain.pose.get_rotation()+arc)
+  mesh.pin(arm,upper.pose*arm.pivot,tilt+stroke.dot(Vector4(-2.58,-2.,-.15,.18))-deg_to_rad(angles.y))
+  var arc:float=stroke.dot(Vector4(-3.41,-1.92,-.32,.28))-deg_to_rad(angles.z)
+  # El primer eslabón sale con la muñeca. El peso queda atrás al
+  # levantarlo y adelanta al puño al final del barrido.
+  var lead:float=chain.pose.get_rotation()+arc
+  var trail:float=stroke.dot(Vector4(.43,-.11,-.08,-.24))
+  var sag:float=-.22*sin(lead)
+  mesh.pin(chain,arm.pose*chain.pivot,lead)
+  mesh.pin(link,chain.pose*link.pivot,lead+.61*trail+.43*sag)
+  mesh.pin(ball,link.pose*ball.pivot,lead+trail+sag)
   return
  if weapon==null: return
  var elbow:Vector2=mesh.anchor(skin,arm.pivot)
@@ -129,13 +140,13 @@ func pose(mesh:MeshLayer,skin:PackedVector2Array,stroke:Vector4,upper:MeshLayer.
  var reach:Vector2=weapon.pivot-arm.pivot
  var base:float=reach.angle_to(hand-elbow)
  if upper!=null: elbow=upper.pose*arm.pivot
- var turn:float=base+stroke.dot(elbow_turn)
+ var turn:float=base+stroke.dot(elbow_turn)-deg_to_rad(angles.y)
  var grip:Vector2=elbow+reach.rotated(turn)
  mesh.pin(cloth,mesh.anchor(skin,seam),base)
  mesh.pin(arm,elbow,turn)
  # Limitar el giro en la muñeca antes de que el filo toque el suelo.
  var limit:float=asin(clampf(-grip.y/edge.length(),0.,1.))-edge.angle()
- var angle:float=base+stroke.dot(wrist_turn)
+ var angle:float=base+stroke.dot(wrist_turn)-deg_to_rad(angles.z)
  var brake:float=.32*stroke.y
  if brake>0. and angle>limit-brake:
   angle=limit-brake+brake*tanh((angle-limit+brake)/brake)

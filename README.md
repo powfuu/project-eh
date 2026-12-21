@@ -10,7 +10,9 @@ Abre project.godot con Godot 4.6 y ejecuta la escena Vigilia. Consulta la [guía
 - A la derecha está la tienda de Osario. I abre el inventario.
 - Q/E cambia entre Inventario, Pasivas, Bendiciones y Atributos. Z/X filtra la mochila. La E en una casilla indica que el objeto está equipado. Selecciona con las flechas y equipa con Intro o Espacio.
 - En la armería, A/D cambia de categoría. Las flechas seleccionan el objeto y E confirma.
-- M abre y cierra el atlas. Tab cambia entre zona y mundo. En la vista global, R traza una ruta y E viaja a una hoguera encendida fuera de combate. La rueda cambia el zoom, arrastrar desplaza el plano y espacio centra al personaje. Clic izquierdo marca un destino y clic derecho lo elimina.
+- M abre y cierra el atlas. Tab cambia entre zona y mundo. Espacio vuelve a tu posición o región.
+- En el mundo, usa WASD o las flechas para elegir una región por dirección. Z/X cambia de hoguera, F filtra las regiones visitadas, R traza una ruta y E viaja fuera de combate.
+- En la zona, A/D salta entre lugares, W/S cambia el zoom, E marca un destino y R lo borra. También puedes arrastrar el plano, usar la rueda y marcar o borrar con clic izquierdo o derecho.
 - V cambia el clima.
 - En el patio de la izquierda, T cambia de rival, Y alterna sus tres variantes y E reinicia la práctica.
 - L fija el objetivo, Tab cambia de blanco y C desenfunda o guarda el arma del personaje creado.

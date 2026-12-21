@@ -1,9 +1,9 @@
 extends Node2D
 
-const WALL := preload("res://art/chapel_wall.png")
-const CLOUDS := preload("res://art/chapel_clouds.png")
-const GROVE := preload("res://art/chapel_grove.png")
-const BRONZE := preload("res://art/chapel_bell.png")
+const WALL := preload("res://art/mundo/tinta/Muro.png")
+const CLOUDS := preload("res://art/mundo/tinta/Cielo.png")
+const GROVE := preload("res://art/mundo/tinta/Bosque.png")
+const BRONZE := preload("res://art/mundo/tinta/Campana.png")
 const WICKS: Array[Vector2] = [Vector2(1497,518),Vector2(1520,500),Vector2(1543,511)]
 var sky: Sprite2D
 var far_trees := Node2D.new()
@@ -40,7 +40,7 @@ func build(source: Texture2D, ink: Material) -> void:
  sky = sprite(self,"Clouds",CLOUDS,Vector2.ZERO)
  galaxy.shader = preload("res://scripts/galaxy_sky.gdshader")
  sky.material = galaxy
- sky.offset = Vector2(-1086,0)
+ sky.offset = Vector2(-CLOUDS.get_width() * .5, 0)
  sky.scale = Vector2.ONE*1.02
  sky.modulate = Color(0.82,0.84,0.86)
  wind.shader = preload("res://scripts/forest_wind.gdshader")
@@ -48,6 +48,7 @@ func build(source: Texture2D, ink: Material) -> void:
  near_trees.name = "NearTrees"
  add_child(far_trees)
  add_child(near_trees)
+ var cell := Vector2(GROVE.get_width() / 3.0, GROVE.get_height())
  for i: int in range(10):
   var distant: bool = i<6
   var kind: int = [1,2,0,1,0,2,0,2,1,0][i]
@@ -55,8 +56,8 @@ func build(source: Texture2D, ink: Material) -> void:
   var height: float = [460,520,395,505,430,480,640,585,620,660][i]
   var tree := sprite(far_trees if distant else near_trees,"Tree%d"%i,GROVE,Vector2(x,750))
   tree.region_enabled = true
-  tree.region_rect = Rect2(kind*724,0,724,724)
-  tree.offset = Vector2(-[190,340,520][kind],-712)
+  tree.region_rect = Rect2(Vector2(kind * cell.x, 0), cell)
+  tree.offset = Vector2(-[133,335,552][kind],-712)
   tree.scale = Vector2.ONE*(height/700.0)
   tree.modulate = Color(0.91,0.92,0.98,0.23 if distant else 0.53)
   tree.material = wind
@@ -72,13 +73,13 @@ func build(source: Texture2D, ink: Material) -> void:
   support.points = PackedVector2Array([Vector2(x,106),Vector2(x,176)])
   add_child(support)
  bell = section("Bell",BRONZE,Rect2(80,20,1010,956),Vector2(295,168))
- bell.offset = Vector2(-510,-76)
+ bell.offset = Vector2(-504,-76)
  bell.scale = Vector2(0.41,0.43)
  bell.self_modulate = Color(0.81,0.84,0.86)
  ribbon = sprite(bell,"Ribbon",BRONZE,Vector2(3,785))
  ribbon.region_enabled = true
  ribbon.region_rect = Rect2(1210,90,245,880)
- ribbon.offset = Vector2(-110,-38)
+ ribbon.offset = Vector2(-102,-38)
  ribbon.scale = Vector2(0.68,0.55)
  ribbon.self_modulate = Color(0.82,0.84,0.86)
  section("NearPier",WALL,Rect2(0,295,108,257),Vector2(0,295)).material = ink

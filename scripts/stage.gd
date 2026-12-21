@@ -715,7 +715,8 @@ func _draw()->void:
  center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
  # The chapel shader also matches the atlas texture dimensions.
  var mapping:bool=game.panel=="map"
- chapel.visible=not mapping and not game.tile
+ var entry:bool=game.tile==1 and game.cam.x<Game.Realm.THRESHOLD+17.
+ chapel.visible=not mapping and (not game.tile or entry)
  material=null if mapping else stage_ink
  if mapping: return
  fire_x=Game.CAMP_X
@@ -727,14 +728,24 @@ func _draw()->void:
  if game.tile:
   for trace:Game.ImpactField.Trace in game.impacts.traces:
    atmosphere.impulse(pos(trace.x,.16),(2.25+trace.span)*u,trace.age,trace.power)
-  world_light(Vector2(-3000.,0.))
+  if entry: environment()
+  else: world_light(Vector2(-3000.,0.))
   landscape.draw(self)
- else: environment()
+ else:
+  environment()
+  if game.cam.x>1.: landscape.draw(self)
+ if (entry or not game.tile) and game.panel!="creator":
+  var vendor:Vector2=pos(Game.MERCHANT,0.)
+  if vendor.x> -150. and vendor.x<1740.:
+   world_actors=true
+   shadow(vendor)
+   front_pose(5,vendor,clock)
+   world_actors=false
  if game.panel in ["creator","shop"]: return
  if not game.tile: draw_campfire()
  draw_impacts(false)
  world_actors=true
- if not game.tile: residents()
+ if not game.tile or entry: residents()
  for o:Dictionary in game.fx:
   if o.age>.31: continue
   var parried:bool=o.kind==Game.Feedback.PARRY
@@ -753,6 +764,7 @@ func _draw()->void:
   for e:Dictionary in game.foes:
    if e.hp<=0 or e.arrival>0.: continue
    if is_same(game.focus_enemy,e): rival_status(e,rival_marker_anchor(e))
+ if game.tile or game.cam.x>1.: landscape.foreground(self)
  atmosphere.layer(self,true)
  if game.panel.is_empty():
   last_voice=-1
@@ -977,7 +989,7 @@ func world_light(origin:Vector2)->void:
  ink.set_shader_parameter("wall_y",origin.y)
  ink.set_shader_parameter("candle_pulse",(0.94+0.045*sin(clock*5.2)+0.025*sin(clock*8.6))*(1.0+0.65*dusk))
 
-func environment()->void:
+func environment(offset:float=0.)->void:
  var floor_y:=pos(0,0).y
  var tone:=Color.WHITE.lerp(lighting(Vector2(800,450)),0.12+0.41*weather_strength)
  # The wall meets the paving at row 728 of the chapel painting.
@@ -985,7 +997,7 @@ func environment()->void:
  var scale_px:=1.14
  var backdrop:=Vector2(1672,728)*scale_px
  # El patio tiene más profundidad. Mantener el extremo del muro fuera del encuadre.
- var travel:float=800.-center.x
+ var travel:float=800.-center.x+offset*u
  if travel< -700.: travel=-700.-240.*tanh((-travel-700.)/240.)
  var origin:=Vector2(-85.0-travel*0.921,horizon-backdrop.y+1)
  chapel.position=origin
@@ -1015,6 +1027,7 @@ func environment()->void:
   flame_sprite.rotation+=clampf(gust.x*.008,-.53,.53)
   flame_sprite.scale.y*=1.-minf(.5,gust.length()*.006)
  world_light(origin)
+ stage_ink.set_shader_parameter(&"floor_scroll",800.-center.x+offset*u)
  draw_texture_rect_region(CHAPEL,Rect2(0,horizon,1600,344),Rect2(0,728,1600,213),tone)
  draw_tracks()
  # The three wicks move with the rear wall, independently of the floor.
@@ -1031,13 +1044,6 @@ func environment()->void:
  if game.panel!="creator": atmosphere.layer(self,false)
  wash(Rect2(0,0,1600,126),Color("05050740"),Color("05050700"))
  wash(Rect2(0,765,1600,135),Color("05050700"),Color("05050748"))
- var vendor:=pos(Game.MERCHANT,0)
- if vendor.x<1740:
-  world_actors=true
-  shadow(vendor)
-  front_pose(5,vendor,clock)
-  world_actors=false
-
 # One character owns a contiguous set of cels. 24..27 are the guard strip.
 const BODY_BASE:=5
 const GUARD_ATLAS:=10
@@ -1558,10 +1564,10 @@ func draw_campfire(at:float=Game.CAMP_X)->void:
  shine(core,u*.89,Color(1.,.7,.24,.14+.21*flicker))
  atmosphere.hearth(self,core,u)
 
-func residents()->void:
+func residents(offset:float=0.)->void:
  for i:int in range(Game.PEOPLE.size()):
   if i==game.hero and i!=0: continue
-  var p:=pos(Game.PEOPLE[i],0)
+  var p:=pos(Game.PEOPLE[i]+offset,0)
   if p.x < -170 or p.x>1770: continue
   shadow(p)
   var who:=game.resident(i)
@@ -2251,13 +2257,13 @@ func rival_step(mark:Vector4,id:int)->void:
  if weather_strength>0.:
   atmosphere.kick(self,at,mark.y/.36,mark.z,key+7,strength*weather_strength,climate())
 
-func monster(e:Dictionary)->void:
+func monster(e:Dictionary,shift:float=0.)->void:
  # La coreografía usa una escala común de 0 a 1.5 en todos los rangos.
  var forming:bool=e.hp>0 and e.arrival>0.
  var ash_age:float=1.5*Game.ash_progress(e) if e.hp<=0 else 0.
  if forming: ash_age=1.5*e.arrival/Game.ARRIVAL_SECONDS
  if ash_age>=1.5: return
- var p:=pos(e.x,0)
+ var p:=pos(e.x+shift,0)
  if p.x< -230 or p.x>1830: return
  var opacity:float=1.-smoothstep(.24,.81,ash_age)
  var id:int=Game.creature_id(e)
@@ -2294,7 +2300,7 @@ func monster(e:Dictionary)->void:
  choreography.present(e,id,game.elapsed)
  var lift:float=e.lift+choreography.fall+choreography.float_height
  shadow(p,opacity,lift,height/2.45)
- if e.has("footfalls"):
+ if shift==0. and e.has("footfalls"):
   for mark:Vector4 in e.footfalls: rival_step(mark,id)
  var tone:Color=lighting(p)*creature_tint(id)
  tone=tone.lerp(Color(1.9,.94,.87),choreography.shock*.83)
@@ -2329,7 +2335,7 @@ func rival_status(e:Dictionary,anchor:Vector2)->void:
 
 func effects()->void:
  for o:Dictionary in game.fx:
-  if o.age<0: continue
+  if o.age<0 or absf(o.p.x-game.cam.x)>17.: continue
   var q:float=clampf(o.age/o.duration,0,1)
   var p:=pos(o.p.x,o.p.y)
   if o.kind in [Game.Feedback.PARRY,Game.Feedback.SHATTER,Game.Feedback.BLOCK,Game.Feedback.EVADE]:
@@ -2564,6 +2570,8 @@ func world_plan()->void:
  var offset:=g.atlas_offset()
  canvas.draw_set_transform(offset)
  var mouse:=get_viewport().get_mouse_position()-offset
+ var keyboard:=g.realm.point_x
+ if not g.realm.mouse_active: mouse=Vector2(-800,-800)
  var magnification:=a.zoom*Game.Atlas.PLATE_SCALE
  var origin:=Vector2(a.screen_x(a.bounds().x)-180*magnification,520*(1-magnification))
  var frame:=Rect2(-offset,FULL.size+offset*2.0)
@@ -2571,6 +2579,7 @@ func world_plan()->void:
  # Extend the outermost painted pixels under the vignette beyond 16:9.
  var source:=Rect2((frame.position-origin)/plate.size,frame.size/plate.size)
  canvas.draw_texture_rect_region(REFUGE_PLATE,frame,Rect2(source.position*REFUGE_PLATE.get_size(),source.size*REFUGE_PLATE.get_size()),Color("d3d4d7"),false,false)
+ charts.refuge(self,origin,Vector2.ONE*magnification,offset)
  wash(Rect2(frame.position,Vector2(frame.size.x,200+offset.y)),Color.BLACK,Color("00000000"))
  wash(Rect2(frame.position.x,580,frame.size.x,320+offset.y),Color("00000000"),Color.BLACK)
  if offset.x>0:
@@ -2584,9 +2593,9 @@ func world_plan()->void:
   diamond(point,3,OBSIDIAN)
  middle("A T L A S    /    V I G I L I A",Vector2(800,52),14,UI_ACCENT)
  atlas_caption(tr(region.name).to_upper(),Vector2(800,105),42,IVORY)
- txt("Tab   Mundo      × %.1f"%a.zoom,Vector2(80,84),16,SILVER)
+ txt(("Y   Mundo      × %.1f" if g.using_pad else "Tab   Mundo      × %.1f")%a.zoom,Vector2(80,84),16,SILVER)
  txt(tr(Game.CLIMATES[climate()]),Vector2(1260,52),16,UI_ACCENT,HORIZONTAL_ALIGNMENT_RIGHT,260)
- txt("M  /  Esc     Cerrar",Vector2(1260,84),16,SILVER,2,260)
+ txt("B     Cerrar" if g.using_pad else "M  /  Esc     Cerrar",Vector2(1260,84),16,SILVER,2,260)
  for area:Array in region.areas:
   var left:=maxf(plan.position.x,a.screen_x(area[0]))
   var right:=minf(plan.end.x,a.screen_x(area[1]))
@@ -2662,6 +2671,17 @@ func world_plan()->void:
   var label:="%.1f m"%distance
   if not hovered.is_empty(): label=hovered+"    ·    "+label
   atlas_caption(label,cursor-Vector2(0,94 if marked and cursor.x==a.screen_x(destination) else 70),20,PEARL)
+ if is_finite(keyboard):
+  var key_at:=atlas_point(keyboard)
+  var title:="Hoguera" if keyboard==Game.CAMP_X else "Salida al valle"
+  for site:Array in sites:
+   if site[1] in ["resident","merchant"] and site[0]==keyboard:
+    title=site[2]
+    key_at.y+=site[3]
+    break
+  charts.highlight(self,key_at,25.)
+  var caption:=Vector2(clampf(key_at.x,148.,1452.),key_at.y-68.)
+  atlas_caption("%s    ·    %.1f m"%[title,absf(keyboard-g.x)],caption,21,UI_ACCENT)
  if a.screen_x(g.x)<0 or a.screen_x(g.x)>1600:
   var side:=signf(a.screen_x(g.x)-800)
   focus_mark(Vector2(800+side*740,520),int(side))
@@ -2671,7 +2691,7 @@ func world_plan()->void:
   marker(p,["player","resident","rival","merchant","pin"][i],1.1)
   txt(["Posición","Habitante","Rival","Mercader","Destino"][i],p+Vector2(20,6),17,WHITE,0,-1,true)
  rule(Vector2(800,802),1270,STROKE)
- middle("Clic    Marcar       ·       Clic derecho    Borrar       ·       Rueda    Zoom       ·       Arrastrar    Mover       ·       Espacio    Centrar",Vector2(800,850),16,SILVER)
+ charts.local_controls(self)
 
 func blade_meter(p:Vector2,width:float,h:float,fill:float,color:Color)->void:
  var length:=width*fill

@@ -20,7 +20,7 @@ func _init(index:int,model:Rig,rest:Dictionary)->void:
  layer=rig.stride if rig.stride!=null else rig.wing
  if layer==null: return
  # Escalonar las claves de la cuadrícula. Las alas necesitan más muestras.
- interval=1./20. if rig.wing!=null else 1./10.
+ interval=1./30. if id==43 else (1./20. if rig.wing!=null or id==34 else 1./10.)
  next_time=interval*fposmod((id+1)*.618034,1.)
  previous=layer.posed.duplicate()
  upcoming=layer.posed.duplicate()

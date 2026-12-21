@@ -12,9 +12,15 @@ var scythe:Scythe
 const Oracle=preload("res://scripts/rival_oracle.gd")
 var oracle:Oracle
 const Crypt=preload("res://scripts/crypt_atlas.gd")
+const Motion=preload("res://scripts/rival_motion.gd")
+const Appendages=preload("res://scripts/rival_appendages.gd")
+var appendages:Appendages
 var striking_arm:Part
 var gauntlet:Part
 var focus:Vector2
+# Punto de apoyo del extremo más bajo al cerrar el arco.
+const EDGE:={31:Vector2(96,65),41:Vector2(3.2,92),48:Vector2(99,43),50:Vector2(100,47)}
+var edge_lip:Vector2
 const SHARED:={12:3,18:3,21:15}
 const STANCE:={
  0:[2,.395,.035,14,63], 1:[1,.397,.05,25,67], 2:[1,.41,.031,21,65],
@@ -48,11 +54,11 @@ const LEGS:={
 # Se elimina la rodilla dibujada incluso cuando queda detrás de un arma.
 const HEMS:={
  3:[0,31,24,30,29,28,37,26,46,27,46,32,42,36,36,39,36,43,41,47,46,43,51,40,60,38,69,36,100,36],
- 4:[0,82,14,77,21,68,26,64,29,58,32,53,35,51,38,53,41,59,40,71,33,86,44,79,42,86,48,79,48,65,43,59,41,51,43,44,49,35,55,30,62,34,61,41,57,45,62,54,67,59,73,58,77,54,81,52,100,51],
+ 4:[0,36,28,39,26,46,20,57,24,67,29,58,32,53,35,51,38,53,41,59,40,71,33,86,44,79,42,86,48,79,48,65,43,59,41,51,43,44,49,35,55,30,62,34,61,41,57,45,62,54,67,59,73,58,77,54,81,52,100,51],
  6:[0,100,21,96,29,91,36,89,43,86,51,95,60,92,66,95,73,91,86,91,82,60,80,54,84,50,89,48,100,50],
- 8:[0,100,17,98,31,95,40,93,51,96,57,99,68,95,77,95,95,100,78,87,74,61,78,54,82,50,100,52],
+ 8:[0,100,17,98,31,95,40,93,51,96,57,99,68,95,77,95,95,100,78,87,74,61,78,54,82,50,100,52,100,47,78,46,78,36,75,29,80,29,81,21,90,4],
  20:[0,98,18,98,27,98,36,93,43,97,51,92,55,87,58,91,62,87,66,94,69,98,72,100,70,78,73,52,73,44,74,26,74,13,100,12],
- 7:[0,100,31,100,38,91,42,85,51,79,50,86,56,90,59,84,63,92,66,88,69,80,72,87,75,86,
+ 7:[0,66,9,65,12,70,18,71,20,66,21,71,26,71,27,63,31,63,35,64,37,63,38,72,28,81,13,98,31,100,38,91,42,85,51,79,50,86,56,90,59,84,63,92,66,88,69,80,72,87,75,86,
   74,75,65,71.8,61,69.6,54,68,47,64.4,40,66,39,59,42,53,42,45,46,41,51,35,55,31,59,30,62,32,61,35,58,39,
   57,42,54,47,49,54,48,61.4,54,61.8,62,61.8,65,66.4,76,71.6,83,67,84,57,100,59],
  9:[0,26,13,29,23,27,29,32,30,39,25,42,37,46,46,43,55,40,63,34,100,34],
@@ -122,15 +128,21 @@ const TRAINS:={
 const HELD:={
  13:[[28,51, 0,41,20,37,26,42,30,47,36,48,37,56,35,64,39,68,40,74,37,81,29,84,20,86,10,86,0,80],
      [73,54, 64,50,69,47,75,46,82,52,100,50,100,89,80,89,71,85,69,81,69,70,64,63]],
- 17:[[25,61, 19,59,28,59,28,63,23,71,21,79,27,81,30,86,34,91,32,100,0,100,0,79,13,78,16,63]]}
+ 17:[[25,61, 19,59,28,59,28,63,23,71,17,71,16,63]]}
 # Longitud que queda en reserva al extender la rodilla. La armadura
 # cubre una pierna más recta que la pata de una bestia agazapada.
 const RESERVE:={9:.054,13:.044,15:.026,16:.035,17:.038,21:.022}
 # Desfase del paso, anticipación de la rodilla y giro de la punta del pie.
 const ROLL:={
+ 0:Vector3(.028,-.021,.87),1:Vector3(.047,-.021,.91),2:Vector3(-.043,.021,.78),
+ 3:Vector3(.04,-.042,.8),4:Vector3(.061,-.036,1.04),6:Vector3(-.023,.01,.58),
+ 7:Vector3(.023,-.01,.36),8:Vector3(-.016,.01,.41),
  9:Vector3(.048,-.046,.65),13:Vector3(.061,-.052,.44),
+ 10:Vector3(.051,-.032,.62),11:Vector3(.046,-.034,.63),12:Vector3(.058,-.03,.96),
+ 14:Vector3(-.055,.022,1.04),18:Vector3(-.056,.017,.89),
  15:Vector3(-.052,.016,.79),16:Vector3(-.072,.043,1.04),
- 17:Vector3(.038,-.039,.62),21:Vector3(-.032,.023,.55)}
+ 17:Vector3(.038,-.039,.62),20:Vector3(.018,-.015,.38),21:Vector3(-.032,.023,.55),
+ 22:Vector3(.058,-.03,.82)}
 var rival:int
 var train:Part
 var tabard:Part
@@ -192,6 +204,12 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
  roll=ROLL.get(id,Vector3.ZERO)
  if TRAINS.has(kind): train=part(TRAINS[kind])
  var n:int=id-Crypt.FIRST
+ if n>=0:
+  var grip:Vector4=Motion.CryptMotion.GRIP[n]
+  var lead:float=grip.w-.87
+  roll=Vector3(.079*lead,-.047*lead,.91-.29*lead)
+  if id in [36,38,44,48]: roll.z=.41
+ if id in [1,4,7,8,25,27,34,40,41,43,45,46,47]: appendages=Appendages.new(id,self)
  var stance:Array=Crypt.STANCE[n] if n>=0 else STANCE[kind]
  var row:Array=Crypt.LEGS[n] if n>=0 else LEGS[kind]
  var cut:=PackedVector2Array()
@@ -236,10 +254,12 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
   segment(cut,joint_cap(knee,1.,knee_caps.x,bisector))
   boot.shin_start=points.size()
   var shin_cap:=joint_cap(ankle,1.,ankle_caps.x)
-  if kind==4 or kind==13:
+  if kind in [4,13,36,38,44,48,50]:
    # El empeine sube por delante del tobillo. La punta pertenece
    # sólo a la planta y no debe girar también con la espinilla.
    shin_cap[-2]=ankle+Vector2(6.,-2.)
+   if kind in [36,38,44,48]:
+    shin_cap[1]=ankle+Vector2(-7.,-1.)
   for piece:PackedVector2Array in Geometry2D.intersect_polygons(cut,joint_cap(knee,-1.,knee_caps.y,bisector)):
    segment(piece,shin_cap)
   boot.shin_end=points.size()
@@ -293,7 +313,7 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
  var edge:Array=Crypt.HEMS[n] if n>=0 else Weapons.HEMS[id] if Weapons.HEMS.has(id) else HEMS[kind]
  for i:int in range(0,edge.size(),2): hem.append(Vector2(edge[i],edge[i+1]))
  hem.append(Vector2(100,0))
- cut_body(hem,Rect2(0,0,100,100) if n>=0 else Rect2(0,12,100,88) if train!=null or axe!=null or id==20 or kind==3 else Rect2(0,31,100,69))
+ cut_body(hem,Rect2(0,0,100,100) if n>=0 or id==8 else Rect2(0,12,100,88) if train!=null or axe!=null or id==20 or kind==3 else Rect2(0,31,100,69))
  if foreground>=0:
   indices=indices.slice(0,foreground)+indices.slice(torso_start)+indices.slice(foreground,torso_start)
  if scythe!=null: scythe.build(self)
@@ -330,18 +350,16 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
  if n>=0:
   focus=local((Crypt.FOCUS[n]-src.position)/src.size*100.)
   var arm:Array=Crypt.ARMS[n]
-  var outline:=PackedVector2Array()
-  for i:int in range(4,arm.size(),2): outline.append(Vector2(arm[i],arm[i+1]))
-  striking_arm=Part.new()
-  striking_arm.pivot=local(Vector2(arm[0],arm[1]))
-  striking_arm.start=points.size()
-  segment(outline,PackedVector2Array([Vector2.ZERO,Vector2(arm[2]+3,0),Vector2(arm[2]+3,100),Vector2(0,100)]))
-  striking_arm.end=points.size()
-  gauntlet=Part.new()
-  gauntlet.pivot=local(Vector2(arm[2],arm[3]))
-  gauntlet.start=points.size()
-  segment(outline,PackedVector2Array([Vector2(arm[2]-3,0),Vector2(100,0),Vector2(100,100),Vector2(arm[2]-3,100)]))
-  gauntlet.end=points.size()
+  if id==41: appendages.sleeve(self)
+  if id==47: appendages.clock_face(self)
+  var first:int=indices.size()
+  striking_arm=part(arm.slice(0,2)+arm[4])
+  gauntlet=part(arm.slice(2,4)+arm[5])
+  if EDGE.has(id): edge_lip=local(EDGE[id])-gauntlet.pivot
+  # El brazo del fondo pasa por detrás de la cara al cargar el arma.
+  # El asta del Prior pasa por delante de la cintura y de ambas mangas.
+  if id!=41:
+   indices=indices.slice(0,torso_start)+indices.slice(first)+indices.slice(torso_start,first)
   posed.resize(points.size())
  ink.resize(points.size())
 
@@ -377,20 +395,44 @@ func foot_arc(phase:float,support:float,track:Vector3)->Vector3:
  track.z=sin(TAU*swing)*sin(PI*swing)*roll.z
  return track
 
-func equipment(skin:PackedVector2Array,a:float,weight:float,run:float,cloth:float,gesture:float,stroke:Vector4,rake:Vector4)->void:
- if striking_arm!=null:
-  var root:Vector2=anchor(skin,striking_arm.pivot)
-  var tilt:float=(anchor(skin,striking_arm.pivot+Vector2(.046,0.))-root).angle()
-  # Anticipación de codo, extensión, estocada y caída. La muñeca sigue
-  # al extremo del antebrazo, sin cambiar la longitud de ninguna pieza.
-  var drag:float=.105*weight*sin(a-.55)+.26*gesture
-  var torque:float=.49 if rival in [28,33,36,38,42,44,47,48,50] else .42
-  var swing:float=stroke.dot(Vector4(-torque,.07,-.27,.20))
-  pin(striking_arm,root,tilt+drag+swing)
-  var joint:=striking_arm.pose*gauntlet.pivot
-  var wrist_turn:float=stroke.dot(Vector4(-.14,.09,.04,.11))
-  pin(gauntlet,joint,tilt+drag+swing+wrist_turn)
-  return
+func floor_turn(height:float,lever:Vector2)->float:
+ var sweep:float=lever.y-height+.081
+ if sweep<=0.: return 0.
+ # Al llegar a la losa la punta frena antes que el mango. Una contera
+ # trasera gira en sentido opuesto a la cabeza de una maza.
+ var travel:float=sweep-.081*tanh(sweep/.081)
+ return -signf(lever.x)*travel/maxf(.16,absf(lever.x))
+
+func crypt_arm(base:PackedVector2Array,skin:PackedVector2Array,m:Motion)->void:
+ var elbow_at:Vector2=anchor(skin,striking_arm.pivot)
+ var tilt:float=(anchor(base,striking_arm.pivot+Vector2(.061,0.))-anchor(base,striking_arm.pivot)).angle()
+ var angles:Vector4=m.articulation
+ var grip:Vector4=Motion.CryptMotion.GRIP[rival-Crypt.FIRST]
+ var pace:float=m.weight*(1.+.19*m.run)*(.16-.04*grip.w)
+ var carry:float=pace*cos(m.gait-.72)+.036*m.vital.x
+ var lag:float=pace*cos(m.gait-.94-.24*grip.w)+.055*m.vital.y
+ var guard:float=.23*m.effort.y-.42*m.effort.z+.18*m.body.z
+ guard+=m.vital.w*(1.-smoothstep(.0,.56,m.stroke.x+m.stroke.y))*(.82-.54*m.weight)
+ var arm:float=tilt+deg_to_rad(angles.y)+grip.y*(carry+guard)
+ var turn:float=tilt*(1.-angles.w)+deg_to_rad(angles.z)+grip.z*(lag+guard)
+ if rival==41:
+  # El otro puño hace palanca al nivel del cinturón. La punta y la
+  # contera son extremos de una sola pieza, incluso al girar el tronco.
+  turn=tilt+.29*(arm-tilt)+.43*(turn-tilt)
+ if m.tuck>0.:
+  var tuck:Vector2=Motion.CryptMotion.TURN[rival-Crypt.FIRST]
+  arm=lerpf(arm,deg_to_rad(tuck.x),m.tuck)
+  turn=lerpf(turn,deg_to_rad(tuck.y),m.tuck)
+ if edge_lip!=Vector2.ZERO:
+  var reach:Vector2=(gauntlet.pivot-striking_arm.pivot).rotated(arm)
+  var stop:float=floor_turn(-elbow_at.y,reach+edge_lip.rotated(turn))
+  arm+=stop
+  turn+=stop
+ pin(striking_arm,elbow_at,arm)
+ var joint:Vector2=striking_arm.pose*gauntlet.pivot
+ pin(gauntlet,joint,turn)
+
+func equipment(skin:PackedVector2Array,a:float,weight:float,run:float,cloth:float,gesture:float,stroke:Vector4,rake:Vector4,tuck:float)->void:
  if upper_arm!=null:
   var root:Vector2=anchor(skin,upper_arm.pivot)
   var tilt:float=(anchor(skin,upper_arm.pivot+Vector2(.065,0))-root).angle()
@@ -405,11 +447,13 @@ func equipment(skin:PackedVector2Array,a:float,weight:float,run:float,cloth:floa
   var aim:float=base+stroke.dot(Vector4(-2.43,-1.36,-.21,.35))
   if oracle!=null:
    oracle.pose(self,skin,rake)
-   aim-=deg_to_rad(rake.w)
+   aim+=1.17*tuck-deg_to_rad(rake.w)
   elif rival==20:
    at.x-=.032
-   aim=base+stroke.dot(Vector4(-.42,.77,.25,.08))
+   aim=base+stroke.dot(Vector4(-.42,.77,.25,.08))-deg_to_rad(rake.z)
    at.y=minf(at.y-.053*stroke.x,-(local(Vector2(78,99))-casting.pivot).rotated(aim).y)
+  else:
+   aim-=deg_to_rad(rake.z)
   pin(casting,at,aim)
  if train==null and held.is_empty(): return
  var force:float=weight*(1.+.27*run)
@@ -417,7 +461,11 @@ func equipment(skin:PackedVector2Array,a:float,weight:float,run:float,cloth:floa
   var tail:float=.095+.062*sin(a-1.16)+.034*sin(2.*a-.62)
   if rival==16: tail=.132+.091*sin(a-.73)+.048*sin(2.*a-1.)
   if rival==21: tail=.066+.061*sin(a-1.61)
-  pin(train,anchor(skin,train.pivot),tail*force-.53*cloth)
+  var top:Vector2=anchor(skin,train.pivot)
+  var angle:float=tail*force-.53*cloth
+  if rival!=16:
+   angle+=floor_turn(-top.y,(local(Vector2(11,95))-train.pivot).rotated(angle))
+  pin(train,top,angle)
  if held.is_empty(): return
  var first:Part=held[0]
  var at:Vector2=anchor(skin,first.pivot)
@@ -434,15 +482,15 @@ func equipment(skin:PackedVector2Array,a:float,weight:float,run:float,cloth:floa
     var side:float=1. if j==0 else -1.
     var drag:float=sin(a-.8)*side-.22*cos(2.*a-1.08)
     var punch:float=stroke.dot(Vector4(-2.72,-1.71,-.13,.42)) if j==1 else stroke.dot(Vector4(.51,-1.41,.32,.49))
-    pin(fist,anchor(skin,fist.pivot),.29*force*drag+.28*gesture+punch)
+    var reach:float=rake.w if j==0 else rake.y
+    pin(fist,anchor(skin,fist.pivot),.29*force*drag+.28*gesture+punch-deg_to_rad(reach))
   17:
    # Una cadena bajo tensión describe un arco de radio constante.
    var lag:float=force*(.255+.286*cos(a-1.16)+.079*sin(2.*a-1.51))
    pin(first,at,.16*gesture+lag)
 
-func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vector2,stance:Vector2,paths:Array[Vector3],lift_foot:float=0.)->void:
+func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vector2,stance:Vector2,paths:Array[Vector3],lift_foot:float,jump:float)->void:
  active=true
- follow(skin)
  for i:int in range(2):
   var boot:Boot=boots[i]
   var leg:float=1. if i==1 else -1.
@@ -456,9 +504,13 @@ func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vec
   boot.contact=plant.lerp(target,amount_leg)
   var transfer:float=smoothstep(.5,1.,amount) if i==0 else smoothstep(0.,.5,amount)
   var lift:float=sin(PI*transfer)
-  if paths[1-i].y<=.00001:
-   boot.contact.y-=.051*lift*lift*crossed*(1.-smoothstep(.34,.5,absf(paths[1-i].x)))
+  var support:float=1.-smoothstep(0.,.12,paths[1-i].y)
+  boot.contact.y-=.051*lift*lift*crossed*support*(1.-smoothstep(.34,.5,absf(paths[1-i].x)))
+  # Al despegar se recoge primero el talón de atrás. La pierna que va
+  # a recibir el peso se estira antes de que termine el descenso.
+  boot.contact+=Vector2(-.063,-.103)*jump if i==0 else Vector2(.022,-.072)*jump*jump
   var pitch:float=((.15+.18*run)*path.z+(.12+.18*run)*path.y)*amount_leg
+  pitch+=.30*jump if i==0 else -.11*jump*jump
   pitch=minf(pitch,atan2(maxf(0.,-boot.contact.y),boot.toe))
   var shoe:=Transform2D(pitch,boot.contact-boot.sole.rotated(pitch))
   boot.hinge=shoe*boot.ankle
