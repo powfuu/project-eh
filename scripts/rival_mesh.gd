@@ -18,6 +18,28 @@ var body_start:int
 var clipped_start:int
 var active:=false
 
+# Apéndice rígido del atlas, con el pivote expresado en % de su celda.
+# Se puede enlazar a la pose de otra pieza sin deformar la ilustración.
+class Part:
+ var pivot:Vector2
+ var start:int
+ var end:int
+ var pose:=Transform2D.IDENTITY
+
+func part(row:Array)->Part:
+ var limb:=Part.new()
+ limb.pivot=local(Vector2(row[0],row[1]))
+ limb.start=points.size()
+ var path:=PackedVector2Array()
+ for i:int in range(2,row.size(),2): path.append(Vector2(row[i],row[i+1]))
+ polygon(path)
+ limb.end=points.size()
+ return limb
+
+func pin(limb:Part,at:Vector2,turn:float)->void:
+ limb.pose=Transform2D(turn,at-limb.pivot.rotated(turn))
+ for i:int in range(limb.start,limb.end): posed[i]=limb.pose*points[i]
+
 func local(p:Vector2)->Vector2:
  return origin+p*size*.01
 

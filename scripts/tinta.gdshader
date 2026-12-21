@@ -185,6 +185,19 @@ vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
  return mix(dry,stone,weather_strength);
 }
 
+// Mirror the emitter across the contact line. A narrow second band
+// catches the raised edges of the stone without blurring the ink.
+float reflected_band(vec2 ground, vec2 emitter, float ridge) {
+ vec2 ray = (ground - vec2(emitter.x,-emitter.y))*vec2(1.0,0.44);
+ float r2 = dot(ray,ray);
+ return (1.0-smoothstep(100.0,14400.0,r2))*0.065
+      + (1.0-smoothstep(400.0,625.0,r2))*(0.035+0.12*ridge);
+}
+
+float contact_y() {
+ return wall_y+728.0*1.14+50.0;
+}
+
 vec3 paving(vec2 pixel) {
  // The contact line sits 51 canvas units below the back wall.
  float depth = (pixel.y-728.0)*344.0/213.0;
@@ -211,7 +224,17 @@ vec3 paving(vec2 pixel) {
  stone *= 0.81+0.19*smoothstep(0.0,33.0,depth)-0.16*smoothstep(160.0,330.0,depth);
  stone += vec3(0.89,0.93,1.0)*(light*stone.g*0.28+ridge*(0.065+0.085*light));
  stone += vec3(1.0,0.58,0.26)*glow*(0.092+0.009*sin(TIME*5.2));
- return max(surface(stone,vec2(world,depth),pixel.x,light,ridge)-0.045*seam,vec3(0.0));
+ vec2 ground = vec2(pixel.x,depth-51.0);
+ vec3 reflection = vec3(1.0,0.48,0.19)*candle_pulse*
+     reflected_band(ground,vec2(fire_x,-49.0),ridge);
+ if (combat_light.z>0.001) {
+  vec2 hit = combat_light.xy-vec2(0.0,contact_y());
+  reflection += combat_tint.rgb*combat_light.z*reflected_band(ground,hit,ridge);
+ }
+ float wet = weather==1 ? weather_strength : 0.0;
+ stone = surface(stone,vec2(world,depth),pixel.x,light,ridge);
+ stone += reflection*(1.0-seam)*(1.0+wet)*smoothstep(0.0,24.0,depth);
+ return max(stone-0.045*seam,vec3(0.0));
 }
 
 vec3 weather_light(vec3 result, vec2 pos, float top, vec3 paint) {
@@ -381,6 +404,19 @@ void fragment() {
     vec3 color = fire ? vec3(1.0,0.54,0.22) : vec3(0.74,0.86,1.0);
     float falloff = fire ? candle_pulse*(1.0-smoothstep(45.0,220.0,abs(delta.y))) : 1.0-smoothstep(340.0,510.0,abs(delta.y));
     result += color*energy*falloff*(paint*(fire ? 0.53 : 0.32)+(1.0-eva)*(0.16*rim+0.055*wrap));
+   }
+   // Single diffuse bounce from the paving. Trace down and towards
+   // the hearth, then evaluate the incident light at the intersection.
+   float height = contact_y()-canvas.y;
+   if (height>0.0 && height<265.0 && COLOR.a>0.05) {
+    float slope = clamp((fire_x-canvas.x)/300.0,-0.55,0.55);
+    float ground_x = canvas.x+slope*height;
+    float warmth = candle_pulse*(1.0-smoothstep(32.0,245.0,abs(ground_x-fire_x)));
+    vec3 bounce = mix(vec3(0.92,0.89,0.82),vec3(0.37,0.52,0.82),twilight)*0.065;
+    bounce += vec3(0.23,0.103,0.04)*warmth;
+    float exposed = 1.0-texture(TEXTURE,UV+2.5*(dy+dx*slope)).a;
+    float fade = 1.0-smoothstep(24.0,265.0,height);
+    result += bounce*fade*(paint+0.48*smoothstep(0.3,0.65,exposed));
    }
    if (weather!=0) {
     float top = 1.0-texture(TEXTURE,UV-dy*2.2).a;

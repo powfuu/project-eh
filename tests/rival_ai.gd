@@ -58,6 +58,9 @@ func pursuit(id:int,facing:int)->void:
  foe.x=Game.PRACTICE_WEST+.1 if facing>0 else Game.PRACTICE_EAST-.1
  foe.base=foe.x
  game.x=foe.x+facing*6.86
+ var walk:float=Tactics.TEMPO[id].x
+ var limit:float=Tactics.pursuit_speed(id)
+ assert(limit>walk and limit<=1.15*walk+.00001)
  var peak:=0.
  var lift:=0.
  var crossed:=false
@@ -65,11 +68,12 @@ func pursuit(id:int,facing:int)->void:
   var at:float=foe.x
   game.update_enemy(foe,dt)
   if foe.step>0: break
-  assert((foe.x-at)*facing>=0. and absf(foe.x-at)<=dt*Tactics.PROFILE[id].z+.0001)
+  assert((foe.x-at)*facing>=0. and absf(foe.x-at)<=dt*limit+.0001)
+  assert(foe.run<.15)
   crossed=crossed or absf(game.x-foe.x)<5.2
-  peak=maxf(peak,foe.run)
+  peak=maxf(peak,absf(foe.velocity))
   lift=maxf(lift,foe.lift)
- assert(crossed and peak>.5 and foe.step==1,"Persecución %d"%id)
+ assert(crossed and peak>walk and foe.step==1,"Persecución %d"%id)
  assert((lift>.04)==(id in Game.Gait.GLIDE))
  if id in Game.Gait.GLIDE: assert(not foe.has("footfalls"))
  if Tactics.STYLE[id] not in [Tactics.Style.CAST,Tactics.Style.HYBRID]:

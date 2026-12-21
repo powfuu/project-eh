@@ -1,0 +1,67 @@
+extends SceneTree
+
+const Game=preload("res://scripts/game.gd")
+const Stage=preload("res://scripts/stage.gd")
+
+func _initialize()->void:
+ call_deferred("run")
+
+func check_entry(game:Game,stage:Stage)->void:
+ game.foes.clear()
+ game.pause_game()
+ game.choose(2)
+ for hz:int in [30,60,120]:
+  var dt:float=1./hz
+  for id:int in [0,5,21,22]:
+   game.folio=id
+   stage.advance_menu(dt)
+   assert(stage.book_ash_age()>.82 and not stage.portrait_layer.visible)
+   var mixed:bool=false
+   for frame:int in range(hz):
+    var before:float=stage.book_ash_age()
+    stage.advance_menu(dt)
+    assert(stage.book_ash_age()<=before)
+    if stage.portrait_layer.visible and stage.book_ash_age()>0.: mixed=true
+   assert(mixed and stage.book_ash_age()==0. and stage.portrait_layer.self_modulate.a==1.)
+ game.close_pause_panel()
+ stage.advance_menu(.016)
+ assert(not stage.portrait_layer.visible)
+
+func run()->void:
+ var game:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ root.add_child(game)
+ game.test_mode=true
+ game.set_physics_process(false)
+ var stage:Stage=game.get_node("Stage")
+ assert(stage.book_poses.size()==Game.CREATURES.size())
+ check_entry(game,stage)
+ for pose:Stage.BookPose in stage.book_poses:
+  assert(pose.rig==stage.rival_parts(pose.id,Stage.Cel.REST)[0])
+  var slot:Rect2=Game.creature_slot(pose.id)
+  var base:=Vector2(slot.get_center().x,slot.end.y-20.)
+  assert(slot.size.x==slot.size.y)
+  var last:=PackedVector2Array()
+  for frame:int in range(24):
+   # Volver a la cuadrícula tras pasar varios intervalos en primer plano.
+   var time:float=frame/60.+(2.4 if frame>=12 else 0.)
+   pose.update(stage.book_rest,time,false)
+   assert(pose.layer.active)
+   var thumb:Transform2D=stage.book_mount(pose.id,base,Stage.THUMB_UNIT)
+   var portrait:Transform2D=stage.book_mount(pose.id,Stage.BOOK_BASE,Stage.BOOK_UNIT)
+   assert(is_equal_approx(portrait.y.y,Game.ENEMY_HEIGHT[pose.id/3]*Stage.BOOK_UNIT))
+   assert(thumb.get_scale().is_equal_approx(portrait.get_scale()*.25))
+   # Los voladores conservan su altura sobre la misma línea de apoyo.
+   assert(is_equal_approx(thumb.origin.y+pose.motion.float_height*thumb.y.y,base.y))
+   assert(is_equal_approx(portrait.origin.y+pose.motion.float_height*portrait.y.y,Stage.BOOK_BASE.y))
+   var thumbnail:PackedVector2Array=pose.layer.posed.duplicate()
+   assert(thumbnail!=last)
+   pose.update(stage.book_rest,time,true)
+   # El desfase al seleccionar debe ser inferior a un píxel de la miniatura.
+   for i:int in range(thumbnail.size()):
+    assert(slot.has_point(thumb*thumbnail[i]))
+    assert(thumbnail[i].distance_to(pose.layer.posed[i])*thumb.y.y<1.)
+   last=thumbnail
+ print("PASS Pulverización, escala y continuidad de las 24 criaturas del bestiario")
+ game.queue_free()
+ await process_frame
+ quit()

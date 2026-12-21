@@ -1,11 +1,12 @@
 # Vigilia · Refugio
 
-Abre project.godot con Godot 4.6 y ejecuta la escena Vigilia.
+Abre project.godot con Godot 4.6 y ejecuta la escena Vigilia. Consulta la [guía visual de la interfaz](GUIA_UI.md) para diseñar nuevas pantallas.
 
 - A y D para moverte, espacio para saltar y E para interactuar.
 - H cambia de personaje. P abre la pausa y el editor de personaje.
 - A la derecha está la tienda de Osario. I abre el inventario.
-- En el inventario y la tienda, A/D cambia de categoría, las flechas seleccionan un objeto y E confirma.
+- Q/E cambia entre Inventario, Bendiciones y Atributos. Z/X filtra la mochila. La E en una casilla indica que el objeto está equipado. Selecciona con las flechas y equipa con Intro o Espacio.
+- En la armería, A/D cambia de categoría. Las flechas seleccionan el objeto y E confirma.
 - M abre y cierra el atlas. La rueda cambia el zoom, arrastrar desplaza el plano y espacio centra al personaje. Clic izquierdo marca un destino y clic derecho lo elimina.
 - V cambia el clima.
 - En el patio de la izquierda, T cambia de rival, Y alterna sus tres variantes y E reinicia la práctica.
@@ -55,9 +56,11 @@ Cada secuencia usa 48 poses articuladas sobre las ilustraciones del bestiario. E
 
 El ataque y la recuperación comparten la postura final del golpe. Una secuencia de 48 poses devuelve el peso al apoyo, recoge la muñeca y deja oscilar la ropa mientras el rival recupera la guardia. Para ver el giro de apoyo, rueda al otro lado del lobo durante su salto.
 
-Los 21 rivales terrestres enlazan ciclos de marcha, trote y carrera de 48 poses. Conservan las mismas piernas en reposo y durante la marcha. La distancia recorrida determina la fase del paso. El pie de apoyo se queda en el suelo y la rodilla se flexiona sobre el tobillo. Los pliegues de las túnicas acompañan el paso. La Viuda, el Oráculo, el Cuervo y el Pontífice caminan. El Pontífice y el Draco se abalanzan a ras del suelo.
+Al perseguirte, los 24 rivales aumentan su velocidad habitual entre un 8 % y un 15 % según la criatura. Vuelven a su ritmo normal al acercarse. Las embestidas, los saltos y los picados conservan su propio impulso.
 
-El murciélago y el ángel baten las alas. Las puntas siguen al hombro con un desfase propio de cada especie. El Soberano levita y su manto se pliega al elevarse. El ciclo de 48 poses sigue el tiempo de juego para mantener el ritmo cuando el rival retrocede.
+Los 21 rivales terrestres enlazan ciclos de marcha, trote y carrera de 48 poses. Conservan las mismas piernas en reposo y durante la marcha. La distancia recorrida determina la fase del paso. El pie de apoyo se queda en el suelo y la rodilla se flexiona sobre el tobillo. El Verdugo carga el peso del hacha sobre el talón. El Coloso alterna los puños de cristal y la maza del Custodio oscila al final de la cadena. El Caballero avanza en guardia, el Rey alarga el paso y el Cuervo adelanta el pico al cambiar de apoyo.
+
+El Murciélago recoge las patas y equilibra cada batida con la cola. Las plumas del Ángel se abren en abanico durante la suspensión. Cuando el Soberano levita, la espada oscila desde el puño y una onda recorre el manto hasta el último jirón. En el aire, el ciclo de 48 poses sigue el tiempo de juego para mantener el ritmo cuando el rival retrocede.
 
 En `scripts/rival_stride.gd`, `STANCE` elige la celda del propio enemigo donde se ve mejor la pierna. Las coordenadas de `LEGS` se expresan en porcentajes de esa celda. Los contornos del torso y las garras usan la celda de reposo, al igual que las alas y el manto de `scripts/rival_flight.gd`. Si cambia una ilustración, revisa los apoyos y el contorno del arma. La prueba `tests/rival_motion.gd` mide las articulaciones y reproduce la entrada, la salida y el regreso al patio con los 24 rivales.
 

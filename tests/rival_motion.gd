@@ -4,12 +4,21 @@ const Game=preload("res://scripts/game.gd")
 const Stage=preload("res://scripts/stage.gd")
 const Motion=preload("res://scripts/rival_motion.gd")
 const Rig=preload("res://scripts/rival_rig.gd")
+const MeshLayer=preload("res://scripts/rival_mesh.gd")
 const T=Game.Tactics
 const State=Motion.State
 var motion:=Motion.new()
 
-func clock_at(i:int)->float:
- if i<Motion.CONTACT: return Game.CLAW_START*i/Motion.CONTACT
+# Muestrear todas las claves del clip incluso si la guardia se prolonga.
+func clock_at(i:int,wind:float)->float:
+ if i<Motion.CONTACT:
+  var left:float=0.
+  var right:float=Game.CLAW_START
+  for step:int in range(20):
+   var mid:float=(left+right)*.5
+   if Motion.attack_frame(mid,wind)<i: left=mid
+   else: right=mid
+  return right
  if i<Motion.RELEASE: return lerpf(Game.CLAW_START,Game.CLAW_END,float(i-Motion.CONTACT)/(Motion.RELEASE-Motion.CONTACT))
  return Game.CLAW_END+.26*(i-Motion.RELEASE)/(Motion.FRAMES-1-Motion.RELEASE)
 
@@ -17,6 +26,21 @@ func check_clip(id:int,state:Motion.State,move:int)->void:
  var clip:=motion.bake(id,state,move)
  assert(clip.core.size()==48 and clip.detail.size()==48)
  assert(clip.core_slope.size()==48 and clip.detail_slope.size()==48)
+ if state==State.IDLE:
+  var peak:int=0
+  var arm_peak:int=0
+  for i:int in range(48):
+   if clip.core[i].y<clip.core[peak].y: peak=i
+   if clip.core[i].z<clip.core[arm_peak].z: arm_peak=i
+   var delta:Vector4=clip.core[(i+1)%48]-clip.core[i]
+   if id in [1,4,5,8,16,17]:
+    assert(absf(clip.core[i].w)<=.0061)
+    assert(absf(clip.core[i].x+clip.detail[i].x)<.023)
+    assert(absf(delta.z)<.01)
+   assert(absf(delta.y)<.005 and absf(delta.z)<.02)
+   assert(clip.detail[i].z==0. and clip.detail[i].w==0.)
+  assert(peak<24 and arm_peak>peak)
+  assert(clip.core[0].y-clip.core[peak].y>.025)
  for i:int in range(48):
   assert(clip.core[i].is_finite() and clip.detail[i].is_finite())
   motion.sample(id,state,move,i)
@@ -96,23 +120,72 @@ func place(stage:Stage,e:Dictionary,id:int,t:float)->Motion.Flow:
   assert(flow.upper==target.upper and flow.feet==target.feet)
  return flow
 
-func check_interruption(stage:Stage,e:Dictionary,id:int)->void:
+# Medir los vértices que recibe el dibujado, incluidos los recortes de
+# armas y alas. Las claves del atlas por sí solas no detectan un salto.
+func visible_mesh(stage:Stage,id:int)->MeshLayer:
+ var rig:Rig=stage.posed_rival(id,motion)
+ var layer:MeshLayer=rig.stride if rig.stride!=null else rig.wing
+ assert(layer.active and layer.uv.size()==layer.posed.size())
+ return layer
+
+# La entrada en ataque con las piernas cruzadas no se reproduce al
+# inspeccionar el clip por separado. Conservar la velocidad del patio.
+func check_attack_entry(g:Game,stage:Stage,id:int,move:int,cross_after_hit:bool=false)->void:
+ g.foes.clear()
+ g.add_minion(id/3,g.tile,-13.)
+ var e:Dictionary=g.foes[0]
+ e.form=id%3
+ e.arrival=0.
+ e.side=1.
+ e.cool=10.
+ g.x=-10.3
+ var previous:=PackedVector2Array()
+ var crossed:bool=false
+ for tick:int in range(120):
+  if tick==22:
+   assert(e.motion>.5)
+   T.begin(e,id,move,g.x,1.)
+  if cross_after_hit and not crossed and e.clock>=Game.CLAW_START:
+   e.spent=true
+   g.x=e.x-1.
+  g.update_enemy(e,1./60.)
+  if e.read.crossed: crossed=true
+  motion.present(e,id,tick/60.)
+  if tick<21: continue
+  var mesh:=visible_mesh(stage,id)
+  for j:int in range(previous.size()):
+   assert(previous[j].distance_squared_to(mesh.posed[j])<.15*.15,"Frenada brusca %d %d %d"%[id,move,tick])
+  previous=mesh.posed.duplicate()
+ if cross_after_hit: assert(crossed)
+
+func check_interruption(stage:Stage,e:Dictionary,id:int,after_switch:bool)->void:
  e.erase("_flow")
- e.clock=clock_at(17)
+ e.clock=clock_at(Motion.SWING_START-1,e.wind)
  place(stage,e,id,0.)
- e.clock=clock_at(20)
+ # El golpe descendente cambia al dibujo extendido antes de bajar la hoja.
+ if id==9:
+  e.clock=clock_at(18 if after_switch else 16,e.wind)
+ else:
+  e.clock=clock_at(20 if after_switch else Motion.SWING_START+3,e.wind)
  var flow:=place(stage,e,id,.035)
  var hand:Vector4=flow.upper
  var feet:Vector2=flow.feet
+ var snapshot:=visible_mesh(stage,id).posed.duplicate()
  var visible:Motion.Cel=motion.drawing
  var part:Rig=stage.rival_parts(id,visible)[0]
  part.pose(motion,flow)
  var before:PackedVector2Array=part.posed.duplicate()
- assert(motion.progress>0. and motion.progress<.5)
+ assert(motion.progress>0. and motion.progress<1.)
+ assert((motion.progress>=.5)==after_switch)
+ assert((visible==motion.cel)==after_switch)
  Game.Duel.expose(e,Game.STUN_TIME)
  place(stage,e,id,.035)
  assert(hand.is_equal_approx(flow.upper) and feet.is_equal_approx(flow.feet))
  assert(motion.drawing==visible)
+ var paused:=visible_mesh(stage,id)
+ assert(paused.posed.size()==snapshot.size())
+ for i:int in range(snapshot.size()):
+  assert(snapshot[i].distance_to(paused.posed[i])<.00001,"Cambio de postura al aturdir %d, punto %d"%[id,i])
  part.pose(motion,flow)
  for i:int in range(before.size()):
   assert(before[i].distance_to(part.posed[i])<.00001,"Salto al interrumpir %d en el vértice %d"%[id,i])
@@ -150,6 +223,160 @@ func check_stride(id:int)->void:
   assert(foot.y==0. and foot.z==0.)
   assert(((next-foot)/eps-(foot-prev)/eps).length()<.07)
 
+# Los pivotes pueden coincidir aunque los dos recortes dejen ver el fondo.
+# Muestrear sólo la zona de la cadera y comparar tinta del muslo y la cintura.
+func hip_covered(mesh:Rig.Stride,mask:BitMap,side:int)->bool:
+ var leg:=mesh.boots[side]
+ var liner:=mesh.weapons.cloth if mesh.weapons!=null else mesh.lining
+ var region:=Rect2i(Vector2i(leg.hip*128.)-Vector2i(14,14),Vector2i(28,28))
+ var pixels:=PackedByteArray()
+ pixels.resize(region.get_area())
+ for i:int in range(0,mesh.indices.size(),3):
+  var a:int=mesh.indices[i]
+  var thigh:bool=a>=leg.thigh_start and a<leg.shin_start
+  if not thigh and (a<mesh.body_start or a>=mesh.clipped_start+mesh.bindings.size()):
+   if liner==null or a<liner.start or a>=liner.end: continue
+  var b:int=mesh.indices[i+1]
+  var c:int=mesh.indices[i+2]
+  var p:Vector2=mesh.posed[a]*128.
+  var q:Vector2=mesh.posed[b]*128.
+  var r:Vector2=mesh.posed[c]*128.
+  var lo:=Vector2i(p.min(q).min(r).floor()).max(region.position)
+  var hi:=Vector2i(p.max(q).max(r).ceil()).min(region.end)
+  if lo.x>=hi.x or lo.y>=hi.y: continue
+  var tri:=Transform2D(q-p,r-p,p)
+  if is_zero_approx(tri.determinant()): continue
+  var inverse:=tri.affine_inverse()
+  var layer:int=1 if thigh else 2
+  for y:int in range(lo.y,hi.y):
+   for x:int in range(lo.x,hi.x):
+    var f:Vector2=inverse*Vector2(x+.5,y+.5)
+    if f.x<0. or f.y<0. or f.x+f.y>1.: continue
+    var uv:Vector2=mesh.uv[a]+f.x*(mesh.uv[b]-mesh.uv[a])+f.y*(mesh.uv[c]-mesh.uv[a])
+    var texel:=Vector2i((uv-Vector2(6,0))*mesh.texture_size)
+    if not mask.get_bit(texel.x,texel.y): continue
+    var k:int=(y-region.position.y)*region.size.x+x-region.position.x
+    pixels[k]|=layer
+    if pixels[k]==3: return true
+ return false
+
+func check_joint(parent:MeshLayer.Part,child:MeshLayer.Part)->void:
+ assert((parent.pose*child.pivot).is_equal_approx(child.pose*child.pivot))
+
+func check_scratch(mesh:Rig.Stride,move:int,i:int)->void:
+ var claw:Rect2=Rect2(mesh.posed[mesh.claw_start],Vector2.ZERO)
+ for j:int in range(mesh.claw_start,mesh.posed.size()):
+  claw=claw.expand(mesh.posed[j])
+ assert(claw.end.y<0.)
+ if i==13 and move in [T.Move.SWEEP,T.Move.POUNCE,T.Move.SLAM]:
+  assert(claw.position.y< -1.02)
+ if i==Motion.CONTACT:
+  assert(claw.end.x>.60)
+  if move==T.Move.RISE: assert(claw.position.y<-.78)
+ if i==27 and move in [T.Move.LOW,T.Move.SLAM]:
+  assert(claw.end.y>-.10)
+
+func check_wolf_claws(mesh:Rig.Stride)->float:
+ for j:int in range(mesh.claw_start,mesh.posed.size()):
+  assert(mesh.posed[j].is_equal_approx(mesh.claw_pose*mesh.points[j]))
+ var reach:float=-INF
+ for mark:Vector2 in Rig.Stride.WOLF_TIPS:
+  var tip:Vector2=mesh.claw_pose*mesh.local(mark)
+  assert(tip.y<0.)
+  reach=maxf(reach,tip.x)
+ return reach
+
+func check_oracle(mesh:Rig.Stride,move:int,i:int)->void:
+ var arm:=mesh.oracle
+ if move in [T.Move.SWEEP,T.Move.REAP] or i==0 or i==Motion.FRAMES-1:
+  assert(mesh.indices==arm.rest_indices)
+  return
+ assert(mesh.indices==arm.spell_indices)
+ check_joint(arm.sleeve,arm.forearm)
+ check_joint(arm.forearm,arm.palm)
+ var shoulder:Vector2=arm.sleeve.pose*arm.sleeve.pivot
+ var elbow:Vector2=arm.forearm.pose*arm.forearm.pivot
+ var wrist:Vector2=arm.palm.pose*arm.palm.pivot
+ var bend:float=(elbow-shoulder).angle_to(wrist-elbow)
+ assert(bend>deg_to_rad(-155.) and bend<0.)
+ if i==13 and move==T.Move.QUAKE: assert(wrist.y<-.78)
+ if i==Motion.CONTACT:
+  match move:
+   T.Move.SIGIL: assert(wrist.y<-.76)
+   T.Move.FROST: assert(wrist.x>.14 and wrist.y>-.58)
+   T.Move.BOLT: assert(wrist.x>.18 and wrist.y<-.58)
+   T.Move.QUAKE,T.Move.WAVE: assert(wrist.y>-.49)
+ if i==34 and move==T.Move.WAVE: assert(wrist.y<-.62)
+
+func check_scythe(mesh:Rig.Stride,move:int,i:int)->void:
+ var tool:=mesh.scythe
+ check_joint(tool.upper,tool.lower)
+ check_joint(tool.lower,tool.shaft)
+ var hand:Vector2=tool.shaft.pose*tool.shaft.pivot
+ var edge:Vector2=tool.shaft.pose*(tool.shaft.pivot+tool.tip)
+ assert(edge.y<=.00001)
+ for j:int in range(tool.shaft.start,tool.shaft.end):
+  assert(mesh.posed[j].is_equal_approx(tool.shaft.pose*mesh.points[j]))
+ if i==13 and move==T.Move.REAP: assert(hand.y<-.86 and edge.y< -1.27)
+ if i==Motion.CONTACT:
+  match move:
+   T.Move.REAP,T.Move.SWEEP: assert(edge.x>.73 and edge.y>-.6)
+   T.Move.LOW,T.Move.FEINT: assert(edge.y>-.24)
+   T.Move.RISE,T.Move.SIGIL: assert(edge.y< -1.)
+   T.Move.THRUST: assert(hand.x>.38)
+
+func check_scythe_stun(stage:Stage,e:Dictionary)->void:
+ T.begin(e,7,T.Move.REAP,-11.,1.)
+ e.bait=0.
+ e.erase("_flow")
+ e.clock=clock_at(14,e.wind)
+ place(stage,e,7,0.)
+ var previous:=visible_mesh(stage,7).posed.duplicate()
+ Game.Duel.expose(e,Game.STUN_TIME)
+ for tick:int in range(1,29):
+  e.dazed-=1./60.
+  place(stage,e,7,tick/60.)
+  var mesh:=visible_mesh(stage,7)
+  for j:int in range(previous.size()):
+   assert(previous[j].distance_squared_to(mesh.posed[j])<.2*.2,"Salto al soltar la guadaña en %d"%tick)
+  previous=mesh.posed.duplicate()
+ assert(motion.articulation==Vector4.ZERO)
+
+func check_bat(wing:Rig.Flight,move:int,i:int)->void:
+ check_joint(wing.skull,wing.jaw)
+ check_joint(wing.skull,wing.ear)
+ check_joint(wing.skull,wing.far_ear)
+ check_joint(wing.forearm,wing.hand)
+ check_joint(wing.haunch,wing.hind_foot)
+ var gape:float=wing.jaw.pose.get_rotation()-wing.skull.pose.get_rotation()
+ if move in [T.Move.DIVE,T.Move.POUNCE]:
+  if i==13: assert(gape>.5)
+  if i==Motion.CONTACT: assert(gape<.1)
+ elif move==T.Move.BOLT and i==Motion.CONTACT: assert(gape>.5)
+
+func check_elbow(mesh:Rig.Stride)->void:
+ var arm:=mesh.upper_arm
+ if arm==null: return
+ var shoulder:Vector2=arm.pose*arm.pivot
+ var elbow:Vector2
+ var wrist:Vector2
+ if mesh.weapons!=null:
+  var lower:=mesh.weapons.arm
+  var grip:=mesh.weapons.weapon if mesh.weapons.weapon!=null else mesh.weapons.chain
+  elbow=arm.pose*lower.pivot
+  assert(elbow.is_equal_approx(lower.pose*lower.pivot))
+  wrist=grip.pose*grip.pivot
+  assert(wrist.is_equal_approx(lower.pose*grip.pivot))
+ else:
+  elbow=arm.pose*mesh.elbow
+  var i:int=mesh.arm_start
+  var turn:float=(mesh.points[i]-mesh.elbow).angle_to(mesh.posed[i]-elbow)
+  wrist=elbow+(mesh.wrist-mesh.elbow).rotated(turn)
+  for j:int in range(mesh.claw_start,mesh.posed.size()):
+   assert(absf(mesh.posed[j].distance_to(wrist)-mesh.points[j].distance_to(mesh.wrist))<.00001)
+ var bend:float=(elbow-shoulder).angle_to(wrist-elbow)
+ assert(bend>deg_to_rad(-155.) and bend<0.,"Codo invertido en rival %d, %.1f grados"%[mesh.rival,rad_to_deg(bend)])
+
 # Medir los píxeles que realmente se dibujan en los triángulos del pie.
 # La última fila puede contener uno o dos píxeles aislados del contorno.
 func check_ink(stage:Stage,part:Rig,id:int)->void:
@@ -177,6 +404,31 @@ func check_ink(stage:Stage,part:Rig,id:int)->void:
      break
  assert(last>=-.00001 and last<.006,"Suela %d a %.4f del piso"%[id,last])
 
+# Las piezas independientes tienen que girar sin estirar la textura.
+# Medir los vértices finales también detecta solapes entre sus rangos.
+func accessories(part:Rig,id:int)->Array[MeshLayer.Part]:
+ var pieces:Array[MeshLayer.Part]=[]
+ match id:
+  5: pieces.assign([part.wing.tail,part.wing.claw,part.wing.ear,part.wing.far_ear,
+   part.wing.jaw,part.wing.hand,part.wing.hind_foot])
+  9: pieces.assign([part.stride.held[0],part.stride.tabard])
+  13,17: pieces.assign(part.stride.held)
+  15,16,21: pieces.append(part.stride.train)
+  19,23:
+   pieces.assign(part.wing.tips)
+   assert(pieces.size()==3)
+   if id==23: pieces.append(part.wing.blade)
+ if id==13: assert(pieces.size()==2)
+ if id==17: assert(pieces.size()==1)
+ return pieces
+
+func check_accessory(mesh:MeshLayer,piece:MeshLayer.Part)->void:
+ assert(piece.end-piece.start>=3 and piece.end<=mesh.body_start)
+ var pivot:Vector2=piece.pose*piece.pivot
+ for j:int in range(piece.start,piece.end):
+  var radius:float=mesh.points[j].distance_to(piece.pivot)
+  assert(absf(mesh.posed[j].distance_to(pivot)-radius)<.00001)
+
 # Comprobar la geometría que se dibuja. Que avance el reloj de zancada
 # no garantiza que los tobillos sigan moviéndose después del ajuste de piel.
 func check_drawn_stride(stage:Stage,e:Dictionary,id:int)->void:
@@ -189,6 +441,7 @@ func check_drawn_stride(stage:Stage,e:Dictionary,id:int)->void:
  var grounded:bool=id not in Game.Gait.GLIDE
  assert((part.stride!=null)==grounded)
  assert((part.wing!=null)==(not grounded))
+ var pieces:=accessories(part,id)
  # La primera décima de paso debe conservar la misma malla y el color
  # de la guardia, también al terminar la frenada en la fase opuesta.
  if grounded:
@@ -220,11 +473,20 @@ func check_drawn_stride(stage:Stage,e:Dictionary,id:int)->void:
   var first:=0.
   var crossing:=Vector2.ZERO
   var wing_range:=Vector2(INF,-INF)
+  var shoulder_range:=Vector2(INF,-INF)
   var flex_range:=Vector2(INF,-INF)
+  var angles:Array[Vector2]=[]
+  angles.resize(pieces.size())
+  angles.fill(Vector2(INF,-INF))
   for k:int in range(48):
    e.stride=TAU*k/48.
    motion.solve(e,id,k/48.)
    part.pose(motion)
+   for j:int in range(pieces.size()):
+    var piece:=pieces[j]
+    check_accessory(part.stride if grounded else part.wing,piece)
+    var angle:float=piece.pose.get_rotation()
+    angles[j]=Vector2(minf(angles[j].x,angle),maxf(angles[j].y,angle))
    if grounded:
     assert(motion.float_height==0.)
     var feet:=part.stride.boots
@@ -261,9 +523,14 @@ func check_drawn_stride(stage:Stage,e:Dictionary,id:int)->void:
       assert(absf(part.stride.posed[j].distance_to(position)-radius)<.00001)
     assert(planted,"Salto en marcha %d"%id)
     var mesh:=part.stride
+    if id==15 or id==21: assert(hip_covered(mesh,stage.rival_masks[part.source],1),"Cadera %d, fase %d"%[id,k])
     if mesh.claw_swing>0.:
      assert(mesh.arm_start>=mesh.body_start and mesh.claw_start>mesh.arm_start)
-     var elbow:Vector2=mesh.anchor(part.posed,mesh.elbow)
+     var elbow:Vector2=mesh.upper_arm.pose*mesh.elbow if mesh.upper_arm!=null else mesh.anchor(part.posed,mesh.elbow)
+     if id==T.WOLF:
+      check_wolf_claws(mesh)
+      var shoulder:float=mesh.upper_arm.pose.get_rotation()
+      shoulder_range=Vector2(minf(shoulder_range.x,shoulder),maxf(shoulder_range.y,shoulder))
      var start:int=mesh.arm_start
      var angle:float=(mesh.points[start]-mesh.elbow).angle_to(mesh.posed[start]-elbow)
      var wrist:Vector2=elbow+(mesh.wrist-mesh.elbow).rotated(angle)
@@ -292,6 +559,9 @@ func check_drawn_stride(stage:Stage,e:Dictionary,id:int)->void:
    variation=maxf(variation,absf(sqrt(area/first)-1.))
    check_skin(part,Rig.MAX_STRAIN+Rig.STRIDE_STRAIN)
   assert(variation<.045,"Volumen en movimiento %d a %.1f, %f"%[id,speed,variation])
+  if id==T.WOLF: assert(shoulder_range.y-shoulder_range.x>.55)
+  for arc:Vector2 in angles:
+   assert(arc.y-arc.x>.035,"Pieza inmóvil en rival %d"%id)
   if id in Game.Gait.GLIDE:
    assert(air-low>.09)
    assert(flex_range.y-flex_range.x>.2)
@@ -368,7 +638,8 @@ func check_ground_contact(id:int,hz:int)->void:
   var last:=Vector2(INF,INF)
   var samples:=0
   for i:int in range(2*hz):
-   var rate:float=lerpf(speed,T.PROFILE[id].z,sin(PI*i/(2.*hz)))
+   # Forzar también el recorrido largo que emplean las embestidas.
+   var rate:float=lerpf(speed,1.85*speed,sin(PI*i/(2.*hz)))
    var dx:float=direction*rate*dt
    e.x+=dx
    Game.Gait.advance(e,id,dx,speed,height,dt)
@@ -396,7 +667,7 @@ func check_patrol(g:Game,stage:Stage,id:int)->void:
  e.cool=4.
  e.side=1.
  var walk:float=T.TEMPO[id].x
- var top:float=T.PROFILE[id].z
+ var top:float=T.pursuit_speed(id)
  var phases:Dictionary={}
  for tick:int in range(156):
   g.x=-7.94 if tick>=42 and tick<86 else -8.25
@@ -407,13 +678,14 @@ func check_patrol(g:Game,stage:Stage,id:int)->void:
   var part:Rig=stage.rival_parts(id,motion.drawing)[0]
   part.pose(motion,flow)
   var speed:float=60.*(e.x-prev)
+  assert(absf(speed)<=top+.001 and e.run<.15,"Carrera inesperada %d"%id)
   if tick<42: assert(speed-before<top*.04,"Arranque brusco %d"%id)
   if speed<-.32*walk: phases["return"]=true
   if absf(speed)<.65*walk: continue
   if tick<42 and speed<walk: phases["walk"]=true
-  if tick<42 and e.run>.2 and e.run<.8: phases["trot"]=true
-  if speed>walk*1.72 and tick<42: phases["run"]=true
-  if speed>walk and tick>=86 and e.run>.8: phases["restart"]=true
+  if tick<42 and speed>walk and e.run>0.: phases["brisk"]=true
+  if tick<42 and absf(speed-top)<.002: phases["limit"]=true
+  if speed>walk and tick>=86: phases["restart"]=true
   assert(motion.state==State.WALK and motion.weight>.65,"Deslizamiento %d, instante %d"%[id,tick])
   if id in Game.Gait.GLIDE:
    assert(part.wing.active and not e.has("footfalls"))
@@ -423,7 +695,21 @@ func check_patrol(g:Game,stage:Stage,id:int)->void:
    assert(absf(maxf(legs[0].contact.y,legs[1].contact.y))<.00001)
  assert(phases.size()==5,"Fases de persecución %d %s"%[id,phases])
 
+func check_phases()->void:
+ assert(Motion.phases.size()==48)
+ var previous:=Vector4.ZERO
+ for i:int in range(47*8+1):
+  var t:float=float(i)/(47*8)
+  var phase:Vector4=Motion.phase_at(t)
+  if i%8==0: assert(phase.is_equal_approx(Motion.phases[i>>3]))
+  for channel:int in range(4):
+   assert(phase[channel]>=previous[channel] and phase[channel]<=1.)
+  assert(is_equal_approx(phase.w,t))
+  previous=phase
+ assert(previous==Vector4.ONE)
+
 func run()->void:
+ check_phases()
  var g:Game=load("res://scenes/Vigilia.tscn").instantiate()
  root.add_child(g)
  g.set_physics_process(false)
@@ -432,6 +718,16 @@ func run()->void:
  assert(Motion.BODY.size()==Game.CREATURES.size())
  assert(Game.Gait.GLIDE==[5,19,23])
  assert(Motion.PREP.size()==T.Move.size() and Motion.STRIKE.size()==T.Move.size())
+ assert(Motion.ARC.size()==T.Move.size())
+ for wind:float in [.34,.52,.85,1.4]:
+  var previous:float=0.
+  for tick:int in range(1,121):
+   var pose:float=Motion.attack_frame(Game.CLAW_START*tick/120.,wind)
+   assert(pose>previous)
+   previous=pose
+  assert(is_equal_approx(previous,Motion.CONTACT))
+  # A 120 ms del impacto aún debe quedar recorrido para la descarga.
+  assert(Motion.attack_frame(Game.CLAW_START*(1.-.12/wind),wind)<19.)
  assert(Motion.attack_frame(Game.CLAW_START)==Motion.CONTACT)
  assert(Motion.attack_frame(Game.CLAW_END)==Motion.RELEASE)
  var moves:Dictionary={}
@@ -460,15 +756,58 @@ func run()->void:
    T.begin(foe,id,move,-11.,1.)
    foe.bait=0.
    foe.erase("_flow")
+   var previous:=PackedVector2Array()
+   var velocity:=PackedVector2Array()
+   var surface:MeshLayer
    var last_area:=0.
    var idle_area:=0.
    for i:int in range(Motion.FRAMES):
-    foe.clock=maxf(.000001,clock_at(i))
+    foe.clock=maxf(.000001,clock_at(i,foe.wind))
     var flow:=place(stage,foe,id,i/48.)
     assert(motion.state==State.ATTACK and absf(motion.frame-i)<.001)
+    if i==13: assert(motion.stroke.x>.10 and motion.stroke.y<.01)
+    if i==16: assert(motion.stroke.y<.23)
+    if i==40: assert(motion.stroke==Vector4.ZERO)
     if i==Motion.CONTACT:
+     assert(motion.stroke.y>.73)
      assert(motion.drawing in [Motion.Cel.LOW,Motion.Cel.STRIKE] and motion.progress==1.)
     if i==Motion.FRAMES-1: assert(motion.drawing==Motion.Cel.READY)
+    if i in [8,Motion.SWING_START-1,38] and id!=9:
+     assert(is_equal_approx(motion.progress,1.))
+    if id==9 and move==T.PRIMARY[id]:
+     if i in [6,10,14,19,38]: assert(is_equal_approx(motion.progress,1.))
+     if i==6: assert(motion.drawing==Motion.Cel.READY)
+     if i==10: assert(motion.drawing==Motion.Cel.RECOIL)
+     if i==14: assert(motion.drawing==Motion.Cel.LOAD)
+     if i==19: assert(motion.drawing==Motion.Cel.STRIKE)
+     if i==Motion.CONTACT: assert(motion.drawing==Motion.Cel.LOW)
+     if i==38: assert(motion.drawing==Motion.Cel.RETURN)
+    var mesh:=visible_mesh(stage,id)
+    if id==3: check_scratch(mesh,move,i)
+    if id==T.WOLF:
+     var reach:float=check_wolf_claws(mesh)*Game.ENEMY_HEIGHT[foe.kind]
+     if i==Motion.CONTACT: assert(absf(reach-T.span(move,id))<.12)
+    if id==5: check_bat(mesh,move,i)
+    if id==7: check_scythe(mesh,move,i)
+    if id==Motion.Oracle.ID: check_oracle(mesh,move,i)
+    if mesh is Rig.Stride:
+     check_elbow(mesh)
+     if i==Motion.CONTACT and id in [3,10,12,13,18]:
+      assert(hip_covered(mesh,stage.rival_masks[stage.idle_sheet(id)],0),"Cadera %d en ataque %d"%[id,move])
+    if i==0:
+     surface=mesh
+     velocity.resize(mesh.posed.size())
+    else:
+     assert(mesh==surface and mesh.posed.size()==previous.size())
+     for j:int in range(previous.size()):
+      var travel:Vector2=mesh.posed[j]-previous[j]
+      # En un paso de 1/47 del ataque hasta el extremo de la cadena
+      # debe avanzar menos de un quinto de la altura de la criatura.
+      assert(travel.length_squared()<.2*.2,"Salto %d, ataque %d, pose %d, punto %d"%[id,move,i,j])
+      if i>=2:
+       assert(travel.distance_squared_to(velocity[j])<.09*.09,"Cambio brusco %d %d %d %d"%[id,move,i,j])
+      velocity[j]=travel
+    previous=mesh.posed.duplicate()
     var area:=0.
     for part:Rig in stage.rival_parts(id,motion.drawing):
      part.pose(motion,flow)
@@ -488,13 +827,20 @@ func run()->void:
       worst="rival %d, ataque %d, pose %d"%[id,move,i]
     last_area=area
     assert(absf(sqrt(area/idle_area)-1.)<.12,"Volumen %d %d %d"%[id,move,i])
+   if id==Motion.Oracle.ID and Motion.Oracle.SPELLS.has(move):
+    check_interruption(stage,foe.duplicate(true),id,true)
   for state:Motion.State in [State.IDLE,State.WALK,State.FENCE,State.BRACE,State.BAIT,State.HIT,State.STUN,State.BREAK,State.ARRIVE,State.DEFEAT]:
    check_clip(id,state,0)
   if id in Game.Gait.GLIDE: check_clip(id,State.FLY,0)
   else:
    check_clip(id,State.TROT,0)
    check_clip(id,State.RUN,0)
-  check_interruption(stage,foe,id)
+  if id==9:
+   T.begin(foe,id,T.PRIMARY[id],-11.,1.)
+   foe.bait=0.
+  if id==7: check_scythe_stun(stage,foe.duplicate(true))
+  check_interruption(stage,foe.duplicate(true),id,false)
+  check_interruption(stage,foe,id,true)
   foe.lift=.6
   Game.Duel.expose(foe,Game.STUN_TIME)
   motion.solve(foe,id,0.)
@@ -521,6 +867,15 @@ func run()->void:
    check_pivot(foe,id,hz)
   check_recovery(g,id)
   check_patrol(g,stage,id)
+  if id==1: check_attack_entry(g,stage,id,T.Move.POUNCE)
+  if id==3:
+   check_attack_entry(g,stage,id,T.Move.POUNCE)
+   for move:int in kit:
+    check_attack_entry(g,stage,id,move,true)
+  if id==17: check_attack_entry(g,stage,id,T.Move.FEINT)
+  if id==T.WOLF:
+   for move:int in kit:
+    check_attack_entry(g,stage,id,move)
  assert(steps.size()==24 and gestures.size()==24)
  print("Mayor variación de tamaño aparente %.2f%% en %s"%[100.*largest_change,worst])
  assert(largest_change<.08,worst)

@@ -9,8 +9,8 @@ var soul_heart:Vector2
 const Duel=Game.Duel
 const TravelClothes:=preload("res://scripts/travel_clothes.gd")
 
-const GOLD:=Color("dbbf90")
-const WHITE:=Color("efece3")
+const GOLD:=Color("cbb383")
+const WHITE:=Color("f2f2f2")
 const INK:=Color("000000d9")
 const AQUA:=Color("a5d9d4")
 const ART:=["","","","","","","","cel2","cel3","cel4","deflect","","","limbs","","","","","caravan","regalia","armory","","","hd2","hd3","hd4","cayn_plate","cayn_plain","cayn_f","origins","choices"]
@@ -79,7 +79,8 @@ const FULL:=Rect2(0,0,1600,900)
 @onready var game:Game=get_parent() as Game
 var art:Array[Texture2D]=[]
 var font:Font=ThemeDB.fallback_font
-var serif:=SystemFont.new()
+var serif:=FontVariation.new()
+var capitals:=FontVariation.new()
 var soul_digits:=FontVariation.new()
 var clock:=0.0
 var u:=100.0
@@ -96,7 +97,26 @@ var fitting_front:=CreatorPortrait.new()
 var hud_face:=CreatorPortrait.new()
 var front:=CreatorPortrait.new()
 var preview_mount:=Node2D.new()
-const OPEN_SECONDS:=0.30
+const OPEN_SECONDS:=.24
+const UIAnimation=preload("res://scripts/ui_motion.gd")
+var ui:=UIAnimation.new()
+const CLOSE_SECONDS:=.13
+var closing_alpha:float=0.
+var page_direction:float=1.
+
+func _input(event:InputEvent)->void:
+ if not event.is_pressed() or event.is_echo(): return
+ if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+  ui.press(event.position,&"")
+ elif event is InputEventKey or event is InputEventJoypadButton:
+  if game.panel=="inventory":
+   for binding:StringName in [&"bag_prev",&"bag_next",&"filter_prev",&"filter_next"]:
+    if event.is_action_pressed(binding):
+     ui.press(Vector2.INF,binding)
+     return
+  if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"equipment_confirm"):
+   ui.press(Vector2.INF,&"confirm")
+
 var menu_layer:=Node2D.new()
 const BAG_TRANSITION_SECONDS:=.22
 var bag_content:=Node2D.new()
@@ -109,7 +129,9 @@ var opening_panel:String=""
 var opening_progress:float=1.
 
 var shown_folio:int=-1
+var book_time:float=0.
 var portrait_age:float=0.
+var portrait_layer:=Node2D.new()
 var portrait_rng:=RandomNumberGenerator.new()
 var portrait_wind:float=0.
 var portrait_seed:float=0.
@@ -119,39 +141,63 @@ func advance_bag(dt:float)->void:
  var target:float=Game.bag_tab(game.bag_page).get_center().x
  if shown_bag_page!=game.bag_page:
   bag_progress=1. if shown_bag_page<0 else 0.
+  page_direction=signf(game.bag_page-shown_bag_page)
   bag_marker_from=bag_marker_x
   shown_bag_page=game.bag_page
  bag_progress=move_toward(bag_progress,1.,dt/BAG_TRANSITION_SECONDS)
  var blend:float=smoothstep(0.,1.,bag_progress)
  bag_marker_x=lerpf(bag_marker_from,target,blend)
- bag_content.modulate.a=blend
- fitting_mount.modulate.a=blend
+ var reveal:float=1.-pow(1.-bag_progress,3)
+ bag_content.modulate.a=.28+.72*reveal
+ bag_content.position.x=page_direction*12.*(1.-reveal)
  bag_content.queue_redraw()
 
 func advance_menu(dt:float)->void:
+ ui.time=clock
  var panel:String=game.panel
  if panel=="reply" or panel=="answer": panel="chat"
  if opening_panel!=panel:
-  if panel=="bestiary": shown_folio=-1
-  shown_bag_page=-1
-  bag_content.visible=panel=="inventory"
-  fitting_mount.modulate.a=1.
+  ui.reset()
+  if panel.is_empty():
+   hud_keys_dirty=true
+   closing_alpha=menu_layer.modulate.a
+  else:
+   if panel=="bestiary": shown_folio=-1
+   portrait_layer.hide()
+   bag_content.visible=panel=="inventory"
+   shown_bag_page=-1
+   opening_progress=0.
+   menu_layer.show()
   opening_panel=panel
-  opening_progress=1. if panel.is_empty() else 0.
-  menu_layer.visible=not panel.is_empty()
+ if panel.is_empty():
+  # Fade the retained draw commands. Gameplay resumes immediately.
+  if menu_layer.visible:
+   closing_alpha=move_toward(closing_alpha,0.,dt/CLOSE_SECONDS)
+   menu_layer.modulate.a=closing_alpha
+   menu_layer.position.y=6.*(1.-closing_alpha)
+   if closing_alpha<=0.: menu_layer.hide()
+  return
  if panel=="bestiary":
+  book_time+=dt
   if shown_folio!=game.folio:
    shown_folio=game.folio
    portrait_age=0.
    portrait_wind=portrait_rng.randf_range(-.85,.85)
    portrait_seed=portrait_rng.randf_range(0.,TAU)
-  portrait_age+=dt
- if panel.is_empty(): return
+  else:
+   portrait_age=minf(Game.ARRIVAL_SECONDS,portrait_age+dt)
  if panel=="inventory": advance_bag(dt)
  if opening_progress<1.:
   opening_progress=move_toward(opening_progress,1.,dt/OPEN_SECONDS)
-  menu_layer.modulate.a=smoothstep(0.,1.,opening_progress)
+  var rest:float=pow(1.-opening_progress,3)
+  menu_layer.modulate.a=1.-rest
+  menu_layer.position.y=0. if panel in ["map","creator"] else 9.*rest
  menu_layer.queue_redraw()
+ if panel=="bestiary":
+  # El color y los adornos se funden sobre la misma malla al asentarse la ceniza.
+  portrait_layer.self_modulate.a=1.-smoothstep(0.,.16,book_ash_age())
+  portrait_layer.visible=portrait_layer.self_modulate.a>0.
+  if portrait_layer.visible: portrait_layer.queue_redraw()
 
 
 
@@ -159,9 +205,13 @@ const Air=preload("res://scripts/atmosphere.gd")
 var atmosphere:=Air.new()
 
 func _ready()->void:
+ Input.joy_connection_changed.connect(refresh_hud_keys)
  atmosphere.build()
  tracks.resize(16)
  prepare_ash()
+ var sheets:Array[Texture2D]=[]
+ for id:int in range(Game.CREATURES.size()): sheets.append(idle_sheet(id))
+ var book_job:int=WorkerThreadPool.add_task(prepare_book.bind(sheets,rival_masks,book_rest,book_poses))
  var ink:=stage_ink
  ink.shader=preload("res://scripts/tinta.gdshader")
  ink.set_shader_parameter("air_noise",atmosphere.noise)
@@ -179,6 +229,11 @@ func _ready()->void:
  menu_layer.hide()
  menu_layer.draw.connect(draw_menu)
  add_child(menu_layer)
+ portrait_layer.name="RetratoBestiario"
+ portrait_layer.use_parent_material=true
+ portrait_layer.hide()
+ portrait_layer.draw.connect(draw_book_portrait)
+ menu_layer.add_child(portrait_layer)
  menu_layer.add_child(dialogue_front)
  dialogue_front.name="RetratoDialogo"
  dialogue_front.ink.set_shader_parameter("dialogue_view",true)
@@ -202,10 +257,12 @@ func _ready()->void:
  preview_mount.add_child(front)
  add_child(hud_face)
  hud_face.name="RetratoHUD"
- serif.font_names=PackedStringArray(["Georgia","Times New Roman","DejaVu Serif"])
- var numerals:=SystemFont.new()
- numerals.font_names=PackedStringArray(["Times New Roman","Liberation Serif","DejaVu Serif"])
- soul_digits.base_font=numerals
+ serif.base_font=preload("res://fonts/CrimsonPro.ttf")
+ serif.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("wght"):480}
+ capitals.base_font=preload("res://fonts/Cinzel.ttf")
+ capitals.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("wght"):520}
+ capitals.spacing_glyph=1
+ soul_digits.base_font=serif
  soul_digits.spacing_glyph=1
  for id:String in ART:
   if id.is_empty():
@@ -242,6 +299,10 @@ func _ready()->void:
  cast_image.generate_mipmaps()
  cast_art=ImageTexture.create_from_image(cast_image)
  prepare_map_faces()
+ WorkerThreadPool.wait_for_task_completion(book_job)
+ for pose:BookPose in book_poses:
+  var parts:Array[RivalRig]=[pose.rig]
+  rigs[pose.id*8+Cel.REST]=parts
 
 @onready var vitals:=game.vitals
 
@@ -361,6 +422,8 @@ func _process(dt:float)->void:
  update_sun(dt)
  advance_weather(dt)
  advance_menu(dt)
+ if hud_keys_dirty or hud_pad!=game.using_pad: refresh_hud_keys()
+ var fading_out:bool=game.panel.is_empty() and menu_layer.visible
  var frontal:bool=game.panel=="creator" and game.draft.look[0]==1 and game.draft.look[10]==0
  if game.panel=="creator":
   preview_side=game.preview_direction
@@ -379,8 +442,8 @@ func _process(dt:float)->void:
   preview_mount.scale=Vector2.ONE*game.preview_scale
   preview_mount.position=Vector2(350,game.preview_foot)-Vector2(350,738)*game.preview_scale
  else:
-  if front.visible: front.hide()
- if game.hero==0 and game.female and (game.panel=="shop" or (game.panel=="inventory" and game.bag_page==0)):
+  if front.visible and not fading_out: front.hide()
+ if game.female and game.panel in ["shop","inventory"] and game.shop_hero()==0:
   var traits:Array=appearance()
   if fitting_front.last!=traits:
    front_details(traits,fitting_front)
@@ -389,11 +452,11 @@ func _process(dt:float)->void:
    fitting_front.scale*=ratio
    fitting_front.position=Vector2(364,752)+(fitting_front.position-Vector2(350,738))*ratio
   update_bag_portrait(traits)
-  var factor:float=BAG_SCALE if game.panel=="inventory" else 1.
+  var factor:float=bag_scale()
   fitting_mount.scale=Vector2.ONE*factor
-  fitting_mount.position=BAG_FOOT-Vector2(364,752)*factor if game.panel=="inventory" else Vector2.ZERO
+  fitting_mount.position=BAG_FOOT-Vector2(364,752)*factor
   fitting_front.show()
- elif fitting_front.visible:
+ elif fitting_front.visible and not fading_out:
   fitting_front.hide()
  if game.panel in ["chat","reply","answer"] and game.speaker==0 and game.hero==0 and game.female and not game.profile.is_empty():
   var traits:Array=appearance()
@@ -402,19 +465,16 @@ func _process(dt:float)->void:
    dialogue_front.present(traits,false,Game.VALUES)
    dialogue_front.scale=Vector2.ONE*.4*Vector2(2222,3333)/dialogue_front.texture.get_size()
   dialogue_front.show()
- elif dialogue_front.visible:
+ elif dialogue_front.visible and not fading_out:
   dialogue_front.hide()
- var stats_view:bool=game.panel=="inventory" and game.bag_page==2
- if (game.panel=="" or stats_view) and game.hero==0 and game.female:
+ if game.panel=="" and game.hero==0 and game.female:
   var look:Array=appearance()
   if hud_face.last!=look:
    front_details(look,hud_face)
    hud_face.present(look,true,Game.VALUES)
-  var portrait_scale:float=.145 if stats_view else .11
+  var portrait_scale:float=.11
   hud_face.scale=Vector2.ONE*portrait_scale*Vector2(2222,3333)/hud_face.texture.get_size()
-  if stats_view:
-   hud_face.position=Vector2(1280,108)-Vector2(415,456)*portrait_scale
-   hud_face.modulate=menu_layer.modulate*bag_content.modulate
+  hud_face.modulate=Color.WHITE
   if not hud_face.visible: hud_face.show()
  elif hud_face.visible:
   hud_face.hide()
@@ -430,8 +490,11 @@ func draw_soul_flights()->void:
 func pos(x:float,y:float)->Vector2:
  return center+Vector2(x,-y)*u
 
-const UI_ACCENT:=Color("e6e5e2")
-const STROKE:=Color("ffffff38")
+const UI_ACCENT:=Color("e8d99d")
+const STROKE:=Color("ffffff30")
+const PATINA:=Color("878788")
+const IVORY:=Color("f6f6f6")
+const OBSIDIAN:=Color("060607")
 
 # Feather the perimeter in both axes while keeping the text area dark.
 func veil(r:Rect2,opacity:float=0.86,fade:float=80.0)->void:
@@ -452,14 +515,21 @@ func veil(r:Rect2,opacity:float=0.86,fade:float=80.0)->void:
    canvas.draw_polygon(points,colors)
 
 func eclipse(at:Vector2,r:float)->void:
- shine(at,r*3.2,Color("ffffff26"))
- canvas.draw_circle(at,r,Color("000000aa"))
- canvas.draw_arc(at,r,0,TAU,56,UI_ACCENT,1.3,true)
- canvas.draw_arc(at,r+3.0,PI*1.04,PI*1.96,32,Color(PEARL,0.68),1,true)
+ shine(at,r*3.2,Color(SILVER,.21))
+ canvas.draw_circle(at,r,OBSIDIAN,true,-1,true)
+ canvas.draw_arc(at,r,0,TAU,56,SILVER,1.3,true)
+ canvas.draw_arc(at,r*.83,.14*PI,.86*PI,32,IVORY,1.6,true)
+ diamond(at,r*.38,IVORY)
  for side:int in [-1,1]:
-  var tip:=at+Vector2(0,side*(r+5))
-  diamond(tip,3,PEARL)
-  canvas.draw_line(tip,tip+Vector2(0,side*r*0.64),UI_ACCENT,1,true)
+  var angle:float=0. if side>0 else PI
+  canvas.draw_arc(at,r+4.,angle-1.22,angle+1.22,32,Color(SILVER,.62),1.,true)
+  var tip:=at+Vector2(0,side*(r+4.))
+  canvas.draw_line(tip,tip+Vector2(0,side*r*.64),SILVER,1,true)
+  diamond(tip,3.,IVORY)
+  if r>=16.:
+   var wing:=at+Vector2(side*(r+9.),0.)
+   diamond(wing,3.,SILVER)
+   rule(wing+Vector2(side*r*1.45,0.),r*2.9,Color(SILVER,.64))
 
 func focus_mark(at:Vector2,side:int)->void:
  var d:=Vector2(side,0)
@@ -468,17 +538,27 @@ func focus_mark(at:Vector2,side:int)->void:
   var wing:=at-d*12+Vector2(0,h*7)
   canvas.draw_colored_polygon(PackedVector2Array([wing,tip,at-d*3+Vector2(0,h*3)]),PEARL)
  diamond(at-d*6,3,UI_ACCENT)
- shine(at,17,Color("ffffff38"))
+ shine(at,17,Color("ffffff30"))
 
 func box(r:Rect2,c:Color,edge:Color=Color.TRANSPARENT)->void:
  canvas.draw_rect(r,c)
  if edge.a>0: canvas.draw_rect(r,edge,false,1.3,true)
 
 func txt(s:String,p:Vector2,size:int=20,c:Color=WHITE,align:int=0,w:float=-1,book:bool=false)->void:
- var f:Font=serif if book else font
+ draw_text_face(serif if book else font,s,p,size,c,align,w)
+
+func heading(label:String,p:Vector2,size:int,ink:Color,width:float,align:int=0)->void:
+ var title:=label.to_upper()
+ while size>12 and capitals.get_string_size(title,0,-1,size).x>width: size-=1
+ draw_text_face(capitals,title,p,size,ink,align,width)
+
+func tab_label(label:String,tab:Rect2,size:int,ink:Color)->void:
+ heading(label,Vector2(tab.position.x+3,tab.get_center().y+roundf(size*.36)),size,ink,tab.size.x-6,1)
+
+func draw_text_face(f:Font,s:String,p:Vector2,size:int,c:Color,align:int,w:float)->void:
  const FLAGS:int=TextServer.JUSTIFICATION_KASHIDA|TextServer.JUSTIFICATION_WORD_BOUND
  var sampling:float=maxf(2.0,ceilf(get_screen_transform().get_scale().x))
- canvas.draw_string(f,p+Vector2(1,2),s,align,w,size,Color("080b19bf"),FLAGS,
+ canvas.draw_string(f,p+Vector2(1,2),s,align,w,size,Color("000000b0"),FLAGS,
   TextServer.DIRECTION_AUTO,TextServer.ORIENTATION_HORIZONTAL,sampling)
  canvas.draw_string(f,p,s,align,w,size,c,FLAGS,
   TextServer.DIRECTION_AUTO,TextServer.ORIENTATION_HORIZONTAL,sampling)
@@ -499,9 +579,10 @@ var dialogue_portrait:bool=false
 
 # The vertex shader restores tagged UVs before sampling.
 func actor_region(tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,ash_rank:int=-1,book_rival:bool=false)->void:
- if projecting_hero and game.hero!=0:
-  project_piece(tex,dst,src,piece_transform)
  var travel_piece:bool=tex in TravelClothes.SHEETS
+ # Custom skin layers already project in skin_piece. Travel clothes bypass it.
+ if projecting_hero and (game.hero!=0 or travel_piece):
+  project_piece(tex,dst,src,piece_transform)
  if not book_rival and ash_rank<0 and not world_actors and not dialogue_portrait and not travel_piece:
   canvas.draw_texture_rect_region(tex,dst,src,tint)
   return
@@ -621,7 +702,7 @@ func _draw()->void:
  if mapping: return
  atmosphere.update(clock,climate(),weather_strength,center,pos(game.x,game.y+1.93),dusk)
  environment()
- if game.panel=="creator": return
+ if game.panel in ["creator","shop"]: return
  draw_campfire()
  draw_impacts(false)
  world_actors=true
@@ -641,12 +722,7 @@ func _draw()->void:
  if game.panel.is_empty():
   for e:Dictionary in game.foes:
    if e.hp<=0 or e.arrival>0.: continue
-   var locked:bool=is_same(game.focus_enemy,e)
-   var show_guard:bool=e.guard>0. or e.break_flash>0.
-   if not locked and not show_guard: continue
-   var anchor:Vector2=rival_marker_anchor(e)
-   if locked: rival_status(e,anchor)
-   if show_guard: guard_meter(e,anchor)
+   if is_same(game.focus_enemy,e): rival_status(e,rival_marker_anchor(e))
  atmosphere.layer(self,true)
  if game.panel.is_empty():
   last_voice=-1
@@ -672,73 +748,116 @@ func creature_tint(id:int)->Color:
   21: return ink*Color(1.18,1.07,.83)
  return ink
 
-func book_creature(id:int,rect:Rect2,src:Rect2,selected:bool)->void:
+const BookPose=preload("res://scripts/bestiary_pose.gd")
+var book_poses:Array[BookPose]=[]
+var book_rest:Dictionary={
+ "move":0,"read":Game.Tactics.Read.new(),"stride":0.,"flight":0.,"motion":0.,
+ "dazed":0.,"clock":0.,"bait":0.,"fence":0.,"brace":0.,"step":0,"flash":0.
+}
+
+# Preparar la geometría mientras se cargan los demás atlas, sin acceder al árbol.
+static func prepare_book(sheets:Array[Texture2D],masks:Dictionary[Texture2D,BitMap],rest:Dictionary,poses:Array[BookPose])->void:
+ for id:int in range(sheets.size()):
+  var sheet:Texture2D=sheets[id]
+  var main:RivalRig=build_rival_parts(id,Cel.REST,sheet,masks[sheet])[0]
+  poses.append(BookPose.new(id,main,rest))
+
+const BOOK_BASE:=Vector2(1289,485)
+const BOOK_UNIT:=120.
+const THUMB_UNIT:=BOOK_UNIT*.25
+
+func book_ash_age()->float:
+ var left:float=1.-portrait_age/Game.ARRIVAL_SECONDS
+ return .94*left*(.55+.45*left)
+
+func draw_book_portrait()->void:
+ if game.panel!="bestiary": return
+ canvas=portrait_layer
+ book_creature(game.folio,BOOK_BASE,BOOK_UNIT,true)
+ canvas=self
+
+func book_mount(id:int,base:Vector2,unit_px:float)->Transform2D:
+ # Centrar el dibujo en X y apoyar las plantas en el pivote usado en combate.
+ var pose:BookPose=book_poses[id]
+ var scale_px:float=Game.ENEMY_HEIGHT[id/3]*unit_px
+ var mid_x:float=pose.rig.offset.x+idle_cell(id).size.x*.5/pose.rig.height
+ var foot:Vector2=base-Vector2(mid_x,pose.motion.float_height)*scale_px
+ return Transform2D(0.,Vector2.ONE*scale_px,0.,foot)
+
+func book_creature(id:int,base:Vector2,unit_px:float,selected:bool,ash_age:float=0.)->void:
+ var main:RivalRig=book_poses[id].rig
  var kind:int=int(id/3)
- var scale_px:Vector2=rect.size/src.size
+ var mount:Transform2D=book_mount(id,base,unit_px)
+ if ash_age>0.:
+  var extent:Vector2=idle_cell(id).size*(mount.x.x/main.height)
+  var bottom:Vector2=mount*main.offset+extent*Vector2(.5,1.)
+  if ash_age<.82:
+   main.ash(canvas,mount.origin,mount.get_scale(),RANK_COLORS[Game.RANKS[kind]],ash_age,kind)
+  pulverize(id,bottom,1,ash_age,true,extent,true)
+  return
  if id==12 or id==18 or id==21:
-  var anchor:Vector2=rect.position+Vector2(rect.size.x*.5,rect.size.y)
-  if id==21: anchor.x=rect.position.x+ARMED_FEET[ARMED_ROW[kind]*ARMED_POSES]*scale_px.x
-  canvas.draw_set_transform(anchor,0.,Vector2.ONE*rect.size.y/(u*Game.ENEMY_HEIGHT[kind]))
-  rival_regalia(kind,Vector2.ZERO,Game.ENEMY_HEIGHT[kind],1.)
-  canvas.draw_set_transform(Vector2.ZERO)
+  var chest:=Vector2(0.,-.68)
+  var anchor:Vector2=mount*(main.head_pose*chest-chest)
+  canvas.draw_set_transform(anchor,0.,Vector2.ONE*unit_px/u)
+  rival_regalia(kind,Vector2.ZERO,Game.ENEMY_HEIGHT[kind],1.,book_poses[id].motion)
  var tint:Color=creature_tint(id)
  if not selected: tint*=Color("dedede")
- actor_region(idle_sheet(id),rect,src,tint,-1,true)
+ main.draw(canvas,mount,tint)
  if id==22:
-  canvas.draw_set_transform(rect.position+RivalArt.EYE[0]*scale_px,0.,scale_px)
+  var eye:Vector2=main.offset+RivalArt.EYE[0]/main.height
+  canvas.draw_set_transform_matrix(mount*main.head_pose*Transform2D(0.,Vector2.ONE/main.height,0.,eye))
   RivalArt.draco(canvas,0,0.)
-  canvas.draw_set_transform(Vector2.ZERO)
+ canvas.draw_set_transform(Vector2.ZERO)
 
 func draw_bestiary()->void:
  var id:int=game.folio
  var entry:Array=Game.CREATURES[id]
  var tint:Color=UI_ACCENT
- box(FULL,Color("000000af"))
- inventory_backdrop()
- eclipse(Vector2(90,65),16.)
- txt(game.title,Vector2(130,81),44,WHITE,0,700,true)
- txt("%02d  /  %02d"%[id+1,Game.CREATURES.size()],Vector2(820,74),18,SILVER,2,128)
+ menu_wash(1289,.85)
+ var catalog:=Rect2(32,18,961,864)
+ var page:=Rect2(1010,18,558,864)
+ inventory_surface(catalog)
+
+ inventory_surface(page)
+
+ rule(Vector2(512,119),886,STROKE)
+ diamond(Vector2(512,119),4.,tint)
+ canvas.draw_set_transform(Vector2(90,65),0.,Vector2.ONE*.72)
+ eclipse(Vector2.ZERO,16.)
+ canvas.draw_set_transform(Vector2.ZERO)
+ heading(game.title,Vector2(146,74),26,IVORY,666)
+ txt("%02d / %02d"%[id+1,Game.CREATURES.size()],Vector2(820,72),18,Color("dbbf90"),2,128)
  for index:int in range(Game.CREATURES.size()):
   var slot:Rect2=Game.creature_slot(index)
   var selected:bool=index==id
   var center:Vector2=slot.get_center()
-  var cell:Rect2=idle_cell(index)
-  var scale_px:float=minf(112./cell.size.x,104./cell.size.y)
-  var size:Vector2=cell.size*scale_px
+  var focus:float=ui.weight(slot,selected)
+  box(slot,Color("00000066").lerp(Color("cbb38326"),focus))
+  canvas.draw_rect(slot,Color(tint,.63 if selected else .045),false,1.)
   if selected:
    canvas.draw_texture_rect(glow,slot.grow(20.),false,Color(tint,.46))
-   rule(center+Vector2(0,59),126,tint)
-   diamond(center+Vector2(0,59),4.,WHITE)
+   var mark:=Vector2(center.x,slot.end.y-8.)
+   rule(mark,slot.size.x-24.,tint)
+   diamond(mark,4.,WHITE)
    for side:int in [-1,1]:
-    focus_mark(center+Vector2(side*58,0),-side)
+    focus_mark(center+Vector2(side*slot.size.x*.5,0),-side)
   else:
    canvas.draw_texture_rect(glow,slot,false,Color(tint,.10))
-  var pos:Vector2=center+Vector2(-size.x*.5,49.-size.y)
-  book_creature(index,Rect2(pos,size),cell,selected)
- var axis:=Vector2(1280,325)
- var src:Rect2=idle_cell(id)
- var dim:Vector2=src.size*minf(405./src.size.y,464./src.size.x)
+  book_poses[index].update(book_rest,book_time,selected)
+  book_creature(index,Vector2(center.x,slot.end.y-20.),THUMB_UNIT,selected)
+ focus_frame(Game.creature_slot(id),&"folio")
+ var axis:=Vector2(1289,325)
  const RING_RADIUS:=146.
  shine(axis,254.,Color(tint,.21))
  for side:int in [-1,1]:
   var angle:float=side*PI*.5
   canvas.draw_arc(axis,RING_RADIUS,angle-1.23,angle+1.23,64,Color(tint,.28),1.,true)
   diamond(axis+Vector2(0,side*RING_RADIUS),5.,tint)
- var foot:Vector2=axis+Vector2(0,dim.y*.5)
  if portrait_age<Game.ARRIVAL_SECONDS:
-  pulverize(id,foot,1,.94*(1.-portrait_age/Game.ARRIVAL_SECONDS),true,dim)
- else:
-  var idle_time:float=portrait_age-Game.ARRIVAL_SECONDS
-  dim.y*=1.+.009*sin(idle_time*3.)
-  book_creature(id,Rect2(foot-Vector2(dim.x*.5,dim.y),dim),src,true)
- var title:String=tr(entry[0])
- var font_size:int=29
- while font_size>18 and serif.get_string_size(title,0,-1,font_size).x>534.: font_size-=1
- middle(title,Vector2(1280,598),font_size,WHITE,true)
- rule(Vector2(1280,631),462,STROKE)
- diamond(Vector2(1280,631),5,tint)
- canvas.draw_multiline_string(serif,Vector2(1036,684),tr(entry[1]),HORIZONTAL_ALIGNMENT_CENTER,488,18,5,SILVER)
- rule(Vector2(510,798),930,STROKE)
+  book_creature(id,BOOK_BASE,BOOK_UNIT,true,book_ash_age())
+ inscription(tr(entry[0]),Vector2(1044,598),490,29,RANK_COLORS[Game.RANKS[id/3]])
+ canvas.draw_multiline_string(serif,Vector2(1045,708),tr(entry[1]),HORIZONTAL_ALIGNMENT_CENTER,488,18,5,SILVER)
+ rule(Vector2(512,798),886,STROKE)
  var back:Rect2=Game.BESTIARY_BACK
  ui_tile(back,false,back.has_point(get_viewport().get_mouse_position()))
  focus_mark(back.position+Vector2(20,28),-1)
@@ -1321,14 +1440,92 @@ func residents()->void:
   var who:=game.resident(i)
   front_pose(who,p,clock+who*1.37)
 
+var hud_pad:bool=false
+var hud_keys_dirty:bool=true
+var hud_device:int=-1
+var hud_interact:String=""
+var hud_shortcut:String=""
+var hud_pause:String=""
+
+func hud_binding(action:StringName)->String:
+ if not InputMap.has_action(action): return ""
+ for event:InputEvent in InputMap.action_get_events(action):
+  if hud_device<0:
+   if event is InputEventKey:
+    return event.as_text_keycode() if event.keycode!=KEY_NONE else event.as_text_physical_keycode()
+   if event is InputEventMouseButton: return event.as_text()
+  elif event is InputEventJoypadButton:
+   var device_name:String=Input.get_joy_name(hud_device).to_lower()
+   var sony:bool=Input.get_joy_info(hud_device).get("vendor_id",0)==0x054c or "playstation" in device_name or "dualshock" in device_name or "dualsense" in device_name or "ps4" in device_name or "ps5" in device_name
+   match event.button_index:
+    JOY_BUTTON_A: return "×" if sony else tr("A")
+    JOY_BUTTON_B: return "○" if sony else tr("B")
+    JOY_BUTTON_X: return "□" if sony else tr("X")
+    JOY_BUTTON_Y: return "△" if sony else tr("Y")
+    JOY_BUTTON_LEFT_SHOULDER: return tr("L1") if sony else tr("LB")
+    JOY_BUTTON_RIGHT_SHOULDER: return tr("R1") if sony else tr("RB")
+    JOY_BUTTON_START: return "≡"
+    JOY_BUTTON_BACK: return "▣"
+   return str(event.button_index+1)
+ return ""
+
+# Rebuild prompts on device changes and after leaving a menu, outside the draw loop.
+func refresh_hud_keys(_id:int=-1,_connected:bool=false)->void:
+ hud_keys_dirty=false
+ hud_pad=game.using_pad
+ var pads:PackedInt32Array=Input.get_connected_joypads()
+ hud_device=pads[0] if hud_pad and not pads.is_empty() else -1
+ hud_interact=hud_binding(&"interact")
+ hud_shortcut=hud_binding(&"bag_toggle") if hud_device>=0 else tr("M")
+ hud_pause=hud_binding(&"pause_game")
+ if hud_device<0 and hud_pause.is_empty(): hud_pause=tr("P")
+
+func key_hint(at:Vector2,key:String,label:String,size:int,centered:bool=false)->float:
+ var name_width:float=ceilf(serif.get_string_size(label,0,-1,size).x)
+ var arrows:String=key.replace(" ","") if key in ["↑ ↓","← →","← ↑ ↓ →"] else ""
+ var key_width:float=clampf(font.get_string_size(key,0,-1,14).x+12.,22.,126.)
+ if arrows: key_width=arrows.length()*15.+9.
+ var width:float=name_width+(0. if key.is_empty() else key_width+9.)
+ var end:=at+Vector2(width*.5 if centered else 0.,0.)
+ txt(label,end-Vector2(name_width,0),size,WHITE,0,-1,true)
+ if not key.is_empty():
+  var origin:=end-Vector2(name_width+9.+key_width,16)
+  var plate:=Rect2(origin,Vector2(key_width,22))
+  if hud_device>=0 and key_width<=24.:
+   canvas.draw_circle(plate.get_center(),11.5,OBSIDIAN,true,-1,true)
+   canvas.draw_arc(plate.get_center(),11.5,0.,TAU,32,SILVER,1.,true)
+  else:
+   box(plate,Color(OBSIDIAN,.88),Color(SILVER,.84))
+  if arrows:
+   for index:int in range(arrows.length()):
+    var axis:Vector2=[Vector2.LEFT,Vector2.UP,Vector2.DOWN,Vector2.RIGHT]["←↑↓→".find(arrows[index])]
+    var mid:=plate.get_center()+Vector2((index-(arrows.length()-1)*.5)*15.,0)
+    var tip:=mid+axis*5.
+    var wing:=axis.orthogonal()*3.5
+    canvas.draw_line(mid-axis*5.,tip,IVORY,1.3,true)
+    canvas.draw_polyline(PackedVector2Array([mid+wing,tip,mid-wing]),IVORY,1.3,true)
+  elif key=="≡":
+   for row:int in range(-1,2):
+    var mid:=plate.get_center()+Vector2(0,row*3.5)
+    canvas.draw_line(mid-Vector2(5,0),mid+Vector2(5,0),IVORY,1.3,true)
+  elif key=="▣":
+   var inner:=Rect2(plate.get_center()-Vector2(6,5),Vector2(9,7))
+   box(inner,OBSIDIAN,IVORY)
+   box(Rect2(inner.position+Vector2(3,3),inner.size),OBSIDIAN,IVORY)
+  else:
+   txt(key,origin+Vector2(1,16),14,IVORY,1,key_width-2.)
+ return width
+
 # Draw the active speaker above both sprites, even when they overlap.
 func speaker_prompt()->void:
  var g:=game
- if not g.grounded: return
+ if not g.grounded:
+  ui.age(&"speaker","")
+  return
  var x:=Game.MERCHANT
  var height:=2.65
- var label:="Osario"
- var action:="Tienda"
+ var label:String=tr("Osario")
+ var action:String=tr("Tienda")
  if g.near_fire():
   x=Game.CAMP_X
   height=1.5
@@ -1336,26 +1533,27 @@ func speaker_prompt()->void:
   action=tr("Sentarse")
  elif absf(g.x-x)>=1.6:
   var speaker:=g.person()
-  if not speaker: return
+  if not speaker:
+   ui.age(&"speaker","")
+   return
   var id:=0 if speaker==5 else Game.FORMS.find(speaker)
   x=Game.PEOPLE[id]
   height=SIZE[id]
-  label=Game.NAMES[speaker]
-  action="Hablar"
+  label=tr(Game.NAMES[speaker])
+  action=tr("Hablar")
  var p:=pos(x,0)-Vector2(0,maxf(height,SIZE[g.hero])*u+58)
+ var show_prompt:float=ui.reveal(&"speaker",label)
+ p.y=maxf(130.,p.y)+12.*(1.-show_prompt)
  var w:=serif.get_string_size(label,0,-1,21).x
- var start:=p-Vector2(w*0.5,0)
- draw_string_outline(serif,start,label,0,-1,21,3,Color("000000ae"))
- draw_string(serif,start,label,0,-1,21,PEARL)
- var key:=p+Vector2(-28,21)
- draw_polyline(PackedVector2Array([key+Vector2(-6,-9),key+Vector2(-10,-9),key+Vector2(-10,9),key+Vector2(-6,9)]),UI_ACCENT,1,true)
- draw_polyline(PackedVector2Array([key+Vector2(6,-9),key+Vector2(10,-9),key+Vector2(10,9),key+Vector2(6,9)]),UI_ACCENT,1,true)
- var binding:String="E"
- if g.near_fire():
-  var events:Array[InputEvent]=InputMap.action_get_events(&"interact")
-  if not events.is_empty(): binding=events[0].as_text()
- middle(binding,key+Vector2(0,5),14,PEARL)
- txt(action,key+Vector2(17,5),14,WHITE)
+ var half:float=maxf(w*.5+72.,122.)*(.8+.2*show_prompt)
+ draw_texture_rect(glow,Rect2(p-Vector2(half,49),Vector2(half*2.,111)),false,Color("080609df"))
+ for side:int in [-1,1]:
+  var tip:=p+Vector2(side*(w*.5+13.),-7)
+  diamond(tip,3.2,SILVER)
+  rule(tip+Vector2(21*side,0),42.,Color(SILVER,.72))
+ draw_string_outline(serif,p-Vector2(w*.5,0),label,0,-1,21,3,Color("000000a8"))
+ middle(label,p,21,IVORY,true)
+ key_hint(p+Vector2(0,26),hud_interact,action,14,true)
 
 # The active strike always coincides with the existing collision window.
 func strike_frame(id:int,progress:float,strong:bool,combo:int)->int:
@@ -1711,7 +1909,7 @@ func ash_burst(core:Vector2,kind:int,age:float,ink:Color,origin:Vector2,extent:V
   draw_colored_polygon(PackedVector2Array([point+tip,point+wing,point-tip*.6,point-wing]),Color(ember.lerp(INK,cooling),strength))
 
 const RANK_COLORS:={
- "F":Color("bdbdbd"), "C":Color("a5c9a6"), "B":Color("98c5ed"),
+ "F":Color("b5b5b7"), "C":Color("a5c9a6"), "B":Color("98c5ed"),
  "A":Color("c4be72"), "A+":Color("f1a574"), "S":Color("ff6565"),
  "S+":Color("f3c45f"), "S++":Color("f3c45f")
 }
@@ -1750,6 +1948,11 @@ func rival_parts(id:int,cel:int)->Array:
  var key:int=id*8+cel
  if rigs.has(key): return rigs[key]
  var texture:=idle_sheet(id)
+ var parts:=build_rival_parts(id,cel,texture,rival_masks[texture])
+ rigs[key]=parts
+ return parts
+
+static func build_rival_parts(id:int,cel:int,texture:Texture2D,mask:BitMap)->Array[RivalRig]:
  var base:int=extra_index(id)
  var sheet:int=ARMED_ROW[id/3]
  var src:Rect2
@@ -1779,7 +1982,6 @@ func rival_parts(id:int,cel:int)->Array:
    if frame==6: extra=Rect2(1,1126,454,90)
    if frame==7: extra=Rect2(463,1126,266,82)
  var guide_index:int=base+form_pose(cel) if base>=0 else -1
- var mask:BitMap=rival_masks[texture]
  var limb:=Rect2()
  var step:int=RivalRig.Stride.pose_index(id)
  if cel==Cel.REST and step>=0:
@@ -1792,7 +1994,6 @@ func rival_parts(id:int,cel:int)->Array:
   # El límite del filo debe mover los dos recortes como una sola pieza.
   parts[0].tip.x=maxf(parts[0].tip.x,parts[1].tip.x)
   parts[1].tip=parts[0].tip
- rigs[key]=parts
  return parts
 
 static func form_pose(cel:int)->int:
@@ -1800,16 +2001,18 @@ static func form_pose(cel:int)->int:
  if cel==Cel.STRIKE or cel==Cel.LOW: return 2
  return 0
 
-func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->void:
+func posed_rival(id:int,m:RivalMotion)->RivalRig:
+ # El atlas de referencia cambia de postura. La malla visible mantiene los
+ # mismos vértices, articulaciones y coordenadas de textura durante el gesto.
+ var main:RivalRig=rival_parts(id,Cel.REST)[0]
+ main.pose(m)
+ return main
+
+func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->RivalRig:
  var m:=choreography
  var ink:Color=RivalArt.MARK[id]
  var mount:=Transform2D(0.,Vector2(m.facing,1.)*u*height,0.,foot)
- var flow:RivalMotion.Flow=e._flow
- var target:RivalRig=rival_parts(id,m.cel)[0]
- target.guide_pose(flow)
- var parts:Array=rival_parts(id,m.drawing)
- var main:RivalRig=parts[0]
- for part:RivalRig in parts: part.pose(m,flow)
+ var main:RivalRig=posed_rival(id,m)
  if main.wing!=null and e.flight>0.:
   var shoulder:Vector2=mount*main.wing.anchor(main.posed,main.wing.pivot)
   RivalArt.draft(canvas,shoulder,height*u,id,m,e.flight/Game.Gait.FLIGHT[id])
@@ -1817,12 +2020,10 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->void:
   var chest:=Vector2(.0,-.68)
   var center:Vector2=mount*(main.head_pose*chest-chest)
   rival_regalia(e.kind,center,height,1.,m)
- # Una sola silueta y su sombra usan exactamente los mismos apoyos.
- for part:RivalRig in parts:
-  part.shadow(canvas,mount,floor_projection,shadow_opacity)
- for part:RivalRig in parts: part.draw(canvas,mount,tone)
+ main.shadow(canvas,mount,floor_projection,shadow_opacity)
+ main.draw(canvas,mount,tone)
  if id==22:
-  var index:int=form_pose(m.drawing)
+  var index:int=0
   var eye:Vector2=main.offset+RivalArt.EYE[index]/main.height
   var head:=mount*main.head_pose*Transform2D(0.,Vector2.ONE/main.height,0.,eye)
   draw_set_transform_matrix(head)
@@ -1832,6 +2033,7 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->void:
   var brow:Vector2=mount*(main.head_pose*(main.neck+Vector2(.012,-.15)))
   RivalArt.stagger(canvas,foot,brow,u,m,ink,e.opened>0.)
  if e.brace>0. and e.clock<=0. and e.dazed<=0.: CombatFX.shield(canvas,e,foot,u)
+ return main
 
 func rival_regalia(kind:int,foot:Vector2,height:float,opacity:float,m:RivalMotion=null)->void:
  var ice:bool=kind==4
@@ -1904,14 +2106,14 @@ func monster(e:Dictionary)->void:
    var ink:Color=RANK_COLORS[Game.RANKS[e.kind]]
    for part:RivalRig in rival_parts(id,Cel.REST):
     part.pose(choreography)
-    part.ash(self,fading,Vector2(e.side,1.)*height*u,ink,age,e.kind)
+    part.ash(self,fading+Vector2.UP*choreography.float_height*u,Vector2(e.side,1.)*height*u,ink,age,e.kind)
    posed=true
   elif posed:
-   choreography.last_pose(flow,e.stride,id,t)
+   choreography.last_pose(flow,id,t)
    var ink:Color=RANK_COLORS[Game.RANKS[e.kind]]
-   for part:RivalRig in rival_parts(id,choreography.cel):
-    part.pose(choreography,flow)
-    part.ash(self,fading+Vector2.UP*flow.air*u,Vector2(choreography.facing,1.)*height*u,ink,age,e.kind)
+   for part:RivalRig in rival_parts(id,Cel.REST):
+    part.pose(choreography)
+    part.ash(self,fading+Vector2.UP*(flow.altitude-e.lift)*u,Vector2(choreography.facing,1.)*height*u,ink,age,e.kind)
   if forming and t>.9: choreography.arriving(e,id,game.elapsed)
   pulverize(id,fading,e.side,age,forming,Vector2.ZERO,posed)
   return
@@ -1922,20 +2124,9 @@ func monster(e:Dictionary)->void:
   for mark:Vector4 in e.footfalls: rival_step(mark,id)
  var tone:Color=lighting(p)*creature_tint(id)
  tone=tone.lerp(Color(1.9,.94,.87),choreography.shock*.83)
- draw_rival(e,id,p-Vector2(0,lift*u),height,tone)
+ var rig:RivalRig=draw_rival(e,id,p-Vector2(0,lift*u),height,tone)
  if (game.panel.is_empty() or game.panel=="inventory") and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
-  RivalArt.attack(canvas,e,id,p,u,Game.CLAW_START,Game.CLAW_END)
-
-func guard_meter(e:Dictionary,foot:Vector2)->void:
- if foot.x < -54. or foot.x > 1654.: return
- var origin:Vector2=foot-Vector2(54.,u*(Game.ENEMY_HEIGHT[e.kind]+.28)+4.)
- var fill:float=clampf(e.guard/Duel.POISE[e.kind],0.,1.)
- var alpha:float=1.
- if e.break_flash>0.:
-  fill=1.
-  alpha=smoothstep(0.,Duel.BREAK_FLASH*.7,e.break_flash)
- draw_rect(Rect2(origin-Vector2.ONE,Vector2(110,5)),Color(INK,.78*alpha))
- draw_rect(Rect2(origin,Vector2(108.*fill,3)),Color(GOLD,alpha))
+  RivalArt.attack(canvas,e,id,p,u,Game.CLAW_START,Game.CLAW_END,rig.stride)
 
 func rival_marker_anchor(e:Dictionary)->Vector2:
  # Keep the center stable when attacks extend the weapon beyond the body.
@@ -1956,7 +2147,10 @@ func rival_status(e:Dictionary,anchor:Vector2)->void:
  var at:Vector2=anchor-Vector2(0,u*(Game.ENEMY_HEIGHT[e.kind]+.28))
  var pulse:float=.5+.5*sin(clock*4.2)
  at.y=maxf(12.,at.y-27.+4.*pulse)
- diamond(at,10.*(1.+.18*(1.-opacity)),Color(tint,opacity))
+ var radius:float=10.*(1.+.18*(1.-opacity))
+ diamond(at,radius,Color(tint,opacity))
+ diamond(at,radius*.7,Color(OBSIDIAN,opacity))
+ diamond(at,radius*.35,Color(IVORY,opacity))
 
 func effects()->void:
  for o:Dictionary in game.fx:
@@ -2094,17 +2288,18 @@ func minimap()->void:
  var unit:=172.0/reach
  var c:=Vector2(800,51)
  var origin:=c.x-mid*unit
- draw_texture_rect(glow,Rect2(c-Vector2(224,19),Vector2(448,38)),false,Color("08080d88"))
- var silver:=Color(PEARL,.67)
- wash(Rect2(c-Vector2(197,.4),Vector2(187,.8)),Color(PEARL,0.),silver,false)
- wash(Rect2(c+Vector2(10,-.4),Vector2(187,.8)),silver,Color(PEARL,0.),false)
+ draw_texture_rect(glow,Rect2(c-Vector2(256,36),Vector2(512,68)),false,Color("08080da8"))
+ var silver:=Color(IVORY,.72)
+ wash(Rect2(c-Vector2(197,.5),Vector2(187,1)),Color(SILVER,.12),silver,false)
+ wash(Rect2(c+Vector2(10,-.5),Vector2(187,1)),silver,Color(SILVER,.12),false)
  for metre:int in range(ceili(maxf(limits.x,mid-reach)/5.),floori(minf(limits.y,mid+reach)/5.)+1):
   var offset:float=(metre*5.-mid)*unit
   var opacity:float=.50*smoothstep(10.,20.,absf(offset))*(1.-smoothstep(145.,172.,absf(offset)))
   var tick:=c+Vector2(offset,0)
   draw_line(tick-Vector2(0,2.4),tick+Vector2(0,2.4),Color(PEARL,opacity),.8,true)
  for side:int in [-1,1]:
-  var accent:Color=GOLD if side==g.side else SILVER
+  var accent:Color=IVORY if side==g.side else SILVER
+  diamond(c+Vector2(side*191,0),2.6,Color(accent,.72))
   middle(tr("O") if side<0 else tr("E"),c+Vector2(side*207,5),16,accent,true)
  for area:Array in Game.Atlas.REGIONS[a.region].areas:
   var at:float=origin+area[0]*unit
@@ -2123,17 +2318,20 @@ func minimap()->void:
   draw_polyline(PackedVector2Array([point+Vector2(-4,3),point+Vector2(0,-2),point+Vector2(4,3)]),Color("ef897c"),1.2,true)
  var shop:=Vector2(origin+Game.MERCHANT*unit,40)
  if absf(shop.x-c.x)<=173:
-  draw_arc(shop,6,0,TAU,28,UI_ACCENT,.9,true)
-  diamond(shop,3,UI_ACCENT)
+  draw_circle(shop,6,Color(OBSIDIAN,.82),true,-1,true)
+  draw_arc(shop,6,0,TAU,28,SILVER,1.,true)
+  diamond(shop,3,IVORY)
  var dir:=Vector2.RIGHT*g.side
  var tail:=c-dir*4.
- draw_polyline(PackedVector2Array([tail+Vector2.UP*4.,c+dir*5.,tail+Vector2.DOWN*4.]),PEARL,1.25,true)
+ draw_circle(c,8.,Color(OBSIDIAN,.78),true,-1,true)
+ draw_arc(c,8.,0,TAU,32,Color(SILVER,.65),.9,true)
+ draw_colored_polygon(PackedVector2Array([tail+Vector2.UP*4.,c+dir*6.,tail+Vector2.DOWN*4.,c-dir*1.5]),IVORY)
  if a.pins.has(a.region):
   var target:float=a.pins[a.region]
   var pin:=Vector2(clampf(origin+target*unit,628,972),23)
-  diamond(pin,5.,GOLD)
+  diamond(pin,5.,SILVER)
   diamond(pin,3.,INK)
-  draw_line(pin+Vector2.DOWN*6,Vector2(pin.x,34),Color(GOLD,.85),1.,true)
+  draw_line(pin+Vector2.DOWN*6,Vector2(pin.x,34),Color(SILVER,.85),1.,true)
   var distance:=absf(target-g.x)
   if distance>Game.Atlas.ARRIVAL_RADIUS: middle("%.1f m"%distance,Vector2(800,87),16,UI_ACCENT,true)
 
@@ -2170,11 +2368,11 @@ func prepare_map_faces()->void:
    uv.append((source.get_center()+vertex*source.size/34.)/texture_size)
   map_face_uv.append(uv)
 
-func map_face(point:Vector2,id:int,hot:bool,offset:Vector2)->void:
- canvas.draw_set_transform(offset+point)
+func map_face(point:Vector2,id:int,hover:float,offset:Vector2)->void:
+ canvas.draw_set_transform(offset+point,0.,Vector2.ONE*(1.+.13*hover))
  canvas.draw_circle(Vector2.ZERO,19,INK,true,-1,true)
  canvas.draw_colored_polygon(map_face_points,Color.WHITE,map_face_uv[id],EVA_ICON if id==1 else cast_art)
- canvas.draw_arc(Vector2.ZERO,17.5,0,TAU,40,PEARL if hot or id==FACE.size() else SILVER,2. if hot else 1.,true)
+ canvas.draw_arc(Vector2.ZERO,17.5,0,TAU,40,PEARL if id==FACE.size() else SILVER.lerp(PEARL,hover),1.+hover,true)
  canvas.draw_set_transform(offset)
 
 func world_plan()->void:
@@ -2191,17 +2389,20 @@ func world_plan()->void:
  var plate:=Rect2(origin,FULL.size*magnification)
  # Extend the outermost painted pixels under the vignette beyond 16:9.
  var source:=Rect2((frame.position-origin)/plate.size,frame.size/plate.size)
- canvas.draw_texture_rect_region(REFUGE_PLATE,frame,Rect2(source.position*REFUGE_PLATE.get_size(),source.size*REFUGE_PLATE.get_size()),Color.WHITE,false,false)
+ canvas.draw_texture_rect_region(REFUGE_PLATE,frame,Rect2(source.position*REFUGE_PLATE.get_size(),source.size*REFUGE_PLATE.get_size()),Color("d3d4d7"),false,false)
  wash(Rect2(frame.position,Vector2(frame.size.x,200+offset.y)),Color.BLACK,Color("00000000"))
  wash(Rect2(frame.position.x,580,frame.size.x,320+offset.y),Color("00000000"),Color.BLACK)
  if offset.x>0:
   var edge:=Vector2(offset.x+64,frame.size.y)
   wash(Rect2(frame.position,edge),Color.BLACK,Color("00000000"),false)
   wash(Rect2(Vector2(1536,frame.position.y),edge),Color("00000000"),Color.BLACK,false)
- rule(Vector2(478,91),360,STROKE)
- rule(Vector2(1122,91),360,STROKE)
+ for side:int in [-1,1]:
+  var point:=Vector2(800+side*231,88)
+  rule(point+Vector2(side*194,0),388,Color(SILVER,.64))
+  diamond(point,5,SILVER)
+  diamond(point,3,OBSIDIAN)
  middle("A T L A S    /    V I G I L I A",Vector2(800,52),14,UI_ACCENT)
- atlas_caption(region.name,Vector2(800,111),49,PEARL)
+ atlas_caption(tr(region.name).to_upper(),Vector2(800,105),42,IVORY)
  txt("× %.1f"%a.zoom,Vector2(80,84),16,SILVER)
  txt(tr(Game.CLIMATES[climate()]),Vector2(1260,52),16,UI_ACCENT,HORIZONTAL_ALIGNMENT_RIGHT,260)
  txt("M  /  Esc     Cerrar",Vector2(1260,84),16,SILVER,2,260)
@@ -2224,15 +2425,19 @@ func world_plan()->void:
  sites.append([Game.MERCHANT,"merchant","Osario",-36,FACE.size()])
  a.targets.clear()
  var destination:float=a.pins.get(a.region,INF)
+ var pin_age:float=ui.age(&"destination",destination)
  var marked:=false
  sites.append([g.x,"player",g.hero_name(g.hero),0])
  var hovered:=""
  var cursor:=atlas_point(clampf(a.world_x(mouse.x),a.bounds().x,a.bounds().y))
- for site:Array in sites:
+ for index:int in range(sites.size()):
+  var site:Array=sites[index]
   var foot:=atlas_point(site[0])
   if foot.x<12 or foot.x>1588: continue
   var point:=foot+Vector2(0,site[3])
   var hot:=point.distance_to(mouse)<Game.Atlas.HIT_RADIUS
+  var hover:float=ui.weight(index,hot)
+  if hover>0.: shine(point,36.,Color(UI_ACCENT,.35*hover))
   if site[1]!="player":
    a.targets[point]=site[0]
   if hot:
@@ -2242,12 +2447,12 @@ func world_plan()->void:
    canvas.draw_line(foot,point,Color("000000bd"),2,true)
    canvas.draw_line(foot,point,Color("ffffff80"),1,true)
   if site[1] in ["resident","merchant"]:
-   map_face(point,site[4],hot,offset)
+   map_face(point,site[4],hover,offset)
   elif site[1]=="player":
    canvas.draw_arc(point,16+sin(clock*3),0,TAU,48,PEARL,1.4,true)
    marker(point,site[1],1.6)
   else:
-   marker(point,site[1],1.6 if hot else 1.24)
+   marker(point,site[1],1.24+.36*hover)
   if site[1]!="player" and site[0]==destination:
    marked=true
    var radius:float=14. if site[1]=="rival" else 19.
@@ -2256,10 +2461,13 @@ func world_plan()->void:
    diamond(tip,10,INK)
    diamond(tip,7,AQUA)
    diamond(tip,3,WHITE)
+ if is_finite(destination) and pin_age<.52:
+  var ring:float=pin_age/.52
+  canvas.draw_arc(atlas_point(destination),8.+42.*ring,0,TAU,48,Color(UI_ACCENT,1.-ring),2.,true)
  if is_finite(destination) and not marked:
   var foot:=atlas_point(destination)
   if foot.x>=12 and foot.x<=1588:
-   var point:=foot-Vector2(0,30)
+   var point:=foot-Vector2(0,30+16.*(1.-smoothstep(0.,.19,pin_age)))
    canvas.draw_line(foot,point,UI_ACCENT,1.5,true)
    marker(point,"pin",1.24)
    if point.distance_to(mouse)<Game.Atlas.HIT_RADIUS:
@@ -2276,6 +2484,7 @@ func world_plan()->void:
  if a.screen_x(g.x)<0 or a.screen_x(g.x)>1600:
   var side:=signf(a.screen_x(g.x)-800)
   focus_mark(Vector2(800+side*740,520),int(side))
+ veil(Rect2(292,736,1016,51),.61,64)
  for i:int in range(5):
   var p:=Vector2(329+206*i,761)
   marker(p,["player","resident","rival","merchant","pin"][i],1.1)
@@ -2336,21 +2545,21 @@ func vital_bars(hp:Vector2,energy:Vector2,hp_width:float,en_width:float,beat:flo
  var en_tip:=energy+Vector2(en_width*v.stamina-2,2)
  blade_meter(hp-Vector2(1,2),hp_width+6,15,1,Color("080e0c"))
  blade_meter(hp,hp_width,11,v.trail,Color("eb885a"))
- blade_meter(hp,hp_width,11,v.hp,ruby.lerp(WHITE,kick))
+ blade_meter(hp,hp_width,11,v.hp,ruby.lerp(Color("efece3"),kick))
  blade_meter(energy-Vector2(1,0),en_width+5,6,1,Color("080e0c"))
  blade_meter(energy,en_width,5,v.echo,Color("cf9d5a"))
- blade_meter(energy,en_width,5,v.stamina,jade.lerp(WHITE,v.recharge))
+ blade_meter(energy,en_width,5,v.stamina,jade.lerp(Color("efece3"),v.recharge))
  if v.heal>0:
   var x:=hp.x+(1-v.heal)*hp_width
   if x<hp_tip.x:
-   canvas.draw_line(Vector2(x,hp.y+10),Vector2(x+8,hp.y),Color(WHITE,v.heal),3,true)
+   canvas.draw_line(Vector2(x,hp.y+10),Vector2(x+8,hp.y),Color(Color("efece3"),v.heal),3,true)
    shine(Vector2(x,hp.y+5),22,Color(jade,v.heal*0.8))
  # Fragment trails radiate on impact and drift upward on recovery.
  for effect:int in range(3):
   var power:float=[v.hit,v.heal,maxf(v.spend,v.recharge)][effect]
   if power<=0: continue
   var origin:=en_tip if effect==2 else hp_tip
-  var color:Color=[Color("ffac8c"),jade,PEARL][effect]
+  var color:Color=[Color("ffac8c"),jade,Color("f5f5f5")][effect]
   for i:int in range(10):
    var age:=1-power
    var ray:=Vector2.from_angle(i*2.4)
@@ -2403,9 +2612,9 @@ func draw_souls()->void:
  var flare:float=sin(PI*soul_progress) if soul_gain>0 else 0.
  var value:String=str(soul_display)
  var edge:float=BASE.x+ceilf(soul_digits.get_string_size(value,0,-1,SIZE_PX).x)
- draw_texture_rect(glow,Rect2(8,48,edge+28.,52),false,Color("0e0a09d0"))
+ draw_texture_rect(glow,Rect2(8,48,edge+28.,52),false,Color("030304d0"))
  draw_soul_flame(BASE-Vector2(0,1),15,flare)
- soul_text(BASE,value,SIZE_PX,Color("f4ebd6").lerp(Color.WHITE,flare))
+ soul_text(BASE,value,SIZE_PX,Color("e8e8e8").lerp(Color.WHITE,flare))
  if soul_gain<=0: return
  var sweep:=Vector2(lerpf(BASE.x,edge,soul_progress),BASE.y+1.)
  shine(sweep,12.,Color(Color.WHITE,.27*flare))
@@ -2430,28 +2639,48 @@ func critical_edges(critical:float,beat:float)->void:
  var extra:Vector2=game.atlas_offset()
  var width:float=(1600.+extra.x*2.)*(.105+.045*beat)
  var height:float=900.+extra.y*2.
- var red:=Color("e95062",.08*critical+.38*beat)
+ var red:=Color("a82837",.13*critical+.23*beat)
  var clear:=Color(red,0.)
  wash(Rect2(-extra.x,-extra.y,width,height),red,clear,false)
  wash(Rect2(1600.+extra.x-width,-extra.y,width,height),clear,red,false)
+
+var hud_name:String=""
+var hud_label:String=""
+var hud_name_size:int=21
+
+func fit_hud_name(value:String)->void:
+ hud_name=value
+ hud_label=value
+ hud_name_size=21
+ const AVAILABLE:=208.
+ while hud_name_size>15 and serif.get_string_size(value,0,-1,hud_name_size).x>AVAILABLE:
+  hud_name_size-=1
+ if serif.get_string_size(value,0,-1,hud_name_size).x>AVAILABLE:
+  var length:int=value.length()
+  while length>0:
+   length-=1
+   hud_label=value.left(length)+"…"
+   if serif.get_string_size(hud_label,0,-1,hud_name_size).x<=AVAILABLE: break
 
 func draw_vitals(beat:float)->void:
  var v:=vitals
  var t:=v.time
  var kick:=v.hit*v.hit*v.hit
  var shake:=Vector2(sin(t*81)*5,cos(t*63)*3)*kick
- var hud_origin:Vector2=Vector2(68,32)+shake
+ var hud_origin:Vector2=Vector2(74,780)+shake
  draw_set_transform(hud_origin,0,Vector2.ONE)
  var hp:=Vector2(44,30)
  var energy:=hp+Vector2(0,17)
- var ruby:=Color("e95062").lerp(Color("ff975c"),beat)
- var jade:=Color("7be1ca")
- txt(game.hero_name(game.hero),Vector2(44,19),21,PEARL,0,242,true)
+ draw_texture_rect(glow,Rect2(-92,-38,554,155),false,Color("000000db"))
+ var hero_label:String=game.hero_name(game.hero)
+ if hero_label!=hud_name: fit_hud_name(hero_label)
+ draw_string_outline(serif,Vector2(44,19),hud_label,0,208,hud_name_size,3,Color("000000a8"))
+ txt(hud_label,Vector2(44,19),hud_name_size,WHITE,0,208,true)
  for i:int in range(3):
   var loc:=Vector2(266+i*18,11)
   var full:=i<game.drinks
   var pulse:=0.5+0.5*sin(t*2.7-i*0.65)
-  if full: shine(loc,13.+pulse*4.,Color(GOLD,.38+.22*pulse))
+  if full: shine(loc,13.+pulse*4.,Color(Color("dbbf90"),.38+.22*pulse))
   draw_flask(Rect2(loc-Vector2(8,10.4),Vector2(16,20.8)),0. if full else 1.,WHITE if full else Color("93908ccc"))
   if full: diamond(loc+Vector2(-1.,-2.-5.*pulse),1.+pulse,Color(PEARL,.85*pulse))
  vital_bars(hp,energy,267.,221.,beat,kick)
@@ -2459,13 +2688,13 @@ func draw_vitals(beat:float)->void:
  var flash:=maxf(v.parry,v.heal)
  var tint:=Color.WHITE.lerp(Color("ff908c"),kick+0.18*beat).lerp(Color("acffeb"),flash*0.42)
  if flash>0 or beat>0:
-  shine(face_center,54,Color(jade if flash>0 else ruby,0.45*maxf(flash,beat)))
+  shine(face_center,54,Color(Color("7be1ca") if flash>0 else Color("e95062").lerp(Color("ff975c"),beat),0.45*maxf(flash,beat)))
  hud_portrait(face_center,tint,hud_origin)
  if game.remaining("parry_cd")>0:
   var progress:=1-game.remaining("parry_cd")/Game.PARRY_COOLDOWN
   if progress>0: draw_line(energy+Vector2(0,10),energy+Vector2(221*progress,10),AQUA,1.5,true)
  draw_souls()
- if v.demo>=0: txt("F6   ·   PRUEBA",Vector2(244,84),13,UI_ACCENT)
+ if v.demo>=0: txt(tr("F6   ·   PRUEBA"),Vector2(244,84),13,UI_ACCENT)
  draw_set_transform(Vector2.ZERO)
 
 func phase_icon(p:Vector2,phase:int)->void:
@@ -2574,7 +2803,7 @@ func day_medallion(p:Vector2)->void:
  var upcoming:int=(phase+1)%Game.DAY_PHASES.size()
  var progress:float=game.phase_progress(phase)
  var light:Color=SKY_LIGHTS[phase].lerp(SKY_LIGHTS[upcoming],progress)
- draw_circle(p,54,Color("000000bf"),true,-1,true)
+ draw_circle(p,54,Color(OBSIDIAN,.83),true,-1,true)
  var cut:float=lerpf(12.,-12.,progress)
  var turn:float=PI*smoothstep(.90,1.,progress)
  var axis:Vector2=Vector2.ONE.normalized().rotated(turn)
@@ -2586,16 +2815,23 @@ func day_medallion(p:Vector2)->void:
  celestial_sky(p,upcoming,axis,cut)
  var midpoint:Vector2=p+axis*cut
  var diagonal:Vector2=axis.orthogonal()*sqrt(44.*44.-cut*cut)
- draw_line(midpoint-diagonal,midpoint+diagonal,STROKE,1,true)
- diamond(midpoint,2.4,WHITE)
- draw_arc(p,44,0,TAU,96,STROKE,1,true)
- draw_arc(p,53,0,TAU,96,STROKE,1.2,true)
- draw_arc(p,48.5,0,TAU,96,Color(UI_ACCENT,0.12),3,true)
+ draw_line(midpoint-diagonal,midpoint+diagonal,Color(SILVER,.52),1,true)
+ diamond(midpoint,2.4,IVORY)
+ draw_arc(p,44,0,TAU,96,Color(PATINA,.83),1,true)
+ draw_arc(p,53,0,TAU,96,Color(SILVER,.66),1.2,true)
+ for i:int in range(24):
+  var axis_tick:=Vector2.RIGHT.rotated(TAU*i/24.)
+  if i%6==0:
+   diamond(p+axis_tick*53.,4.6,OBSIDIAN)
+   diamond(p+axis_tick*53.,3.2,SILVER)
+  else:
+   draw_line(p+axis_tick*51.,p+axis_tick*53.,Color(SILVER,.55),1.,true)
+ draw_arc(p,48.5,0,TAU,96,Color(UI_ACCENT,0.12),2,true)
  var origin:float=-PI/2
  var remaining:float=1.0-progress
  var end_angle:float=origin+TAU*remaining
  if remaining>0.0:
-  draw_arc(p,48.5,origin,end_angle,ceili(96*remaining)+1,light,3,true)
+  draw_arc(p,48.5,origin,end_angle,ceili(96*remaining)+1,light,2,true)
   var gleam:float=origin+TAU*fposmod(clock*0.16,1.0)
   if gleam<end_angle:
    var strength:float=minf(1.0,minf(gleam-origin,end_angle-gleam)*6)
@@ -2613,7 +2849,7 @@ func heavy_charge()->void:
  var center_at:Vector2=pos(game.x,game.y+height+.18).clamp(Vector2(50,102),Vector2(1550,880))
  var start:=center_at-Vector2(35,1.5)
  draw_rect(Rect2(start-Vector2.ONE,Vector2(72,5)),Color("080e0c"))
- draw_rect(Rect2(start,Vector2(70.*amount,3)),GOLD)
+ draw_rect(Rect2(start,Vector2(70.*amount,3)),SILVER)
 
 func stamina_ring()->void:
  if game.stamina_alpha<=0.: return
@@ -2627,11 +2863,12 @@ func stamina_ring()->void:
  radius*=lerpf(.82,1.,opacity)
  var start:float=-PI*.5
  var end:float=start-TAU*ratio
- var ink:=Color("ed4245") if game.exhausted or ratio<=.2 else GOLD
+ var ink:=Color("ed4245") if game.exhausted or ratio<=.2 else Color("dbbf90")
  if ratio<1.:
   draw_arc(anchor,radius,end,start-TAU,64,Color("080e0c",opacity),5.,true)
  if ratio>0.:
   draw_arc(anchor,radius,start,end,64,Color(ink,opacity),5.,true)
+
 
 func hud()->void:
  var g:=game
@@ -2641,26 +2878,37 @@ func hud()->void:
  if critical>0.: critical_edges(critical,beat)
  stamina_ring()
  heavy_charge()
- draw_set_transform(Vector2(-144,0),0,Vector2.ONE*1.18)
+ draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
  minimap()
  draw_vitals(beat)
- day_medallion(Vector2(1528,72))
+ draw_set_transform(Vector2(1528,72),0,Vector2.ONE*.61)
+ day_medallion(Vector2.ZERO)
+ draw_set_transform(Vector2.ZERO)
  speaker_prompt()
  var hint:=g.hint()
+ var notice:float=ui.reveal(&"notice",hint)
  var remaining:=g.atlas.arrival_time
  if remaining>0:
   var age:=Game.Atlas.MESSAGE_DURATION-remaining
   var alpha:=smoothstep(0,0.18,age)*smoothstep(0,0.48,remaining)
   var y:=814.0+6.0*(1.0-alpha)
-  var message:="Has llegado al destino marcado"
+  var message:String=tr("Has llegado al destino marcado")
   var width:=serif.get_string_size(message,0,-1,24).x
   var at:=Vector2(800-width/2,y)
   draw_string_outline(serif,at,message,0,-1,24,3,Color(INK,0.7*alpha))
   draw_string(serif,at,message,0,-1,24,Color(PEARL,alpha))
   for side:int in [-1,1]:
    diamond(Vector2(800+side*(width/2+21),y-8),5,Color(UI_ACCENT,alpha))
- elif hint!="": middle(hint,Vector2(800,811),17,PEARL,true)
- txt("M   Mapa       P   Menú",Vector2(1320,858),15,SILVER,2,232,true)
+ elif hint!="":
+  var alpha:float=smoothstep(0.,.32,g.remaining("notice"))*notice
+  var width:float=minf(688.,serif.get_string_size(hint,0,-1,20).x+108.)
+  veil(Rect2(800-width*.5,773,width,56),.63*alpha,44)
+  rule(Vector2(800,831),width*notice,Color(SILVER,.73*alpha))
+  middle(hint,Vector2(800,809+8.*(1.-notice)),20,Color(PEARL,alpha),true)
+ var end:=Vector2(1552,858+10.*(1.-ui.reveal(&"hud_keys",hud_device)))
+ draw_texture_rect(glow,Rect2(1300,822,300,65),false,Color("08060991"))
+ var width:float=key_hint(end,hud_pause,tr("Menú"),15)
+ key_hint(end-Vector2(width+24.,0),hud_shortcut,tr("Inventario") if hud_device>=0 else tr("Mapa"),15)
 
 const EVA_DIALOGUE := EVA_ICON
 var eva_bounds:=Rect2()
@@ -2685,21 +2933,31 @@ func choice(i:int,r:Rect2)->void:
  game.boxes.append(r)
  var selected:=game.focus==i
  var label:String=game.options[i]
- var size:=24 if selected else 22
- while size>16 and serif.get_string_size(label,0,-1,size).x>r.size.x-90: size-=1
+ var size:int=21
+ var dialogue:bool=game.panel in ["chat","reply","answer"]
+ var pad:float=80. if game.panel=="day_phase" else 38.
+ while size>16 and serif.get_string_size(label,0,-1,size).x>r.size.x-pad-16.: size-=1
  var c:=r.get_center()
- ui_tile(r,selected,r.has_point(get_viewport().get_mouse_position()))
- middle(label,c+Vector2(0,7),size,PEARL if selected else SILVER,true)
+ rule(Vector2(c.x,r.end.y-2),r.size.x,Color(WHITE,.13))
+ ui_tile(r,selected,r.has_point(get_viewport().get_mouse_position()),&"choices")
+ var lift:float=ui.weight(r.position,selected)
+ var enter:float=ui.reveal(i,game.panel,.17+.022*i)
+ c.y+=7.*(1.-enter)
+ pad+=6.*lift
+ if dialogue:
+  middle(label,c+Vector2(0,7),size,WHITE if selected else SILVER,true)
+ else:
+  txt(label,Vector2(r.position.x+pad,c.y+7),size,SILVER.lerp(WHITE,lift),0,r.size.x-pad,true)
 
-const PEARL:=Color("f5f5f5")
-const SILVER:=Color("bdbdbd")
+const PEARL:=Color("e9e9ea")
+const SILVER:=Color("b5b5b7")
 var last_voice:=-1
 var entered:=0.0
 
 func talk()->void:
  var g:=game
  g.boxes.clear()
- box(FULL,Color("00000032"))
+ menu_wash(360,.41)
  var lead:=g.hero
  var actor:int=lead if g.speaker==0 else [0,4,1,2,3,0][g.speaker]
  if last_voice!=actor:
@@ -2714,77 +2972,50 @@ func talk()->void:
   cayn_pose(Vector2(257-18*slide,1330),1240,1,breathing(0,clock),Color.WHITE)
  else: full_figure(actor,Vector2(273-18*slide,90-2.2*sin(clock*1.83+actor)))
  dialogue_portrait=false
- veil(Rect2(493,473,1107,427),0.68,160)
- middle(g.title,Vector2(1026,525),32,UI_ACCENT,true)
- txt("Esc    Salir",Vector2(1330,525),15,SILVER,2,170)
- rule(Vector2(1026,551),864,STROKE)
+ veil(Rect2(493,458,1107,442),0.81,158)
+ heading(g.title,Vector2(726,525),30,IVORY,600,1)
+ txt(tr("Esc    Salir"),Vector2(1330,525),15,SILVER,2,170)
+ rule(Vector2(1026,551),864,Color(SILVER,.55))
  eclipse(Vector2(1026,551),6)
  var size:=23
  while size>16 and serif.get_multiline_string_size(g.line,1,928,size).y>87: size-=1
- canvas.draw_multiline_string(serif,Vector2(562,574+serif.get_ascent(size)),g.line,1,928,size,-1,WHITE)
+ var speech:float=ui.reveal(&"speech",g.line,.18)
+ canvas.draw_multiline_string(serif,Vector2(562,574+serif.get_ascent(size)+7.*(1.-speech)),g.line,1,928,size,-1,Color(WHITE,.28+.72*speech))
  for i:int in range(g.options.size()):
   choice(i,Rect2(548,830-(g.options.size()-i)*54,956,47))
-
-func refuge_choices(phases:bool)->void:
- var step:int=68 if phases else 80
- var first:int=399 if phases else 421
- var count:int=game.options.size()
- veil(Rect2(615,377,370,step*count),.39,115)
- for i:int in range(count):
-  var center:=Vector2(800,first+i*step)
-  var row:=Rect2(center-Vector2(274,step*.5),Vector2(548,step))
-  game.boxes.append(row)
-  var selected:bool=game.focus==i
-  var label:String=game.options[i]
-  var size:int=23 if phases else 22
-  var limit:float=350. if phases else 436.
-  while size>16 and serif.get_string_size(label,0,-1,size).x>limit:
-   size-=1
-  if selected:
-   canvas.draw_texture_rect(glow,row,false,INK)
-   for side:int in [-1,1]:
-    if phases or side==1:
-     rule(center+Vector2(0,side*(step*.5-7)),548,Color(Color.WHITE,.76))
-    var tip:=center+Vector2(side*239,0)
-    diamond(tip,6,Color.WHITE)
-    rule(tip+Vector2(side*24,0),42,Color(Color.WHITE,.7))
-  if phases: phase_icon(center-Vector2(201,0),i)
-  var baseline:float=(serif.get_ascent(size)-serif.get_descent(size))*.5
-  middle(label,center+Vector2(0,baseline),size,WHITE if selected else SILVER,true)
- var end_mark:=Vector2(800,first+(count-1)*step+step)
- rule(end_mark,380,STROKE)
- diamond(end_mark,4,UI_ACCENT)
 
 func popup()->void:
  var g:=game
  g.boxes.clear()
- if g.seated:
+ var phases:bool=g.panel=="day_phase"
+ var camp:bool=g.seated
+ var axis:float=1270. if camp else 316.
+ if camp:
   inventory_backdrop()
-  eclipse(Vector2(1296,170),21)
-  middle(g.title,Vector2(1296,258),35,WHITE,true)
-  rule(Vector2(1296,282),414,STROKE)
-  for i:int in range(g.options.size()):
-   var row:=Rect2(1096,307+68*i,400,58)
-   choice(i,row)
-   if g.panel=="day_phase": phase_icon(row.get_center()-Vector2(161,0),i)
-  if g.line!="": middle(g.line,Vector2(1296,627),18,PEARL,true)
-  return
- box(FULL,Color("00000060"))
- veil(Rect2(359,132,882,640),0.58,220)
- eclipse(Vector2(800,156),26)
- middle("V I G I L I A",Vector2(800,232),17,UI_ACCENT,true)
- middle(g.title,Vector2(800,305),54,WHITE,true)
- rule(Vector2(800,339),660,UI_ACCENT)
- if g.panel in ["pause","day_phase"]:
-  refuge_choices(g.panel=="day_phase")
-  return
- var spacing:int=75
+ else:
+  menu_wash(1060,.31)
+  wash(Rect2(0,0,936,900),Color("020203e6"),Color("02020300"),false)
+ var origin:=Vector2(axis,0)
+ inscription(g.title,origin+Vector2(-193,138),386,30)
+ middle(tr("V I G I L I A"),origin+Vector2(0,188),15,SILVER,true)
  for i:int in range(g.options.size()):
-  var row:=Rect2(455,368+i*spacing,690,mini(65,spacing))
+  var row:=Rect2(axis-192,223+54*i,384,52)
   choice(i,row)
- rule(Vector2(800,553),640,STROKE)
- canvas.draw_multiline_string(font,Vector2(300,607),g.line,HORIZONTAL_ALIGNMENT_CENTER,1000,17,6,SILVER)
- middle("↑ ↓    Elegir         Intro    Confirmar         Esc    Volver",Vector2(800,782),16,UI_ACCENT)
+  if phases: phase_icon(row.get_center()-Vector2(149,0),i)
+ var detail:String=g.line
+ if detail.is_empty() and g.panel=="pause":
+  var sound:String=tr("Sonido desactivado") if AudioServer.is_bus_mute(0) else tr("Sonido activado")
+  detail=[tr("Reanudar la partida."),tr("Personaliza tu rostro, linaje y equipo inicial."),tr("Examina las criaturas del patio."),sound][g.focus]
+ elif detail.is_empty() and g.panel=="camp":
+  detail=[tr("Recupera vida, energía y frascos."),tr("Usa almas para mejorar tus atributos."),tr("Elige en qué momento del día levantarte."),tr("Abandona la hoguera.")][g.focus]
+ if not detail.is_empty():
+  rule(origin+Vector2(0,647),397,STROKE)
+  var reveal:float=ui.reveal(&"detail",detail,.16)
+  canvas.draw_multiline_string(serif,origin+Vector2(-165,682+7.*(1.-reveal)),detail,0,330,18,4,Color(SILVER,.35+.65*reveal))
+ var confirm:String=hud_binding(&"equipment_confirm")
+ var back:String=hud_binding(&"equipment_cancel") if hud_device>=0 else "Esc"
+ key_hint(origin+Vector2(-92,849),confirm,tr("Elegir"),17,true)
+ key_hint(origin+Vector2(92,849),back,tr("Volver"),17,true)
 
 const WEATHER_SECONDS:=[0.,3.2,1.8,2.6,4.,3.,3.5,4.]
 const WEATHER_LIGHT:=[Color("d4dff8"),Color("c4d6ef"),WHITE,Color("d4d7de"),Color("e7faff"),Color("ffb690"),Color("afdfff"),Color("d5bdff")]
@@ -2874,11 +3105,21 @@ var originals:Dictionary={}
 var wardrobe:Dictionary={}
 var previewing:=false
 
+func preview_selected_item()->bool:
+ return previewing and not creator_view and (game.panel=="shop" or game.bag_page==0)
+
 func worn(id:int,slot:int)->int:
  if creator_view and game.bare_preview: return 0
  if creator_view: return game.item(0,slot)
- if previewing and slot==(game.inventory_slots[game.focus] if game.panel=="inventory" else game.slot): return game.equipment_ids[game.focus]
+ if preview_selected_item() and slot==(game.inventory_slots[game.focus] if game.panel=="inventory" else game.slot):
+  var entry:int=game.equipment_ids[game.focus]
+  if entry<Game.ARM_ENTRY: return entry
  return game.item(id,slot)
+
+func display_arm()->int:
+ if preview_selected_item() and game.equipment_ids[game.focus]>=Game.ARM_ENTRY:
+  return game.equipment_ids[game.focus]-Game.ARM_ENTRY
+ return appearance()[Game.INITIAL_WEAPON_INDEX]
 
 func source_pixels(sheet:int)->Image:
  if not originals.has(sheet):
@@ -3471,7 +3712,7 @@ const ARM_HEIGHT:=OriginWeapon.HEIGHTS
 func axe_socket(anchor:Transform2D,n:int,tint:Color)->void:
  if creator_view: return
  # Positive destination sizes, rotation about the grip rather than the texture corner.
- var arm:int=appearance()[32]
+ var arm:int=display_arm()
  canvas.draw_set_transform_matrix(anchor)
  if arm==1 and n:
   icon(20,Rect2(493,(n-1)*156.75,105,155),Rect2(-332,-814,664,1055),tint)
@@ -3686,6 +3927,9 @@ func female_legs(base:Transform2D,travel:Texture2D,equipment:Array[int],figure:V
    skin_piece(8,equipment[5],shade)
  if not travel: female_skirt(base,equipment[3],figure,limbs,tint)
 
+var skirt_shadow_uv:=PackedVector2Array()
+var skirt_shadow_colors:=PackedColorArray()
+
 func female_skirt(base:Transform2D,variant:int,figure:Vector4,limbs:Vector3,tint:Color)->void:
  # The belt rotates with the chest. Let the folds open independently
  # over the leading knee and trail the heel on the opposite side.
@@ -3720,6 +3964,15 @@ func female_skirt(base:Transform2D,variant:int,figure:Vector4,limbs:Vector3,tint
    var k:int=row*2
    triangles.append_array(PackedInt32Array([k-2,k-1,k,k,k-1,k+1]))
  var dye:Color=[Color.WHITE,Color("8e4950"),Color("6399dc"),Color("ad75d5")][variant]
+ if projecting_hero:
+  if skirt_shadow_uv.size()!=uv.size():
+   skirt_shadow_uv=Transform2D(0.,Vector2(-2,0))*uv
+   skirt_shadow_colors.resize(uv.size())
+  for i:int in range(vertices.size()):
+   var height:float=(shadow_floor-(base*vertices[i]).y)/shadow_height
+   skirt_shadow_colors[i]=Color(clampf(.25+.5*height,0.,1.),uv[i].x,uv[i].y,shadow_opacity)
+  draw_set_transform_matrix(floor_projection*base)
+  RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),triangles,vertices,skirt_shadow_colors,skirt_shadow_uv,PackedInt32Array(),PackedFloat32Array(),layer[0].get_rid())
  pose_transform(base)
  submit_body(layer,triangles,vertices,PackedColorArray([tint*dye]),uv,tint)
 
@@ -3891,7 +4144,7 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
  if projecting_hero: soul_heart=trunk*Vector2(464,500)
  var carry:=PI+0.255+0.038*run_weight*sin(beat-1.6)+0.012*sway-0.11*slide+0.09*pain
  var back:=trunk*Transform2D(carry,Vector2(316,384))
- if not drawn and appearance()[32]!=0: axe_socket(back,equipment[0],tint)
+ if not drawn and display_arm()!=0: axe_socket(back,equipment[0],tint)
  if attack and not g.duel.ranged: cayn_arc(trunk,phase,hit,heavy,g.combo,g.follow_attack,equipment[0])
  var support_arm:=Transform2D.IDENTITY
  for side:int in range(2):
@@ -4069,20 +4322,23 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
  canvas.draw_set_transform(Vector2.ZERO)
 
 
-const BAG_FOOT:=Vector2(1370,535)
-const BAG_SCALE:=.69
+const BAG_FOOT:=Vector2(825,795)
+func bag_scale()->float:
+ # Leave room for the name and level even at the maximum custom height.
+ if game.shop_hero()!=0: return 1.07
+ return 1.07/maxf(1.,appearance()[13]/175.)
+
 var bag_portrait:ImageTexture
 var bag_look:Array=[]
 
 func fitting(id:int)->void:
- var compact:bool=game.panel=="inventory"
- var factor:float=BAG_SCALE if compact else 1.
- var anchor:Vector2=BAG_FOOT if compact else Vector2(364,752)
+ var factor:float=bag_scale()
+ var anchor:Vector2=BAG_FOOT
  if id==0 and fitting_front.visible:
-  if appearance()[32]!=0:
+  if display_arm()!=0:
    var unit:float=626.*factor/1790.*appearance()[13]/175.
    var grip:=anchor+Vector2(-218,-1290)*unit
-   var arm:int=appearance()[32]
+   var arm:int=display_arm()
    var mount_point:=Transform2D(PI+.48,Vector2.ONE*unit,0.,grip)
    motion.weapon.draw_part(canvas,mount_point,arm,OriginWeapon.DYE[worn(0,0)])
    canvas.draw_set_transform(Vector2.ZERO)
@@ -4128,7 +4384,8 @@ func fitting(id:int)->void:
 
 func sample_icon(id:int,slot:int,n:int,p:Vector2,h:float)->void:
  if slot==0 and (id==0 or (id==1 and n==0)):
-  var arm:int=appearance()[Game.INITIAL_WEAPON_INDEX] if id==0 else 2
+  var arm:int=n-Game.ARM_ENTRY if n>=Game.ARM_ENTRY else (display_arm() if id==0 else 2)
+  if n>=Game.ARM_ENTRY: n=game.item(id,0)
   if arm!=1 or n==0:
    var source:Rect2=ARM_REGIONS[arm]
    var size:Vector2=source.size*h/maxf(source.size.x,source.size.y)
@@ -4179,16 +4436,61 @@ func sample_icon(id:int,slot:int,n:int,p:Vector2,h:float)->void:
  else: gear_icon(id,slot,n,Rect2(p-size/2,size))
 
 const EQUIPMENT_TONES:=[Color("c5cad1"),Color("c87570"),Color("87b7d5"),Color("b29aca")]
-const IRON:=Color("93969f")
+const IRON:=Color("858589")
+
+# Keep the world visible at the focal point and darken only the reading edges.
+func menu_wash(axis:float,opacity:float)->void:
+ box(FULL,Color("030304",opacity))
+ var glow_area:=Rect2(axis-500,-170,1000,1220)
+ canvas.draw_texture_rect(glow,glow_area,false,Color("c4c6cf",.085))
+ canvas.draw_texture_rect(atmosphere.noise,FULL,false,Color(WHITE,.022))
+ wash(Rect2(0,0,axis,900),Color("050505ee"),Color("05050500"),false)
+ wash(Rect2(axis,0,1600-axis,900),Color("05050500"),Color("050505ee"),false)
+ wash(Rect2(0,0,1600,181),Color("000000ce"),Color("00000000"))
+ wash(Rect2(0,655,1600,245),Color("00000000"),Color("000000ec"))
 
 func inventory_surface(rect:Rect2)->void:
- box(rect,Color("000000a8"))
- var fade:float=rect.size.y*410./900.
- wash(Rect2(rect.position.x,rect.end.y-fade,rect.size.x,fade),Color("00000000"),Color("00000032"))
+ veil(rect,.64,54.)
+ wash(rect,Color("10111335"),Color("00000088"))
+ rule(Vector2(rect.get_center().x,rect.position.y),rect.size.x,STROKE)
+ rule(Vector2(rect.get_center().x,rect.end.y),rect.size.x,STROKE)
 
 func inventory_backdrop()->void:
- wash(Rect2(856,0,104,900),Color("00000000"),Color("000000a8"),false)
- inventory_surface(Rect2(960,0,640,900))
+ menu_wash(510,.14)
+ wash(Rect2(685,0,450,900),Color("02020300"),Color("020203dc"),false)
+ box(Rect2(1135,0,465,900),Color("020203dc"))
+
+func inscription(value:String,at:Vector2,width:float,size:int=24,ink:Color=IVORY)->void:
+ heading(value,at,size,ink,width,HORIZONTAL_ALIGNMENT_CENTER)
+ var seal:=at+Vector2(width*.5,19)
+ rule(seal,width,Color(WHITE,.29))
+
+func bag_footer(equipment:bool)->void:
+ rule(Vector2(800,822),1530,STROKE)
+ if game.bag_page!=2:
+  var beat:float=(1.-smoothstep(.19,.34,vitals.hp))*pow(.5+.5*sin(vitals.time*8.4),4)
+  txt(tr("Vida"),Vector2(68,863),17,SILVER)
+  vital_bars(Vector2(126,852),Vector2(126,870),204.,180.,beat,pow(vitals.hit,3))
+  txt("%d / %d"%[game.life,game.max_life],Vector2(353,863),17,PEARL)
+  txt(tr("Energía %d")%roundi(game.energy),Vector2(486,863),17,SILVER)
+ var x:float=1530.
+ x-=key_hint(Vector2(x,865),hud_binding(&"equipment_cancel") if hud_device>=0 else "Esc",tr("Salir"),18)+42.
+ if equipment:
+  if game.focus>=Game.SLOTS.size():
+   x-=key_hint(Vector2(x,865),hud_binding(&"equipment_confirm") if hud_device>=0 else "Intro",tr("Equipar"),18)+42.
+  x-=key_hint(Vector2(x,865),"← ↑ ↓ →",tr("Seleccionar"),18)+42.
+ elif game.bag_page==1:
+  key_hint(Vector2(x,865),"↑ ↓",tr("Seleccionar"),18)
+
+func tab_key(rect:Rect2,action:StringName,mouse:Vector2)->void:
+ var push:float=ui.pulse(rect,action)
+ var warmth:float=ui.weight(rect,rect.has_point(mouse))
+ var at:=rect.get_center()+Vector2.DOWN*2.*push
+ var label:String=hud_binding(action)
+ var size:=Vector2(32 if label.length()>1 else 22,22)
+ if push+warmth>0.: shine(at,26.,Color(UI_ACCENT,.23*warmth+.37*push))
+ box(Rect2(at-size*.5,size).grow(warmth-push),Color("c7c2b8").lerp(UI_ACCENT,warmth).lerp(WHITE,push))
+ canvas.draw_string(font,at+Vector2(-size.x*.5,5),label,HORIZONTAL_ALIGNMENT_CENTER,size.x,15,Color("101011"))
 
 func currency(amount:String,end:Vector2,size:int,tint:Color,prefix:String="",pulse:bool=false)->void:
  var gaining:bool=pulse and game.panel=="inventory" and soul_gain>0
@@ -4204,68 +4506,82 @@ func currency(amount:String,end:Vector2,size:int,tint:Color,prefix:String="",pul
   txt(prefix,Vector2(left-412,end.y),size,tint,2,400,true)
  soul_text(amount_at,amount,size,tint)
 
-const INVENTORY_TRIM:Texture2D=preload("res://art/InventoryFiligree.png")
-const TRIM_X:=[0.,144.,433.,630.,919.,1063.]
-const TRIM_Y:=[0.,200.,624.,756.,1280.,1480.]
-
-func inventory_frame(frame:Rect2)->void:
- # Stretch only the straight rails between the four corners and four gems.
- var mid:Vector2=frame.get_center()
- var left:float=frame.position.x
- var top:float=frame.position.y
- var right:float=frame.end.x
- var bottom:float=frame.end.y
- var xs:=Vector4(left+44.,mid.x-30.,mid.x+30.,right-44.)
- var ys:=Vector4(top+61.,mid.y-20.,mid.y+20.,bottom-61.)
- for y:int in range(5):
-  var y0:float=top if y==0 else ys[y-1]
-  var y1:float=bottom if y==4 else ys[y]
-  for x:int in range(5):
-   if x!=0 and x!=4 and y!=0 and y!=4: continue
-   var x0:float=left if x==0 else xs[x-1]
-   var x1:float=right if x==4 else xs[x]
-   var src:=Rect2(TRIM_X[x],TRIM_Y[y],TRIM_X[x+1]-TRIM_X[x],TRIM_Y[y+1]-TRIM_Y[y])
-   canvas.draw_texture_rect_region(INVENTORY_TRIM,Rect2(x0,y0,x1-x0,y1-y0),src)
+func equipment_header(id:int)->void:
+ txt(game.hero_name(id),Vector2(908,53),22,PEARL,2,298,true)
+ diamond(Vector2(1230,46),3.,IRON)
+ txt(tr("Nivel %d")%game.level(),Vector2(1253,52),17,SILVER,0,112)
+ diamond(Vector2(1370,46),3.,IRON)
+ currency(game.balance(),Vector2(1530,53),22,PEARL,"",true)
 
 func bag_header(mouse:Vector2)->void:
  var g:=game
- inventory_backdrop()
- if g.panel=="inventory": inventory_frame(Rect2(962.,0.,636.,900.))
- currency(g.balance(),Vector2(1558,47 if g.panel=="inventory" else 33),19,PEARL,"",true)
  if g.panel=="camp_stats":
-  txt(g.title,Vector2(988,33),21,PEARL,0,350,true)
+  inventory_backdrop()
+  heading(g.title,Vector2(988,42),23,IVORY,350)
+  currency(g.balance(),Vector2(1558,42),19,PEARL)
   return
+ menu_wash(BAG_FOOT.x,.89)
+ rule(Vector2(800,78),1560,STROKE)
+ tab_key(Game.bag_key(-1),&"bag_prev",mouse)
+ tab_key(Game.bag_key(1),&"bag_next",mouse)
+ equipment_header(g.hero)
+ bag_footer(g.bag_page==0)
  for i:int in range(Game.PAGES_BAG.size()):
   var tab:Rect2=Game.bag_tab(i)
   if g.bag_page!=i: ui_tile(tab,false,tab.has_point(mouse))
-  middle(tr(Game.PAGES_BAG[i]),tab.get_center()+Vector2(0,5),16,PEARL if i==g.bag_page else SILVER,true)
+  tab_label(tr(Game.PAGES_BAG[i]),tab,19,IVORY if i==g.bag_page or tab.has_point(mouse) else SILVER)
  var active:=Game.bag_tab(g.bag_page)
  active.position.x=bag_marker_x-active.size.x*.5
- ui_tile(active,true,false)
+ # This underline already follows the page transition.
+ canvas.draw_texture_rect(glow,active,false,Color(UI_ACCENT,.13))
+ rule(Vector2(bag_marker_x,active.end.y-2),active.size.x,Color(UI_ACCENT,.74))
+
+const BOON_UNITS:=["","",""," / s",""," ms"]
+const BOON_HINTS:=[
+ "Aumenta el daño del arma a partir del acabado Escarcha.",
+ "Recuperas energía al beber de un frasco.",
+ "Recuperas energía adicional al desviar un ataque.",
+ "Acelera la recuperación de energía por segundo.",
+ "El tercer golpe de la cadena inflige daño adicional.",
+ "Prolonga la inmunidad después de recibir un golpe."
+]
 
 func blessing_slots()->void:
- var origin:=Vector2(1280,433)
- canvas.draw_arc(origin,192,0,TAU,128,Color(IRON,.28),1,true)
- for i:int in range(6):
-  var axis:Vector2=Vector2.UP.rotated(i*TAU/6.)
-  var center:Vector2=origin+axis*192.
-  canvas.draw_circle(center,86,Color("000000a0"),true,-1,true)
-  canvas.draw_arc(center,73,0,TAU,96,Color(IRON,.44),1,true)
-  canvas.draw_arc(center,79,0,TAU,96,Color(IRON,.28),4,true)
-  for sector:int in range(8):
-   var ray:Vector2=axis.rotated(sector*TAU/8.)
-   var angle:float=ray.angle()
-   var light:float=.48-.24*ray.y
-   canvas.draw_arc(center,81,angle+.064,angle+PI/4.-.064,12,Color(SILVER,light),1.4,true)
-   var tip:Vector2=center+ray*86.
-   var base:Vector2=center+ray*77.
-   var side:Vector2=ray.orthogonal()*3.5
-   canvas.draw_line(base-side,tip,Color(PEARL,light),1.4,true)
-   canvas.draw_line(tip,base+side,Color(IRON,light),1.4,true)
-  var seal:Vector2=center+axis*81.
-  shine(seal,20,Color(PEARL,.25))
-  diamond(seal,7,Color("14151a"))
-  diamond(seal,5,PEARL)
+ var g:=game
+ equipment_figure(g.hero)
+ var active:int=0
+ for i:int in range(Game.SLOTS.size()):
+  var row:=Game.blessing_row(i)
+  var at:=row.position
+  var variant:int=g.item(g.hero,i)
+  var amount:int=boon_amount(i,variant)
+  if amount>0: active+=1
+  var lift:float=selection_cell(row,i==g.blessing_cursor,false)
+  sample_icon(g.hero,i,variant,at+Vector2(42,43),64.+6.*lift)
+  txt(tr(Game.SLOTS[i]),at+Vector2(87,35),19,WHITE,0,225,true)
+  txt(tr(Game.BOONS[i]),at+Vector2(87,62),16,SILVER,0,335)
+  txt("+%d"%amount+BOON_UNITS[i] if amount else "—",at+Vector2(303,35),17,UI_ACCENT if amount else IRON,2,109)
+ bag_section(tr("Bendiciones"),146,"%d / 6"%active)
+ var slot:int=g.blessing_cursor
+ focus_frame(Game.blessing_row(slot),&"boon_frame")
+ var worn_id:int=g.item(g.hero,slot)
+ var axis:=Vector2(1312,347)
+ middle(tr("ACTIVA") if boon_amount(slot,worn_id)>0 else tr("INACTIVA"),Vector2(1312,151),15,UI_ACCENT,true)
+ inscription(tr(Game.BOONS[slot]),Vector2(1089,199),446,25)
+ shine(axis,147,Color(EQUIPMENT_TONES[worn_id],.17))
+ canvas.draw_arc(axis,103,0,TAU,100,STROKE,1.,true)
+ for i:int in range(4): diamond(axis+Vector2.UP.rotated(i*PI*.5)*103,4.,SILVER)
+ sample_icon(g.hero,slot,worn_id,axis,122.+24.*ui.reveal(&"boon",slot))
+ canvas.draw_multiline_string(serif,Vector2(1100,494),tr(BOON_HINTS[slot]),HORIZONTAL_ALIGNMENT_CENTER,424,18,3,PEARL)
+ rule(Vector2(1312,553),445,STROKE)
+ for n:int in range(4):
+  var y:float=593+n*43
+  var tint:Color=UI_ACCENT if worn_id==n else SILVER
+  if worn_id==n: diamond(Vector2(1111,y-6),4.,tint)
+  txt(tr(FINISHES[n]),Vector2(1130,y),18,tint,0,200,true)
+  if worn_id==n: txt(tr("Equipado"),Vector2(1300,y),15,tint)
+  txt("+%d"%boon_amount(slot,n)+BOON_UNITS[slot],Vector2(1400,y),18,tint,2,119)
+ middle(tr("Cambia el acabado en la armería de Osario."),Vector2(1312,781),16,SILVER,true)
 
 func update_bag_portrait(traits:Array)->void:
  if bag_look!=traits:
@@ -4279,41 +4595,55 @@ const STAT_SUMMARY:=["Vida máxima","Golpe fuerte","Energía / s","Curación por
 
 func inventory_stats()->void:
  var g:=game
- var center:=Vector2(1280,122)
- shine(center,92,Color(AQUA,.12))
- var portrait:=Rect2(center-Vector2.ONE*60.,Vector2.ONE*120.)
- if g.hero==0 and not g.female and not g.profile.is_empty():
-  if not bound_sets.has(Vector2i.ZERO): bind_skin(false,false)
-  var head:Array=face_layer(Vector3i.ZERO,appearance())
-  var offset:Vector2=Vector2(350,0)-head[1].position
-  canvas.draw_texture_rect_region(head[0],portrait,Rect2(offset*head[3],Vector2.ONE*284*head[3]))
- elif g.hero!=0 or not g.female:
-  canvas.draw_texture_rect_region(EVA_ICON if g.hero==1 else cast_art,portrait,FACE[g.hero])
- middle(g.hero_name(g.hero),Vector2(1280,208),24,PEARL,true)
- middle(tr("Nivel %d")%g.level(),Vector2(1280,236),16,SILVER)
- rule(Vector2(1280,257),556,Color(IRON,.4))
+ var beat:float=(1.-smoothstep(.19,.34,vitals.hp))*pow(.5+.5*sin(vitals.time*8.4),4)
+ equipment_figure(g.hero)
+ bag_section(tr("Estado"),145,tr("Nivel %d")%g.level())
+ for i:int in range(2):
+  var y:float=214+93*i
+  txt(tr("Vida") if i==0 else tr("Energía"),Vector2(68,y),19,SILVER)
+  var current:int=g.life if i==0 else roundi(g.energy)
+  txt("%d / %d"%[current,g.max_life if i==0 else g.effect(4)],Vector2(250,y),20,WHITE,2,252)
+ vital_bars(Vector2(68,238),Vector2(68,331),428.,428.,beat,pow(vitals.hit,3))
+ bag_section(tr("Combate"),410)
+ var labels:Array=[tr("Ataque ligero"),tr("Ataque fuerte"),tr("Desvío")]
+ for i:int in range(3):
+  var y:float=469+45*i
+  txt(labels[i],Vector2(68,y),18,PEARL)
+  var cost:int=g.parry_cost() if i==2 else g.attack_cost(i==1)
+  txt(tr("%d de energía")%cost,Vector2(287,y),17,SILVER,2,215)
+ bag_section(tr("Siguiente nivel"),628)
+ var price:int=g.level_price()
+ var capped:bool=g.level()-1>=Game.STAT_CAP*Game.ATTRIBUTES.size()
+ if capped:
+  txt(tr("Nivel máximo"),Vector2(68,696),19,PEARL)
+ else:
+  txt(tr("Almas necesarias"),Vector2(68,692),18,SILVER)
+  currency(str(price),Vector2(502,692),19,PEARL)
+  box(Rect2(68,716,434,4),STROKE)
+  box(Rect2(68,716,434*minf(1.,float(g.souls)/price),4),PEARL)
+  var missing:int=maxi(0,price-g.souls)
+  txt(tr("Faltan %d almas")%missing if missing else tr("Sube de nivel en la hoguera"),Vector2(68,762),17,SILVER if missing else UI_ACCENT)
+ inscription(tr("Atributos"),Vector2(1090,145),444,25)
+ txt(tr("Atributo y efecto"),Vector2(1100,207),15,SILVER)
+ txt(tr("Actual / próximo"),Vector2(1360,207),15,SILVER,2,163)
  for i:int in range(Game.ATTRIBUTES.size()):
-  var y:float=301.+i*62.
-  txt(tr(Game.ATTRIBUTES[i]),Vector2(1010,y),18,PEARL,0,158,true)
-  txt(str(g.ranks[i]),Vector2(1170,y),19,PEARL,2,42,true)
-  txt(tr(STAT_SUMMARY[i]),Vector2(1250,y),15,SILVER,0,216)
-  var value:String=str(g.effect(i))
-  if i==1: value="+"+value
-  txt(value,Vector2(1470,y),17,AQUA,2,80)
-  if i<4: rule(Vector2(1280,y+25),556,Color(IRON,.18))
- rule(Vector2(1280,580),556,Color(IRON,.4))
- txt(tr("Ruptura de guardia"),Vector2(1010,622),16,SILVER)
- txt("+%d%%"%g.guard_bonus(),Vector2(1385,622),16,AQUA,2,165)
- txt(tr("Siguiente nivel"),Vector2(1010,668),16,SILVER)
- currency(str(g.level_price()),Vector2(1550,668),17,PEARL)
- middle(tr("Sube de nivel en la hoguera"),Vector2(1280,760),15,SILVER,true)
- middle(tr("Q / R   Pestañas     ·     Esc   Volver"),Vector2(1277,866),16,SILVER)
+  var y:float=253+i*72
+  txt(tr(Game.ATTRIBUTES[i]),Vector2(1100,y),19,WHITE,0,290,true)
+  txt(tr("Rango %d")%g.ranks[i],Vector2(1360,y),17,WHITE,2,163)
+  txt(tr(STAT_SUMMARY[i]),Vector2(1100,y+25),16,SILVER,0,269)
+  var prefix:String="+" if i==1 else ""
+  var value:String=prefix+str(g.effect(i))
+  if g.ranks[i]<Game.STAT_CAP: value+="  →  "+prefix+str(g.effect(i,1))
+  txt(value,Vector2(1370,y+25),17,PEARL,2,153)
+  rule(Vector2(1312,y+41),440,STROKE)
+ txt(tr("Ruptura de guardia"),Vector2(1100,625),17,SILVER)
+ txt("+%d%%"%g.guard_bonus(),Vector2(1385,625),17,PEARL,2,138)
+ load_summary(g.hero,0.)
 
 func bag_details(mouse:Vector2)->void:
  var g:=game
  if g.bag_page==1:
   blessing_slots()
-  middle(tr("Q / R   Pestañas     ·     Esc   Volver"),Vector2(1277,866),16,SILVER)
   return
  if g.panel!="camp_stats" or not g.seated:
   inventory_stats()
@@ -4333,18 +4663,19 @@ func bag_details(mouse:Vector2)->void:
   var selected:bool=i==index
   var extra:int=g.pending_ranks[i]
   var at:Vector2=row.position
-  if selected or row.has_point(mouse):
-   canvas.draw_texture_rect(glow,row,false,Color("ffffff24" if selected else "ffffff14"))
+  ui_tile(row,selected,row.has_point(mouse),&"rank")
   txt(tr(Game.ATTRIBUTES[i]),at+Vector2(12,26),19,PEARL,0,260,true)
   txt(tr(Game.EFFECTS[i]),at+Vector2(12,50),15,SILVER,0,330)
   for sign_value:int in [-1,1]:
    var button:Rect2=Game.stat_step(i,sign_value)
    var enabled:bool=extra>0 if sign_value<0 else g.ranks[i]+extra<Game.STAT_CAP and affordable
-   if enabled and button.has_point(mouse): shine(button.get_center(),30,Color(AQUA,.35))
+   var hover:float=ui.weight(button,enabled and button.has_point(mouse))
+   if hover>0.: shine(button.get_center(),30,Color(AQUA,.35*hover+.25*ui.pulse(button)))
    middle("+" if sign_value>0 else "−",button.get_center()+Vector2(0,7),23,PEARL if enabled else IRON)
   var rank_label:String=str(g.ranks[i])
   if extra: rank_label+="  >  "+str(g.ranks[i]+extra)
-  middle(rank_label,at+Vector2(475,42),18,AQUA if extra else PEARL,true)
+  var rank_flash:float=1.-ui.reveal(i,extra)
+  middle(rank_label,at+Vector2(475,42-3.*rank_flash),18,AQUA if extra else PEARL,true)
  rule(Vector2(1277,557),578,Color(IRON,.35))
  var delta:int=g.pending_ranks[index] if steps else int(not capped)
  txt(tr("Subir de nivel"),Vector2(988,594),22,PEARL,0,290,true)
@@ -4378,94 +4709,188 @@ func bag_details(mouse:Vector2)->void:
 func boon_amount(slot:int,variant:int)->int:
  return maxi(0,variant-1) if slot==0 else variant*int([0,8,1,2,1,45][slot])
 
-func load_summary()->void:
- var mass:float=game.equipped_weight()
+func load_summary(id:int,difference:float)->void:
+ var mass:float=game.equipped_weight(id)
  var capacity:float=game.load_capacity()
  var ratio:float=mass/capacity
- var band:int=Game.load_band(ratio)
- var tint:Color=AQUA if band==0 else (PEARL if band==1 else (GOLD if band==2 else Color("ee9d8b")))
- txt(tr("Carga"),Vector2(988,432),16,SILVER)
- txt(tr(Game.LOAD_NAMES[band]),Vector2(1040,432),16,tint,2,110,true)
- txt(tr("%.1f / %.1f kg")%[mass,capacity],Vector2(988,459),17,PEARL)
- box(Rect2(988,470,162,4),Color(IRON,.4))
- box(Rect2(988,470,162*minf(1.,ratio),4),tint)
+ var future:float=(mass+difference)/capacity
+ var changed:bool=not is_zero_approx(difference)
+ var tint:Color=AQUA if difference<0. else Color("f0a797")
+ var amount:String="%.1f / %.1f kg"%[mass,capacity]
+ if changed: amount="%.1f  →  %.1f / %.1f kg"%[mass,mass+difference,capacity]
+ txt(tr("Carga"),Vector2(1100,683),18,SILVER)
+ txt(amount,Vector2(1190,683),18,tint if changed else WHITE,2,333)
+ var bar:=Rect2(1100,702,423,4)
+ box(bar,Color("ffffff26"))
+ var lengths:=ui.slide(&"load",Rect2(clampf(ratio,0.,1.),clampf(future,0.,1.),0.,0.)).position
+ box(Rect2(bar.position,Vector2(bar.size.x*minf(lengths.x,lengths.y),4)),PEARL)
+ if not is_equal_approx(lengths.x,lengths.y):
+  var left:float=minf(lengths.x,lengths.y)
+  var right:float=maxf(lengths.x,lengths.y)
+  box(Rect2(1100+423*left,702,423*(right-left),4),AQUA if lengths.y<lengths.x else Color("f0a797"))
  for threshold:float in [.3,.7]:
-  box(Rect2(988+162*threshold,468,2,8),INK)
- txt(tr("Velocidad"),Vector2(988,501),15,SILVER)
- txt("%d %%"%roundi(100.*Game.mobility(ratio)),Vector2(1080,501),16,tint,2,70)
+  box(Rect2(1100+423*threshold,700,2,8),INK)
+ var speed:String="%d %%"%roundi(100.*Game.mobility(future))
+ if changed: speed="%d %%  →  "%roundi(100.*Game.mobility(ratio))+speed
+ txt(tr(Game.LOAD_NAMES[Game.load_band(future)]),Vector2(1100,744),18,PEARL)
+ txt(tr("Velocidad")+"   "+speed,Vector2(1214,744),18,tint if changed else PEARL,2,309)
+
+func bag_section(label:String,y:float,count:String="")->void:
+ heading(label,Vector2(68,y),19,PEARL,258)
+ txt(count,Vector2(327,y),16,SILVER,2,175)
+ canvas.draw_line(Vector2(68,y+15),Vector2(502,y+15),STROKE,1.)
+ canvas.draw_line(Vector2(68,y+15),Vector2(98,y+15),Color(WHITE,.54),1.)
+
+func selection_cell(cell:Rect2,selected:bool,hot:bool)->float:
+ var focus:float=ui.weight(cell.position,selected)
+ var hover:float=ui.weight(cell,hot)
+ var tap:float=ui.pulse(cell,&"confirm" if selected else &"")
+ wash(cell,Color("151518ac"),Color("050507aa"))
+ if focus+hover+tap>0.:
+  var ink:=SILVER.lerp(UI_ACCENT,focus)
+  wash(cell,Color(ink,.16*focus+.055*hover+.16*tap),Color(ink,0.),false)
+  canvas.draw_rect(cell,Color(ink,.23*focus+.12*hover),false,1.)
+ return focus+.25*hover-.75*tap
+
+# Paint after the whole grid so later cells cannot cover the travelling corners.
+func focus_frame(target:Rect2,group:StringName)->void:
+ var frame:Rect2=ui.slide(group,target,.16)
+ var age:float=ui.age(group,target)
+ var arrival:float=sin(PI*clampf(age/.21,0.,1.))
+ var tap:float=ui.pulse(target,&"confirm")
+ frame=frame.grow(2.*arrival-2.*tap)
+ var center:=frame.get_center()
+ var ink:=UI_ACCENT.lerp(WHITE,.36*arrival+.45*tap)
+ canvas.draw_rect(frame,Color(ink,.28),false,1.)
+ for corner:Vector2 in [Vector2.ONE,Vector2(-1,1),Vector2(1,-1),-Vector2.ONE]:
+  var tip:=center+corner*frame.size*.5
+  if arrival+tap>0.: shine(tip,14.,Color(ink,.32*arrival+.28*tap))
+  var reach:float=12.+5.*arrival+1.1*sin(clock*2.7)
+  canvas.draw_polyline(PackedVector2Array([tip-Vector2(corner.x*reach,0),tip,tip-Vector2(0,corner.y*reach)]),ink,1.5,true)
+
+func bag_cell(cell:Rect2,i:int,mouse:Vector2,enter:float)->void:
+ var g:=game
+ g.boxes[i]=cell
+ var equipped:bool=i<Game.SLOTS.size()
+ var selected:bool=i==g.focus
+ var category:int=g.inventory_slots[i]
+ var variant:int=g.equipment_ids[i]
+ var lift:float=selection_cell(cell,selected,cell.has_point(mouse))
+ var at:=cell.get_center()+Vector2.DOWN*(12.*(1.-enter)-2.*lift)
+ sample_icon(g.hero,category,variant,at,(cell.size.y-16.)*(.73+.27*enter+.09*lift))
+ if equipped:
+  var mark:=cell.position+Vector2(6,6)
+  box(Rect2(mark,Vector2(16,18)),Color("070708dc"))
+  middle("E",mark+Vector2(8,14),13,UI_ACCENT if selected else SILVER,true)
+
+func equipment_figure(id:int)->void:
+ # The figure has its own strip between the two reading areas.
+ var axis:=Vector2(BAG_FOOT.x,390)
+ shine(axis,398,Color("a7b3cd2c"))
+ for side:int in [-1,1]:
+  var angle:float=PI if side<0 else 0.
+  canvas.draw_arc(axis,242,angle-1.42,angle+1.42,88,Color("ffffff16"),1.,true)
+  canvas.draw_arc(axis,250,angle-.44,angle+.44,36,Color("ffffff25"),1.,true)
+  diamond(axis+Vector2(side*250,0),3.,Color("ffffff60"))
+ canvas.draw_texture_rect(glow,Rect2(BAG_FOOT-Vector2(241,45),Vector2(482,83)),false,Color.BLACK)
+ previewing=true
+ fitting(id)
+ previewing=false
 
 func inventory_grid(mouse:Vector2)->void:
- load_summary()
  var g:=game
- var slots:int=Game.SLOTS.size()
- var spare:int=g.equipment_ids.size()-slots
- var capacity:int=Game.BAG_COLUMNS*3
- txt(tr("Vida"),Vector2(988,124),16,SILVER)
- txt("%d / %d"%[g.life,g.max_life],Vector2(1040,124),16,PEARL,2,110)
- txt(tr("Energía"),Vector2(988,185),16,SILVER)
- txt(str(roundi(g.energy)),Vector2(1084,185),16,PEARL,2,66)
- var beat:float=(1.-smoothstep(.19,.34,vitals.hp))*pow(.5+.5*sin(vitals.time*8.4),4)
- vital_bars(Vector2(988,138),Vector2(988,199),162.,162.,beat,vitals.hit*vitals.hit*vitals.hit)
- if g.hero==0 and not g.profile.is_empty():
-  var points:Vector4i=g.arm_points()
-  txt(tr("Aporte del arma"),Vector2(988,259),17,PEARL,0,176,true)
-  for stat:int in range(4):
-   var y:float=295.+stat*33
-   var ink:Color=PEARL if points[stat]>0 else IRON
-   txt(tr(Game.ARM_ATTRIBUTES[stat]),Vector2(988,y),15,ink)
-   rule(Vector2(1072,y-5),69,Color(IRON,.26))
-   txt("+%d"%points[stat],Vector2(1100,y),16,ink,2,50)
- else:
-  txt(tr("Arma"),Vector2(988,259),16,SILVER)
-  txt(tr(Game.WEAPONS[g.hero]),Vector2(988,292),19,PEARL,0,175,true)
- var halo:=Vector2(BAG_FOOT.x,298)
- shine(halo,219,Color("aaaaaa5c"))
- canvas.draw_arc(halo,109.,PI*.94,PI*2.06,72,Color(IRON,.24),1.,true)
- canvas.draw_arc(halo,115.,PI*1.14,PI*1.86,48,Color(IRON,.14),1.,true)
- previewing=true
- fitting(g.hero)
- previewing=false
- txt(tr("Mochila"),Vector2(988,579),21,PEARL,0,300,true)
- rule(Vector2(1290,573),396,Color(IRON,.38))
- txt("%d / %d"%[spare,capacity],Vector2(1462,579),16,SILVER,2,108)
- for i:int in range(slots+capacity):
-  var equipped:bool=i<slots
-  var index:int=i-slots
-  var cell:Rect2
-  if equipped:
-   cell=Rect2(1178+312*(i%2),94+159*floori(float(i)/2.),80,94)
+ equipment_figure(g.hero)
+ g.boxes.resize(g.equipment_ids.size())
+ var count:int=g.bag_indices.size()
+ bag_section(tr("Mochila"),111,str(count))
+ tab_key(Game.bag_key(-1,true),&"filter_prev",mouse)
+ tab_key(Game.bag_key(1,true),&"filter_next",mouse)
+ for i:int in range(Game.BAG_FILTERS.size()):
+  var tab:=Game.filter_tab(i)
+  ui_tile(tab,g.bag_filter==i,tab.has_point(mouse),&"filters")
+  tab_label(tr(Game.BAG_FILTERS[i]),tab,15,IVORY if g.bag_filter==i else SILVER)
+ var first:int=g.bag_scroll*Game.BAG_COLUMNS
+ var elapsed:float=ui.age(&"grid",Vector2i(g.bag_filter,first))
+ for index:int in range(Game.BAG_CAPACITY):
+  var cell:=Rect2(87+106*(index%Game.BAG_COLUMNS),192+98*(index/Game.BAG_COLUMNS),90,90)
+  if first+index<count:
+   var delay:float=.012*(index%Game.BAG_COLUMNS+index/Game.BAG_COLUMNS)
+   bag_cell(cell,g.bag_indices[first+index],mouse,smoothstep(delay,delay+.17,elapsed))
   else:
-   cell=Rect2(985+66*(index%Game.BAG_COLUMNS),600+66*floori(float(index)/Game.BAG_COLUMNS),62,62)
-  var center:=cell.get_center()
-  var selected:bool=i==g.focus
-  if not equipped:
-   box(cell,Color("77777738"))
-  if i>=g.equipment_ids.size(): continue
-  g.boxes.append(cell)
-  var category:int=g.inventory_slots[i]
-  var variant:int=g.equipment_ids[i]
-  var hovered:bool=cell.has_point(mouse)
-  var tone:Color=EQUIPMENT_TONES[variant]
-  if equipped or selected:
-   shine(center,cell.size.x*.74,Color(tone,.32 if selected else .13))
-  if selected or hovered:
-   canvas.draw_texture_rect(glow,cell,false,Color("ffffff38" if selected else "ffffff14"))
-  sample_icon(g.hero,category,variant,center,68. if equipped else 48.)
-  if equipped:
-   middle(tr(Game.SLOTS[category]),center+Vector2(0,63),15,PEARL if selected else SILVER,true)
+   box(cell,Color("02020344"),Color("ffffff0e"))
+   for side:int in [-1,1]:
+    var d:=Vector2(6,6*side)
+    canvas.draw_line(cell.get_center()-d,cell.get_center()+d,Color("ffffff21"),1.,true)
+ focus_frame(g.boxes[g.focus],&"bag_frame")
+ var rows:int=Game.BAG_ROWS+g.last_bag_scroll()
+ box(Rect2(68,192,2,580),STROKE)
+ box(ui.slide(&"scroll",Rect2(68,192+580.*g.bag_scroll/rows,2,580.*Game.BAG_ROWS/rows)),Color(PEARL,.42))
+ middle(tr("E  ·  Equipado"),Vector2(292,804),15,SILVER,true)
+
+const FINISHES:=["Original","Carmesí","Escarcha","Amatista"]
+
+func item_preview(id:int,slot:int,entry:int,arm:int,n:int,category:String)->void:
+ var g:=game
+ var equipped:int=g.item(id,slot)
+ var active:bool=g.focus<Game.SLOTS.size() if g.panel=="inventory" else store_equipped(entry)
+ var tone:Color=EQUIPMENT_TONES[n]
+ var weapon:int=arm if arm>=0 else display_arm() if id==0 and slot==0 else -1
+ var subtitle:String=tr(FINISHES[n])
+ if weapon>=0: subtitle=tr(ARM_GUIDE[weapon][0])+"   ·   "+subtitle
+ var reveal:float=ui.reveal(&"item",Vector3i(id,slot,entry))
+ var axis:=Vector2(1312,338+13.*(1.-reveal))
+ var scale_icon:float=.9+.1*reveal
+ veil(Rect2(1096,137,436,629),.50,56.)
+ middle(tr("EQUIPADO") if active else tr("VISTA PREVIA"),Vector2(1312,153),15,UI_ACCENT,true)
+ inscription(tr(category),Vector2(1089,199),446,30)
+ shine(axis,152,Color(tone,.15+.17*(1.-reveal)))
+ # Large weapons read more clearly on a diagonal than in a narrow vertical slot.
+ if weapon in [1,2,3,4,5,9]:
+  canvas.draw_set_transform(axis,.69-.09*(1.-reveal))
+  sample_icon(id,slot,entry,Vector2.ZERO,224.*scale_icon)
+  canvas.draw_set_transform(Vector2.ZERO)
+ else:
+  sample_icon(id,slot,entry,axis,166.*scale_icon)
+ middle(subtitle,Vector2(1312,461),17,PEARL,true)
+ rule(Vector2(1312,480),457,STROKE)
+ var stat:int=boon_amount(slot,n)
+ var old:int=boon_amount(slot,equipped)
+ var suffix:String=BOON_UNITS[slot]
+ var bonus:String="+%d%s"%[stat,suffix]
+ if stat!=old: bonus="+%d  →  "%old+bonus
+ txt(tr(Game.BOONS[slot]),Vector2(1100,517),18,SILVER,0,276)
+ txt(bonus,Vector2(1377,517),18,PEARL if stat==old else AQUA if stat>old else Color("ee9d8b"),2,146)
+ var kg:float=g.piece_weight(slot,n,arm,id)
+ var difference:float=kg-g.piece_weight(slot,equipped,-1,id)
+ txt(tr("Peso"),Vector2(1100,557),18,SILVER)
+ txt("%.1f kg"%kg if active else "%.1f kg (%+.1f)"%[kg,difference],Vector2(1240,557),18,PEARL,2,283)
+ if weapon>=0:
+  var current:Vector4i=g.arm_points() if id==g.hero else Game.ARM_POINTS[g.current_arm_entry()-Game.ARM_ENTRY]
+  var points:Vector4i=Game.ARM_POINTS[arm] if arm>=0 else current
+  for k:int in range(4):
+   var x:float=1149+108*k
+   middle(tr(Game.ARM_ATTRIBUTES[k]),Vector2(x,595),15,SILVER,true)
+   if points[k]!=current[k]:
+    var tint:Color=AQUA if points[k]>current[k] else Color("ee9d8b")
+    middle("+%d → +%d"%[current[k],points[k]],Vector2(x,622),18,tint,true)
+   else:
+    middle("+%d"%points[k],Vector2(x,622),21,WHITE if points[k] else IRON,true)
+   if k<3: canvas.draw_line(Vector2(x+54,582),Vector2(x+54,621),STROKE,1.)
+ rule(Vector2(1312,645),457,STROKE)
+ load_summary(id,difference)
 
 func shop_panel()->void:
  var g:=game
  g.boxes.clear()
  if g.panel=="weather":
-  veil(Rect2(798,103,682,693),0.69,116)
-  eclipse(Vector2(1133,96),17)
-  middle("Clima del refugio",Vector2(1133,168),35,WHITE,true)
-  rule(Vector2(1133,190),554,BRASS)
-  for i:int in range(g.options.size()): choice(i,Rect2(840,211+i*64,586,55))
+  menu_wash(426,.04)
+  veil(Rect2(865,103,536,693),0.67,116)
+
+  inscription(tr("Clima del refugio"),Vector2(941,168),384,29)
+  for i:int in range(g.options.size()): choice(i,Rect2(941,211+i*64,384,55))
   middle("↑ ↓   Vista previa      E   Aplicar      Esc   Cancelar",Vector2(1133,755),17,UI_ACCENT)
   return
- var id:=g.hero
+ var id:int=g.shop_hero()
  var inventory:=g.panel=="inventory"
  if inventory:
   var cursor:Vector2=get_viewport().get_mouse_position()
@@ -4473,119 +4898,105 @@ func shop_panel()->void:
    bag_details(cursor)
    return
  var slot:int=g.inventory_slots[g.focus] if inventory else g.slot
- var n:=g.equipment_ids[g.focus]
- var who:String=g.hero_name(id)
+ var entry:int=g.equipment_ids[g.focus]
+ var arm:int=entry-Game.ARM_ENTRY
+ var n:int=g.item(id,0) if arm>=0 else entry
  var category:String=Game.WEAPONS[id] if slot==0 else Game.SLOTS[slot]
- if slot==0 and id==0: category=tr(Game.ARMS[appearance()[32]])
- var variants:=["Original","Carmesí","Escarcha","Amatista"]
- var equipped:=g.item(id,slot)
- var suffix:String=["","",""," / s",""," ms"][slot]
- var stat:int=boon_amount(slot,n)
- var old:int=boon_amount(slot,equipped)
+ if slot==0 and id==0: category=Game.ARMS[arm if arm>=0 else display_arm()]
  var mouse:=get_viewport().get_mouse_position()
  if inventory:
   inventory_grid(mouse)
-  if g.item_hint and g.focus<g.boxes.size():
-   var cell:Rect2=g.boxes[g.focus]
-   var extra:float=36. if stat!=old else 0.
-   var height:float=332.+extra
-   var origin:=Vector2(314.,clampf(cell.get_center().y-height*.5,32.,868.-height))
-   var tone:Color=EQUIPMENT_TONES[n]
-   var card:=Rect2(origin,Vector2(624,height))
-   inventory_surface(card)
-   inventory_frame(card.grow_individual(6.,9.,6.,11.))
-   sample_icon(id,slot,n,origin+Vector2(66,69),82.)
-   txt(tr(category),origin+Vector2(124,62),28,PEARL,0,308,true)
-   txt(tr(variants[n]),origin+Vector2(124,95),20,tone)
-   var status:String=tr("Equipado") if n==equipped else tr("Equipar")
-   var status_color:Color=GOLD if n==equipped else PEARL
-   var status_width:float=serif.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
-   diamond(origin+Vector2(579.-minf(status_width,144.),69),4.,status_color)
-   txt(status,origin+Vector2(448,75),18,status_color,2,144,true)
-   box(Rect2(origin+Vector2(32,134),Vector2(560,1)),Color("ffffff16"))
-   txt(tr(Game.BOONS[slot]),origin+Vector2(32,183),21,SILVER,0,424)
-   txt("+%d%s"%[stat,suffix],origin+Vector2(456,183),21,PEARL,2,136)
-   if stat!=old:
-    txt(tr("Actual +%d%s    (%+d%s)")%[old,suffix,stat-old,suffix],origin+Vector2(32,219),20,AQUA if stat>old else Color("ee9d8b"),2,560)
-   var kg:float=g.piece_weight(slot,n)
-   var difference:float=kg-g.piece_weight(slot,equipped)
-   var projected:float=(g.equipped_weight()+difference)/g.load_capacity()
-   var ink:Color=SILVER if is_zero_approx(difference) else (AQUA if difference<0 else Color("ee9d8b"))
-   var footer:=origin+Vector2(32,216.+extra)
-   box(Rect2(footer,Vector2(560,1)),Color("ffffff16"))
-   txt(tr("Peso"),footer+Vector2(0,46),21,SILVER)
-   txt(tr("%.1f kg")%kg if n==equipped else tr("%.1f kg (%+.1f)")%[kg,difference],footer+Vector2(252,46),21,ink,2,308)
-   txt(tr(Game.LOAD_NAMES[Game.load_band(projected)]),footer+Vector2(0,85),20,ink)
-   txt(tr("Velocidad %d %%")%roundi(100.*Game.mobility(projected)),footer+Vector2(252,85),20,ink,2,308)
-  rule(Vector2(1280,831),600,Color(IRON,.26))
-  middle(tr("Q / R   Pestañas     ·     Flechas   Seleccionar     ·     E   Equipar     ·     Esc   Salir"),Vector2(1280,866),16,SILVER)
-  return
- wash(Rect2(528,0,152,900),Color("00000000"),Color("000000a8"),false)
- box(Rect2(680,0,920,900),Color("000000a8"))
- wash(Rect2(680,490,920,410),Color("00000000"),Color("00000032"))
- shine(Vector2(365,412),338,Color("ffffff16"))
- canvas.draw_set_transform(Vector2(361,753),0,Vector2(1,0.14))
- shine(Vector2.ZERO,220,Color("030303ec"))
- canvas.draw_set_transform(Vector2.ZERO)
- previewing=true
- fitting(id)
- previewing=false
- rule(Vector2(364,781),407,Color(IRON,.36))
- middle(who,Vector2(364,831),34,PEARL,true)
- txt(tr("Osario"),Vector2(714,78),15,SILVER)
- txt(tr("Armería"),Vector2(711,138),46,PEARL,0,-1,true)
- currency(g.balance(),Vector2(1458,123),23,SILVER,"",true)
+ else:
+  store_catalog(id,mouse)
+ item_preview(id,slot,entry,arm,n,category)
+
+func store_equipped(entry:int)->bool:
+ if entry>=Game.ARM_ENTRY: return entry==game.current_arm_entry()
+ return entry==game.item(game.hero,game.slot)
+
+func store_catalog(id:int,mouse:Vector2)->void:
+ var g:=game
+ menu_wash(BAG_FOOT.x,.89)
+ equipment_figure(id)
+ rule(Vector2(800,78),1560,STROKE)
  for j:int in range(Game.SLOTS.size()):
   var tab:Rect2=Game.store_tab(j)
-  var active:bool=j==slot
-  var hovered:bool=tab.has_point(mouse)
-  ui_tile(tab,active,hovered)
-  middle(tr(Game.SLOTS[j]),tab.get_center()+Vector2(0,6),18 if active else 16,PEARL if active or hovered else SILVER)
- var center:=Vector2(863,455)
- var accent:Color=EQUIPMENT_TONES[n]
- shine(center,176,Color(accent,.24))
- canvas.draw_arc(center,140.,PI*.94,PI*2.06,72,Color(IRON,.24),1.,true)
- canvas.draw_arc(center,146.,PI*1.14,PI*1.86,48,Color(IRON,.14),1.,true)
- sample_icon(id,slot,n,center,244.)
- txt(tr(category),Vector2(1032,321),31,PEARL,0,456,true)
+  var active:bool=j==g.slot
+  var hot:bool=tab.has_point(mouse)
+  ui_tile(tab,active,hot,&"store_tabs")
+  tab_label(tr(Game.SLOTS[j]),tab,17,IVORY if active or hot else SILVER)
+ equipment_header(id)
+ heading(tr("Armería de Osario"),Vector2(68,147),28,WHITE,434)
  var count:int=g.equipment_ids.size()
- for index:int in range(count):
-  var i:int=g.equipment_ids[index]
-  var tile:=Rect2(1022,348+index*65,466,60)
-  g.boxes.append(tile)
-  var selected:=n==i
+ var first:int=g.focus-g.focus%Game.SHOP_ROWS
+ var pages:int=ceili(float(count)/Game.SHOP_ROWS)
+ bag_section(tr("Armas") if first>0 else tr("Acabados"),204)
+ if pages>1:
+  middle("%d  /  %d"%[first/Game.SHOP_ROWS+1,pages],Vector2(417,204),17,SILVER,true)
+  for direction:int in [-1,1]:
+   var button:=Game.store_pager(direction)
+   var hover:float=ui.weight(button,button.has_point(mouse))
+   var point:=button.get_center()+Vector2(direction*(3.*hover-2.*ui.pulse(button)),0)
+   var wing:=Vector2(-direction*5,0)
+   canvas.draw_polyline(PackedVector2Array([point+wing+Vector2.UP*6,point-wing*.5,point+wing+Vector2.DOWN*6]),UI_ACCENT if button.has_point(mouse) else SILVER,1.4,true)
+ g.boxes.resize(count)
+ for row:int in range(mini(Game.SHOP_ROWS,count-first)):
+  var index:int=first+row
+  var entry:int=g.equipment_ids[index]
+  var selected:bool=index==g.focus
+  var tile:=Rect2(68,239+94*row,434,85)
+  g.boxes[index]=tile
+  var lift:float=selection_cell(tile,selected,tile.has_point(mouse))
+  var label:String=tr(Game.ARMS[entry-Game.ARM_ENTRY]) if entry>=Game.ARM_ENTRY else tr(FINISHES[entry])
+  var price:int=g.cost(entry)
+  var worn_now:bool=store_equipped(entry)
+  var status:String=tr("Equipado") if worn_now else tr("Disponible")
+  if not worn_now and entry!=0 and not g.owned.has(g.stock(entry)):
+   status=tr("Gratis") if price==0 else tr("En venta")
   var at:=tile.position
-  var tint:Color=EQUIPMENT_TONES[i]
-  var icon_center:Vector2=at+Vector2(30,30)
-  box(Rect2(at,Vector2(60,60)),Color("77777738"))
-  shine(icon_center,44,Color(tint,.32 if selected else .13))
-  ui_tile(tile,selected,tile.has_point(mouse))
-  sample_icon(id,slot,i,icon_center,46.)
-  txt(tr(variants[i]),at+Vector2(78,37),20,tint,0,160,true)
-  var status:String=tr("Equipado") if equipped==i else tr("Disponible")
-  if equipped!=i and not g.owned.has(g.stock(i)) and i!=0:
-   if g.cost(i)>0:
-    currency(str(g.cost(i)),at+Vector2(452,36),16,SILVER)
-    continue
-   status=tr("Gratis")
-  txt(status,at+Vector2(242,36),16,PEARL if equipped==i else SILVER,2,210)
- rule(Vector2(1099,644),780,Color(IRON,.36))
- txt(tr(Game.BOONS[slot]),Vector2(714,690),19,SILVER)
- var comparison:="+%d%s"%[stat,suffix]
- if stat!=old: comparison=tr("Actual +%d%s    ·    Selección %s")%[old,suffix,comparison]
- txt(comparison,Vector2(1096,690),19,AQUA if stat>old else Color("ee9d8b") if stat<old else WHITE,2,392)
- var action:String=tr("Equipado") if equipped==n else tr("Equipar")
- txt(tr(variants[n]),Vector2(713,759),29,accent,0,310,true)
- if g.line.begins_with("Te faltan") and g.cost(n)>g.souls:
-  currency(str(g.cost(n)-g.souls),Vector2(1488,756),21,PEARL,tr("Te faltan"))
- elif equipped!=n and g.cost(n)>0:
-  currency(str(g.cost(n)),Vector2(1488,756),21,PEARL,tr("Comprar y equipar"))
+  var reveal:float=ui.reveal(row,Vector2i(g.slot,first),.16+.034*row)
+  at.x+=10.*(1.-reveal)+3.*lift
+  sample_icon(id,g.slot,entry,at+Vector2(43,42),68.+6.*lift)
+  var size:int=20
+  while size>14 and serif.get_string_size(label,0,-1,size).x>252.: size-=1
+  txt(label,at+Vector2(92,36),size,WHITE if selected else PEARL,0,256,true)
+  txt(status,at+Vector2(92,62),16,UI_ACCENT if worn_now else SILVER)
+  if price>0 and not worn_now:
+   currency(str(price),at+Vector2(415,50),19,PEARL if price<=g.souls else Color("ee9d8b"))
+  elif worn_now:
+   diamond(at+Vector2(402,42),4.,UI_ACCENT)
+ focus_frame(g.boxes[g.focus],&"store_frame")
+ store_actions(g.equipment_ids[g.focus])
+
+func store_actions(entry:int)->void:
+ var g:=game
+ var price:int=g.cost(entry)
+ var active:bool=store_equipped(entry)
+ var affordable:bool=price<=g.souls
+ var action:String=tr("Comprar y equipar") if price>0 else tr("Equipar")
+ rule(Vector2(285,642),465,STROKE)
+ if active:
+  if entry>=Game.ARM_ENTRY:
+   canvas.draw_multiline_string(serif,Vector2(68,681),tr(ARM_GUIDE[entry-Game.ARM_ENTRY][1]),0,434,18,4,SILVER)
+  else:
+   txt(tr("Acabado actual"),Vector2(68,683),18,SILVER)
+   txt(tr(FINISHES[entry]),Vector2(275,683),18,PEARL,2,227,true)
+ elif price>0:
+  txt(tr("Precio"),Vector2(68,683),18,SILVER)
+  currency(str(price),Vector2(502,683),21,PEARL)
+  txt(tr("Saldo tras la compra") if affordable else tr("Te faltan"),Vector2(68,726),18,SILVER)
+  currency(str(absi(g.souls-price)),Vector2(502,726),20,PEARL if affordable else Color("ee9d8b"))
  else:
-  txt(action,Vector2(1024,756),21,PEARL,2,464,true)
- rule(Vector2(1099,790),780,Color(IRON,.36))
- if id==0 and g.profile.is_empty():
-  middle(tr("B    Cuerpo   ·   %s")%tr("Femenino" if g.female else "Masculino"),Vector2(364,864),17,UI_ACCENT)
- middle(tr("A / D    Categoría        Flechas    Objeto        E    Confirmar        Esc    Salir"),Vector2(1099,848),16,SILVER)
+  txt(tr("Sin coste"),Vector2(68,691),20,PEARL)
+ rule(Vector2(800,822),1530,STROKE)
+ var right:float=1530.
+ right-=key_hint(Vector2(right,863),hud_binding(&"equipment_cancel") if hud_device>=0 else "Esc",tr("Salir"),17)+46.
+ if affordable and not active:
+  right-=key_hint(Vector2(right,863),hud_binding(&"equipment_confirm"),action,17)+46.
+ right-=key_hint(Vector2(right,863),"↑ ↓",tr("Objeto"),17)+46.
+ key_hint(Vector2(right,863),"← →" if hud_device>=0 else "A / D",tr("Categoría"),17)
+ if g.hero==0 and g.profile.is_empty() and hud_device<0:
+  key_hint(Vector2(220,863),"B",tr("Cambiar cuerpo"),17)
 
 func sip_lift(t:float)->float:
  return smoothstep(0,0.42,t)*(1-smoothstep(0.7,1,t))
@@ -4611,7 +5022,7 @@ var face_cache:Dictionary={}
 func appearance()->Array:
  if creator_view: return Game.upgrade(game.draft.look)
  if game.profile: return game.profile.look
- return game.night_look if game.female and not game.night_look.is_empty() else Game.BASE_LOOK
+ return game.night_look if game.female and not game.night_look.is_empty() else game.default_look
 
 var origins:Image
 # Atlas-space mattes. Red is skin, green is eyebrow and blue is facial hair.
@@ -4742,6 +5153,8 @@ var last_face:Dictionary={}
 var preview_face:Array=[]
 
 func _exit_tree()->void:
+ if Input.joy_connection_changed.is_connected(refresh_hud_keys):
+  Input.joy_connection_changed.disconnect(refresh_hud_keys)
  if portrait_job.is_started(): portrait_job.wait_to_finish()
 
 func publish_face(signature:String,data:Array)->void:
@@ -5430,16 +5843,24 @@ func anime_icon(page:int,index:int)->Texture2D:
  return anime_icons[key]
 
 func ui_backdrop()->void:
- # Keep both gradient endpoints black so interpolation cannot produce a pale seam.
- wash(Rect2(420,0,460,900),Color("00000000"),Color("00000091"),false)
- wash(Rect2(880,0,720,900),Color("00000091"),Color("000000aa"),false)
+ wash(Rect2(432,0,341,900),Color("02020300"),Color("020203ce"),false)
+ wash(Rect2(773,0,827,900),Color("020203ce"),Color("010102eb"),false)
+ rule(Vector2(1103,802),777,STROKE)
 
-func ui_tile(rect:Rect2,selected:bool,hovered:bool)->void:
- if not selected and not hovered: return
- canvas.draw_texture_rect(glow,rect,false,Color("ffffff24" if selected else "ffffff14"))
- var marker:=Vector2(rect.get_center().x,rect.end.y-3)
- rule(marker,rect.size.x*.78,UI_ACCENT if selected else Color("ffffff70"))
- if selected: diamond(marker,3.5,UI_ACCENT)
+func ui_tile(rect:Rect2,selected:bool,hovered:bool,group:StringName=&"")->void:
+ var hover:float=ui.weight(rect,hovered)
+ var tap:float=ui.pulse(rect,&"confirm" if selected else &"")
+ var strength:float=ui.weight(rect.position,selected) if group==&"" else float(selected)
+ if hover+strength+tap<=.001: return
+ if selected and group!=&"": rect=ui.slide(group,rect)
+ var center:=rect.get_center()
+ var tint:Color=SILVER.lerp(UI_ACCENT,strength)
+ var power:float=maxf(strength,hover*.55)
+ canvas.draw_texture_rect(glow,rect.grow(3.*hover-2.*tap),false,Color(tint,.13*power+.19*tap))
+ var edge:=Vector2(center.x,rect.end.y-2)
+ rule(edge,rect.size.x*(.52+.48*maxf(power,hover)),Color(tint,.74*power+.24*tap))
+ if selected and rect.size.x>350.:
+  diamond(Vector2(rect.position.x+9,center.y),3.7+tap*2.,UI_ACCENT)
 
 const ARM_GUIDE:=[
  ["Cuerpo a cuerpo · Presión","Acorta la distancia y encadena golpes breves. Sal de su alcance antes de la respuesta."],
@@ -5470,15 +5891,13 @@ func draw_arm_guide(index:int)->void:
  var bonuses:PackedStringArray=[]
  for i:int in range(4):
   if points[i]>0: bonuses.append("+%d %s"%[points[i],tr(Game.ARM_ATTRIBUTES[i])])
- txt("   ·   ".join(bonuses),Vector2(1042,570),22,GOLD,0,440,true)
+ txt("   ·   ".join(bonuses),Vector2(1042,570),22,SILVER,0,440,true)
  rule(Vector2(1245,593),410,STROKE)
  canvas.draw_multiline_string(font,Vector2(1042,623),tr("Puedes cambiar tu arma principal al editar tu personaje en el Refugio. Los puntos cambian con el arma."),HORIZONTAL_ALIGNMENT_LEFT,446,17,-1,SILVER)
 
 func draw_creator()->void:
  var g:=game
- box(FULL,Color("00000033"))
- wash(FULL,Color("00000023"),Color("00000060"))
- shine(Vector2(350,380),433,Color("ffffff16"))
+ menu_wash(350,.59)
  var prior:=g.female
  creator_view=true
  previewing=true
@@ -5506,10 +5925,10 @@ func draw_creator()->void:
  g.female=prior
  creator_view=false
  previewing=false
- wash(Rect2(0,597,1600,303),Color("00000000"),Color("00000075"))
- var ice:=UI_ACCENT
- var grey:=Color("bdbdbd")
- var line:=Color("bcbcbc54")
+ wash(Rect2(0,597,1600,303),Color("00000000"),Color("000000bd"))
+ var ice:=PEARL
+ var grey:=SILVER
+ var line:=STROKE
  var m:=get_viewport().get_mouse_position()
  if g.ruler_visible():
   for cm:int in range(0,Game.MAX_HEIGHT_CM+1,5):
@@ -5559,16 +5978,16 @@ func draw_creator()->void:
    middle(caption,point+Vector2(0,34),size,Color(grey,.65))
    if hovered: txt(tr("Primero elige tu arma principal"),Vector2(713,853),15,grey,2,780)
    continue
-  if hovered and not active: shine(point,21,Color(GOLD,.28))
+  var hover:float=ui.weight(cell,hovered)
+  if hover>0. and not active: shine(point,21,Color(SILVER,.28*hover))
   var weight:=1.-smoothstep(0.,cell.size.x,absf(point.x-tab_x))
-  diamond(point,6 if hovered else 4,GOLD if point.x<tab_x or hovered else grey)
-  middle(caption,point+Vector2(0,34),size,(WHITE if hovered else grey).lerp(GOLD,weight))
+  diamond(point,2.+2.*hover,SILVER if point.x<tab_x or hovered else IRON)
+  middle(caption,point+Vector2(0,34),size,(WHITE if hovered else grey).lerp(UI_ACCENT,weight))
  var marker:=Vector2(tab_x,160)
- shine(marker,31,Color(GOLD,.44))
- diamond(marker,11,GOLD)
- diamond(marker,8,INK)
- diamond(marker,6,WHITE)
- rule(Vector2(tab_x,207),Game.step_rect(current,steps.size()).size.x*.88,GOLD)
+ shine(marker,31,Color(SILVER,.44))
+ diamond(marker,6,UI_ACCENT)
+ diamond(marker,3,INK)
+ rule(Vector2(tab_x,207),Game.step_rect(current,steps.size()).size.x*.88,SILVER)
  var offset_x:=signf(tab_target-tab_origin)*14.*pow(1.-tab_progress,3.)
  if g.typing:
   middle(tr("Nombre del personaje"),Vector2(1103+offset_x,260),36,WHITE,true)
@@ -5594,7 +6013,7 @@ func draw_creator()->void:
   reveal_tab()
   return
  rule(Vector2(1103,738),660,Color("ffffff30"))
- txt(tr(Game.PAGES[g.page]),Vector2(711+offset_x,110),34,Color(WHITE,.35+.65*smoothstep(0.,1.,tab_progress)),0,450,true)
+ heading(tr(Game.PAGES[g.page]),Vector2(711+offset_x,110),29,Color(IVORY,.35+.65*smoothstep(0.,1.,tab_progress)),450)
  ui_tile(Game.RESET_BUTTON,false,Game.RESET_BUTTON.has_point(m))
  middle(tr("Restablecer"),Game.RESET_BUTTON.get_center()+Vector2(0,8),17,WHITE if Game.RESET_BUTTON.has_point(m) else grey)
  var design:int=g.selected_design() if g.page==0 else -1
@@ -5605,9 +6024,7 @@ func draw_creator()->void:
   var y:=r.get_center().y
   if k==4: continue
   var focused:bool=i==g.row and not g.typing
-  if focused or r.has_point(m):
-   canvas.draw_texture_rect(glow,Rect2(620,r.position.y,490,r.size.y),false,Color("ffffff21" if focused else "ffffff12"))
-  if focused: diamond(Vector2(719,y),4.5,ice)
+  ui_tile(Rect2(698,r.position.y,800,r.size.y),focused,r.has_point(m),&"creator_rows")
   txt(tr(Game.LABELS[k]),Vector2(734,y+7),18,ice if focused else grey)
   if k in Game.PALETTES:
    var can_mix:bool=k in Game.CUSTOM_DYES
@@ -5625,14 +6042,19 @@ func draw_creator()->void:
      middle(tr("Auto"),p+Vector2(0,5),15,ice if v==j else grey)
      if v==j: diamond(p+Vector2(0,15),3,ice)
      continue
-    canvas.draw_circle(p,13 if can_mix else 15,Color(Game.SKIN_SWATCHES[j] if k==3 else Game.VALUES[k][j]),true,-1,true)
-    canvas.draw_arc(p,13 if can_mix else 15,0,TAU,48,Color("ffffff38"),1,true)
-    if (v==j and (k!=3 or Game.complexion(g.draft.look).to_html(false)==Game.SKIN_SWATCHES[j])): canvas.draw_arc(p,17 if can_mix else 19,0,TAU,48,Color.WHITE if can_mix else ice,2.5,true)
+    var hover:float=ui.weight(p,p.distance_to(m)<20)
+    canvas.draw_circle(p,(13. if can_mix else 15.)+1.6*hover,Color(Game.SKIN_SWATCHES[j] if k==3 else Game.VALUES[k][j]),true,-1,true)
+    canvas.draw_arc(p,13 if can_mix else 15,0,TAU,48,Color("ffffff30"),1,true)
+    if v==j and (k!=3 or Game.complexion(g.draft.look).to_html(false)==Game.SKIN_SWATCHES[j]):
+     var ring:Rect2=ui.slide(Vector2i(k,1),Rect2(p,Vector2.ZERO),.14)
+     canvas.draw_arc(ring.position,17 if can_mix else 19,0,TAU,48,Color.WHITE if can_mix else ice,2.5,true)
     elif p.distance_to(m)<20: canvas.draw_arc(p,18,0,TAU,48,grey,1,true)
   elif Game.LIMITS.has(k):
    var limits:Array=Game.LIMITS[k]
    var amount:=inverse_lerp(limits[0],limits[1],v)
    var at:=Vector2(959+414*amount,y)
+   if g.dragging==k: ui.slides.erase(Vector2i(k,2))
+   else: at=ui.slide(Vector2i(k,2),Rect2(at,Vector2.ZERO),.12).position
    canvas.draw_line(Vector2(959,y),Vector2(1373,y),line,3)
    canvas.draw_line(Vector2(959,y),at,ice,3)
    shine(at,20,Color("ffffff21"))
@@ -5642,7 +6064,8 @@ func draw_creator()->void:
   else:
    middle("‹",Vector2(Game.ARROW_LEFT_X,y+8),28,ice,true)
    var value_label:String=tr("Sin seleccionar") if k==Game.INITIAL_WEAPON_INDEX and not g.arm_ready() else tr(Game.VALUES[k][v])
-   middle(value_label,Vector2(1210,y+7),22,WHITE,true)
+   var reveal:float=ui.reveal(Vector2i(k,3),v,.15)
+   middle(value_label,Vector2(1210,y+7+4.*(1.-reveal)),22,Color(WHITE,.55+.45*reveal),true)
    middle("›",Vector2(Game.ARROW_RIGHT_X,y+8),28,ice,true)
 
  if g.page==5:
@@ -5671,7 +6094,7 @@ func draw_creator()->void:
    var rect:=Game.gallery_cell(g.page,i,g.draft.look[0]==1)
    var sel:bool=design==i if g.page==0 else g.draft.look[4 if g.page==2 else 10]==i
    var hot:=rect.has_point(m)
-   ui_tile(rect,sel,hot)
+   ui_tile(rect,sel,hot,&"gallery")
    if sel and g.row==(g.creator_fields().find(4) if g.page==0 else 0): diamond(rect.position+Vector2(11,11),4,ice)
    var tile:=art[ART.find("choices")].get_height()/6
    var origin:=Vector2(i,3*g.draft.look[0]+int(g.page/2))*tile
@@ -5831,7 +6254,7 @@ func open_skin_dialog(field:int=3)->void:
  add_child(skin_dialog)
  skin_dialog.modulate.a=0.
  skin_dialog.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT).tween_property(skin_dialog,"modulate:a",1.,OPEN_SECONDS)
- var bg:=skin_style("000000c9","ffffff42")
+ var bg:=skin_style("030304fa","ffffff35")
  bg.set_content_margin_all(34)
  bg.shadow_size=18
  bg.shadow_color=Color("00000099")
@@ -5860,8 +6283,8 @@ func open_skin_dialog(field:int=3)->void:
  skin_hex.add_theme_font_override("font",font)
  skin_hex.add_theme_color_override("font_color",WHITE)
  skin_hex.add_theme_color_override("caret_color",Color.WHITE)
- skin_hex.add_theme_stylebox_override("normal",skin_style("00000080","ffffff38"))
- skin_hex.add_theme_stylebox_override("focus",skin_style("00000080","ffffff99"))
+ skin_hex.add_theme_stylebox_override("normal",skin_style("00000080","ffffff30"))
+ skin_hex.add_theme_stylebox_override("focus",skin_style("030304bc","ffffff88"))
  skin_hex.text_changed.connect(func(value:String):
   var code:=value.strip_edges().trim_prefix("#")
   if code.length()!=6 or not code.is_valid_hex_number(false):
@@ -5881,17 +6304,29 @@ func open_skin_dialog(field:int=3)->void:
   button.text=tr("Aplicar") if save else tr("Cancelar")
   button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   button.custom_minimum_size.y=46
-  button.add_theme_stylebox_override("normal",skin_style("ffffff1c","ffffff99") if save else skin_style("00000044","ffffff40"))
-  button.add_theme_stylebox_override("hover",skin_style("ffffff30","ffffffbb") if save else skin_style("ffffff13","ffffff99"))
+  button.add_theme_stylebox_override("normal",skin_style("ffffff18","ffffff66") if save else skin_style("00000044","ffffff40"))
+  button.add_theme_stylebox_override("hover",skin_style("ffffff30","f6f6f6") if save else skin_style("ffffff13","ffffff99"))
   button.add_theme_stylebox_override("pressed",skin_style("00000066","ffffffaa"))
   button.add_theme_font_override("font",serif)
   button.add_theme_font_size_override("font_size",18)
   button.add_theme_color_override("font_color",Color.WHITE if save else SILVER)
   button.add_theme_color_override("font_hover_color",WHITE)
+  button.mouse_entered.connect(animate_palette_button.bind(button,1.04))
+  button.mouse_exited.connect(animate_palette_button.bind(button,1.))
+  button.button_down.connect(animate_palette_button.bind(button,.96))
+  button.button_up.connect(animate_palette_button.bind(button,1.))
   button.pressed.connect(close_skin_dialog.bind(save))
   actions.add_child(button)
  skin_dialog.reset_size()
  skin_dialog.position=Vector2(1100,450)-skin_dialog.size/2
+
+func animate_palette_button(button:Button,factor:float)->void:
+ var previous:Tween=button.get_meta(&"scale_tween") if button.has_meta(&"scale_tween") else null
+ if previous: previous.kill()
+ button.pivot_offset=button.size*.5
+ var tween:=button.create_tween()
+ button.set_meta(&"scale_tween",tween)
+ tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(button,"scale",Vector2.ONE*factor,.13)
 
 func close_skin_dialog(apply:bool)->void:
  var chosen:=dialog_color()

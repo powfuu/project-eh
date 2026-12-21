@@ -73,7 +73,7 @@ func add(move:int,id:int,x:float,side:float,span:float,power:float,fractures:boo
 # Los mismos metros y el mismo origen que in_arc. En los ataques direccionales
 # el centro del área queda a medio camino entre el pie y el límite de alcance.
 func release(e:Dictionary,id:int)->void:
- var reach:float=Tactics.SHAPE[e.move].x
+ var reach:float=Tactics.span(e.move,id)
  match e.move:
   Move.ERUPTION,Move.SIGIL: add(e.move,id,e.mark,e.side,reach,1.,true)
   Move.QUAKE: add(e.move,id,e.x,e.side,reach,1.15,true)

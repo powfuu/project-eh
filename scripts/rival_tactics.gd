@@ -54,7 +54,9 @@ const SHAPE:Array[Vector4]=[
  Vector4(.96,2.1,0,0),Vector4(2.22,1.06,0,.18),Vector4(1.87,1.42,0,2.02),
  Vector4(1.72,2.36,.27,.54),Vector4(1.94,.72,0,1.13),Vector4(2.13,1.84,0,.61),
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
-const OPENING:=[2.19,2.35,2.94,2.45,3.32,3.44,3.05,2.35,3.9,3.18,3.15,2.5,3.04,2.8,3.38,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06]
+const WOLF:=4
+const CLAW_EXTENSION:=.50
+const OPENING:=[2.19,2.35,2.94,2.45,3.32+CLAW_EXTENSION,3.44,3.05,2.35,3.9,3.18,3.15,2.5,3.04,2.8,3.38,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06]
 
 enum Style { DUEL, HUNT, CHARGE, HEAVY, CAST, HYBRID }
 const STYLE:=[
@@ -66,17 +68,20 @@ const STYLE:=[
  Style.DUEL,Style.HUNT,Style.HEAVY,
  Style.HUNT,Style.DUEL,Style.CAST,
  Style.HYBRID,Style.HYBRID,Style.DUEL]
-# Distancia preferida, límite para iniciar un golpe sin carrera, velocidad
-# de persecución y acciones físicas entre dos ataques a distancia.
+# Distancia preferida, límite para iniciar un golpe sin carrera, factor de
+# marcha rápida y acciones físicas entre dos ataques a distancia.
 const PROFILE:Array[Vector4]=[
- Vector4(1.24,1.91,4.75,0), Vector4(1.27,1.86,4.36,0), Vector4(1.79,2.48,3.48,0),
- Vector4(1.52,2.28,4.05,0), Vector4(1.42,1.94,5.87,0), Vector4(1.54,2.08,5.36,3),
- Vector4(3.13,2.36,3.47,0), Vector4(1.96,2.28,3.95,3), Vector4(3.68,2.66,3.12,0),
- Vector4(1.73,2.45,3.61,0), Vector4(1.48,2.12,5.48,4), Vector4(1.65,2.33,3.92,0),
- Vector4(1.53,2.18,4.86,3), Vector4(1.98,2.72,3.07,2), Vector4(1.56,2.25,5.71,3),
- Vector4(1.85,2.56,4.39,0), Vector4(1.71,2.31,5.24,3), Vector4(1.91,2.42,3.67,3),
- Vector4(1.65,2.27,5.09,2), Vector4(1.95,2.54,5.51,2), Vector4(3.87,2.45,3.62,0),
- Vector4(2.11,2.54,4.07,1), Vector4(2.28,2.72,4.21,1), Vector4(1.94,2.51,4.93,2)]
+ Vector4(1.24,1.91,1.14,0), Vector4(1.27,1.86,1.15,0), Vector4(1.79,2.48,1.11,0),
+ Vector4(1.52,2.28,1.13,0), Vector4(1.42,1.94+CLAW_EXTENSION,1.15,0), Vector4(1.54,2.08,1.15,3),
+ Vector4(3.13,2.36,1.09,0), Vector4(1.96,2.28,1.12,3), Vector4(3.68,2.66,1.08,0),
+ Vector4(1.73,2.45,1.11,0), Vector4(1.48,2.12,1.14,4), Vector4(1.65,2.33,1.10,0),
+ Vector4(1.53,2.18,1.14,3), Vector4(1.98,2.72,1.08,2), Vector4(1.56,2.25,1.15,3),
+ Vector4(1.85,2.56,1.12,0), Vector4(1.71,2.31,1.15,3), Vector4(1.91,2.42,1.10,3),
+ Vector4(1.65,2.27,1.15,2), Vector4(1.95,2.54,1.12,2), Vector4(3.87,2.45,1.09,0),
+ Vector4(2.11,2.54,1.10,1), Vector4(2.28,2.72,1.13,1), Vector4(1.94,2.51,1.08,2)]
+
+static func pursuit_speed(id:int)->float:
+ return TEMPO[id].x*PROFILE[id].z
 
 const RETREAT:=[0,4,5,6,8,16,19,20]
 const CHAINS:=[4,15,19,23]
@@ -235,9 +240,11 @@ static func signature(id:int,e:Dictionary,distance:float,healing:bool)->int:
   23: follow=distance>2.65 or e.missed or healing
  return SECONDARY[id] if follow else PRIMARY[id]
 
-static func reach(move:int)->float:
- var shape:Vector4=SHAPE[move]
- return 4.65 if marked(move) else shape.x+shape.w
+static func span(move:int,id:int)->float:
+ return SHAPE[move].x+(CLAW_EXTENSION if id==WOLF and not ranged(move) else 0.)
+
+static func reach(move:int,id:int)->float:
+ return 4.65 if marked(move) else span(move,id)+SHAPE[move].w
 
 # La técnica se decide una vez. La orientación sigue al jugador durante el gesto.
 static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool=false,drift:float=0.,blocked:bool=false)->int:
@@ -246,8 +253,8 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
  # El Draco repite la primera erupción fallida si aún le dejan espacio.
  if not healing and not airborne:
   if e.step==0 and not blocked:
-   return preferred if distance<=minf(OPENING[id],reach(preferred)) else -1
-  if id==22 and e.step==1 and e.missed and distance<=reach(preferred): return preferred
+   return preferred if distance<=minf(OPENING[id],reach(preferred,id)) else -1
+  if id==22 and e.step==1 and e.missed and distance<=reach(preferred,id): return preferred
  var best:int=-1
  var highest:float=-INF
  var wounded:bool=e.hp*2<=e.max
@@ -258,7 +265,7 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
  var read:Read=e.read
  for index:int in range(extra.size()+2):
   var move:int=extra[index-2] if index>=2 else (PRIMARY[id] if index==0 else SECONDARY[id])
-  if distance>reach(move) or (projectile(move) and distance<2.25): continue
+  if distance>reach(move,id) or (projectile(move) and distance<2.25): continue
   if ranged(move):
    if not spells: continue
    if STYLE[id] not in [Style.CAST,Style.HYBRID] and distance<2.65: continue
@@ -365,4 +372,9 @@ static func in_arc(e:Dictionary,player:float,height:float)->bool:
  if marked(e.move): return absf(player-e.mark)<=shape.x
  var ahead:float=(player-e.x)*e.side
  if e.move==Move.REAP or e.move==Move.QUAKE: return absf(ahead)<=shape.x
- return ahead>=-.24 and ahead<=shape.x
+ var id:int=e.kind*3+e.form
+ var limit:float=span(e.move,id)
+ # Al deshacer el paso de la finta, la suma de avances puede dejar la
+ # garra a unas milmillonésimas del límite exacto.
+ if id==WOLF: limit+=1e-9
+ return ahead>=-.24 and ahead<=limit

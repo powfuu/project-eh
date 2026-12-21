@@ -3,69 +3,135 @@ extends "res://scripts/rival_mesh.gd"
 # La hoja o la mano a menudo corta la pierna en la ilustración de reposo.
 # Muestrear la misma criatura en la celda con la pierna completa a la vista.
 # Celda, altura de cadera, separación de caderas, apoyos en reposo (%).
+const Weapons=preload("res://scripts/rival_weapons.gd")
+var weapons:Weapons
+const Axe=preload("res://scripts/rival_axe.gd")
+var axe:Axe
+const Scythe=preload("res://scripts/rival_scythe.gd")
+var scythe:Scythe
+const Oracle=preload("res://scripts/rival_oracle.gd")
+var oracle:Oracle
 const SHARED:={12:3,18:3,21:15}
 const STANCE:={
  0:[2,.395,.035,14,63], 1:[1,.397,.05,25,67], 2:[1,.41,.031,21,65],
  3:[2,.468,.025,14,50], 4:[2,.493,.033,20,56], 6:[0,.31,.033,36,68],
- 7:[0,.30,.029,46,74], 8:[2,.33,.041,38,70], 9:[2,.394,.043,12,46],
- 10:[1,.397,.058,13,57], 11:[1,.415,.041,27,62], 13:[2,.406,.043,29,61],
- 14:[2,.435,.047,17,55], 15:[0,.436,.027,35,55], 16:[1,.41,.04,31,54],
- 17:[0,.445,.047,43,74], 20:[2,.342,.032,41,66], 22:[1,.4,.052,18,65]}
+ 7:[0,.30,.029,46,74], 8:[2,.33,.041,38,70], 9:[4,.405,.045,12,50],
+ 10:[1,.397,.058,13,57], 11:[1,.415,.041,27,62], 13:[2,.41,.057,29,61],
+ 14:[2,.435,.047,17,55], 15:[0,.438,.04,35,55], 16:[1,.415,.041,31,54],
+ 17:[0,.445,.051,43,74], 20:[2,.342,.032,41,66], 22:[1,.4,.052,18,65]}
 # Coordenadas en % de la celda indicada. Cadera, rodilla, tobillo, planta y
 # silueta. Se conservan las grebas, vendas, escamas, uñas y sombras del atlas.
 const LEGS:={
  0:[34,59,25,72,14,87,14,99, 0,100,0,87,9,80,14,79,20,68,31,58,42,59,37,71,29,75,25,81,20,87,31,97,30,100],
  1:[64,71,75,76,71,91,72,98, 62,100,64,87,68,80,61,79,61,65,66,65,77,70,82,74,78,83,74,88,84,94,91,100],
  2:[57,65,70,73,74,92,75,99, 68,100,69,90,64,76,53,70,54,60,67,65,73,68,77,79,80,89,99,95,99,100],
- 3:[46,55,64,65,73,90,75,98, 65,100,65,89,59,81,55,77,57,67,41,62,41,53,45,49,60,55,69,62,70,74,75,84,84,90,100,92,100,100],
+ 3:[46,55,64,65,72,88,75,98, 65,100,65,89,59,81,55,77,57,67,41,62,41,53,45,49,60,55,69,62,70,74,75,84,84,90,100,92,100,100],
  4:[47,62,58,62,64,88,68,98, 56,100,56,86,52,80,51,70,43,70,43,58,48,51,59,53,64,58,66,73,71,84,81,88,83,100],
  6:[65,74,68,87,68,94,69,99, 60,100,60,91,62,71,69,69,74,84,75,92,91,97,91,100],
- 7:[45,78,45,85,45,94,46,99, 39,100,40,87,42,79,49,74,52,81,49,89,50,95,55,98,55,100],
+ 7:[45,78,45,85,45,94,46,99, 39,100,40,87,42,79,45,76,47,78,48,83,48,86,49,89,50,95,55,98,55,100],
  8:[65,70,67,80,69,92,70,99, 62,100,62,90,59,80,61,67,66,67,69,74,71,84,74,91,81,96,81,100],
- 9:[50,67,56,74,63,89,66,99, 55,100,55,89,48,84,44,78,45,70,47,63,53,63,61,68,62,78,67,85,76,88,85,100],
+ 9:[68,68,82,72,76,88,80,99, 62,74,63,65,68,61,83,63,95,71,81,84,82,88,100,96,100,100,65,100,67,89,65,84,67,79,71,76,62,76],
  10:[73,62,79,71,81,89,83,98, 71,100,72,90,69,82,69,73,69,58,77,57,87,67,88,78,87,86,100,94,100,100],
  11:[72,63,84,69,82,90,83,98, 71,100,76,91,73,78,75,74,69,72,70,57,81,60,91,66,90,78,88,87,100,96,100,100],
  13:[44,66,55,70,56,88,58,98, 49,100,49,89,47,83,47,77,41,75,40,70,42,58,49,58,61,64,62,76,67,86,74,91,74,100],
  14:[46,64,55,68,58,87,63,99, 52,100,50,91,50,84,50,74,41,73,44,59,52,60,58,62,61,68,59,78,61,82,69,86,75,100],
- 15:[55,55,55,72,55,90,55,99, 48,100,48,90,49,86,49,62,52,53,59,53,60,63,61,75,59,88,69,98,69,100],
- 16:[57,62,66,72,65,90,66,99, 58,100,60,91,57,83,58,74,53,72,53,57,62,61,72,65,69,80,71,88,86,96,86,100],
+ 15:[54,56,55,70,55,90,55,99, 48,100,48,90,49,85,49,70,50,59,52,54,59,53,61,67,62,74,60,82,60,89,69,98,69,100],
+ 16:[55,62,65,72,65,89,66,99, 58,100,58,92,60,88,57,81,57,74,53,72,53,57,62,61,72,65,69,80,71,88,86,96,86,100],
  17:[70,60,75,73,72,90,74,98, 62,100,66,90,68,80,66,75,65,58,75,56,80,61,83,70,79,81,78,87,94,94,94,100],
  20:[60,69,62,79,62,90,63,99, 55,100,57,89,55,79,56,68,63,66,65,73,66,87,71,95,71,100],
  22:[56,66,68,73,67,89,69,99, 57,100,60,91,58,81,62,76,53,75,53,61,63,62,74,69,73,83,75,89,89,93,93,100]}
 # Borde inferior del torso, independiente de las piezas que se mueven.
 # Se elimina la rodilla dibujada incluso cuando queda detrás de un arma.
 const HEMS:={
- 0:[0,80,9,71,19,64,43,82,56,84,54,75,60,62,69,60,79,63,100,92],
- 1:[0,100,13,100,20,91,21,85,26,81,30,74,33,66,40,63,41,77,32,88,42,92,55,89,57,85,69,93,79,98,82,81,70,80,61,73,66,63,82,66,100,90],
- 2:[0,100,11,91,17,79,22,70,32,69,48,83,57,84,53,74,54,59,69,63,82,76,100,90],
- 3:[0,74,13,69,19,64,25,66,25,60,23,54,23,48,30,46,34,52,40,58,43,59,46,52,49,49,54,49,66,56,67,62,64,66,65,78,64,89,100,89],
- 4:[0,82,14,77,21,68,26,64,29,58,32,53,35,51,38,53,41,59,40,71,33,86,44,79,42,86,48,79,49,65,51,62,54,59,58,56,66,61,71,66,76,70,76,81,78,100,100,100],
- 6:[0,100,21,96,29,91,36,89,43,86,51,95,60,92,66,95,73,91,82,91,100,94],
- 8:[0,100,17,98,31,95,40,93,51,96,57,99,68,95,77,95,100,97],
- 16:[0,100,19,99,24,76,30,66,36,65,40,78,43,92,46,79,48,66,62,65,64,78,76,94,100,100],
- 20:[0,98,18,98,27,98,36,93,43,97,51,92,55,87,58,91,62,87,66,94,69,98,74,100,100,100],
- 7:[0,100,31,100,38,91,42,85,51,79,50,86,56,90,59,84,63,92,66,88,69,80,72,87,76,89,81,96,77,100,100,100],
- 9:[0,69,9,65,19,67,31,65,26,82,37,78,42,65,54,65,70,82,100,83],
- 10:[0,72,17,70,25,71,32,69,32,81,37,93,42,86,44,91,49,84,50,73,55,72,66,71,73,81,100,85],
- 11:[0,100,18,100,18,81,22,70,32,64,40,68,39,78,52,94,59,89,81,100,100,100],
- 13:[0,86,14,85,22,86,25,82,34,81,38,78,39,73,37,67,33,64,36,61,41,59,47,59,50,62,51,70,45,89,51,85,56,76,60,61,65,62,71,70,70,78,76,84,87,88,100,85],
- 14:[0,83,8,77,16,69,23,62,30,61,31,64,38,64,41,61,45,59,50,55,60,52,71,61,72,90,100,95],
- 15:[0,100,28,100,30,75,34,60,40,56,45,57,47,62,50,58,56,56,62,58,68,81,100,100],
- 17:[0,100,32,100,36,83,39,73,50,63,57,61,53,85,62,81,66,67,65,60,76,56,82,61,84,74,100,94],
+ 3:[0,31,24,30,29,28,37,26,46,27,46,32,42,36,36,39,36,43,41,47,46,43,51,40,60,38,69,36,100,36],
+ 4:[0,82,14,77,21,68,26,64,29,58,32,53,35,51,38,53,41,59,40,71,33,86,44,79,42,86,48,79,48,65,43,59,41,51,43,44,49,35,55,30,62,34,61,41,57,45,62,54,67,59,73,58,77,54,81,52,100,51],
+ 6:[0,100,21,96,29,91,36,89,43,86,51,95,60,92,66,95,73,91,86,91,82,60,80,54,84,50,89,48,100,50],
+ 8:[0,100,17,98,31,95,40,93,51,96,57,99,68,95,77,95,95,100,78,87,74,61,78,54,82,50,100,52],
+ 20:[0,98,18,98,27,98,36,93,43,97,51,92,55,87,58,91,62,87,66,94,69,98,72,100,70,78,73,52,73,44,74,26,74,13,100,12],
+ 7:[0,100,31,100,38,91,42,85,51,79,50,86,56,90,59,84,63,92,66,88,69,80,72,87,75,86,
+  74,75,65,71.8,61,69.6,54,68,47,64.4,40,66,39,59,42,53,42,45,46,41,51,35,55,31,59,30,62,32,61,35,58,39,
+  57,42,54,47,49,54,48,61.4,54,61.8,62,61.8,65,66.4,76,71.6,83,67,84,57,100,59],
+ 9:[0,26,13,29,23,27,29,32,30,39,25,42,37,46,46,43,55,40,63,34,100,34],
+ 13:[0,39,20,37,26,42,28,48,30,56,34,61,37,65,41,67,48,63,50,58,51,68,46,87,53,80,59,61,59,51,64,53,72,57,79,50,80,44,100,44],
+ 14:[0,83,8,77,16,69,23,62,26,51,37,48,42,43,48,40,50,46,56,46,60,52,65,55,70,53,79,51,100,51],
  22:[0,100,6,90,13,80,24,72,32,66,41,61,47,68,40,91,51,87,55,91,59,73,59,61,66,59,70,56,77,53,82,53,90,54,100,64]}
+
+# El hombro mueve el codo antes de extender la muñeca. Con un codo
+# fijo, el puño se quedaba bajo la barbilla incluso al final del golpe.
+const SHOULDERS:={
+ 0:[38,31, 8,43,17,35,27,32,32,28,44,28,43,34,27,39,23,45,17,48,11,45],
+ 1:[50,36, 36,49,42,42,46,33,50,31,55,34,55,38,47,45,48,53,42,56,39,54],
+ 2:[50,27, 24,39,43,29,47,24,52,24,56,29,35,40,31,45,27,47,22,44],
+ 3:[43,27, 16,40,22,36,29,30,34,25,38,22,44,21,49,23,51,29,46,31,39,37,29,41,27,44,22,45,18,43],
+ 4:[57,34, 41,49,45,43,49,36,54,29,60,26,64,30,63,37,54,47,54,53,51,56,47,55,43,52],
+ 11:[39,28, 27,39,33,29,38,26,46,29,41,39,42,43,33,46,28,42],
+ 14:[46,40, 25,53,39,41,45,36,51,39,49,45,38,55,37,61,30,62,24,58],
+ 17:[41,34, 23,46,33,38,36,33,46,36,40,44,36,50,28,50]}
+# Tela, pelo o armadura que queda a la vista al separar el brazo.
+# Destino, escala y recorte de la misma prenda en la celda original.
+const UNDERARM:={
+ 0:[33,39,1.23, 43,43, 35,41,46,34,51,43,49,50,37,49],
+ 1:[43,50,1.65, 53,50, 47,47,56,41,61,44,58,56,51,61,46,55],
+ 2:[39,36,1.34, 38,24, 28,25,40,18,44,17,49,22,40,30,30,35],
+ 3:[37,34,1.49, 45,39, 36,40,41,35,47,32,55,34,50,40,46,43,43,48,40,47,37,44],
+ 4:[45,45,1.0, 40,46, 31,44,34,34,39,31,47,34,54,39,54,45,48,47,44,51,44,61,42,71,40,65,38,83,36,75,31,87,33,64,35,60,34,53],
+ 11:[35,43,1.57, 48,39, 42,38,47,32,54,34,55,46,45,49,41,45],
+ 14:[38,51,1.11, 39,53, 29,46,34,39,39,34,50,36,54,39,53,46,46,52,44,58,41,67,40,64,35,76,34,70,30,74,32,67,23,71,29,60,31,56,33,52,30,54],
+ 17:[39,45,1.45, 54,40, 48,38,53,33,59,35,63,41,55,47,50,45]}
+var upper_arm:Part
+var shoulder_turn:Vector4
 
 # Codo y muñeca en la ilustración de reposo. El antebrazo pasa por
 # delante de las dos piernas. Los dedos siguen la muñeca con retraso.
 const CLAWS:={
- 3:[22,42,32,62, 9,39,15,42,17,37,23,35,30,40,31,52,40,62,41,69,46,72,44,87,21,88,26,77,24,70,25,61,21,54,10,50],
- 4:[54,61,64,79, 45,56,50,53,55,55,56,60,60,67,65,74,71,78,77,84,78,100,61,100,57,87,59,79,54,71],
- 14:[32,58,40,75, 21,55,26,51,34,54,39,65,47,70,50,79,49,96,27,96,30,84,33,74,33,68,29,64,27,61],
+ 3:[23,42,32,62, 10,39,16,42,17,39,20,38,25,37,28,38,29,41,31,45,31,52,36,58,41,64,41,69,43,72,42,78,38,85,35,85,37,79,33,85,30,86,31,81,27,85,25,86,27,79,27,75,25,71,24,60,24,55,14,52,9,49],
+ 4:[48,52,61,74, 43,48,47,50,46,47,50,50,52,49,55,54,58,62,61,69,64,74,68,77,73,78,75,81,77,86,78,92,77,98,76,100,61,100,62,95,61,91,59,86,56,82,55,75,54,70,48,60,45,57,47,57,43,53],
+ 14:[32,58,40,75, 22,55,27,51,33,54,39,65,47,70,50,79,49,96,27,96,30,84,33,74,30,69,27,67,27,63,24,61],
  22:[79,50,84,61, 69,47,74,41,84,43,95,56,98,67,95,82,77,82,70,76,71,66,69,60,74,54]}
+# El antebrazo libre y el báculo se mueven por delante del manto.
+const CAST:={
+ 6:[84,50, 79,54,83,47,90,49,100,54,100,72,84,72,81,62],
+ 8:[78,54, 74,56,75,52,80,49,100,53,100,77,83,76,80,65],
+ 20:[77,48, 72,51,73,42,74,37,74,14,100,14,100,100,72,100,71,88,74,59]}
+# La garra del fondo acompaña el descenso del pecho sin hundirse en el suelo.
+const FAR_CLAWS:={
+ 3:[60,37, 54,36,63,34,73,43,86,52,96,88,60,90,64,78,67,62,66,56,52,49,49,43],
+ 4:[68,53, 59,47,62,44,71,43,77,52,83,60,100,72,100,100,80,100,76,72,72,67,69,66,67,62,64,55],
+ 14:[66,53, 58,50,61,45,67,44,73,53,91,62,100,71,100,94,69,93,71,72,59,62]}
+var far_claw:Part
+var casting:Part
+var lining:Part
 var elbow:Vector2
 var wrist:Vector2
 var arm_start:int
 var claw_start:int
 var claw_swing:=0.
+# Puntas de las tres uñas visibles en la celda de reposo del lobo (%).
+const WOLF_TIPS:=[Vector2(62.5,97.),Vector2(68.5,99.3),Vector2(74.2,98.5)]
+var claw_pose:Transform2D
+
+# Los mantos se dibujan detrás de ambas piernas. El hacha, las puntas de
+# cristal y la cadena se interponen entre las rodillas y el torso.
+const TRAINS:={
+ 15:[35,37, 0,35,20,27,32,22,37,24,36,39,39,46,34,56,35,67,30,87,27,100,0,100],
+ 16:[32,30, 0,36,22,15,37,14,42,19,35,28,30,36,26,47,19,57,9,65,6,77,0,77]}
+const HELD:={
+ 13:[[28,51, 0,41,20,37,26,42,30,47,36,48,37,56,35,64,39,68,40,74,37,81,29,84,20,86,10,86,0,80],
+     [73,54, 64,50,69,47,75,46,82,52,100,50,100,89,80,89,71,85,69,81,69,70,64,63]],
+ 17:[[25,61, 19,59,28,59,28,63,23,71,21,79,27,81,30,86,34,91,32,100,0,100,0,79,13,78,16,63]]}
+# Longitud que queda en reserva al extender la rodilla. La armadura
+# cubre una pierna más recta que la pata de una bestia agazapada.
+const RESERVE:={9:.054,13:.044,15:.026,16:.035,17:.038,21:.022}
+# Desfase del paso, anticipación de la rodilla y giro de la punta del pie.
+const ROLL:={
+ 9:Vector3(.048,-.046,.65),13:Vector3(.061,-.052,.44),
+ 15:Vector3(-.052,.016,.79),16:Vector3(-.072,.043,1.04),
+ 17:Vector3(.038,-.039,.62),21:Vector3(-.032,.023,.55)}
+var rival:int
+var train:Part
+var tabard:Part
+var held:Array[Part]=[]
+var roll:Vector3
 
 class Boot:
  var sole:Vector2
@@ -118,6 +184,9 @@ static func ground_line(mask:BitMap,rect:Rect2,cut:PackedVector2Array,guess:floa
 func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,rows:int,limb:Rect2,mask:BitMap)->void:
  super(src,pivot,height,tex,cols,rows)
  var kind:int=SHARED.get(id,id)
+ rival=id
+ roll=ROLL.get(id,Vector3.ZERO)
+ if TRAINS.has(kind): train=part(TRAINS[kind])
  var stance:Array=STANCE[kind]
  var row:Array=LEGS[kind]
  var cut:=PackedVector2Array()
@@ -135,8 +204,13 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
  cell=limb
  var length:float=((hip-knee)*limb.size).length()+((knee-ankle)*limb.size).length()+(sole.y-ankle.y)*limb.size.y
  var slack:float=.071 if kind in [0,1,3,4,14] else .057
+ slack=RESERVE.get(id,slack)
  size=limb.size*((h+slack)*100./length)
  origin=-sole*size*.01
+ # Ajustar el solape al ancho de cada rodilla y tobillo.
+ var knee_caps:=Vector2(.049,.032) if kind==3 or kind==14 else Vector2(.063,.058)
+ if kind==7: knee_caps=Vector2(.042,.039)
+ var ankle_caps:=Vector2(.029,.024) if kind==3 else Vector2(.041,.039)
  boots.resize(2)
  # Pintar del fondo al frente y proyectar la misma geometría en la sombra.
  for side:int in [1,0]:
@@ -154,24 +228,87 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
   boot.thigh=boot.upper.distance_to(boot.knee)
   var bisector:Vector2=(boot.upper.direction_to(boot.knee)+boot.knee.direction_to(boot.ankle)).normalized()
   boot.thigh_start=points.size()
-  segment(cut,joint_cap(knee,1.,.063,bisector))
+  segment(cut,joint_cap(knee,1.,knee_caps.x,bisector))
   boot.shin_start=points.size()
-  for piece:PackedVector2Array in Geometry2D.intersect_polygons(cut,joint_cap(knee,-1.,.058,bisector)):
-   segment(piece,joint_cap(ankle,1.,.041))
+  var shin_cap:=joint_cap(ankle,1.,ankle_caps.x)
+  if kind==4 or kind==13:
+   # El empeine sube por delante del tobillo. La punta pertenece
+   # sólo a la planta y no debe girar también con la espinilla.
+   shin_cap[-2]=ankle+Vector2(6.,-2.)
+  for piece:PackedVector2Array in Geometry2D.intersect_polygons(cut,joint_cap(knee,-1.,knee_caps.y,bisector)):
+   segment(piece,shin_cap)
   boot.shin_end=points.size()
   boot.start=points.size()
-  segment(cut,joint_cap(ankle,-1.,.039))
+  segment(cut,joint_cap(ankle,-1.,ankle_caps.y))
   boot.count=points.size()-boot.start
   for j:int in range(boot.start,boot.start+boot.count):
    boot.toe=maxf(boot.toe,points[j].x-boot.sole.x)
  cell=src
  origin=home
  size=extent
+ if id==9:
+  axe=Axe.new()
+  axe.build(self,limb)
+  tabard=axe.belt
+  held.append(axe.shaft)
+ if FAR_CLAWS.has(kind): far_claw=part(FAR_CLAWS[kind])
+ if UNDERARM.has(kind):
+  var cover:Array=UNDERARM[kind]
+  var target:Vector2=local(Vector2(cover[0],cover[1]))
+  if kind==4 or kind==14:
+   cell=limb
+   size=limb.size/height
+  lining=part(cover.slice(3))
+  cell=src
+  size=extent
+  for i:int in range(lining.start,lining.end):
+   points[i]=target+(points[i]-lining.pivot)*cover[2]
+  lining.pivot=target
+  if kind==3:
+   # En reposo el brazo tapa la cintura. El mismo cinturón queda libre
+   # en la zancada y se puede unir al forro que ya sigue el torso.
+   var waist:Vector2=local(Vector2(35,45))
+   cell=limb
+   size=limb.size/height
+   var belt:Part=part([39,45, 37,39,42,32,50,31,53,35,56,38,49,42,49,49,45,54,41,57,38,63,36,59,31,66,30,64,24,71,23,65,24,56,28,52,29,48,31,44,34,43,33,42])
+   for i:int in range(belt.start,belt.end): points[i]=waist+points[i]-belt.pivot
+   lining.end=belt.end
+   cell=src
+   size=extent
+ if id==7: scythe=Scythe.new(self)
+ var foreground:int=axe.foreground if axe!=null else -1
+ if id==13:
+  # El puño de primer plano pasa por delante del muslo al descargar.
+  held.append(part(HELD[id][1]))
+  foreground=indices.size()
+  held.push_front(part(HELD[id][0]))
+ elif id==17: held.append(part(HELD[id][0]))
+ var torso_start:int=indices.size()
  var hem:=PackedVector2Array([Vector2.ZERO])
- var edge:Array=HEMS[kind]
+ var edge:Array=Weapons.HEMS[id] if Weapons.HEMS.has(id) else HEMS[kind]
  for i:int in range(0,edge.size(),2): hem.append(Vector2(edge[i],edge[i+1]))
  hem.append(Vector2(100,0))
- cut_body(hem,Rect2(0,40,100,60))
+ cut_body(hem,Rect2(0,12,100,88) if train!=null or axe!=null or id==20 or kind==3 else Rect2(0,31,100,69))
+ if foreground>=0:
+  indices=indices.slice(0,foreground)+indices.slice(torso_start)+indices.slice(foreground,torso_start)
+ if scythe!=null: scythe.build(self)
+ if CAST.has(id):
+  casting=part(CAST[id])
+  posed.resize(points.size())
+  if id==Oracle.ID: oracle=Oracle.new(self)
+ if SHOULDERS.has(kind):
+  upper_arm=part(SHOULDERS[kind])
+  # El hombro acompaña la carga antes de que el antebrazo se pliegue sobre sí mismo.
+  shoulder_turn=Vector4(-.46,-1.75,-.38,.2)
+  if kind==1: shoulder_turn.x=-.62
+  elif kind==3: shoulder_turn.x=-.98
+  elif kind==14: shoulder_turn.x=-.57
+  elif kind==4: shoulder_turn=Vector4(-.85,-1.59,-.16,.19)
+  elif kind==11: shoulder_turn=Vector4(-.13,-1.26,-.32,.19)
+  elif kind==17: shoulder_turn=Vector4(-.57,-1.66,-.16,.14)
+ if Weapons.HEMS.has(id):
+  weapons=Weapons.new()
+  weapons.build(self,id,held[0] if id==17 else null)
  if CLAWS.has(kind):
   var arm:Array=CLAWS[kind]
   elbow=local(Vector2(arm[0],arm[1]))
@@ -206,7 +343,70 @@ func joint_cap(center:Vector2,side:float,radius:float,axis:=Vector2.DOWN)->Packe
  rim.append(center+3.*(across-along))
  return rim
 
-func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vector2,stance:Vector2,paths:Array[Vector3])->void:
+# Recoger primero el talón al salir y presentar el talón al entrar.
+# Sólo cambia la trayectoria en el aire. El pie plantado sigue en el
+# mismo punto del mundo, también cuando el enemigo va marcha atrás.
+func foot_arc(phase:float,support:float,track:Vector3)->Vector3:
+ if roll==Vector3.ZERO or phase<=support: return track
+ var t:float=(phase-support)/(1.-support)
+ var wave:float=sin(PI*t)
+ var swing:float=t+roll.x*wave
+ track.x+=roll.y*wave*wave
+ track.y=sin(PI*swing)**2
+ track.z=sin(TAU*swing)*sin(PI*swing)*roll.z
+ return track
+
+func equipment(skin:PackedVector2Array,a:float,weight:float,run:float,cloth:float,gesture:float,stroke:Vector4,rake:Vector4)->void:
+ if upper_arm!=null:
+  var root:Vector2=anchor(skin,upper_arm.pivot)
+  var tilt:float=(anchor(skin,upper_arm.pivot+Vector2(.065,0))-root).angle()
+  pin(lining,anchor(skin,lining.pivot),tilt)
+  # Respetar el punto del codo que ya sigue la zancada del torso.
+  var joint:Vector2=weapons.arm.pivot if weapons!=null else elbow
+  root=anchor(skin,joint)-(joint-upper_arm.pivot).rotated(tilt)
+  pin(upper_arm,root,tilt+stroke.dot(shoulder_turn)-deg_to_rad(rake.x))
+ if casting!=null:
+  var at:Vector2=anchor(skin,casting.pivot)
+  var base:float=(anchor(skin,casting.pivot+Vector2(.046,0.))-at).angle()
+  var aim:float=base+stroke.dot(Vector4(-2.43,-1.36,-.21,.35))
+  if oracle!=null:
+   oracle.pose(self,skin,rake)
+   aim-=deg_to_rad(rake.w)
+  elif rival==20:
+   at.x-=.032
+   aim=base+stroke.dot(Vector4(-.42,.77,.25,.08))
+   at.y=minf(at.y-.053*stroke.x,-(local(Vector2(78,99))-casting.pivot).rotated(aim).y)
+  pin(casting,at,aim)
+ if train==null and held.is_empty(): return
+ var force:float=weight*(1.+.27*run)
+ if train!=null:
+  var tail:float=.095+.062*sin(a-1.16)+.034*sin(2.*a-.62)
+  if rival==16: tail=.132+.091*sin(a-.73)+.048*sin(2.*a-1.)
+  if rival==21: tail=.066+.061*sin(a-1.61)
+  pin(train,anchor(skin,train.pivot),tail*force-.53*cloth)
+ if held.is_empty(): return
+ var first:Part=held[0]
+ var at:Vector2=anchor(skin,first.pivot)
+ match rival:
+  9:
+   # El peso de la hoja retrasa la caída del extremo derecho.
+   pin(tabard,anchor(skin,tabard.pivot),.12*force*cos(a-1.)-.21*cloth)
+   var torque:float=.069*cos(a-.64)+.027*sin(2.*a-1.15)
+   at.y+=.012*force*sin(2.*a-.92)
+   pin(first,at,torque*force+gesture*.21)
+  13:
+   for j:int in range(2):
+    var fist:Part=held[j]
+    var side:float=1. if j==0 else -1.
+    var drag:float=sin(a-.8)*side-.22*cos(2.*a-1.08)
+    var punch:float=stroke.dot(Vector4(-2.72,-1.71,-.13,.42)) if j==1 else stroke.dot(Vector4(.51,-1.41,.32,.49))
+    pin(fist,anchor(skin,fist.pivot),.29*force*drag+.28*gesture+punch)
+  17:
+   # Una cadena bajo tensión describe un arco de radio constante.
+   var lag:float=force*(.255+.286*cos(a-1.16)+.079*sin(2.*a-1.51))
+   pin(first,at,.16*gesture+lag)
+
+func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vector2,stance:Vector2,paths:Array[Vector3],lift_foot:float=0.)->void:
  active=true
  follow(skin)
  for i:int in range(2):
@@ -217,13 +417,13 @@ func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vec
   # Si la frenada sorprende al rival con los pies cruzados, recuperar
   # primero el trasero. El otro pie recibe el peso antes del relevo.
   var crossed:float=smoothstep(.03,.31,paths[0].x-paths[1].x)
-  var phase:float=smoothstep(.32,.99,amount) if i==0 else smoothstep(.01,.68,amount)
-  var amount_leg:float=lerpf(amount,phase,crossed)
-  var plant:Vector2=boot.rest+Vector2(stance[i],0.)
+  var amount_leg:float=amount+.42*leg*crossed*amount*(1.-amount)
+  var plant:Vector2=boot.rest+Vector2(stance[i],-lift_foot if i==1 else 0.)
   boot.contact=plant.lerp(target,amount_leg)
   var transfer:float=smoothstep(.5,1.,amount) if i==0 else smoothstep(0.,.5,amount)
   var lift:float=sin(PI*transfer)
-  if paths[1-i].y<=.00001: boot.contact.y-=.051*lift*lift*crossed
+  if paths[1-i].y<=.00001:
+   boot.contact.y-=.051*lift*lift*crossed*(1.-smoothstep(.34,.5,absf(paths[1-i].x)))
   var pitch:float=((.15+.18*run)*path.z+(.12+.18*run)*path.y)*amount_leg
   pitch=minf(pitch,atan2(maxf(0.,-boot.contact.y),boot.toe))
   var shoe:=Transform2D(pitch,boot.contact-boot.sole.rotated(pitch))
@@ -251,20 +451,30 @@ func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vec
   for j:int in range(boot.thigh_start,boot.shin_start): posed[j]=thigh_pose*points[j]
   for j:int in range(boot.shin_start,boot.shin_end): posed[j]=calf*points[j]
 
-func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,gesture:float,wind:float)->void:
+func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,gesture:float,wind:float,stroke:Vector4,rake:Vector4)->void:
  if claw_swing==0.: return
- var shoulder:Vector2=anchor(skin,elbow)
- var base:float=(anchor(skin,elbow+Vector2(.065,0))-shoulder).angle()
+ var rest:Vector2=anchor(skin,elbow)
+ var base:float=(anchor(skin,elbow+Vector2(.065,0))-rest).angle()
+ var shoulder:Vector2=upper_arm.pose*elbow if upper_arm!=null else rest
+ if far_claw!=null:
+  var offset:float=stroke.dot(Vector4(-1.12,-.87,-.08,-.14))
+  var arc:float=base-.12*weight*cos(phase-.39)+offset-.44*gesture-deg_to_rad(rake.w)
+  pin(far_claw,anchor(skin,far_claw.pivot),arc)
  var drive:float=weight*(.58+.42*speed)*claw_swing
  var turn:float=base+drive*cos(phase-.22)+.39*gesture+.33*wind*(claw_swing/.31)
+ turn+=stroke.dot(Vector4(-2.36,-1.41,-.22,.23))-deg_to_rad(rake.y)
+ if rival==4: turn+=-.07+.25*stroke.x+.38*stroke.y-.12*stroke.w
+ elif rival==14: turn+=.16*stroke.y+.14*stroke.z+.09*stroke.x
  var hinge:Vector2=shoulder+(wrist-elbow).rotated(turn)
- var curl:float=turn+.6*drive*sin(phase-.25)+.27*gesture+.14*wind
+ var curl:float=turn+.6*drive*sin(phase-.25)+.27*gesture+.14*wind+stroke.dot(Vector4(-.35,-.18,-.05,.27))
+ curl+=deg_to_rad(rake.y-rake.z)
+ if rival==4: claw_pose=Transform2D(curl,hinge-wrist.rotated(curl))
  for j:int in range(arm_start,claw_start): posed[j]=shoulder+(points[j]-elbow).rotated(turn)
  for j:int in range(claw_start,posed.size()): posed[j]=hinge+(points[j]-wrist).rotated(curl)
 
 func draw(canvas:Node2D,tint:Color,texture:RID)->void:
  ink.fill(tint)
  var far:Color=tint.darkened(.24)
- for i:int in range(boots[0].thigh_start): ink[i]=far
+ for i:int in range(boots[1].thigh_start,boots[0].thigh_start): ink[i]=far
  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,posed,ink,
   uv,PackedInt32Array(),PackedFloat32Array(),texture)

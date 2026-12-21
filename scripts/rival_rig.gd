@@ -6,6 +6,7 @@ const Stride=preload("res://scripts/rival_stride.gd")
 const Flight=preload("res://scripts/rival_flight.gd")
 const MeshLayer=preload("res://scripts/rival_mesh.gd")
 var stride:Stride
+var paths:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
 var wing:Flight
 var long_robe:=false
 # Vértices locales en alturas del personaje. Origen entre las plantas.
@@ -175,7 +176,12 @@ func silhouette_area()->float:
 func support_pose(m:Motion,face:Vector2)->Transform2D:
  var slope:float=.62*m.body.x+.13*m.body.z+.54*face.x
  var limit:float=.122+.072*m.run*m.weight
+ var action:float=m.stroke.x+m.stroke.y
+ slope+=m.stroke.dot(Vector4(-.063,.16,.022,.076))
+ limit+=.28*action
  var angle:float=limit*tanh(slope/limit)
+ if stride!=null and stride.rival==Motion.Tactics.WOLF:
+  angle+=.061*m.weight*sin(2.*m.gait-.59)
  var axis:float=feet.y if angle>0. else feet.x
  if tip!=Vector2.ZERO and tip.x>axis and angle>0.:
   angle=minf(angle,atan2(-tip.y,tip.x-axis))
@@ -185,7 +191,18 @@ func support_pose(m:Motion,face:Vector2)->Transform2D:
   # Girar el pecho sobre la pelvis. Al correr, adelantar los hombros
   # sin sacar la cadera de la articulación de la pierna trasera.
   x-=sin(angle)*.39+.031*m.run*m.weight
-  bounce+=axis*sin(angle)
+  x+=m.stroke.dot(Vector4(-.019,.063,.021,0.))
+  bounce+=axis*sin(angle)+.71*m.body.y*action+.032*m.stroke.y+.025*m.stroke.w
+  if stride.rival==13: bounce-=.056*m.stroke.y
+  bounce+=.066*m.intensity
+  if long_robe:
+   # La túnica roza el suelo y oculta los apoyos. Pivotar sobre el dobladillo.
+   angle*=1.-.43*action
+   bounce*=1.-.91*action
+   x*=1.-.42*action
+   if stride.oracle!=null and not m.articulation.is_zero_approx():
+    bounce+=.012*action
+    angle*=1.-.27*action
  elif not flying:
   bounce=0.
  var base:=Transform2D(angle,Vector2(x,bounce-axis*sin(angle)))
@@ -263,24 +280,25 @@ func step_pose(m:Motion,s:int)->Transform2D:
  reach=minf(reach,.39*(feet.y-feet.x))
  var bias:float=(1.+m.step.w*s)*stride_scale*m.weight
  var stride:=Vector2(path.x*reach,-path.y*m.step.y*(.98 if stride_scale<1. else .77))*bias
- # En el aire las patas se recogen siguiendo la batida.
- if flying: stride=Vector2(-.047,.015*s-.031-m.wing*.09)*bias
- var pitch:float=-stride.x*.72+(.0 if flying else .045*path.z*bias)
+ var pitch:float=-stride.x*.72+.045*path.z*bias
  return around(ankle,pitch,ankle+stride)
 
 const STRIDE_STRAIN:=.225
 
 func articulate_stride(m:Motion)->void:
- var rear:=step_pose(m,-1)
- var front:=step_pose(m,1)
+ var use_legs:bool=stride==null and not flying
+ var rear:=step_pose(m,-1) if use_legs else Transform2D.IDENTITY
+ var front:=step_pose(m,1) if use_legs else Transform2D.IDENTITY
  var pulse:float=sin(2.*m.gait-.74)
  var lift:float=m.weight*m.step.y*(.32+.25*pulse)
  var arm:float=-(.081+.095*m.run)*sin(m.gait-.32)*m.weight
  var train:float=(.082+.052*m.run)*sin(m.gait-.92)*m.weight
+ if stride!=null and stride.rival==Motion.Tactics.WOLF:
+  train=(.16*sin(m.gait-1.42)+.074*sin(2.*m.gait-1.18))*m.weight
  if flying:
   lift=0.
-  arm=-m.wing*.42
-  train=m.wing*.64
+  arm=-m.wing*.42*m.weight
+  train=m.wing*.64*m.weight
  var hand:=around(shoulder,arm,shoulder)
  var mantle:=around(HIP,train,HIP)
  var carry:=Vector2(-.036*cos(m.gait-.6),-.01*sin(m.gait))*m.weight
@@ -290,7 +308,7 @@ func articulate_stride(m:Motion)->void:
  if long_robe:
   carry*=.53
   train*=.5
- if flying: carry*=.3
+ if flying: carry=Vector2(-.017*m.wing_lag,.008*m.wing)*m.weight
  # El centro de masa pasa sobre cada apoyo dos veces por ciclo.
  var push:float=0. if flying else .019*m.weight*sin(2.*m.gait-.32)
  var balance:=Vector2(push,-lift)
@@ -298,15 +316,28 @@ func articulate_stride(m:Motion)->void:
   # El peso baja al contactar y se eleva al pasar sobre el apoyo.
   var compression:float=cos(2.*m.gait-.58)
   balance=Vector2(.009*sin(2.*m.gait),(.012+.011*m.run)*compression-.006)*m.weight
+  # El coloso hunde el peso al recibirlo. Los caballeros desplazan
+  # la cadera bajo la coraza manteniendo la mirada a la misma altura.
+  var landing:float=.5+.5*cos(2.*m.gait-.86)
+  match stride.rival:
+   Motion.Tactics.WOLF:
+    # La pelvis absorbe el apoyo antes de que baje el pecho.
+    balance=Vector2(.024*sin(2.*m.gait-.7),(.032+.008*m.run)*compression-.013)*m.weight
+   9: balance.y=(.022*landing*landing-.009)*m.weight
+   13: balance.y=(.032*landing*landing-.012)*m.weight
+   15,21: balance.y=(.007*compression-.003)*m.weight
+   16: balance.y=(.011*cos(2.*m.gait-.31)-.004)*m.weight
+   17: balance.y=(.019*landing-.008+.004*sin(m.gait))*m.weight
  head_pose.origin+=balance
  var dx:=0.
  var dy:=0.
  for i:int in range(points.size()):
   var p:Vector2=points[i]
   var w:Vector4=stride_weights[i]
-  var travel:Vector2=(rear*p).lerp(front*p,w.x)
-  var step:Vector2=(travel-p+Vector2.DOWN*lift+(p-posed[i])*m.weight)*(1.-w.y)
-  if stride!=null: step=Vector2.ZERO
+  var step:=Vector2.ZERO
+  if use_legs:
+   var travel:Vector2=(rear*p).lerp(front*p,w.x)
+   step=(travel-p+Vector2.DOWN*lift+(p-posed[i])*m.weight)*(1.-w.y)
   var upper_move:Vector2=(hand*p-p)*w.z+(mantle*p-p)*w.w
   if long_robe:
    # Al pasar la rodilla arrastra primero el pliegue interior y luego
@@ -345,7 +376,7 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   # El codo mantiene unido el puño al hombro cuando sus trayectorias
   # se cruzan, en especial al pasar el arma por detrás del casco.
   grip=face+(grip-face).limit_length(.082 if two_handed else .116)
-  sole=(flow.feet-feet).clamp(Vector2.ONE*-.129*travel,Vector2.ONE*.129*travel)
+  sole=(flow.feet-feet).clamp(Vector2.ONE*-.20*travel,Vector2.ONE*.20*travel)
  var shift:=Vector2(m.body.w,m.body.y)
  if m.pivot>0.:
   # Recoger la mirada hacia el eje antes de invertir la silueta. Los dos
@@ -357,6 +388,15 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   grip.x-=tuck
   sole-=Vector2.ONE*(feet.x+feet.y+sole.x+sole.y)*.5*m.pivot
  var base:Transform2D=support_pose(m,face)
+ if adjust and m.pivot==0.:
+  # Transferir el peso hacia el agarre sin separar la planta del suelo.
+  var reach:float=flow.upper.z-upper.z
+  var lean:float=.15*tanh(2.4*reach)
+  var support:=Vector2(feet.y if lean>0. else feet.x,0.)
+  if stride!=null: support=HIP
+  base=around(support,base.get_rotation()+lean,base*support)
+  if stride!=null: base.origin.y+=.10*tanh(3.*face.y)
+  if tip!=Vector2.ZERO: base.origin.y-=maxf(0.,(base*tip).y)
  if split:
   torso=base
   shoulder_pose=base
@@ -437,12 +477,30 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
  if m.weight>.0001: articulate_stride(m)
  if stride!=null:
   var cycle:float=fposmod(m.gait/TAU,1.)
-  stride.update(posed,m.step,m.weight,m.run,m.foot_lock,sole,
-   [foot_path(fposmod(cycle+.5,1.),m.step.z),foot_path(cycle,m.step.z)])
+  for i:int in range(2):
+   var phase:float=fposmod(cycle+.5,1.) if i==0 else cycle
+   paths[i]=stride.foot_arc(phase,m.step.z,foot_path(phase,m.step.z))
+  # Mantener el talón de atrás fijo y dar el paso con la pierna libre.
+  var advance:float=.018*m.stroke.x+.124*m.stroke.y+.032*m.stroke.z
+  if stride.oracle!=null and not m.articulation.is_zero_approx(): advance*=.21
+  sole.y+=advance*(.61 if stride.scythe!=null else 1.)
+  stride.update(posed,m.step,m.weight,m.run,m.foot_lock,sole,paths,m.detail.w)
+  var rake:Vector4=m.articulation if stride.rival==3 or stride.rival==Motion.Tactics.WOLF or stride.oracle!=null else Vector4.ZERO
+  var arm_stroke:Vector4=m.stroke if rake==Vector4.ZERO else Vector4.ZERO
+  if stride.rival==Motion.Tactics.WOLF and m.weight>0.:
+   # Cada hombro acompaña a la pata contraria. La muñeca llega la última.
+   var lead:float=cos(m.gait-.54)
+   var lag:float=cos(m.gait-1.09)
+   var swing:float=m.weight*(1.-smoothstep(0.,.78,m.stroke.x+m.stroke.y))
+   rake+=Vector4(3.+23.*lead,27.+13.*lead,21.+12.*lag,32.-24.*lead+9.*m.run)*swing*(1.+.17*m.run)
+  stride.equipment(posed,m.gait,m.weight,m.run,m.detail.y,m.body.z,arm_stroke,rake)
+  if stride.axe!=null: stride.axe.pose(stride,posed,m.stroke)
+  if stride.scythe!=null: stride.scythe.pose(stride,posed,m.articulation)
+  if stride.weapons!=null: stride.weapons.pose(stride,posed,m.stroke,stride.upper_arm)
   var wind:float=flow.travel if adjust and flow.cel in [Cel.LOAD,Cel.READY] else 0.
-  stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind)
+  stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind,arm_stroke,rake)
  elif wing!=null:
-  wing.update(posed,m.wing,m.wing_lag,m.weight)
+  wing.update(posed,m.wing,m.wing_lag,m.weight,m.stroke,m.articulation)
 
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)
@@ -614,9 +672,9 @@ func guide_pose(flow:Motion.Flow)->void:
  # Reservar recorrido hasta el relevo, incluso cuando el nuevo destino
  # interrumpe otro enlace a medias. Un límite fijo detendría el puño antes.
  flow.travel=lerpf(flow.start_travel,1.,smoothstep(0.,.48,phase)) if phase<.5 else 1.-smoothstep(.52,1.,phase)
- var chest:float=smoothstep(0.,1.,phase)
- var wrist:float=smoothstep(.04,1.,phase)
- var stance:float=smoothstep(0.,.94,phase)
+ var chest:float=phase
+ var wrist:float=phase
+ var stance:float=phase
  flow.upper=flow.start_upper.lerp(upper,chest)
  # La cabeza sigue un arco suave sobre el apoyo. Evitar que el torso
  # absorba toda la diferencia de altura en las posturas más bajas.

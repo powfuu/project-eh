@@ -53,7 +53,7 @@ var atlas:=Atlas.new()
 var vitals:=preload("res://scripts/vital_motion.gd").new()
 var hero := 0
 const START_SOULS:=90000
-const PAGES_BAG:=["Inventario","Bendiciones","Stats"]
+const PAGES_BAG:=["Inventario","Bendiciones","Atributos"]
 const ATTRIBUTES:=["Vitalidad","Fuerza","Destreza","Inteligencia","Resistencia"]
 const EFFECTS:=["Vida máxima","Daño adicional del golpe fuerte","Energía recuperada por segundo","Curación por bebida","Energía máxima"]
 const STAT_CAP:=99
@@ -76,6 +76,11 @@ class SoulFlight:
 
 var ranks:=PackedInt32Array([0,0,0,0,0])
 var bag_page:int=0
+var blessing_cursor:int=0
+var bag_filter:int=0
+var bag_indices:Array[int]=[]
+var bag_scroll:int=0
+const BAG_FILTERS:=["Todo","Armas","Armadura"]
 var stat_cursor:int=0
 var pending_ranks:PackedInt32Array=ranks.duplicate()
 var preview_steps:int=0
@@ -118,7 +123,17 @@ func set_bag_page(page:int)->void:
  boxes.clear()
 
 static func bag_tab(index:int)->Rect2:
- return Rect2(975+index*136,18,134,42)
+ return Rect2(112+index*180,22,176,48)
+
+static func bag_key(direction:int,filters:bool=false)->Rect2:
+ if filters: return Rect2(68 if direction<0 else 462,128,40,44)
+ return Rect2(62 if direction<0 else 656,22,44,48)
+
+static func filter_tab(index:int)->Rect2:
+ return Rect2(111+index*116,128,116,44)
+
+static func blessing_row(index:int)->Rect2:
+ return Rect2(68,185+index*98,434,86)
 
 static func stat_row(index:int)->Rect2:
  return Rect2(988,155+index*79,578,73)
@@ -640,7 +655,9 @@ func _ready() -> void:
  bind_equipment_button(&"target_next",JOY_BUTTON_RIGHT_SHOULDER,KEY_TAB)
  bind_equipment_button(&"use_flask",JOY_BUTTON_DPAD_UP,KEY_Q)
  bind_equipment_button(&"bag_prev",JOY_BUTTON_LEFT_SHOULDER,KEY_Q)
- bind_equipment_button(&"bag_next",JOY_BUTTON_RIGHT_SHOULDER,KEY_R)
+ bind_equipment_button(&"bag_next",JOY_BUTTON_RIGHT_SHOULDER,KEY_E)
+ bind_equipment_button(&"filter_prev",JOY_BUTTON_X,KEY_Z)
+ bind_equipment_button(&"filter_next",JOY_BUTTON_Y,KEY_X)
  bind_equipment_button(&"bag_toggle",JOY_BUTTON_BACK,KEY_I)
  bind_equipment_button(&"equipment_confirm",JOY_BUTTON_A,KEY_E)
  bind_equipment_button(&"equipment_cancel",JOY_BUTTON_B)
@@ -717,6 +734,7 @@ func restore() -> bool:
  return true
 
 var night_look:Array=[]
+var default_look:Array=BASE_LOOK.duplicate()
 
 func select_starting_hero()->void:
  hero=0
@@ -724,7 +742,9 @@ func select_starting_hero()->void:
   female=upgrade(profile.look)[0]==1
  else:
   female=true
-  var base:Array=BASE_LOOK.duplicate()
+  var saved_arm:int=outfit.get("0/arm",BASE_LOOK[INITIAL_WEAPON_INDEX])
+  default_look[INITIAL_WEAPON_INDEX]=saved_arm if saved_arm>=0 and saved_arm<ARMS.size() else BASE_LOOK[INITIAL_WEAPON_INDEX]
+  var base:Array=default_look.duplicate()
   base[0]=1
   night_look=design_look(2,base)
 
@@ -1061,19 +1081,21 @@ func choose(n:int)->void:
    slot=inventory_slots[n]
    var variant_id:=equipment_ids[n]
    if variant_id!=0 and not owned.has(stock(variant_id)): return
-   outfit[str(hero)+"/"+str(slot)]=variant_id
+   equip_entry(variant_id)
    combat_sound.emit(&"equip",1.)
    shop(slot,true)
    save_progress()
   "shop":
-   var price:=cost(n)
+   var entry:int=equipment_ids[n]
+   var price:=cost(entry)
    if not pay(price):
     line="Te faltan %d."%(price-souls)
     return
-   owned[stock(n)]=true
+   owned[stock(entry)]=true
    combat_sound.emit(&"coin" if price>0 else &"equip",1.)
-   outfit[str(hero)+"/"+str(slot)]=n
+   equip_entry(entry)
    shop(slot)
+   focus=n
    line="Ya es tuyo. Que te traiga de vuelta."
    save_progress()
   "chat":
@@ -1127,7 +1149,10 @@ func open_day_menu()->void:
  focus=day_phase()
 
 static func store_tab(j:int)->Rect2:
- return Rect2(710+j*130,179,128,82)
+ return Rect2(54+j*141,24,139,50)
+
+static func store_pager(direction:int)->Rect2:
+ return Rect2(331 if direction<0 else 458,177,44,40)
 
 func combat_press(event:InputEvent,action:StringName)->bool:
  return event.is_action_pressed(action) and (not event is InputEventJoypadMotion or Input.is_action_just_pressed_by_event(action,event))
@@ -1251,16 +1276,38 @@ func bag_input(event:InputEvent)->bool:
   return true
  var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
  if click and not seated:
+  for direction:int in [-1,1]:
+   if bag_key(direction).has_point(event.position):
+    set_bag_page(bag_page+direction)
+    return true
   for i:int in range(PAGES_BAG.size()):
    if bag_tab(i).has_point(event.position):
     set_bag_page(i)
     return true
  if bag_page==0:
+  for direction:int in [-1,1]:
+   var action:StringName=&"filter_prev" if direction<0 else &"filter_next"
+   if event.is_action_pressed(action) or (click and bag_key(direction,true).has_point(event.position)):
+    filter_bag(bag_filter+direction)
+    return true
+  if click:
+   for i:int in range(BAG_FILTERS.size()):
+    if filter_tab(i).has_point(event.position):
+     filter_bag(i)
+     return true
   if event is InputEventMouseMotion or click: item_hint=false
   return false
  if event.is_action_pressed(&"equipment_cancel") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"):
   if reviewing: reviewing=false
   else: close_pause_panel()
+ elif bag_page==1:
+  if click or event is InputEventMouseMotion:
+   for i:int in range(SLOTS.size()):
+    if blessing_row(i).has_point(event.position): blessing_cursor=i
+  elif event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"ui_left"):
+   blessing_cursor=posmod(blessing_cursor-1,SLOTS.size())
+  elif event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"ui_right"):
+   blessing_cursor=posmod(blessing_cursor+1,SLOTS.size())
  elif panel=="camp_stats" and seated:
   if click:
    if seated and LEVEL_BUTTON.has_point(event.position): confirm_level()
@@ -1281,7 +1328,7 @@ func bag_input(event:InputEvent)->bool:
 const BESTIARY_BACK:=Rect2(64,814,176,56)
 
 static func creature_slot(id:int)->Rect2:
- return Rect2(68+143*(id%6)+34*(int(id/3)%2),158+165*int(id/6),139,124)
+ return Rect2(78+150*(id%6),160+165*int(id/6),120,120)
 
 func _input(event:InputEvent)->void:
  if panel=="bestiary":
@@ -1316,9 +1363,27 @@ func _input(event:InputEvent)->void:
   return
  if event is InputEventMouseMotion or event is InputEventMouseButton:
   if panel.is_empty(): return
-  var pos:Vector2=event.position if panel=="day_phase" else get_viewport().get_mouse_position()
+  if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+   var step:int=1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+   if panel=="shop" and equipment_ids.size()>SHOP_ROWS:
+    focus=posmod(focus+step*SHOP_ROWS,equipment_ids.size())
+    return
+   if panel=="inventory" and bag_page==0 and bag_indices.size()>BAG_CAPACITY:
+    var row:int=clampi(bag_scroll+step,0,last_bag_scroll())
+    if row!=bag_scroll:
+     bag_scroll=row
+     var index:int=bag_indices.find(focus)+step*BAG_COLUMNS
+     focus=bag_indices[clampi(index,0,bag_indices.size()-1)]
+     boxes.clear()
+    return
+  var pos:Vector2=event.position if panel in ["day_phase","shop","inventory"] else get_viewport().get_mouse_position()
   if panel=="shop" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-   for j:int in range(6):
+   if equipment_ids.size()>SHOP_ROWS:
+    for direction:int in [-1,1]:
+     if store_pager(direction).has_point(pos):
+      focus=posmod(focus+direction*SHOP_ROWS,equipment_ids.size())
+      return
+   for j:int in range(SLOTS.size()):
     if store_tab(j).has_point(pos):
      shop(j)
      return
@@ -1352,7 +1417,9 @@ func _input(event:InputEvent)->void:
   elif key in [KEY_SPACE,KEY_ENTER,KEY_E]:
    get_viewport().set_input_as_handled()
    choose(focus)
-  elif key>=KEY_1 and key<=KEY_4: choose(key-KEY_1)
+  elif panel!="inventory" and key>=KEY_1 and key<=KEY_4:
+   var first:int=focus-focus%SHOP_ROWS if panel=="shop" else 0
+   choose(first+key-KEY_1)
   return
  if key in [KEY_H,KEY_E] and not action_ready(): return
  match key:
@@ -1419,6 +1486,7 @@ func spend(cost:int)->bool:
 func combat_arm()->int:
  if hero!=0: return -1
  if profile: return profile.look[INITIAL_WEAPON_INDEX]
+ if outfit.has("0/arm"): return default_look[INITIAL_WEAPON_INDEX]
  return night_look[INITIAL_WEAPON_INDEX] if female and not night_look.is_empty() else -1
 
 func attack(big:bool)->void:
@@ -1800,7 +1868,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    if e.cool<=0.:
     var blocked:bool=e.x>=(PRACTICE_EAST-.001) if e.side>0 else e.x<=(PRACTICE_WEST+.001)
     move=Tactics.choose(id,e,far,healing,not grounded,pace*e.side,blocked)
-   if move>=0 and far<=Tactics.reach(move):
+   if move>=0 and far<=Tactics.reach(move,id):
     Tactics.begin(e,id,move,x,approach)
     if e.retort:
      e.wind=clampf(e.wind*.7,.42,.55)
@@ -1825,7 +1893,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   elif e.stun<=0:
    travel=(e.base-e.x)*e.side
  if e.clock<=0. and e.stun<=0.:
-  var top:float=Tactics.PROFILE[id].z if ready else speed
+  var top:float=Tactics.pursuit_speed(id) if ready else speed
   if e.brace>0.: top=speed*.36
   e.x+=Gait.travel(e,id,travel,speed,top,dt)
  else:
@@ -1857,7 +1925,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   var before:float=smoothstep(0.,half,e.bait)
   e.bait=maxf(0.,e.bait-dt)
   e.clock=.001+.46*sin(PI*e.bait/Tactics.BAIT_TIME)
-  var room:float=clampf(Tactics.reach(e.move)-absf(e.mark-e.origin),0.,.38)
+  var room:float=clampf(Tactics.reach(e.move,id)-absf(e.mark-e.origin),0.,.38)
   e.x-=e.side*room*(before-smoothstep(0.,half,e.bait))
   e.lunge=clampf((e.mark-e.x)*e.side-approach,0.,Tactics.SHAPE[e.move].w)
  elif e.clock>0:
@@ -2457,6 +2525,24 @@ func verify()->void:
  print("PASS Atlas, zoom, límites, destino y HUD")
  transform_into(1)
  shop(0)
+ var store_click:=InputEventMouseButton.new()
+ store_click.button_index=MOUSE_BUTTON_LEFT
+ store_click.pressed=true
+ var store_balance:int=souls
+ for page:int in range(4):
+  await get_tree().process_frame
+  await get_tree().process_frame
+  assert(focus==page*SHOP_ROWS and boxes.size()==equipment_ids.size())
+  for i:int in range(boxes.size()):
+   assert(boxes[i].has_area()==(i/SHOP_ROWS==page))
+   if boxes[i].has_area(): assert(Rect2(54,225,465,410).encloses(boxes[i]))
+  store_click.position=store_pager(1).get_center()
+  _input(store_click)
+ for category:int in [2,5,0]:
+  store_click.position=store_tab(category).get_center()
+  _input(store_click)
+  assert(slot==category and panel=="shop" and souls==store_balance)
+ print("PASS Armería, páginas y categorías sin compra accidental")
  choose(3)
  shop(0,true)
  var inventory_time:float=elapsed
@@ -2466,14 +2552,42 @@ func verify()->void:
  auto_move=saved_move
  assert(elapsed>inventory_time and moving==0 and panel=="inventory")
  assert(equipment_ids.size()==7 and focus==0 and equipment_ids[0]==3)
+ await get_tree().process_frame
+ await get_tree().process_frame
+ assert(boxes.size()==equipment_ids.size())
+ for i:int in range(boxes.size()):
+  var area:=Rect2(54,100,465,706)
+  assert(boxes[i].has_area() and area.encloses(boxes[i]))
+  for j:int in range(i):
+   assert(not boxes[i].intersects(boxes[j]))
+ var tab_click:=InputEventMouseButton.new()
+ tab_click.pressed=true
+ tab_click.button_index=MOUSE_BUTTON_LEFT
+ for target_page:int in [2,1,0]:
+  tab_click.position=bag_tab(target_page).get_center()
+  _input(tab_click)
+  assert(bag_page==target_page)
+ print("PASS Inventario, zonas de selección y clic en pestañas")
  key.keycode=KEY_DOWN
  _input(key)
- assert(focus==2 and item_hint)
+ assert(focus==4 and item_hint)
+ key.keycode=KEY_RIGHT
  _input(key)
- assert(focus==4)
  _input(key)
  assert(focus==6 and inventory_slots[6]==0 and equipment_ids[6]==0)
+ key.keycode=KEY_X
+ _input(key)
+ assert(bag_filter==1 and bag_indices.size()==2 and focus==6)
+ key.keycode=KEY_Z
+ _input(key)
+ assert(bag_filter==0 and bag_indices.size()==7)
  key.keycode=KEY_E
+ _input(key)
+ assert(bag_page==1 and item(1,0)==3)
+ key.keycode=KEY_Q
+ _input(key)
+ assert(bag_page==0 and focus==6)
+ key.keycode=KEY_ENTER
  _input(key)
  assert(item(1,0)==0 and equipment_ids[6]==3 and focus==0)
  var shop_pad:=InputEventJoypadButton.new()
@@ -3215,8 +3329,8 @@ func verify()->void:
   assert(stage.fitting_front.last==profile.look and not stage.fitting_front.zoomed)
  panel=""
  await get_tree().process_frame
- await get_tree().process_frame
- assert(not stage.fitting_front.visible)
+ stage._process(stage.CLOSE_SECONDS+.01)
+ assert(not stage.menu_layer.visible and not stage.fitting_front.visible)
  var saved_arm:int=profile.look[32]
  profile.look[32]=5
  assert(arm_points().y==3 and attack_cost(false)==13 and attack_cost(true)==34)
@@ -3257,24 +3371,24 @@ const LOAD_NAMES := ["Ligera","Media","Pesada","Sobrecarga"]
 var weight_keys:Array[String]=[]
 var weight_owner:int=-1
 
-func piece_weight(category:int,variant:int)->float:
+func piece_weight(category:int,variant:int,preview_arm:int=-1,owner:int=hero)->float:
  var kg:float=SLOT_KG[category]
  if category==0:
-  kg=HERO_ARM_KG[hero]
-  if hero==0 and not profile.is_empty():
-   var weapon:int=profile.look[INITIAL_WEAPON_INDEX]
+  kg=HERO_ARM_KG[owner]
+  if owner==0 and (preview_arm>=0 or not profile.is_empty() or outfit.has("0/arm")):
+   var weapon:int=preview_arm if preview_arm>=0 else current_arm_entry()-ARM_ENTRY
    if weapon>=0 and weapon<ARM_KG.size(): kg=ARM_KG[weapon]
  return snappedf(kg*VARIANT_MASS[clampi(variant,0,3)],.1)
 
-func equipped_weight()->float:
- if weight_owner!=hero:
-  weight_owner=hero
+func equipped_weight(owner:int=hero)->float:
+ if weight_owner!=owner:
+  weight_owner=owner
   weight_keys.clear()
   for category:int in range(SLOTS.size()):
-   weight_keys.append("%d/%d"%[hero,category])
+   weight_keys.append("%d/%d"%[owner,category])
  var total:float=0.
  for category:int in range(SLOTS.size()):
-  total+=piece_weight(category,int(outfit.get(weight_keys[category],0)))
+  total+=piece_weight(category,int(outfit.get(weight_keys[category],0)),-1,owner)
  return snappedf(total,.1)
 
 func load_capacity()->float:
@@ -3298,14 +3412,58 @@ func weapon_damage()->int:
  return maxi(0,item(hero,0)-1)
 
 func stock(n:int)->String:
+ if n>=ARM_ENTRY: return "0/0/%d"%n
  return "%d/%d/%d"%[hero,slot,n]
 
+# Los identificadores 0–3 siguen siendo los acabados de las partidas anteriores.
+const ARM_ENTRY:=4
+const ARM_PRICE:=95
+const SHOP_ROWS:=4
+
+func current_arm_entry()->int:
+ var look:Array=profile.look if profile else default_look
+ return ARM_ENTRY+look[INITIAL_WEAPON_INDEX]
+
+func shop_hero()->int:
+ return 0 if panel=="shop" and equipment_ids[focus]>=ARM_ENTRY else hero
+
+func equip_entry(entry:int)->void:
+ if entry<ARM_ENTRY:
+  outfit[str(hero)+"/"+str(slot)]=entry
+  return
+ owned[stock(current_arm_entry())]=true
+ var arm:int=entry-ARM_ENTRY
+ if profile:
+  profile.look[INITIAL_WEAPON_INDEX]=arm
+ else:
+  outfit["0/arm"]=arm
+  default_look[INITIAL_WEAPON_INDEX]=arm
+  if not night_look.is_empty(): night_look[INITIAL_WEAPON_INDEX]=arm
+
 func cost(n:int)->int:
- return 0 if owned.has(stock(n)) else [0,0,45,95][n]
+ if owned.has(stock(n)): return 0
+ if n>=ARM_ENTRY: return 0 if n==current_arm_entry() else ARM_PRICE
+ return [0,0,45,95][n]
 
 var equipment_ids:Array[int]=[]
-const BAG_COLUMNS:=9
+const BAG_COLUMNS:=4
+const BAG_ROWS:=6
+const BAG_CAPACITY:=BAG_COLUMNS*BAG_ROWS
 var inventory_slots:Array[int]=[]
+
+func last_bag_scroll()->int:
+ return maxi(0,ceili(float(bag_indices.size())/BAG_COLUMNS)-BAG_ROWS)
+
+func filter_bag(which:int)->void:
+ bag_filter=posmod(which,BAG_FILTERS.size())
+ bag_indices.clear()
+ for i:int in range(inventory_slots.size()):
+  var weapon:bool=inventory_slots[i]==0
+  if bag_filter==0 or (bag_filter==1)==weapon: bag_indices.append(i)
+ # Every category contains at least one equipped piece.
+ if not bag_indices.has(focus): focus=bag_indices[0]
+ bag_scroll=clampi(bag_indices.find(focus)/BAG_COLUMNS-BAG_ROWS+1,0,last_bag_scroll())
+ boxes.clear()
 
 func move_equipment(dx:int,dy:int)->void:
  if panel=="shop":
@@ -3313,23 +3471,12 @@ func move_equipment(dx:int,dy:int)->void:
   else: focus=posmod(focus+dy,options.size())
   return
  item_hint=true
- var slots:int=SLOTS.size()
- var spare:int=options.size()-slots
- if focus<slots:
-  if dx:
-   focus=focus^1
-  elif spare>0 and focus+2*dy>=slots:
-   focus=slots+mini(spare-1,4+4*(focus%2))
-  else:
-   focus=posmod(focus+2*dy,slots)
-  return
- var index:int=focus-slots
- if dx:
-  focus=slots+posmod(index+dx,spare)
- elif index<BAG_COLUMNS and dy<0:
-  focus=slots-2+int(index>=6)
- else:
-  focus=slots+clampi(index+dy*BAG_COLUMNS,0,spare-1)
+ var index:int=bag_indices.find(focus)
+ if dx: index=posmod(index+dx,bag_indices.size())
+ else: index=clampi(index+dy*BAG_COLUMNS,0,bag_indices.size()-1)
+ focus=bag_indices[index]
+ var row:int=index/BAG_COLUMNS
+ bag_scroll=clampi(bag_scroll,row-BAG_ROWS+1,row)
 
 func shop(s:int,inventory:bool=false)->void:
  slot=s
@@ -3349,16 +3496,29 @@ func shop(s:int,inventory:bool=false)->void:
     inventory_slots.append(category)
     equipment_ids.append(variant)
     choices.append(tr(SLOTS[category]))
+  if hero==0:
+   for arm:int in ARM_ORDER:
+    var entry:int=ARM_ENTRY+arm
+    if entry==current_arm_entry() or not owned.has(stock(entry)): continue
+    inventory_slots.append(0)
+    equipment_ids.append(entry)
+    choices.append(tr(ARMS[arm]))
+  if panel!="inventory": bag_filter=0
   menu("inventory",tr("Inventario"),"",choices)
   focus=s
+  filter_bag(bag_filter)
   return
  for i:int in range(4):
   equipment_ids.append(i)
   var label:String=["Original","Carmesí","Escarcha","Amatista"][i]
   var state:="Equipado" if item(hero,s)==i else (str(cost(i)) if cost(i)>0 else "Equipar")
   choices.append(label+"     ·     "+state)
+ if s==0:
+  for arm:int in ARM_ORDER:
+   equipment_ids.append(ARM_ENTRY+arm)
+   choices.append(tr(ARMS[arm]))
  menu("shop","Osario","¿Qué buscas? Mi espalda agradecerá cualquier venta.",choices)
- focus=maxi(0,equipment_ids.find(item(hero,s)))
+ focus=equipment_ids.find(current_arm_entry() if hero==0 and s==0 else item(hero,s))
 
 # One appearance slot. Indices correspond to the selectors below.
 # Presentation order is independent of the IDs stored in look[32].
@@ -3371,8 +3531,8 @@ const ARM_POINTS:=[
 const ARM_ATTRIBUTES:=["FUE","DEX","INT","RES"]
 
 func arm_points()->Vector4i:
- if hero!=0 or profile.is_empty(): return Vector4i.ZERO
- return ARM_POINTS[profile.look[INITIAL_WEAPON_INDEX]]
+ if hero!=0 or (profile.is_empty() and not outfit.has("0/arm")): return Vector4i.ZERO
+ return ARM_POINTS[combat_arm()]
 
 func attack_cost(big:bool)->int:
  var points:Vector4i=arm_points()

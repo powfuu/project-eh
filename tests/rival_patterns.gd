@@ -4,6 +4,25 @@ const Game=preload("res://scripts/game.gd")
 const Tactics=Game.Tactics
 const Art=preload("res://scripts/rival_art.gd")
 
+func check_wolf_reach(move:int)->void:
+ for hz:int in [30,60,120]:
+  for side:int in [-1,1]:
+   for offset:float in [-.01,.01]:
+    var game:Game=Game.new()
+    game.add_minion(1,game.tile,-13.1)
+    var wolf:Dictionary=game.foes[0]
+    wolf.form=1
+    wolf.arrival=0.
+    wolf.side=side
+    game.x=wolf.x+side*(Tactics.reach(move,Tactics.WOLF)+offset)
+    game.life=100
+    Tactics.begin(wolf,Tactics.WOLF,move,game.x,Game.body_gap(wolf.kind)+.22)
+    for tick:int in range(3*hz):
+     game.update_enemy(wolf,1./hz)
+     if wolf.clock>=Game.CLAW_END or wolf.spent: break
+    assert(wolf.spent==(offset<0.) and (game.life<100)==(offset<0.))
+    game.free()
+
 func _init()->void:
  var game:Game=Game.new()
  var count:int=Game.CREATURES.size()
@@ -37,9 +56,16 @@ func _init()->void:
     game.update_enemy(e,dt)
     assert(e.clock==0. and e.lift==0.)
   var foe:Dictionary=game.foes[0]
-  for move:int in [Tactics.PRIMARY[id],Tactics.SECONDARY[id]]:
+  var attacks:Array=[Tactics.PRIMARY[id],Tactics.SECONDARY[id]]
+  if id==Tactics.WOLF: attacks.append_array(Tactics.EXTRA[id])
+  for move:int in attacks:
    Tactics.begin(foe,id,move,game.x,Game.body_gap(foe.kind))
-   var range_x:float=Tactics.SHAPE[move].x
+   var range_x:float=Tactics.SHAPE[move].x+(.5 if id==Tactics.WOLF else 0.)
+   if id==Tactics.WOLF:
+    check_wolf_reach(move)
+    assert(is_equal_approx(Tactics.reach(move,id),range_x+Tactics.SHAPE[move].w))
+    assert(not Tactics.in_arc(foe,foe.x-foe.side*.25,0.))
+    assert(not Tactics.in_arc(foe,foe.x+foe.side*range_x*.9,Tactics.SHAPE[move].y+.01))
    var origin:float=foe.mark if Tactics.marked(move) else foe.x
    assert(Tactics.in_arc(foe,origin+foe.side*(range_x-.01),0.))
    assert(not Tactics.in_arc(foe,origin+foe.side*(range_x+.01),0.))

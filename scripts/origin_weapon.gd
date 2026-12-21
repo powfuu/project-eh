@@ -4,7 +4,7 @@ const Game=preload("res://scripts/game.gd")
 const Duel=preload("res://scripts/duel.gd")
 # Saved IDs in Game.ARMS, independent of gallery order.
 enum { FISTS, AXE, GREAT, DAGGER, SWORD, BOW, BOOK, SHIELD, PISTOL, KATANA, DARK, BLOOD }
-const ART:=preload("res://art/ArmasOrigenAnime.png")
+const ART:=preload("res://art/ArmasOrigenCel.png")
 const REGIONS:=[Rect2(64,81,197,318),Rect2(350,13,243,394),Rect2(703,3,160,415),Rect2(1025,41,141,343),
  Rect2(70,418,175,407),Rect2(375,420,169,395),Rect2(631,510,305,245),Rect2(989,415,213,404),
  Rect2(22,859,255,361),Rect2(417,829,87,421),Rect2(641,864,278,346),Rect2(955,870,288,344)]
