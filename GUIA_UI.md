@@ -9,7 +9,8 @@ La [galería de Mortal Shell II](https://interfaceingame.com/games/mortal-shell-
 | Exploración y duelo | El centro queda libre para leer poses y ataques. | Vida, energía y almas abajo a la izquierda. Atajos a la derecha. La fijación solo señala al rival con un rombo. No mostrar su vida, cifras ni barras sobre los enemigos. |
 | Pausa y hoguera | El refugio sigue visible. La pausa ocupa la izquierda y la hoguera la derecha. | El texto bajo las opciones explica la selección o confirma el descanso. |
 | Inventario | El personaje se ve a cuerpo entero en el centro. | A la izquierda, mochila de cuatro columnas con filtros Z/X y una E sobre cada pieza equipada. Q/E cambia de pestaña. Alinear nombre, nivel y almas a la derecha. A la derecha se comparan los atributos del arma, efecto, peso, velocidad y carga prevista. Mantener las constantes vitales visibles mientras el mundo siga activo. |
-| Bendiciones y atributos | Conservar el personaje con su equipo actual. | Vincular los efectos a cada acabado y mostrar los costes de combate y el efecto del siguiente rango. |
+| Bendiciones | Conservar el personaje con su equipo actual. | Mostrar seis engranajes en dos columnas y el estado del engranaje seleccionado. |
+| Pasivas y atributos | Conservar el personaje con su equipo actual. | Vincular los efectos a cada acabado y mostrar los costes de combate y el efecto del siguiente rango. |
 | Armería de Osario | Compartir la silueta central y la ficha comparativa del inventario. | Categorías arriba. Catálogo de cuatro filas a la izquierda, con el precio y el saldo previsto debajo. Mostrar el importe que falta si la compra supera el saldo. |
 | Creación | Previsualización amplia a la izquierda. | Categorías arriba, selección y datos a la derecha, acciones al pie. |
 | Diálogo | El retrato identifica a quien habla. | Oscurecer la franja de lectura. Separar nombre, parlamento y respuestas. |

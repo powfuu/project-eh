@@ -46,6 +46,11 @@ func run()->void:
   if pose.id>=Stage.Crypt.FIRST:
    var mesh:=pose.rig.stride
    assert(mesh!=null and mesh.gauntlet!=null and mesh.striking_arm!=null)
+   # Una coordenada dentro de la pieza puede caer en un píxel transparente.
+   var mask:BitMap=stage.rival_masks[stage.idle_sheet(pose.id)]
+   for pivot:Vector2 in [mesh.striking_arm.pivot,mesh.gauntlet.pivot,mesh.focus,Vector2(pose.rig.upper.x,pose.rig.upper.y)]:
+    var pixel:Vector2=mesh.cell.position+(pivot-mesh.origin)*mesh.cell.size/mesh.size
+    assert(mask.get_bitv(Vector2i(pixel.round())),"Anclaje fuera de la silueta %d en %s"%[pose.id,pixel])
    var point:Vector2=mesh.focus
    assert(Geometry2D.is_point_in_polygon(point,mesh.points.slice(mesh.gauntlet.start,mesh.gauntlet.end)),"Foco del arma %d"%pose.id)
   var slot:Rect2=Game.creature_slot(pose.id)

@@ -96,7 +96,9 @@ var atlas:=Atlas.new()
 var vitals:=preload("res://scripts/vital_motion.gd").new()
 var hero := 0
 const START_SOULS:=90000
-const PAGES_BAG:=["Inventario","Bendiciones","Atributos"]
+enum BagPage { INVENTORY, PASSIVES, BLESSINGS, ATTRIBUTES }
+const PAGES_BAG:=["Inventario","Pasivas","Bendiciones","Atributos"]
+const BLESSING_SLOTS:=["I","II","III","IV","V","VI"]
 const ATTRIBUTES:=["Vitalidad","Fuerza","Destreza","Inteligencia","Resistencia"]
 const EFFECTS:=["Vida máxima","Daño adicional del golpe fuerte","Energía recuperada por segundo","Curación por bebida","Energía máxima"]
 const STAT_CAP:=99
@@ -120,6 +122,7 @@ class SoulFlight:
 var ranks:=PackedInt32Array([0,0,0,0,0])
 var bag_page:int=0
 var blessing_cursor:int=0
+var passive_cursor:int=0
 var bag_filter:int=0
 var bag_indices:Array[int]=[]
 var bag_scroll:int=0
@@ -170,12 +173,15 @@ static func bag_tab(index:int)->Rect2:
 
 static func bag_key(direction:int,filters:bool=false)->Rect2:
  if filters: return Rect2(68 if direction<0 else 462,128,40,44)
- return Rect2(62 if direction<0 else 656,22,44,48)
+ return Rect2(62 if direction<0 else bag_tab(PAGES_BAG.size()-1).end.x+8,22,44,48)
 
 static func filter_tab(index:int)->Rect2:
  return Rect2(111+index*116,128,116,44)
 
-static func blessing_row(index:int)->Rect2:
+static func blessing_slot(index:int)->Rect2:
+ return Rect2(68+222*(index%2),185+196*int(index/2),212,184)
+
+static func passive_row(index:int)->Rect2:
  return Rect2(68,185+index*98,434,86)
 
 static func stat_row(index:int)->Rect2:
@@ -220,7 +226,7 @@ func confirm_level()->void:
  max_life=effect(0)
  life+=max_life-previous
  combat_sound.emit(&"level",1.)
- set_bag_page(2)
+ set_bag_page(BagPage.ATTRIBUTES)
 
 var female:=false
 
@@ -734,6 +740,8 @@ func _ready() -> void:
  bind_equipment_button(&"use_flask",JOY_BUTTON_DPAD_UP,KEY_Q)
  bind_equipment_button(&"bag_prev",JOY_BUTTON_LEFT_SHOULDER,KEY_Q)
  bind_equipment_button(&"bag_next",JOY_BUTTON_RIGHT_SHOULDER,KEY_E)
+ bind_equipment_button(&"store_prev",JOY_BUTTON_LEFT_SHOULDER,KEY_A)
+ bind_equipment_button(&"store_next",JOY_BUTTON_RIGHT_SHOULDER,KEY_D)
  bind_equipment_button(&"filter_prev",JOY_BUTTON_X,KEY_Z)
  bind_equipment_button(&"filter_next",JOY_BUTTON_Y,KEY_X)
  bind_equipment_button(&"bag_toggle",JOY_BUTTON_BACK,KEY_I)
@@ -1027,7 +1035,7 @@ func spawn()->void:
  lock_released=false
  foes.clear()
  add_minion(1,0,PRACTICE_WEST)
- notify("←  Entrenamiento      ·      E  Conversar      ·      Tienda  →")
+ notify(tr("←  Entrenamiento      ·      E  Conversar      ·      Tienda  →"))
 
 func remaining(key:String)->float:
  return timers.get(key,0.0)
@@ -1223,7 +1231,7 @@ func choose(n:int)->void:
      line=tr("Vida, energía y frascos restaurados")
     1:
      menu("camp_stats",tr("Atributos"),"",[])
-     set_bag_page(2)
+     set_bag_page(BagPage.ATTRIBUTES)
     2: open_day_menu()
     3: close_pause_panel()
   "pause":
@@ -1248,7 +1256,15 @@ func open_day_menu()->void:
  focus=day_phase()
 
 static func store_tab(j:int)->Rect2:
- return Rect2(54+j*141,24,139,50)
+ return Rect2(112+j*120,22,116,48)
+
+static func store_direction(event:InputEvent)->int:
+ if event.is_action_pressed(&"store_prev"): return -1
+ if event.is_action_pressed(&"store_next"): return 1
+ if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+  if bag_key(-1).has_point(event.position): return -1
+  if bag_key(1).has_point(event.position): return 1
+ return 0
 
 static func store_pager(direction:int)->Rect2:
  return Rect2(331 if direction<0 else 458,177,44,40)
@@ -1349,6 +1365,12 @@ func _unhandled_input(event:InputEvent)->void:
   get_viewport().set_input_as_handled()
   return
  if panel=="inventory" and bag_page!=0: return
+ if panel=="shop":
+  var direction:int=store_direction(event)
+  if direction:
+   move_equipment(direction,0)
+   get_viewport().set_input_as_handled()
+   return
  if event is InputEventJoypadButton and panel in ["inventory","shop"]:
   if event.is_action_pressed(&"ui_left"): move_equipment(-1,0)
   elif event.is_action_pressed(&"ui_right"): move_equipment(1,0)
@@ -1421,14 +1443,22 @@ func bag_input(event:InputEvent)->bool:
  if event.is_action_pressed(&"equipment_cancel") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"):
   if reviewing: reviewing=false
   else: close_pause_panel()
- elif bag_page==1:
+ elif bag_page==BagPage.BLESSINGS:
+  if click or event is InputEventMouseMotion:
+   for i:int in range(BLESSING_SLOTS.size()):
+    if blessing_slot(i).has_point(event.position): blessing_cursor=i
+  elif event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"ui_right"):
+   blessing_cursor^=1
+  elif event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"ui_down"):
+   blessing_cursor=posmod(blessing_cursor+(-2 if event.is_action_pressed(&"ui_up") else 2),BLESSING_SLOTS.size())
+ elif bag_page==BagPage.PASSIVES:
   if click or event is InputEventMouseMotion:
    for i:int in range(SLOTS.size()):
-    if blessing_row(i).has_point(event.position): blessing_cursor=i
+    if passive_row(i).has_point(event.position): passive_cursor=i
   elif event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"ui_left"):
-   blessing_cursor=posmod(blessing_cursor-1,SLOTS.size())
+   passive_cursor=posmod(passive_cursor-1,SLOTS.size())
   elif event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"ui_right"):
-   blessing_cursor=posmod(blessing_cursor+1,SLOTS.size())
+   passive_cursor=posmod(passive_cursor+1,SLOTS.size())
  elif panel=="camp_stats" and seated:
   if click:
    if seated and LEVEL_BUTTON.has_point(event.position): confirm_level()
@@ -1459,6 +1489,10 @@ static func creature_slot(id:int)->Rect2:
  return Rect2(71+150*(id%BOOK_COLUMNS),191+200*int((id%BOOK_PAGE)/BOOK_COLUMNS),134,134)
 
 func _input(event:InputEvent)->void:
+ if panel=="shop" and event.is_pressed():
+  if event is InputEventKey or event is InputEventMouseButton: using_pad=false
+  elif event is InputEventJoypadButton: using_pad=true
+  if store_direction(event): return
  if panel=="bestiary":
   if event.is_action_pressed(&"bag_prev") or event.is_action_pressed(&"bag_next"):
    turn_folio(-1 if event.is_action_pressed(&"bag_prev") else 1)
@@ -1544,7 +1578,7 @@ func _input(event:InputEvent)->void:
   elif panel=="shop" and hero==0 and profile.is_empty() and key==KEY_B:
    female=not female
    save_progress()
-  elif panel in ["inventory","shop"] and key in [KEY_A,KEY_D]:
+  elif panel=="inventory" and key in [KEY_A,KEY_D]:
    move_equipment(1 if key==KEY_D else -1,0)
   elif panel=="inventory" and key in [KEY_LEFT,KEY_RIGHT]:
    move_equipment(1 if key==KEY_RIGHT else -1,0)
@@ -2102,7 +2136,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     Tactics.Move.SIGIL,Tactics.Move.FROST,Tactics.Move.BOLT,Tactics.Move.WAVE: sound=&"enemy_magic"
    combat_sound.emit(sound,clampf(1.33-ENEMY_HEIGHT[e.kind]*.17,.79,1.08))
   if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
-   expired=Tactics.projectile(e.move) and not e.spent
+   expired=not e.spent
    # Fallar el golpe deja al rival expuesto más tiempo y corta la serie.
    e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w)+.17
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
@@ -2142,19 +2176,32 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   if duel.in_melee_arc(-dist*side,y-e.lift,ENEMY_HEIGHT[e.kind],strong):
    resolve_cut(e,dist)
  if e.tile!=tile or e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or recovering or not in_combat_area(e): return
+ # El último tramo del proyectil aún puede conectar al caducar.
+ resolve_enemy_contact(e,id,dt,previous_x,queued_age,contact_lag,expired)
+ if expired and ready and not e.spent: read.missed(x,e.side,e.move)
+
+func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_age:float,contact_lag:float,expired:bool)->void:
+ var read:Tactics.Read=e.read
  var collision_x:=INF
  if Tactics.projectile(e.move):
   var flight:float=(e.clock-CLAW_START)/(CLAW_END-CLAW_START)
-  contact_lag=Tactics.shot_contact(e,flight,previous_x if is_finite(previous_x) else x,x,y,dt)
+  contact_lag=Tactics.shot_contact(e,flight,previous_x if is_finite(previous_x) else x,x,0.,dt)
+  if contact_lag>=0. and y>Tactics.SHAPE[e.move].y:
+   read.jumped=true
+   contact_lag=-1.
   if contact_lag<0.:
    if expired: impacts.add(e.move,id,Tactics.shot_x(e,1.),Tactics.shot_direction(e),.71,.36)
    return
   # El desvío cancela el reloj. Guardar la coordenada barrida antes de resolverlo.
   collision_x=Tactics.shot_x(e,flight-contact_lag/e.active)
- elif e.clock>CLAW_END or not Tactics.in_arc(e,x,y): return
+ elif e.clock>CLAW_END or not Tactics.in_arc(e,x,0.): return
+ elif y>Tactics.SHAPE[e.move].y:
+  read.jumped=true
+  return
  var roll_age:float=roll_duration(remaining("eva_dash")>0.0)-remaining("dash")-contact_lag
  if remaining("dash")>0. and roll_age>=0. and roll_age<=ROLL_INVULNERABILITY:
   consume_attack(e,id,collision_x)
+  read.learn(Tactics.Outcome.ROLL,e.move)
   e.evaded=true
   if roll_age>PERFECT_ROLL_WINDOW: return
   counter_window(e,false)
@@ -2167,10 +2214,12 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  # Una interrupción anterior a la activación reservada no debe gastar energía.
  if queued_age+PARRY_EPSILON>=contact_lag: start_parry(queued_age)
  if try_deflect(e,contact_lag):
+  read.learn(Tactics.Outcome.PARRY,e.move)
   consume_attack(e,id,collision_x)
   return
  if remaining("inv")<=0:
   consume_attack(e,id,collision_x)
+  read.learn(Tactics.Outcome.HIT,e.move)
   var power:int=ENEMY_POWER[e.kind]
   if Tactics.charged(e.move): power+=ceili(power*.4)
   var before_hit:int=fx.size()
@@ -2823,6 +2872,12 @@ func verify()->void:
   store_click.position=store_tab(category).get_center()
   _input(store_click)
   assert(slot==category and panel=="shop" and souls==store_balance)
+ for direction:int in [-1,1]:
+  for category:int in range(SLOTS.size()):
+   assert(not bag_key(direction).intersects(store_tab(category)))
+  store_click.position=bag_key(direction).get_center()
+  get_viewport().push_input(store_click,true)
+  assert(slot==(SLOTS.size()-1 if direction<0 else 0) and panel=="shop" and souls==store_balance)
  print("PASS Armería, páginas y categorías sin compra accidental")
  choose(3)
  shop(0,true)
@@ -2844,7 +2899,8 @@ func verify()->void:
  var tab_click:=InputEventMouseButton.new()
  tab_click.pressed=true
  tab_click.button_index=MOUSE_BUTTON_LEFT
- for target_page:int in [2,1,0]:
+ for target_page:int in range(PAGES_BAG.size()-1,-1,-1):
+  assert(not bag_tab(target_page).intersects(bag_key(1)))
   tab_click.position=bag_tab(target_page).get_center()
   _input(tab_click)
   assert(bag_page==target_page)
@@ -2864,7 +2920,7 @@ func verify()->void:
  assert(bag_filter==0 and bag_indices.size()==7)
  key.keycode=KEY_E
  _input(key)
- assert(bag_page==1 and item(1,0)==3)
+ assert(bag_page==BagPage.PASSIVES and item(1,0)==3)
  key.keycode=KEY_Q
  _input(key)
  assert(bag_page==0 and focus==6)
@@ -2890,10 +2946,35 @@ func verify()->void:
  var wallet:int=souls
  shop_pad.button_index=JOY_BUTTON_RIGHT_SHOULDER
  _input(shop_pad)
- assert(bag_page==1)
- await get_tree().process_frame
+ assert(bag_page==BagPage.PASSIVES)
  _input(shop_pad)
- assert(bag_page==2)
+ assert(bag_page==BagPage.BLESSINGS and BLESSING_SLOTS.size()==6)
+ for i:int in range(BLESSING_SLOTS.size()):
+  tab_click.position=blessing_slot(i).get_center()
+  _input(tab_click)
+  assert(blessing_cursor==i and boxes.is_empty())
+ shop_pad.button_index=JOY_BUTTON_DPAD_DOWN
+ _input(shop_pad)
+ assert(blessing_cursor==1)
+ shop_pad.button_index=JOY_BUTTON_DPAD_LEFT
+ _input(shop_pad)
+ assert(blessing_cursor==0)
+ shop_pad.button_index=JOY_BUTTON_A
+ _input(shop_pad)
+ assert(item(1,0)==3 and souls==wallet)
+ await get_tree().process_frame
+ tab_click.position=bag_tab(BagPage.PASSIVES).get_center()
+ _input(tab_click)
+ assert(bag_page==BagPage.PASSIVES)
+ tab_click.position=passive_row(4).get_center()
+ _input(tab_click)
+ assert(passive_cursor==4 and blessing_cursor==0)
+ await get_tree().process_frame
+ shop_pad.button_index=JOY_BUTTON_LEFT_SHOULDER
+ _input(shop_pad)
+ assert(bag_page==BagPage.INVENTORY)
+ _input(shop_pad)
+ assert(bag_page==BagPage.ATTRIBUTES)
  await get_tree().process_frame
  var price:int=level_price()
  var plus:=InputEventMouseButton.new()
@@ -2911,7 +2992,7 @@ func verify()->void:
  confirm_level()
  assert(not reviewing and level()==1 and souls==wallet and preview_cost==0 and preview_steps==0)
  await get_tree().process_frame
- set_bag_page(2)
+ set_bag_page(BagPage.ATTRIBUTES)
  assert(preview_steps==0 and preview_cost==0)
  seated=true
  panel="camp_stats"
@@ -3013,11 +3094,11 @@ func verify()->void:
  hurt(10)
  assert(life==max_life and drinks==3)
  choose(1)
- assert(panel=="camp_stats" and bag_page==2 and not world_running())
+ assert(panel=="camp_stats" and bag_page==BagPage.ATTRIBUTES and not world_running())
  await get_tree().process_frame
  shop_pad.button_index=JOY_BUTTON_RIGHT_SHOULDER
  _input(shop_pad)
- assert(bag_page==2)
+ assert(bag_page==BagPage.ATTRIBUTES)
  var total_price:int=0
  for n:int in range(12):
   total_price+=level_price(n)
@@ -3032,6 +3113,7 @@ func verify()->void:
  confirm_level()
  assert(reviewing and souls==before_souls)
  confirm_level()
+ assert(bag_page==BagPage.ATTRIBUTES)
  assert(level()==before_level+12 and souls==before_souls-total_price)
  assert(ranks[0]==before_ranks[0]+3 and ranks[2]==before_ranks[2]+9 and preview_steps==0)
  ranks=before_ranks

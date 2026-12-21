@@ -7,7 +7,7 @@ Abre project.godot con Godot 4.6 y ejecuta la escena Vigilia. Consulta la [guía
 - A y D para moverte, espacio para saltar y E para interactuar.
 - H cambia de personaje. P abre la pausa y el editor de personaje.
 - A la derecha está la tienda de Osario. I abre el inventario.
-- Q/E cambia entre Inventario, Bendiciones y Atributos. Z/X filtra la mochila. La E en una casilla indica que el objeto está equipado. Selecciona con las flechas y equipa con Intro o Espacio.
+- Q/E cambia entre Inventario, Pasivas, Bendiciones y Atributos. Z/X filtra la mochila. La E en una casilla indica que el objeto está equipado. Selecciona con las flechas y equipa con Intro o Espacio.
 - En la armería, A/D cambia de categoría. Las flechas seleccionan el objeto y E confirma.
 - M abre y cierra el atlas. La rueda cambia el zoom, arrastrar desplaza el plano y espacio centra al personaje. Clic izquierdo marca un destino y clic derecho lo elimina.
 - V cambia el clima.
@@ -63,9 +63,11 @@ El número de la ficha empieza en 1. Los identificadores internos empiezan en 0.
 
 Para reutilizar un enemigo, elige un id de `Game.DUNGEON_COMMON` y llama a `add_creature(id, zona, posicion_x, Vector2(oeste, este))`. Los dos extremos delimitan la persecución y el combate en esa sala. Si omites el último parámetro, se aplican los límites del patio del Refugio. Cada instancia tiene su propia memoria de combate.
 
-Los cinco atlas `art/Cripta*.png` se articulan con las coordenadas de `scripts/crypt_atlas.gd`. Cada criatura tiene un punto de contacto para la luz del arma. Los impactos fuertes dejan grietas temporales que se cierran sin cambiar la colisión del suelo.
+Los cinco atlas `art/CriptaAnime*.png` se articulan con las coordenadas de `scripts/crypt_atlas.gd`. Cada criatura tiene un punto de contacto para la luz del arma. Los impactos fuertes dejan grietas temporales que se cierran sin cambiar la colisión del suelo.
 
 ## Estilos de combate de los rivales
+
+**Cambia de ritmo.** Si desvías o ruedas varias veces, el rival puede amagar, cargar un golpe o retrasar la suelta. Si saltas sus barridos, dará prioridad a los cortes ascendentes cuando los tenga. Si sueles escapar hacia atrás, puede perseguirte o colocar un sello por delante de ti. Prueba a frenar en cuanto aparezca la marca. Cada intercambio pesa más que los anteriores y la memoria se reinicia al reaparecer el rival.
 
 Cada rival elige la distancia a la que quiere pelear. El Toro del bronce acelera, embiste y busca el martillazo en corto. Puede castigar una cura con una onda, pero entre dos ondas necesita iniciar cuatro ataques físicos.
 

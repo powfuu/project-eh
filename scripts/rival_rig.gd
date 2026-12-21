@@ -613,7 +613,7 @@ func register_pose(sheet:int,index:int,cel:int,src:Rect2,id:int)->void:
   var n:int=id-Stride.Crypt.FIRST
   var row_data:Array=Stride.Crypt.STANCE[n]
   var arm:Array=Stride.Crypt.ARMS[n]
-  face=offset+Vector2(row_data[6],19.)*src.size*.01/height
+  face=offset+Vector2(row_data[6],row_data[7])*src.size*.01/height
   hand=offset+Vector2(arm[2],arm[3])*src.size*.01/height
   upper=Vector4(face.x,face.y,hand.x,hand.y)
   feet=Vector2(row_data[3],row_data[4])*src.size.x*.01/height+Vector2.ONE*offset.x

@@ -23,6 +23,7 @@ func _init()->void:
     pursuit(id,facing)
     repertoire(id,facing)
     rear_turn(id,facing)
+   adaptation(facing)
    bull(facing)
    roll_past_bull(facing)
    for id:int in [15,16,17]: fencing(id,facing)
@@ -275,6 +276,7 @@ func flight(move:int,facing:int)->void:
  game.timers.dash=.4
  game.update_enemy(foe,dt,-1.,tip+.35*facing)
  assert(foe.evaded and game.remaining("perfect")>0. and game.life==100)
+ assert(is_equal_approx(foe.read.rolls,.4))
  start(8,move,facing,3.6)
  foe.clock=Game.CLAW_END
  game.x=Tactics.shot_x(foe,1.)
@@ -359,3 +361,54 @@ func area_and_bait(facing:int)->void:
   game.update_enemy(foe,dt)
   assert(foe.side==-facing)
  assert(game.life<100 and warnings==1)
+
+func adaptation(facing:int)->void:
+ # Dos saltos reales sobre el filo bajo, incluso si al decidir ya ha aterrizado.
+ reset(15,facing)
+ for attempt:int in range(2):
+  game.y=1.1
+  Tactics.begin(foe,15,Move.LOW,game.x,1.3)
+  for tick:int in range(ceili(2./dt)):
+   game.update_enemy(foe,dt)
+   if foe.clock>=Game.CLAW_END: break
+  assert(not foe.spent and foe.read.jumped)
+  assert(is_equal_approx(foe.read.jumps,.4 if attempt==0 else .64))
+ game.y=0.
+ assert(Tactics.choose(15,foe,1.52,false)==Move.RISE)
+ reset(15,facing)
+ for attempt:int in range(2):
+  game.timers.clear()
+  game.timers.parry=.16
+  foe.stun=0.
+  foe.recoil=0.
+  Tactics.begin(foe,15,Move.CUT,game.x,1.3)
+  foe.clock=Game.CLAW_START
+  game.update_enemy(foe,dt)
+  assert(foe.stun>0. and not foe.read.delayed)
+ assert(is_equal_approx(foe.read.parries,.64))
+ assert(Tactics.choose(15,foe,1.52,false)==Move.FEINT)
+ Tactics.begin(foe,15,Move.THRUST,game.x,1.3)
+ var delayed:float=foe.wind
+ Tactics.begin(foe,15,Move.THRUST,game.x,1.3)
+ assert(is_equal_approx(delayed-foe.wind,.18))
+ foe.read.learn(Tactics.Outcome.HIT,Move.THRUST)
+ assert(foe.read.adaptation(Move.FEINT)==0.)
+ reset(6,facing)
+ for attempt:int in range(2):
+  Tactics.begin(foe,6,Move.SIGIL,game.x,1.3)
+  game.x+=facing*.9
+  for tick:int in range(ceili(2./dt)):
+   game.update_enemy(foe,dt)
+   if foe.clock>=Game.CLAW_END: break
+ assert(is_equal_approx(foe.read.retreats,.64))
+ for tick:int in range(ceili(.4/dt)):
+  foe.read.observe(game.x-foe.x,0.,facing*3.*dt,dt)
+ Tactics.begin(foe,6,Move.SIGIL,game.x,1.3)
+ var mark:float=foe.mark
+ assert((mark-game.x)*facing>.2 and absf(mark-foe.x)<=Tactics.reach(Move.SIGIL,6))
+ game.x-=facing*.7
+ game.update_enemy(foe,dt)
+ assert(foe.mark==mark)
+ game.strike(foe,foe.hp)
+ game.update_enemy(foe,foe.fade+.01)
+ assert(foe.read.retreats==0. and foe.read.last_denied==-1)

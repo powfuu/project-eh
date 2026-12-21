@@ -10,6 +10,7 @@ const Duel=Game.Duel
 const TravelClothes:=preload("res://scripts/travel_clothes.gd")
 
 const GOLD:=Color("cbb383")
+const STAMINA_GOLD: Color = Color("dbbf90")
 const WHITE:=Color("f2f2f2")
 const INK:=Color("000000d9")
 const AQUA:=Color("a5d9d4")
@@ -26,23 +27,9 @@ const FACE:=[Rect2(135,12,156,156),Rect2(846,156,534,534),Rect2(477,39,154,154),
 const CHAPEL:=preload("res://art/Refugio.png")
 var chapel:=preload("res://scripts/chapel_layers.gd").new()
 const Crypt=preload("res://scripts/crypt_atlas.gd")
-var crypt_sheets:Array[Texture2D]=[
- preload("res://art/Cripta0.png"),preload("res://art/Cripta1.png"),preload("res://art/Cripta2.png"),
- preload("res://art/Cripta3.png"),preload("res://art/Cripta4.png")]
-
-# La primera lámina codifica el fondo por debajo del 65 % de cobertura.
-# Remapear ese canal antes de calcular tanto la máscara como la sombra.
-func prepare_crypt()->void:
- var image:=crypt_sheets[0].get_image()
- if image.is_compressed(): image.decompress()
- image.convert(Image.FORMAT_RGBA8)
- var data:=image.get_data()
- var curve:=PackedByteArray()
- for i:int in range(256): curve.append(roundi(255.*smoothstep(165.,226.,i)))
- for i:int in range(3,image.get_width()*image.get_height()*4,4): data[i]=curve[data[i]]
- image.set_data(image.get_width(),image.get_height(),false,Image.FORMAT_RGBA8,data.slice(0,image.get_width()*image.get_height()*4))
- image.generate_mipmaps()
- crypt_sheets[0]=ImageTexture.create_from_image(image)
+const CRYPT_SHEETS:Array[Texture2D]=[
+ preload("res://art/CriptaAnime0.png"),preload("res://art/CriptaAnime1.png"),preload("res://art/CriptaAnime2.png"),
+ preload("res://art/CriptaAnime3.png"),preload("res://art/CriptaAnime4.png")]
 
 const BESTIARY:Array[Texture2D]=[
  preload("res://art/Bestiario0.png"),preload("res://art/Bestiario1.png"),
@@ -74,7 +61,7 @@ static func extra_index(id:int)->int:
  return (int(id/3)*2+id%3-1)*3 if id%3 else -1
 
 func idle_sheet(id:int)->Texture2D:
- if id>=Crypt.FIRST: return crypt_sheets[(id-Crypt.FIRST)/6]
+ if id>=Crypt.FIRST: return CRYPT_SHEETS[(id-Crypt.FIRST)/6]
  var extra:int=extra_index(id)
  if extra>=0: return BESTIARY[int(extra/12)]
  var row:int=ARMED_ROW[int(id/3)]
@@ -130,6 +117,11 @@ func _input(event:InputEvent)->void:
  if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
   ui.press(event.position,&"")
  elif event is InputEventKey or event is InputEventJoypadButton:
+  if game.panel=="shop":
+   var direction:int=Game.store_direction(event)
+   if direction:
+    ui.press(Vector2.INF,&"store_prev" if direction<0 else &"store_next")
+    return
   if game.panel in ["inventory","bestiary"]:
    for binding:StringName in [&"bag_prev",&"bag_next",&"filter_prev",&"filter_next"]:
     if event.is_action_pressed(binding):
@@ -229,7 +221,6 @@ func _ready()->void:
  Input.joy_connection_changed.connect(refresh_hud_keys)
  atmosphere.build()
  tracks.resize(16)
- prepare_crypt()
  prepare_ash()
  var sheets:Array[Texture2D]=[]
  for id:int in range(Game.CREATURES.size()): sheets.append(idle_sheet(id))
@@ -1594,6 +1585,33 @@ func refresh_hud_keys(_id:int=-1,_connected:bool=false)->void:
  hud_pause=hud_binding(&"pause_game")
  if hud_device<0 and hud_pause.is_empty(): hud_pause=tr("P")
 
+func direction_arrow(mid:Vector2,axis:Vector2,ink:Color)->void:
+ var tip:=mid+axis*5.
+ var wing:=axis.orthogonal()*3.5
+ canvas.draw_line(mid-axis*5.,tip,ink,1.3,true)
+ canvas.draw_polyline(PackedVector2Array([mid+wing,tip,mid-wing]),ink,1.3,true)
+
+func direction_hint(text:String,at:Vector2,size:int,ink:Color,book:bool=false)->void:
+ # U+2190 a U+2193 se dibujan en el espacio que reservaba cada flecha.
+ const AXES:=[Vector2.LEFT,Vector2.UP,Vector2.RIGHT,Vector2.DOWN]
+ var face:Font=serif if book else font
+ var start:int=0
+ var x:float=at.x
+ for i:int in range(text.length()):
+  var arrow:int=text.unicode_at(i)-0x2190
+  if arrow<0 or arrow>=AXES.size(): continue
+  if start==0: x-=face.get_string_size(text,0,-1,size).x*.5
+  if i>start:
+   var part:String=text.substr(start,i-start)
+   if part!=" ": txt(part,Vector2(x,at.y),size,ink,0,-1,book)
+   x+=face.get_string_size(part,0,-1,size).x
+  var width:float=face.get_string_size(text[i],0,-1,size).x
+  direction_arrow(Vector2(x+width*.5,at.y-roundf(size*.36)),AXES[arrow],ink)
+  x+=width
+  start=i+1
+ if start==0: middle(text,at,size,ink,book)
+ elif start<text.length(): txt(text.substr(start),Vector2(x,at.y),size,ink,0,-1,book)
+
 func key_hint(at:Vector2,key:String,label:String,size:int,centered:bool=false)->float:
  var name_width:float=ceilf(serif.get_string_size(label,0,-1,size).x)
  var arrows:String=key.replace(" ","") if key in ["↑ ↓","← →","← ↑ ↓ →"] else ""
@@ -1614,10 +1632,7 @@ func key_hint(at:Vector2,key:String,label:String,size:int,centered:bool=false)->
    for index:int in range(arrows.length()):
     var axis:Vector2=[Vector2.LEFT,Vector2.UP,Vector2.DOWN,Vector2.RIGHT]["←↑↓→".find(arrows[index])]
     var mid:=plate.get_center()+Vector2((index-(arrows.length()-1)*.5)*15.,0)
-    var tip:=mid+axis*5.
-    var wing:=axis.orthogonal()*3.5
-    canvas.draw_line(mid-axis*5.,tip,IVORY,1.3,true)
-    canvas.draw_polyline(PackedVector2Array([mid+wing,tip,mid-wing]),IVORY,1.3,true)
+    direction_arrow(mid,axis,IVORY)
   elif key=="≡":
    for row:int in range(-1,2):
     var mid:=plate.get_center()+Vector2(0,row*3.5)
@@ -2980,7 +2995,7 @@ func heavy_charge()->void:
  var center_at:Vector2=pos(game.x,game.y+height+.18).clamp(Vector2(50,102),Vector2(1550,880))
  var start:=center_at-Vector2(35,1.5)
  draw_rect(Rect2(start-Vector2.ONE,Vector2(72,5)),Color("080e0c"))
- draw_rect(Rect2(start,Vector2(70.*amount,3)),SILVER)
+ draw_rect(Rect2(start,Vector2(70.*amount,3)),STAMINA_GOLD)
 
 func stamina_ring()->void:
  if game.stamina_alpha<=0.: return
@@ -2996,7 +3011,7 @@ func draw_stamina_ring(anchor:Vector2,opacity:float=1.)->void:
  radius*=lerpf(.82,1.,opacity)
  var start:float=-PI*.5
  var end:float=start-TAU*ratio
- var ink:=Color("ed4245") if game.exhausted or ratio<=.2 else Color("dbbf90")
+ var ink:=Color("ed4245") if game.exhausted or ratio<=.2 else STAMINA_GOLD
  if ratio<1.:
   canvas.draw_arc(anchor,radius,end,start-TAU,64,Color("080e0c",opacity),5.,true)
  if ratio>0.:
@@ -3037,7 +3052,7 @@ func hud()->void:
   var width:float=minf(688.,serif.get_string_size(hint,0,-1,20).x+108.)
   veil(Rect2(800-width*.5,773,width,56),.63*alpha,44)
   rule(Vector2(800,831),width*notice,Color(SILVER,.73*alpha))
-  middle(hint,Vector2(800,809+8.*(1.-notice)),20,Color(PEARL,alpha),true)
+  direction_hint(hint,Vector2(800,809+8.*(1.-notice)),20,Color(PEARL,alpha),true)
  var end:=Vector2(1552,858+10.*(1.-ui.reveal(&"hud_keys",hud_device)))
  draw_texture_rect(glow,Rect2(1300,822,300,65),false,Color("08060991"))
  var width:float=key_hint(end,hud_pause,tr("Menú"),15)
@@ -3105,7 +3120,7 @@ func talk()->void:
   cayn_pose(Vector2(257-18*slide,1330),1240,1,breathing(0,clock),Color.WHITE)
  else: full_figure(actor,Vector2(273-18*slide,90-2.2*sin(clock*1.83+actor)))
  dialogue_portrait=false
- veil(Rect2(493,458,1107,442),0.81,158)
+ veil(Rect2(493,458,1107,442),0.70,158)
  heading(g.title,Vector2(726,525),30,IVORY,600,1)
  txt(tr("Esc    Salir"),Vector2(1330,525),15,SILVER,2,170)
  rule(Vector2(1026,551),864,Color(SILVER,.55))
@@ -4601,21 +4616,26 @@ func inscription(value:String,at:Vector2,width:float,size:int=24,ink:Color=IVORY
  var seal:=at+Vector2(width*.5,19)
  rule(seal,width,Color(WHITE,.29))
 
+func bag_vitals(at:Vector2)->void:
+ var beat:float=(1.-smoothstep(.19,.34,vitals.hp))*pow(.5+.5*sin(vitals.time*8.4),4)
+ var kick:float=pow(vitals.hit,3)
+ var hp:=at+vital_shake(kick)
+ vital_bars(hp,hp+Vector2(0,17),267.,221.,beat,kick)
+ draw_stamina_ring(at+Vector2(305,11))
+
 func bag_footer(equipment:bool)->void:
  rule(Vector2(800,822),1530,STROKE)
- if game.bag_page!=2:
-  var beat:float=(1.-smoothstep(.19,.34,vitals.hp))*pow(.5+.5*sin(vitals.time*8.4),4)
-  var kick:float=pow(vitals.hit,3)
-  var hp:=Vector2(68,851)+vital_shake(kick)
-  vital_bars(hp,hp+Vector2(0,17),267.,221.,beat,kick)
-  draw_stamina_ring(Vector2(373,862))
+ if game.bag_page!=Game.BagPage.ATTRIBUTES:
+  bag_vitals(Vector2(68,851))
  var x:float=1530.
  x-=key_hint(Vector2(x,865),hud_binding(&"equipment_cancel") if hud_device>=0 else "Esc",tr("Salir"),18)+42.
  if equipment:
   if game.focus>=Game.SLOTS.size():
    x-=key_hint(Vector2(x,865),hud_binding(&"equipment_confirm") if hud_device>=0 else "Intro",tr("Equipar"),18)+42.
   x-=key_hint(Vector2(x,865),"← ↑ ↓ →",tr("Seleccionar"),18)+42.
- elif game.bag_page==1:
+ elif game.bag_page==Game.BagPage.BLESSINGS:
+  key_hint(Vector2(x,865),"← ↑ ↓ →",tr("Seleccionar"),18)
+ elif game.bag_page==Game.BagPage.PASSIVES:
   key_hint(Vector2(x,865),"↑ ↓",tr("Seleccionar"),18)
 
 func tab_key(rect:Rect2,action:StringName,mouse:Vector2)->void:
@@ -4685,24 +4705,57 @@ const BOON_HINTS:=[
  "Prolonga la inmunidad después de recibir un golpe."
 ]
 
+var blessing_rim:PackedVector2Array=make_blessing_rim()
+
+static func make_blessing_rim()->PackedVector2Array:
+ var rim:=PackedVector2Array()
+ const TOOTH:=[Vector2(-13,-55),Vector2(-9,-57),Vector2(-6,-66),Vector2(6,-66),Vector2(9,-57),Vector2(13,-55)]
+ for i:int in range(12):
+  for point:Vector2 in TOOTH:
+   rim.append(point.rotated(i*TAU/12.))
+ rim.append(rim[0])
+ return rim
+
 func blessing_slots()->void:
+ var slot:int=game.blessing_cursor
+ equipment_figure(game.hero)
+ bag_section(tr("Bendiciones"),146,"0 / %d"%Game.BLESSING_SLOTS.size())
+ for i:int in range(Game.BLESSING_SLOTS.size()):
+  var cell:Rect2=Game.blessing_slot(i)
+  var lift:float=selection_cell(cell,i==slot,false)
+  var ink:Color=IRON.lerp(UI_ACCENT,lift)
+  canvas.draw_set_transform(cell.get_center(),0.,Vector2.ONE*(1.+.05*lift))
+  shine(Vector2.ZERO,93.,Color(ink,.12+.2*lift))
+  canvas.draw_polyline(blessing_rim,ink,1.6,true)
+  canvas.draw_circle(Vector2.ZERO,50.,OBSIDIAN,true,-1.,true)
+  canvas.draw_arc(Vector2.ZERO,50.,0.,TAU,80,ink,1.3,true)
+  canvas.draw_arc(Vector2.ZERO,43.,0.,TAU,80,Color(ink,.4),1.,true)
+  for side:int in range(4): diamond(Vector2.UP.rotated(side*PI*.5)*50.,4.,ink)
+  heading(tr(Game.BLESSING_SLOTS[i]),Vector2(-40,10),28,ink,80.,HORIZONTAL_ALIGNMENT_CENTER)
+  canvas.draw_set_transform(Vector2.ZERO)
+ focus_frame(Game.blessing_slot(slot),&"blessing_frame")
+ eclipse(Vector2(1312,354),36.)
+ inscription(tr("Engranaje %s")%tr(Game.BLESSING_SLOTS[slot]),Vector2(1089,466),446,25)
+ middle(tr("Sin bendición equipada"),Vector2(1312,530),20,SILVER,true)
+
+func passive_slots()->void:
  var g:=game
  equipment_figure(g.hero)
  var active:int=0
  for i:int in range(Game.SLOTS.size()):
-  var row:=Game.blessing_row(i)
+  var row:=Game.passive_row(i)
   var at:=row.position
   var variant:int=g.item(g.hero,i)
   var amount:int=boon_amount(i,variant)
   if amount>0: active+=1
-  var lift:float=selection_cell(row,i==g.blessing_cursor,false)
+  var lift:float=selection_cell(row,i==g.passive_cursor,false)
   sample_icon(g.hero,i,variant,at+Vector2(42,43),64.+6.*lift)
   txt(tr(Game.SLOTS[i]),at+Vector2(87,35),19,WHITE,0,225,true)
   txt(tr(Game.BOONS[i]),at+Vector2(87,62),16,SILVER,0,335)
   txt("+%d"%amount+BOON_UNITS[i] if amount else "—",at+Vector2(303,35),17,UI_ACCENT if amount else IRON,2,109)
- bag_section(tr("Bendiciones"),146,"%d / 6"%active)
- var slot:int=g.blessing_cursor
- focus_frame(Game.blessing_row(slot),&"boon_frame")
+ bag_section(tr("Pasivas"),146,"%d / %d"%[active,Game.SLOTS.size()])
+ var slot:int=g.passive_cursor
+ focus_frame(Game.passive_row(slot),&"boon_frame")
  var worn_id:int=g.item(g.hero,slot)
  var axis:=Vector2(1312,347)
  middle(tr("ACTIVA") if boon_amount(slot,worn_id)>0 else tr("INACTIVA"),Vector2(1312,151),15,UI_ACCENT,true)
@@ -4734,19 +4787,13 @@ const STAT_SUMMARY:=["Vida máxima","Golpe fuerte","Energía / s","Curación por
 
 func inventory_stats()->void:
  var g:=game
- var beat:float=(1.-smoothstep(.19,.34,vitals.hp))*pow(.5+.5*sin(vitals.time*8.4),4)
  equipment_figure(g.hero)
  bag_section(tr("Estado"),145,tr("Nivel %d")%g.level())
- for i:int in range(2):
-  var y:float=214+93*i
-  txt(tr("Vida") if i==0 else tr("Energía"),Vector2(68,y),19,SILVER)
-  var current:int=g.life if i==0 else roundi(g.energy)
-  txt("%d / %d"%[current,g.max_life if i==0 else g.effect(4)],Vector2(250,y),20,WHITE,2,252)
- vital_bars(Vector2(68,238),Vector2(68,331),428.,428.,beat,pow(vitals.hit,3))
- bag_section(tr("Combate"),410)
+ bag_vitals(Vector2(68,210))
+ bag_section(tr("Combate"),315)
  var labels:Array=[tr("Ataque ligero"),tr("Ataque fuerte"),tr("Desvío")]
  for i:int in range(3):
-  var y:float=469+45*i
+  var y:float=397+72*i
   txt(labels[i],Vector2(68,y),18,PEARL)
   var cost:int=g.parry_cost() if i==2 else g.attack_cost(i==1)
   txt(tr("%d de energía")%cost,Vector2(287,y),17,SILVER,2,215)
@@ -4762,7 +4809,7 @@ func inventory_stats()->void:
   box(Rect2(68,716,434*minf(1.,float(g.souls)/price),4),PEARL)
   var missing:int=maxi(0,price-g.souls)
   txt(tr("Faltan %d almas")%missing if missing else tr("Sube de nivel en la hoguera"),Vector2(68,762),17,SILVER if missing else UI_ACCENT)
- inscription(tr("Atributos"),Vector2(1090,145),444,25)
+ inscription(tr("Atributos"),Vector2(1090,145),444,25,UI_ACCENT)
  txt(tr("Atributo y efecto"),Vector2(1100,207),15,SILVER)
  txt(tr("Actual / próximo"),Vector2(1360,207),15,SILVER,2,163)
  for i:int in range(Game.ATTRIBUTES.size()):
@@ -4771,9 +4818,14 @@ func inventory_stats()->void:
   txt(tr("Rango %d")%g.ranks[i],Vector2(1360,y),17,WHITE,2,163)
   txt(tr(STAT_SUMMARY[i]),Vector2(1100,y+25),16,SILVER,0,269)
   var prefix:String="+" if i==1 else ""
-  var value:String=prefix+str(g.effect(i))
-  if g.ranks[i]<Game.STAT_CAP: value+="  →  "+prefix+str(g.effect(i,1))
-  txt(value,Vector2(1370,y+25),17,PEARL,2,153)
+  var has_next:bool=g.ranks[i]<Game.STAT_CAP
+  var current:int=g.effect(i)
+  txt(prefix+str(current),Vector2(1370,y+25),17,PEARL,2,95 if has_next else 153)
+  if has_next:
+   var projected:int=g.effect(i,1)
+   var tint:Color=UI_ACCENT if projected>current else PEARL
+   direction_arrow(Vector2(1478,y+19),Vector2.RIGHT,tint)
+   txt(prefix+str(projected),Vector2(1491,y+25),17,tint,2,32)
   rule(Vector2(1312,y+41),440,STROKE)
  txt(tr("Ruptura de guardia"),Vector2(1100,625),17,SILVER)
  txt("+%d%%"%g.guard_bonus(),Vector2(1385,625),17,PEARL,2,138)
@@ -4781,8 +4833,11 @@ func inventory_stats()->void:
 
 func bag_details(mouse:Vector2)->void:
  var g:=game
- if g.bag_page==1:
+ if g.bag_page==Game.BagPage.BLESSINGS:
   blessing_slots()
+  return
+ if g.bag_page==Game.BagPage.PASSIVES:
+  passive_slots()
   return
  if g.panel!="camp_stats" or not g.seated:
   inventory_stats()
@@ -4843,10 +4898,17 @@ func bag_details(mouse:Vector2)->void:
  middle(label,Vector2(1277,779),19,PEARL,true)
  rule(Vector2(1280,831),600,Color(IRON,.26))
  var help_text:String=tr("↑ ↓   Atributo     ·     ← →   Puntos     ·     E   Aceptar     ·     Esc   Volver")
- middle(help_text,Vector2(1280,866),15,SILVER)
+ direction_hint(help_text,Vector2(1280,866),15,SILVER)
 
 func boon_amount(slot:int,variant:int)->int:
  return maxi(0,variant-1) if slot==0 else variant*int([0,8,1,2,1,45][slot])
+
+func equipment_comparison(current:String,projected:String,at:Vector2,width:float,ink:Color)->void:
+ var right_width:float=ceilf(font.get_string_size(projected,0,-1,18).x)
+ var arrow:Vector2=at+Vector2(width-right_width-13.,-6.)
+ txt(current,at,18,ink,2,width-right_width-26.)
+ direction_arrow(arrow,Vector2.RIGHT,ink)
+ txt(projected,at+Vector2(width-right_width,0),18,ink,2,right_width)
 
 func load_summary(id:int,difference:float)->void:
  var mass:float=game.equipped_weight(id)
@@ -4855,10 +4917,10 @@ func load_summary(id:int,difference:float)->void:
  var future:float=(mass+difference)/capacity
  var changed:bool=not is_zero_approx(difference)
  var tint:Color=AQUA if difference<0. else Color("f0a797")
- var amount:String="%.1f / %.1f kg"%[mass,capacity]
- if changed: amount="%.1f  →  %.1f / %.1f kg"%[mass,mass+difference,capacity]
+ var amount:String="%.1f / %.1f kg"%[mass+difference,capacity]
  txt(tr("Carga"),Vector2(1100,683),18,SILVER)
- txt(amount,Vector2(1190,683),18,tint if changed else WHITE,2,333)
+ if changed: equipment_comparison("%.1f"%mass,amount,Vector2(1190,683),333.,tint)
+ else: txt(amount,Vector2(1190,683),18,WHITE,2,333)
  var bar:=Rect2(1100,702,423,4)
  box(bar,Color("ffffff26"))
  var lengths:=ui.slide(&"load",Rect2(clampf(ratio,0.,1.),clampf(future,0.,1.),0.,0.)).position
@@ -4870,9 +4932,10 @@ func load_summary(id:int,difference:float)->void:
  for threshold:float in [.3,.7]:
   box(Rect2(1100+423*threshold,700,2,8),INK)
  var speed:String="%d %%"%roundi(100.*Game.mobility(future))
- if changed: speed="%d %%  →  "%roundi(100.*Game.mobility(ratio))+speed
+ var speed_label:String=tr("Velocidad")+"   "
  txt(tr(Game.LOAD_NAMES[Game.load_band(future)]),Vector2(1100,744),18,PEARL)
- txt(tr("Velocidad")+"   "+speed,Vector2(1214,744),18,tint if changed else PEARL,2,309)
+ if changed: equipment_comparison(speed_label+"%d %%"%roundi(100.*Game.mobility(ratio)),speed,Vector2(1214,744),309.,tint)
+ else: txt(speed_label+speed,Vector2(1214,744),18,PEARL,2,309)
 
 func bag_section(label:String,y:float,count:String="")->void:
  heading(label,Vector2(68,y),19,PEARL,258)
@@ -4996,9 +5059,9 @@ func item_preview(id:int,slot:int,entry:int,arm:int,n:int,category:String)->void
  var old:int=boon_amount(slot,equipped)
  var suffix:String=BOON_UNITS[slot]
  var bonus:String="+%d%s"%[stat,suffix]
- if stat!=old: bonus="+%d  →  "%old+bonus
  txt(tr(Game.BOONS[slot]),Vector2(1100,517),18,SILVER,0,276)
- txt(bonus,Vector2(1377,517),18,PEARL if stat==old else AQUA if stat>old else Color("ee9d8b"),2,146)
+ if stat!=old: equipment_comparison("+%d"%old,bonus,Vector2(1377,517),146.,AQUA if stat>old else Color("ee9d8b"))
+ else: txt(bonus,Vector2(1377,517),18,PEARL,2,146)
  var kg:float=g.piece_weight(slot,n,arm,id)
  var difference:float=kg-g.piece_weight(slot,equipped,-1,id)
  txt(tr("Peso"),Vector2(1100,557),18,SILVER)
@@ -5011,7 +5074,9 @@ func item_preview(id:int,slot:int,entry:int,arm:int,n:int,category:String)->void
    middle(tr(Game.ARM_ATTRIBUTES[k]),Vector2(x,595),15,SILVER,true)
    if points[k]!=current[k]:
     var tint:Color=AQUA if points[k]>current[k] else Color("ee9d8b")
-    middle("+%d → +%d"%[current[k],points[k]],Vector2(x,622),18,tint,true)
+    txt("+%d"%current[k],Vector2(x-48,622),18,tint,2,36,true)
+    direction_arrow(Vector2(x,616),Vector2.RIGHT,tint)
+    txt("+%d"%points[k],Vector2(x+12,622),18,tint,0,36,true)
    else:
     middle("+%d"%points[k],Vector2(x,622),21,WHITE if points[k] else IRON,true)
    if k<3: canvas.draw_line(Vector2(x+54,582),Vector2(x+54,621),STROKE,1.)
@@ -5027,7 +5092,7 @@ func shop_panel()->void:
 
   inscription(tr("Clima del refugio"),Vector2(941,168),384,29)
   for i:int in range(g.options.size()): choice(i,Rect2(941,211+i*64,384,55))
-  middle("↑ ↓   Vista previa      E   Aplicar      Esc   Cancelar",Vector2(1133,755),17,UI_ACCENT)
+  direction_hint(tr("↑ ↓   Vista previa      E   Aplicar      Esc   Cancelar"),Vector2(1133,755),17,UI_ACCENT)
   return
  var id:int=g.shop_hero()
  var inventory:=g.panel=="inventory"
@@ -5058,6 +5123,8 @@ func store_catalog(id:int,mouse:Vector2)->void:
  menu_wash(BAG_FOOT.x,.89)
  equipment_figure(id)
  rule(Vector2(800,78),1560,STROKE)
+ tab_key(Game.bag_key(-1),&"store_prev",mouse)
+ tab_key(Game.bag_key(1),&"store_next",mouse)
  for j:int in range(Game.SLOTS.size()):
   var tab:Rect2=Game.store_tab(j)
   var active:bool=j==g.slot
@@ -5133,7 +5200,7 @@ func store_actions(entry:int)->void:
  if affordable and not active:
   right-=key_hint(Vector2(right,863),hud_binding(&"equipment_confirm"),action,17)+46.
  right-=key_hint(Vector2(right,863),"↑ ↓",tr("Objeto"),17)+46.
- key_hint(Vector2(right,863),"← →" if hud_device>=0 else "A / D",tr("Categoría"),17)
+ key_hint(Vector2(right,863),"← →" if hud_device>=0 else hud_binding(&"store_prev")+" / "+hud_binding(&"store_next"),tr("Categoría"),17)
  if g.hero==0 and g.profile.is_empty() and hud_device<0:
   key_hint(Vector2(220,863),"B",tr("Cambiar cuerpo"),17)
 
