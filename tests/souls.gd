@@ -19,8 +19,9 @@ func run()->void:
  stage.advance_souls(0.)
  assert(stage.soul_display==g.souls and stage.soul_gain==0)
  var previous:int=0
- for rank:int in range(Game.RANKS.size()):
+ for rank:int in range(Game.ENEMY.size()):
   var reward:int=Game.SOUL_REWARDS[rank]
+  if rank==Game.RANKS.size(): previous=0
   assert(reward>previous)
   previous=reward
   for trial:int in range(9):
@@ -61,7 +62,7 @@ func run()->void:
    g.advance_soul_flights(1.)
    assert(g.soul_flights.is_empty() and cues.count(&"soul")==1)
    assert(stage.soul_display==g.souls and stage.soul_gain==0)
- print("PASS Almas de los 24 rivales, pausa, cambio de rival y cobro único a 30, 60 y 120 Hz")
+ print("PASS Almas de los 54 rivales, pausa, cambio de rival y cobro único a 30, 60 y 120 Hz")
 
  g.spawn()
  var start:int=g.souls

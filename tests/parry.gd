@@ -49,7 +49,18 @@ func incoming(id:int,move:int,lead:float,distance:float=1.5)->Dictionary:
  e.arrival=0.
  e.side=-g.side if distance>0. else g.side
  Tactics.begin(e,id,move,g.x,absf(distance))
- e.clock=Game.CLAW_START*(1.-lead/e.wind)
+ # lead mide el tiempo hasta el contacto. La finta precede al golpe
+ # y el virote recorre parte de la distancia después de salir del arma.
+ e.bait=0.
+ var flight:float=0.
+ if Tactics.projectile(move):
+  var travel:float=absf(distance)-Tactics.SHOT_START-Tactics.SHOT_RADIUS
+  flight=e.active*travel/(Tactics.span(move,id)-Tactics.SHOT_START)
+  e.read.shot_side=e.side
+ if lead<flight:
+  e.clock=Game.CLAW_START+(flight-lead)*(Game.CLAW_END-Game.CLAW_START)/e.active
+ else:
+  e.clock=Game.CLAW_START*(1.-(lead-flight)/e.wind)
  return e
 
 func advance(seconds:float)->void:

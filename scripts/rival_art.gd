@@ -168,6 +168,33 @@ static func wolf_slash(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,ink:Color
   FX.crescent(canvas,center,radius,start,angle,width,Color(ink,cut))
   FX.crescent(canvas,center,radius,start+.07,angle,width*.37,Color(FX.PEARL,cut))
 
+# El aviso viaja con la mano incluso cuando la criatura salta o se gira.
+# Al descargar, las chispas se abren en la dirección del arma.
+static func weapon_light(c:Node2D,rig:Stride,mount:Transform2D,id:int,e:Dictionary,u:float,impact:float,finish:float)->void:
+ var wind:float=clampf(e.clock/impact,0.,1.)
+ var release:float=clampf((e.clock-impact)/(finish-impact),0.,1.)
+ var light:float=smoothstep(.22,.96,wind)*(1.-smoothstep(.04,.77,release))
+ if light<=0. or e.bait>0.: return
+ var hand:Transform2D=mount*rig.gauntlet.pose
+ var tip:Vector2=hand*rig.focus
+ var axis:Vector2=tip.direction_to(hand*rig.gauntlet.pivot)
+ var ink:Color=Impact.tint(e.move,MARK[id])
+ var magic:bool=Tactics.ranged(e.move) or e.move==Move.FROST
+ var width:float=u*light*(.21 if magic else .13)
+ if magic:
+  for i:int in range(8):
+   var t:float=fposmod(wind+.618*i,1.)
+   var delta:=Vector2.from_angle(2.4*i+wind*3.)*u*(.07+.28*(1.-t)+release*.43)
+   Impact.mote(c,tip+delta,delta.rotated(1.9)*.26,.012*u,ink,light*sin(PI*t))
+ elif Tactics.charged(e.move) or e.move==Move.SLAM:
+  for i:int in range(6):
+   var ray:Vector2=axis.rotated(.57*sin(i*1.78))*u
+   var t:float=fposmod(wind*1.6+i*.618,1.)
+   Impact.mote(c,tip+ray*(.3*t-.13*release),-ray*.1,.015*u,ink,light*(1.-t))
+ var angle:float=axis.angle()+wind*.55
+ FX.star(c,tip,angle,width*1.4,width*.28,Color(ink,.86*light))
+ FX.star(c,tip,angle,width,width*.12,Color(FX.PEARL,light))
+
 static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact:float,finish:float,stride:Stride)->void:
  if e.fence>0.:
   fence(canvas,e,p,unit)

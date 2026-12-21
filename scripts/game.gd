@@ -68,16 +68,9 @@ const CREATURES:=[
 # Cada familia mantiene tres formas. El rango ya no es el índice de la familia.
 const GRADE:=[0,1,2,3,4,5,6,7, 0,1,2,3,4,4,5,5,6,7]
 const DUNGEON_COMMON:=[24,25,26,27,28,29,30,31,32,33]
-const BOOK_PAGE:=24
+const BOOK_COLUMNS:=6
+const BOOK_PAGE:=BOOK_COLUMNS*3
 var folio:int=0
-
-func add_creature(id:int,loc:int,start:float)->void:
- assert(id>=0 and id<CREATURES.size())
- add_minion(id/3,loc,start)
- var foe:Dictionary=foes.back()
- foe.form=id%3
- foe.move=Tactics.PRIMARY[id]
-
 
 static func creature_id(foe:Dictionary)->int:
  return foe.kind*3+foe.form
@@ -901,6 +894,23 @@ func add_minion(kind:int,loc:int,start:float)->void:
   "echo":0.,"retort":false,"history":{},"read":Tactics.Read.new(),"fence":0.,"fence_cd":0.,"bait":0.,"origin":start,
   "volley":0,"last_cast":0,"velocity":0.,"run":0.,"flight":0.,"climb":0.,"plant":0.})
 
+# El Refugio tiene una zona segura al este del patio. Las salas que
+# proporcionan sus propios límites no heredan ese umbral ni sus paredes.
+func add_creature(id:int,loc:int,start:float,arena:Vector2=Vector2.ZERO)->void:
+ assert(id>=0 and id<CREATURES.size())
+ add_minion(id/3,loc,start)
+ var foe:Dictionary=foes.back()
+ foe.form=id%3
+ foe.move=Tactics.PRIMARY[id]
+ if arena!=Vector2.ZERO:
+  assert(arena.x<arena.y and start>=arena.x and start<=arena.y)
+  foe.arena=arena
+
+func in_combat_area(e:Dictionary)->bool:
+ if not e.has("arena"): return x< -8.
+ var arena:Vector2=e.arena
+ return x>=arena.x and x<=arena.y
+
 func defeat_rival()->void:
  var target:Dictionary={}
  var nearest:float=INF
@@ -918,7 +928,7 @@ func defeat_rival()->void:
   strike(target,target.hp)
 
 func next_rival(change_form:bool=false)->void:
- if foes.size()!=1 or foes[0].tile!=tile: return
+ if foes.size()!=1 or foes[0].tile!=tile or foes[0].has("arena"): return
  impacts.clear()
  var old:Dictionary=foes[0]
  timers.counter=0.
@@ -1231,8 +1241,8 @@ func _unhandled_input(event:InputEvent)->void:
  if panel=="bestiary":
   if event.is_action_pressed(&"ui_left"): folio=posmod(folio-1,CREATURES.size())
   elif event.is_action_pressed(&"ui_right"): folio=posmod(folio+1,CREATURES.size())
-  elif event.is_action_pressed(&"ui_up"): folio=posmod(folio-6,CREATURES.size())
-  elif event.is_action_pressed(&"ui_down"): folio=posmod(folio+6,CREATURES.size())
+  elif event.is_action_pressed(&"ui_up"): folio=posmod(folio-BOOK_COLUMNS,CREATURES.size())
+  elif event.is_action_pressed(&"ui_down"): folio=posmod(folio+BOOK_COLUMNS,CREATURES.size())
   elif event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"): close_pause_panel()
   else: return
   get_viewport().set_input_as_handled()
@@ -1384,7 +1394,7 @@ func turn_folio(step:int)->void:
  folio=posmod(folio/BOOK_PAGE+step,pages)*BOOK_PAGE
 
 static func creature_slot(id:int)->Rect2:
- return Rect2(78+150*(id%6),160+165*int((id%BOOK_PAGE)/6),120,120)
+ return Rect2(71+150*(id%BOOK_COLUMNS),191+200*int((id%BOOK_PAGE)/BOOK_COLUMNS),134,134)
 
 func _input(event:InputEvent)->void:
  if panel=="bestiary":
@@ -1720,23 +1730,25 @@ func separate_foe(e:Dictionary,start_x:float,dt:float)->void:
  # Recuperar la distancia al aterrizar o terminar una esquiva sin teletransportar.
  var current:float=absf(x-start_x)
  var spacing:float=gap if current>=gap-.01 else current+approach_step(gap-current,dt)
- e.x=clampf(x-direction_x*spacing,PRACTICE_WEST,PRACTICE_EAST)
+ var west:float=e.arena.x if e.has("arena") else PRACTICE_WEST
+ var east:float=e.arena.y if e.has("arena") else PRACTICE_EAST
+ e.x=clampf(x-direction_x*spacing,west,east)
  if (x-e.x)*direction_x<spacing:
   x=clampf(e.x+direction_x*spacing,atlas.bounds().x,atlas.bounds().y)
 
 func aim_shot()->Dictionary:
  var distance:float=duel.reach
  var target:Dictionary={}
- if x< -8.:
-  for e:Dictionary in foes:
-   var ahead:float=(e.x-x)*side
-   if ahead<0. or ahead>distance: continue
-   # Overflying a rival removes body contact, not the line of fire.
-   if duel.aerial:
-    if e.tile!=tile or e.hp<=0 or e.arrival>0.: continue
-   elif not solid_foe(e): continue
-   target=e
-   distance=ahead
+ for e:Dictionary in foes:
+  if not in_combat_area(e): continue
+  var ahead:float=(e.x-x)*side
+  if ahead<0. or ahead>distance: continue
+  # Overflying a rival removes body contact, not the line of fire.
+  if duel.aerial:
+   if e.tile!=tile or e.hp<=0 or e.arrival>0.: continue
+  elif not solid_foe(e): continue
+  target=e
+  distance=ahead
  duel.endpoint=Vector2(x+side*distance,1.33 if duel.aerial else y+1.33)
  if not target.is_empty():
   duel.endpoint=Vector2(target.x,target.lift+ENEMY_HEIGHT[target.kind]*.52)
@@ -1893,7 +1905,9 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  var far:=absf(dist)
  var id:int=creature_id(e)
  var speed:float=Tactics.TEMPO[id].x
- var ready:bool=e.stun<=0 and e.tile==tile and far<LOCK_RANGE and x < -8.
+ var west:float=e.arena.x if e.has("arena") else PRACTICE_WEST
+ var east:float=e.arena.y if e.has("arena") else PRACTICE_EAST
+ var ready:bool=e.stun<=0 and e.tile==tile and far<LOCK_RANGE and in_combat_area(e)
  var read:Tactics.Read=e.read
  if ready:
   read.observe(dist,y,x-previous_x if is_finite(previous_x) else 0.,dt)
@@ -1919,7 +1933,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     e.cool=pivot_time
    e.side=signf(dist)
   var charging:bool=strong and charge_ratio>.18 and phase()<Duel.impact(true)
-  var retreat_limit:float=PRACTICE_WEST if e.side>0 else PRACTICE_EAST
+  var retreat_limit:float=west if e.side>0 else east
   if ready and e.brace>0.:
    travel=maxf(far-approach,0.)
   elif ready and charging and far<2.72 and e.x!=retreat_limit and GRADE[e.kind]>0 and Tactics.skirmisher(id) and not e.retort:
@@ -1934,7 +1948,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    var healing:bool=remaining("sip")>0.
    var move:int=-1
    if e.cool<=0.:
-    var blocked:bool=e.x>=(PRACTICE_EAST-.001) if e.side>0 else e.x<=(PRACTICE_WEST+.001)
+    var blocked:bool=e.x>=(east-.001) if e.side>0 else e.x<=(west+.001)
     move=Tactics.choose(id,e,far,healing,not grounded,pace*e.side,blocked)
    if move>=0 and far<=Tactics.reach(move,id):
     Tactics.begin(e,id,move,x,approach)
@@ -2042,9 +2056,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    read.release(id,e)
    e.cool=read.duration
    if Tactics.casting_distance(id,e) and not read.crossed: e.cool=.68
- var left:=PRACTICE_WEST
- var right:=PRACTICE_EAST
- e.x=clampf(e.x,left,right)
+ e.x=clampf(e.x,west,east)
  var leap:float=clampf((e.clock-.22)/.54,0.,1.)
  Gait.fly(e,id,absf(e.x-start_x),speed,dt,e.move==Tactics.Move.DIVE and e.clock>0.)
  # El Pontífice y el Draco se abalanzan con las garras a ras del suelo.
@@ -2062,7 +2074,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  if not duel.ranged and e.last!=serial and phase()>=Duel.impact(strong) and phase()<.65:
   if duel.in_melee_arc(-dist*side,y-e.lift,ENEMY_HEIGHT[e.kind],strong):
    resolve_cut(e,dist)
- if e.tile!=tile or e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or recovering or x>=-8.: return
+ if e.tile!=tile or e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or recovering or not in_combat_area(e): return
  var collision_x:=INF
  if Tactics.projectile(e.move):
   var flight:float=(e.clock-CLAW_START)/(CLAW_END-CLAW_START)

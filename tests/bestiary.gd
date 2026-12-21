@@ -23,6 +23,12 @@ func check_entry(game:Game,stage:Stage)->void:
     assert(stage.book_ash_age()<=before)
     if stage.portrait_layer.visible and stage.book_ash_age()>0.: mixed=true
    assert(mixed and stage.book_ash_age()==0. and stage.portrait_layer.self_modulate.a==1.)
+ game.folio=0
+ for first:int in [18,36,0]:
+  game.turn_folio(1)
+  assert(game.folio==first)
+ game.turn_folio(-1)
+ assert(game.folio==36)
  game.close_pause_panel()
  stage.advance_menu(.016)
  assert(not stage.portrait_layer.visible)
@@ -37,6 +43,11 @@ func run()->void:
  check_entry(game,stage)
  for pose:Stage.BookPose in stage.book_poses:
   assert(pose.rig==stage.rival_parts(pose.id,Stage.Cel.REST)[0])
+  if pose.id>=Stage.Crypt.FIRST:
+   var mesh:=pose.rig.stride
+   assert(mesh!=null and mesh.gauntlet!=null and mesh.striking_arm!=null)
+   var point:Vector2=mesh.focus
+   assert(Geometry2D.is_point_in_polygon(point,mesh.points.slice(mesh.gauntlet.start,mesh.gauntlet.end)),"Foco del arma %d"%pose.id)
   var slot:Rect2=Game.creature_slot(pose.id)
   var base:=Vector2(slot.get_center().x,slot.end.y-20.)
   assert(slot.size.x==slot.size.y)

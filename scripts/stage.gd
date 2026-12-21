@@ -2068,6 +2068,8 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->Rival
   draw_set_transform_matrix(head)
   RivalArt.draco(canvas,index,clampf(e.clock/Game.CLAW_START,0.,1.))
  draw_set_transform(Vector2.ZERO)
+ if id>=Crypt.FIRST and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
+  RivalArt.weapon_light(canvas,main.stride,mount,id,e,u,Game.CLAW_START,Game.CLAW_END)
  if m.intensity>0. or m.landing>0.:
   var brow:Vector2=mount*(main.head_pose*(main.neck+Vector2(.012,-.15)))
   RivalArt.stagger(canvas,foot,brow,u,m,ink,e.opened>0.)
@@ -2702,12 +2704,14 @@ func fit_hud_name(value:String)->void:
    hud_label=value.left(length)+"…"
    if serif.get_string_size(hud_label,0,-1,hud_name_size).x<=AVAILABLE: break
 
+func vital_shake(kick:float)->Vector2:
+ return Vector2(sin(vitals.time*81)*5,cos(vitals.time*63)*3)*kick
+
 func draw_vitals(beat:float)->void:
  var v:=vitals
  var t:=v.time
  var kick:=v.hit*v.hit*v.hit
- var shake:=Vector2(sin(t*81)*5,cos(t*63)*3)*kick
- var hud_origin:Vector2=Vector2(74,780)+shake
+ var hud_origin:Vector2=Vector2(74,32)+vital_shake(kick)
  draw_set_transform(hud_origin,0,Vector2.ONE)
  var hp:=Vector2(44,30)
  var energy:=hp+Vector2(0,17)
@@ -2893,21 +2897,23 @@ func heavy_charge()->void:
 
 func stamina_ring()->void:
  if game.stamina_alpha<=0.: return
- var opacity:float=smoothstep(0.,1.,game.stamina_alpha)
- var ratio:float=game.stamina/Game.STAMINA_MAX
  var height:float=SIZE[game.hero]
  if game.hero==0: height*=appearance()[13]/175.
  var anchor:Vector2=pos(game.x,game.y)+Vector2(-.66*game.side,-height*.97)*u
  anchor=anchor.clamp(Vector2(24,24),Vector2(1576,876))
+ draw_stamina_ring(anchor,smoothstep(0.,1.,game.stamina_alpha))
+
+func draw_stamina_ring(anchor:Vector2,opacity:float=1.)->void:
+ var ratio:float=game.stamina/Game.STAMINA_MAX
  var radius:float=11.+(game.stamina_trail-game.stamina)/Game.STAMINA_MAX
  radius*=lerpf(.82,1.,opacity)
  var start:float=-PI*.5
  var end:float=start-TAU*ratio
  var ink:=Color("ed4245") if game.exhausted or ratio<=.2 else Color("dbbf90")
  if ratio<1.:
-  draw_arc(anchor,radius,end,start-TAU,64,Color("080e0c",opacity),5.,true)
+  canvas.draw_arc(anchor,radius,end,start-TAU,64,Color("080e0c",opacity),5.,true)
  if ratio>0.:
-  draw_arc(anchor,radius,start,end,64,Color(ink,opacity),5.,true)
+  canvas.draw_arc(anchor,radius,start,end,64,Color(ink,opacity),5.,true)
 
 
 func hud()->void:
@@ -4509,10 +4515,10 @@ func bag_footer(equipment:bool)->void:
  rule(Vector2(800,822),1530,STROKE)
  if game.bag_page!=2:
   var beat:float=(1.-smoothstep(.19,.34,vitals.hp))*pow(.5+.5*sin(vitals.time*8.4),4)
-  txt(tr("Vida"),Vector2(68,863),17,SILVER)
-  vital_bars(Vector2(126,852),Vector2(126,870),204.,180.,beat,pow(vitals.hit,3))
-  txt("%d / %d"%[game.life,game.max_life],Vector2(353,863),17,PEARL)
-  txt(tr("Energía %d")%roundi(game.energy),Vector2(486,863),17,SILVER)
+  var kick:float=pow(vitals.hit,3)
+  var hp:=Vector2(68,851)+vital_shake(kick)
+  vital_bars(hp,hp+Vector2(0,17),267.,221.,beat,kick)
+  draw_stamina_ring(Vector2(373,862))
  var x:float=1530.
  x-=key_hint(Vector2(x,865),hud_binding(&"equipment_cancel") if hud_device>=0 else "Esc",tr("Salir"),18)+42.
  if equipment:
@@ -4532,26 +4538,29 @@ func tab_key(rect:Rect2,action:StringName,mouse:Vector2)->void:
  box(Rect2(at-size*.5,size).grow(warmth-push),Color("c7c2b8").lerp(UI_ACCENT,warmth).lerp(WHITE,push))
  canvas.draw_string(font,at+Vector2(-size.x*.5,5),label,HORIZONTAL_ALIGNMENT_CENTER,size.x,15,Color("101011"))
 
-func currency(amount:String,end:Vector2,size:int,tint:Color,prefix:String="",pulse:bool=false)->void:
+func currency(amount:String,end:Vector2,size:int,tint:Color,prefix:String="",pulse:bool=false)->float:
  var gaining:bool=pulse and game.panel=="inventory" and soul_gain>0
- if gaining: amount=str(soul_display)
+ # Reservar el ancho del saldo final mantiene la llama y el nivel fijos durante el recuento.
  var width:float=ceilf(soul_digits.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x)
+ if gaining: amount=str(soul_display)
  var flame_size:int=roundi(size*.75)
  var amount_at:=end-Vector2(width,0)
  var flare:float=sin(PI*soul_progress) if gaining else 0.
  draw_soul_flame(amount_at-Vector2(0,1),flame_size,flare)
  var left:float=amount_at.x-1.3*flame_size
- if gaining: draw_soul_gain(Vector2(left-10.,end.y),size,flare,true)
+ if gaining: draw_soul_gain(end-Vector2(0,27),size,flare,true)
  if not prefix.is_empty():
   txt(prefix,Vector2(left-412,end.y),size,tint,2,400,true)
  soul_text(amount_at,amount,size,tint)
+ return left
 
 func equipment_header(id:int)->void:
- txt(game.hero_name(id),Vector2(908,53),22,PEARL,2,298,true)
- diamond(Vector2(1230,46),3.,IRON)
- txt(tr("Nivel %d")%game.level(),Vector2(1253,52),17,SILVER,0,112)
- diamond(Vector2(1370,46),3.,IRON)
- currency(game.balance(),Vector2(1530,53),22,PEARL,"",true)
+ var flame_left:float=currency(game.balance(),Vector2(1530,53),22,PEARL,"",true)
+ var level_text:String=tr("Nivel %d")%game.level()
+ var level_x:float=flame_left-24.-ceilf(font.get_string_size(level_text,0,-1,17).x)
+ txt(game.hero_name(id),Vector2(908,53),22,PEARL,2,level_x-908.-46.,true)
+ diamond(Vector2(level_x-23.,46),3.,IRON)
+ txt(level_text,Vector2(level_x,52),17,SILVER)
 
 func bag_header(mouse:Vector2)->void:
  var g:=game

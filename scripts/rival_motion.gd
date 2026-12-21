@@ -46,16 +46,16 @@ const RESPIRATION:Array[Vector4]=[
  Vector4(14,.26,6,48),Vector4(13,.28,6,24),Vector4(14,.23,7,32),
  Vector4(17,.39,5,92),Vector4(13,.23,7,71),Vector4(14,.30,6,51),
  Vector4(15,.24,7,53),Vector4(22,.46,5,78),Vector4(14,.21,7,63),
- Vector4(12,0.19,4,35), Vector4(13,0.202,5,42), Vector4(14,0.214,6,49),
+ Vector4(14,0.19,4,35), Vector4(13,0.202,5,42), Vector4(14,0.214,6,49),
  Vector4(15,0.226,7,56), Vector4(16,0.238,8,63), Vector4(17,0.25,4,70),
  Vector4(18,0.262,5,77), Vector4(19,0.274,6,35), Vector4(20,0.286,7,42),
- Vector4(12,0.298,8,49), Vector4(13,0.31,4,56), Vector4(14,0.322,5,63),
+ Vector4(14,0.298,8,49), Vector4(13,0.31,4,56), Vector4(14,0.322,5,63),
  Vector4(15,0.334,6,70), Vector4(16,0.346,7,77), Vector4(17,0.358,8,35),
  Vector4(18,0.37,4,42), Vector4(19,0.382,5,49), Vector4(20,0.394,6,56),
- Vector4(12,0.19,7,63), Vector4(13,0.202,8,70), Vector4(14,0.214,4,77),
+ Vector4(14,0.19,7,63), Vector4(13,0.202,8,70), Vector4(14,0.214,4,77),
  Vector4(15,0.226,5,35), Vector4(16,0.238,6,42), Vector4(17,0.25,7,49),
  Vector4(18,0.262,8,56), Vector4(19,0.274,4,63), Vector4(20,0.286,5,70),
- Vector4(12,0.298,6,77), Vector4(13,0.31,7,35), Vector4(14,0.322,8,42)]
+ Vector4(14,0.298,6,77), Vector4(13,0.31,7,35), Vector4(14,0.322,8,42)]
 
 # Columna (radianes), flexión de cadera (fracción de altura), giro del brazo,
 # desplazamiento de la pelvis. Orden de Tactics.Move.
@@ -499,7 +499,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
   # corta de la preparación incluso en los golpes de mayor peso.
   var arc:Vector4=ARC[move]
   # Los filos largos necesitan espacio para recorrer el arco sin saltar.
-  var sweep:float=10. if id in [1,3,9,10,11,12,14,15,16,17,18,21] else 6.6
+  var sweep:float=10. if id>=24 or id in [1,3,9,10,11,12,14,15,16,17,18,21] else 6.6
   var span:float=clampf(CONTACT*.208/maxf(.001,e.wind),sweep,10.5)
   var windup:float=smoothstep(0.,14.8 if id in [1,17] else 12.5,frame)
   var swing:float=smoothstep(CONTACT-span,CONTACT+2.,frame)

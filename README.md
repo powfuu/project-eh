@@ -30,7 +30,7 @@ El refugio conserva el perfil y el equipo de la partida anterior. Guarda los cam
 
 **Aprende el ritmo.** Al conectar el primer o segundo golpe ligero, aparece un rombo turquesa a tus pies. Pulsa J o K mientras brilla para potenciar el siguiente golpe y gastar cinco puntos menos de energía. En tierra también puedes cancelar la recuperación con un desvío o una esquiva. Si fallas, quedas expuesto.
 
-**Lee la defensa.** La barra roja indica la vida del enemigo. Llena la dorada para romper su postura. Cuando se vuelva turquesa, el siguiente golpe será crítico. A partir del rango A, algunos rivales levantan una defensa azul tras dos cortes seguidos. Rómpela con K o con un tercer golpe a ritmo. Un golpe ligero fuera de ritmo rebota y provoca una respuesta rápida.
+**Lee la defensa.** Encadena ataques para romper la postura del rival. Cuando aparezcan las astillas doradas, aprovecha la apertura para asestar un crítico. A partir del rango A, algunos rivales levantan una defensa azul tras dos cortes seguidos. Rómpela con K o con un tercer golpe a ritmo. Un golpe ligero fuera de ritmo rebota y provoca una respuesta rápida.
 
 **Desvía de frente.** En tierra, mira al atacante y pulsa F en los 170 ms anteriores al contacto. Gastas 22 de energía, o 16 con escudo. Al acertar recuperas 12 y el rival queda expuesto durante 1,30 s. En los últimos 67 ms, el desvío es perfecto, recuperas el coste completo y la apertura dura 1,50 s.
 
@@ -40,6 +40,29 @@ El refugio conserva el perfil y el equipo de la partida anterior. Guarda los cam
 
 **Prueba otras armas.** El arma inicial cambia la velocidad, alcance y presión sobre la guardia. El arco y los conjuros alcanzan al primer rival en la línea de tiro. El revólver alterna disparo y daga. El escudo abarata el desvío, la daga potencia la respuesta y la katana recompensa el ritmo.
 
+## Libro de criaturas
+
+Hay 54 criaturas distribuidas en 18 familias de tres. En la pausa, abre el Libro de criaturas. Usa Q y E o la rueda para cambiar de página y las flechas para recorrer las fichas. El libro se abre en el rival del patio.
+
+El número de la ficha empieza en 1. Los identificadores internos empiezan en 0. Las fichas 25 a 34 corresponden a los diez enemigos comunes y las fichas 35 a 54 a los especialistas.
+
+| Fichas | Primera variante | Segunda variante | Tercera variante |
+| --- | --- | --- | --- |
+| 25–27 | Soldado del umbral | Porteador febril | Lancero de ronda |
+| 28–30 | Salteador de nichos | Carcelero del hierro | Acólito del rescoldo |
+| 31–33 | Fosero de la peste | Necrófago errante | Ballestero de guardia |
+| 34–36 | Decapitador de leva | Polilla del lacre | Vicario menguante |
+| 37–39 | Horno ambulante | Corsario de la sima | Buzo del arrecife |
+| 40–42 | Novia de la resaca | Señuelo abisal | Prior del musgo |
+| 43–45 | Jabalí del diezmo | Avispa de ámbar | Tocón de la horca |
+| 46–48 | Zorra de las ofrendas | Grulla de los votos | Relojero de vísperas |
+| 49–51 | Bastión del rubí | Iria del cristal | Alcaide de la jaula |
+| 52–54 | Sol insepulto | Ciempiés de la guerra | Draco del último faro |
+
+Para reutilizar un enemigo, elige un id de `Game.DUNGEON_COMMON` y llama a `add_creature(id, zona, posicion_x, Vector2(oeste, este))`. Los dos extremos delimitan la persecución y el combate en esa sala. Si omites el último parámetro, se aplican los límites del patio del Refugio. Cada instancia tiene su propia memoria de combate.
+
+Los cinco atlas `art/Cripta*.png` se articulan con las coordenadas de `scripts/crypt_atlas.gd`. Cada criatura tiene un punto de contacto para la luz del arma. Los impactos fuertes dejan grietas temporales que se cierran sin cambiar la colisión del suelo.
+
 ## Estilos de combate de los rivales
 
 Cada rival elige la distancia a la que quiere pelear. El Toro del bronce acelera, embiste y busca el martillazo en corto. Puede castigar una cura con una onda, pero entre dos ondas necesita iniciar cuatro ataques físicos.
@@ -48,7 +71,7 @@ Si ruedas pronto hacia la espalda del toro, puede corregir la embestida y golpea
 
 El lobo encadena carreras y saltos. El murciélago bate las alas para entrar en picado. La Viuda, el Oráculo y el Pontífice buscan espacio para lanzar hasta dos hechizos seguidos antes de entrar en corto. El Draco alterna erupciones y ataques físicos, y puede repetir su primera erupción si falla.
 
-En el patio, aléjate del enemigo con el personaje aún dentro de la zona de combate para ver cómo te persigue. Con T cambias de rango y con Y de variante. Las pruebas de persecución y elección de ataques están en `tests/rival_ai.gd`.
+En el patio, aléjate del enemigo con el personaje aún dentro de la zona de combate para ver cómo te persigue. Con T cambias de familia y con Y de variante. Las pruebas de persecución y elección de ataques están en `tests/rival_ai.gd`.
 
 ## Animación de los rivales
 
@@ -56,13 +79,13 @@ Cada secuencia usa 48 poses articuladas sobre las ilustraciones del bestiario. E
 
 El ataque y la recuperación comparten la postura final del golpe. Una secuencia de 48 poses devuelve el peso al apoyo, recoge la muñeca y deja oscilar la ropa mientras el rival recupera la guardia. Para ver el giro de apoyo, rueda al otro lado del lobo durante su salto.
 
-Al perseguirte, los 24 rivales aumentan su velocidad habitual entre un 8 % y un 15 % según la criatura. Vuelven a su ritmo normal al acercarse. Las embestidas, los saltos y los picados conservan su propio impulso.
+Al perseguirte, los 54 rivales aumentan su velocidad habitual entre un 8 % y un 15 % según la criatura. Vuelven a su ritmo normal al acercarse. Las embestidas, los saltos y los picados conservan su propio impulso.
 
-Los 21 rivales terrestres enlazan ciclos de marcha, trote y carrera de 48 poses. Conservan las mismas piernas en reposo y durante la marcha. La distancia recorrida determina la fase del paso. El pie de apoyo se queda en el suelo y la rodilla se flexiona sobre el tobillo. El Verdugo carga el peso del hacha sobre el talón. El Coloso alterna los puños de cristal y la maza del Custodio oscila al final de la cadena. El Caballero avanza en guardia, el Rey alarga el paso y el Cuervo adelanta el pico al cambiar de apoyo.
+Los 51 rivales terrestres enlazan ciclos de marcha, trote y carrera de 48 poses. Conservan las mismas piernas en reposo y durante la marcha. La distancia recorrida determina la fase del paso. El pie de apoyo se queda en el suelo y la rodilla se flexiona sobre el tobillo. El Verdugo carga el peso del hacha sobre el talón. El Coloso alterna los puños de cristal y la maza del Custodio oscila al final de la cadena. El Caballero avanza en guardia, el Rey alarga el paso y el Cuervo adelanta el pico al cambiar de apoyo.
 
 El Murciélago recoge las patas y equilibra cada batida con la cola. Las plumas del Ángel se abren en abanico durante la suspensión. Cuando el Soberano levita, la espada oscila desde el puño y una onda recorre el manto hasta el último jirón. En el aire, el ciclo de 48 poses sigue el tiempo de juego para mantener el ritmo cuando el rival retrocede.
 
-En `scripts/rival_stride.gd`, `STANCE` elige la celda del propio enemigo donde se ve mejor la pierna. Las coordenadas de `LEGS` se expresan en porcentajes de esa celda. Los contornos del torso y las garras usan la celda de reposo, al igual que las alas y el manto de `scripts/rival_flight.gd`. Si cambia una ilustración, revisa los apoyos y el contorno del arma. La prueba `tests/rival_motion.gd` mide las articulaciones y reproduce la entrada, la salida y el regreso al patio con los 24 rivales.
+En `scripts/rival_stride.gd`, `STANCE` elige la celda del propio enemigo donde se ve mejor la pierna. Las coordenadas de `LEGS` se expresan en porcentajes de esa celda. Los contornos del torso y las garras usan la celda de reposo, al igual que las alas y el manto de `scripts/rival_flight.gd`. Si cambia una ilustración, revisa los apoyos y el contorno del arma. La prueba `tests/rival_motion.gd` mide las articulaciones y reproduce la entrada, la salida y el regreso al patio con los 54 rivales.
 
 Las astillas doradas indican ruptura de postura y las turquesas acompañan al desvío. Mientras los destellos orbitan sobre el rival, aún puedes aprovechar la apertura. Al atacar o cuando se agota el tiempo, desaparecen.
 

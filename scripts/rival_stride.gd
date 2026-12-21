@@ -14,6 +14,7 @@ var oracle:Oracle
 const Crypt=preload("res://scripts/crypt_atlas.gd")
 var striking_arm:Part
 var gauntlet:Part
+var focus:Vector2
 const SHARED:={12:3,18:3,21:15}
 const STANCE:={
  0:[2,.395,.035,14,63], 1:[1,.397,.05,25,67], 2:[1,.41,.031,21,65],
@@ -327,6 +328,7 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
   segment(cut,joint_cap(hinge,-1.,.041))
   posed.resize(points.size())
  if n>=0:
+  focus=local((Crypt.FOCUS[n]-src.position)/src.size*100.)
   var arm:Array=Crypt.ARMS[n]
   var outline:=PackedVector2Array()
   for i:int in range(4,arm.size(),2): outline.append(Vector2(arm[i],arm[i+1]))
@@ -382,11 +384,11 @@ func equipment(skin:PackedVector2Array,a:float,weight:float,run:float,cloth:floa
   # Anticipación de codo, extensión, estocada y caída. La muñeca sigue
   # al extremo del antebrazo, sin cambiar la longitud de ninguna pieza.
   var drag:float=.105*weight*sin(a-.55)+.26*gesture
-  var torque:float=1.18 if rival in [28,33,36,38,42,44,47,48,50] else .93
-  var swing:float=stroke.dot(Vector4(-torque,.17,-.28,.58))
+  var torque:float=.49 if rival in [28,33,36,38,42,44,47,48,50] else .42
+  var swing:float=stroke.dot(Vector4(-torque,.07,-.27,.20))
   pin(striking_arm,root,tilt+drag+swing)
   var joint:=striking_arm.pose*gauntlet.pivot
-  var wrist_turn:float=stroke.dot(Vector4(-.32,.19,.04,.22))
+  var wrist_turn:float=stroke.dot(Vector4(-.14,.09,.04,.11))
   pin(gauntlet,joint,tilt+drag+swing+wrist_turn)
   return
  if upper_arm!=null:
