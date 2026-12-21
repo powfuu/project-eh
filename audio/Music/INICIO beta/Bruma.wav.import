@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://mmm8s5hktxct"
+path="res://.godot/imported/Bruma.wav-d846ab23928e1a1cc13bf871ee4ce48a.sample"
+
+[deps]
+
+source_file="res://audio/Music/INICIO beta/Bruma.wav"
+dest_files=["res://.godot/imported/Bruma.wav-d846ab23928e1a1cc13bf871ee4ce48a.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

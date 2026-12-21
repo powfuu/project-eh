@@ -363,6 +363,7 @@ const MFU_REST_DELAY: float = 60.0
 const MFU_STAND_SECONDS: float = 16.0/48.0
 var after_stand: StringName = &""
 const MFU_JUMP_SPEED: float = JUMP_SPEED*sqrt(0.90)
+const MFU_AIR_SPEED_RATE: float = 0.80
 const MFU_FALL_RATE: float = 1.10*1.15
 var contact_arc:=1.0
 var stride := 0.0
@@ -590,7 +591,9 @@ func travel_step(dt:float)->float:
   # Retain horizontal momentum at takeoff. Braking and reversals stay controllable.
   pace=move_toward(pace,float(moving),dt*(9.0 if moving else 12.0))
   if air_time>0.135: gait=move_toward(gait,absf(pace),dt*6.6)
-  return travel_factor()*pace*dt*lerpf(RUN_SPEED,4.85,smoothstep(0.06,0.42,air_time))
+  var air_speed: float = lerpf(RUN_SPEED,4.85,smoothstep(0.06,0.42,air_time))
+  if playing_beta(): air_speed*=MFU_AIR_SPEED_RATE
+  return travel_factor()*pace*dt*air_speed
  if busy:
   push_time=0
   pace=moving*1.0
@@ -2504,6 +2507,14 @@ func verify_action_windows()->void:
   assert(is_equal_approx(remaining("land"),0.225))
   assert(absf(peak-JUMP_SPEED*JUMP_SPEED*0.90/46.0)<MFU_JUMP_SPEED*dt)
   assert(absf(flight-rise-sqrt(2.0*peak/FALL_GRAVITY)/1.265)<2.0*dt)
+  for axis: int in [-1,0,1]:
+   grounded=false
+   moving=axis
+   pace=float(axis)
+   air_time=0.0
+   assert(is_equal_approx(travel_step(dt),travel_factor()*axis*RUN_SPEED*0.8*dt))
+   air_time=0.45
+   assert(is_equal_approx(travel_step(dt),travel_factor()*axis*4.85*0.8*dt))
   spawn()
   _unhandled_input(jump_event)
   request_attack(false)
@@ -3286,7 +3297,7 @@ func verify()->void:
  _unhandled_input(nav)
  assert(panel=="pause" and options.size()==4)
  var muted_before:bool=AudioServer.is_bus_mute(0)
- assert(muted_before and options[3]==tr("Activar sonido"))
+ assert(not muted_before and options[3]==tr("Silenciar sonido"))
  var sound_label:String=options[3]
  choose(3)
  assert(panel=="pause" and AudioServer.is_bus_mute(0)!=muted_before and options[3]!=sound_label)

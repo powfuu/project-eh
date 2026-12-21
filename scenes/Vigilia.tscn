@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/game.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/stage.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/combat_audio.gd" id="3"]
 [ext_resource type="Script" path="res://scripts/atlas_transition.gd" id="4"]
+[ext_resource type="AudioStreamWAV" path="res://audio/Music/INICIO beta/Bruma.wav" id="5"]
+[ext_resource type="Script" path="res://scripts/refuge_music.gd" id="6"]
 
 [node name="Vigilia" type="Node"]
 script = ExtResource("1")
@@ -17,5 +19,10 @@ script = ExtResource("4")
 
 [node name="CombatAudio" type="AudioStreamPlayer" parent="."]
 script = ExtResource("3")
+
+[node name="RefugeMusic" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("5")
+volume_db = -14.0
+script = ExtResource("6")
 
 [connection signal="combat_sound" from="." to="CombatAudio" method="play_cue"]

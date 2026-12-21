@@ -12,6 +12,11 @@ func run()->void:
  root.add_child(game)
  game.set_physics_process(false)
  game.test_mode=true
+ var music: AudioStreamPlayer = game.get_node("RefugeMusic")
+ var track: AudioStreamWAV = music.stream as AudioStreamWAV
+ assert(music.playing and track.loop_mode==AudioStreamWAV.LOOP_FORWARD)
+ assert(track.loop_end==roundi(track.get_length()*track.mix_rate))
+ assert(not AudioServer.is_bus_mute(0))
  var sound:Audio=game.get_node("CombatAudio")
  if not sound.mixer: sound.start_audio()
  var count:=0

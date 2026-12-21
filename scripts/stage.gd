@@ -1098,7 +1098,7 @@ const MFU_JUMP_PIVOTS: Array[Vector2] = [
  Vector2(240,620), Vector2(240,620), Vector2(240,620), Vector2(240,620)]
 
 # El avance del dash ya lo aplica la física. Centrar cada pose sobre su eje.
-const MFU_DASH_X: Array[int] = [80,100,116,150,205,267,362,462,542,597,635,652,652,647,636,626]
+const MFU_DASH_X: Array[int] = [165,249,330,400,458,505,540,564,582,593,600,613,625,636,635,626]
 
 func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose, phase: float)->void:
  var sheet: Texture2D = MFU_SHEETS[pose]

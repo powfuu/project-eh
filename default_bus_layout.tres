@@ -2,4 +2,4 @@
 
 [resource]
 bus/0/name = &"Master"
-bus/0/mute = true
+bus/0/mute = false
