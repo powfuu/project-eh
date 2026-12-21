@@ -363,6 +363,7 @@ const MFU_CROUCH_SECONDS: float = 8.0/60.0/0.8
 const MFU_LAND_SECONDS: float = 0.18/0.8
 const MFU_REST_DELAY: float = 60.0
 const MFU_STAND_SECONDS: float = 16.0/48.0
+const MFU_TURN_SECONDS: float = 0.14
 var after_stand: StringName = &""
 const MFU_JUMP_SPEED: float = JUMP_SPEED*sqrt(0.90)
 const MFU_AIR_SPEED_RATE: float = 0.80
@@ -385,7 +386,7 @@ static func beta_model(data: Dictionary)->bool:
  var look: Array = data.look
  if base.size()!=look.size() or look[0]!=1: return false
  for i: int in range(look.size()):
-  if i!=INITIAL_WEAPON_INDEX and base[i]!=look[i]: return false
+  if i!=INITIAL_WEAPON_INDEX and i!=5 and base[i]!=look[i]: return false
  return true
 
 func playing_beta()->bool:
@@ -1439,7 +1440,7 @@ func _unhandled_input(event:InputEvent)->void:
     if remaining("run_released")>0.0:
      timers.run_tap=0.0
      timers.run_released=0.0
-     if accept_combat_press(): perform_action(&"dash")
+     if dash_gait_ready() and accept_combat_press(): perform_action(&"dash")
     else:
      timers.run_tap=DASH_TAP_WINDOW
   get_viewport().set_input_as_handled()
@@ -1655,8 +1656,11 @@ func roll_duration(eva_dash: bool)->float:
 func roll_progress()->float:
  return 1.-clampf(remaining("dash")/roll_duration(remaining("eva_dash")>0.0),0.,1.)
 
+func dash_gait_ready()->bool:
+ return not playing_beta() or (stride_visible() and run_blend<0.5 and pace*direction()>0.0)
+
 func dodge_roll(eva_dash: bool = false)->void:
- if not grounded: return
+ if not grounded or (eva_dash and not dash_gait_ready()): return
  var cost: float = EVA_DASH_COST if eva_dash else ROLL_COST
  if remaining("dash_cd")>0. or stamina<cost or exhausted: return
  cancel_light()
@@ -2299,6 +2303,8 @@ func _physics_process(dt:float)->void:
   timers.buffer=0.0
  var parry_delay:float=remaining("parry_buffer")
  var sipping:=remaining("sip")>0
+ var ending_dash: bool = remaining("eva_dash")>0.0 and remaining("eva_dash")<=dt and playing_beta()
+ var ending_turn: bool = remaining("mfu_turn")>0.0 and remaining("mfu_turn")<=dt+0.000001
  held_step=advance_charge(dt)
  for k:String in timers.keys():
   if jump_pending and k=="buffer": continue
@@ -2346,6 +2352,25 @@ func _physics_process(dt:float)->void:
  if moving and rest_time>=MFU_REST_DELAY and playing_beta(): interrupt_rest()
  if remaining("stand")>0.0 or after_stand!=&"": moving=0
  target_lock(dt)
+ if playing_beta() and grounded and focus_enemy.is_empty() and action_ready() and not charge_held:
+  if moving==0 and not test_mode and panel!="inventory" and (stride_visible() or remaining("mfu_turn")>0.0):
+   if Input.is_action_pressed(&"move_left") and Input.is_action_pressed(&"move_right"):
+    moving=int(Input.is_action_just_pressed(&"move_right"))-int(Input.is_action_just_pressed(&"move_left"))
+    if moving==0 and remaining("mfu_turn")>0.0: moving=side
+  if moving==0:
+   # Margen para cruzar la zona muerta del mando.
+   if stride_visible(): timers.turn_grace=0.075
+   timers.erase("mfu_turn")
+  else:
+   if moving!=side and (stride_visible() or remaining("turn_grace")>0.0 or remaining("mfu_turn")>0.0):
+    timers.mfu_turn=MFU_TURN_SECONDS
+   elif ending_turn and moving==side:
+    timers.erase("mfu_turn")
+    stride=(11.0 if run_blend>=0.5 else 13.0)/16.0
+   timers.erase("turn_grace")
+ else:
+  timers.erase("mfu_turn")
+  timers.erase("turn_grace")
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
  if jump_requested and action_ready():
   combat_sound.emit(&"jump",1.)
@@ -2358,9 +2383,14 @@ func _physics_process(dt:float)->void:
   if remaining("buffer")>0.:
    timers.buffer=0.
    attack(buffered_heavy)
- var old_stride:=stride
  var space:float=free_distance(moving) if moving else INF
  if grounded and space<.012: moving=0
+ if ending_dash and grounded and moving!=0 and moving==side and action_ready():
+  # Continuar con la misma pierna adelantada en el primer paso tras el dash.
+  gait=1.0
+  pace=float(moving)
+  stride=(4.0 if run_blend>=0.5 else 6.0)/16.0
+ var old_stride:=stride
  var dx:float=travel_step(dt)
  if dx!=0. and remaining("dash")<=0.:
   if dx*moving<=0.: space=free_distance(signf(dx))
@@ -2565,7 +2595,17 @@ func verify_action_windows()->void:
   assert(is_equal_approx(roll_progress(),0.5))
   spawn()
   dodge_roll(true)
+  assert(remaining("dash")==0.0 and stamina==STAMINA_MAX)
+  auto_move=1
+  pace=1.0
+  gait=1.0
+  run_blend=1.0
+  dodge_roll(true)
+  assert(remaining("dash")==0.0 and stamina==STAMINA_MAX)
+  run_blend=0.0
+  dodge_roll(true)
   assert(remaining("dash")==ROLL_SECONDS and roll_progress()==0.0)
+  auto_move=0
   for dash: bool in [false,true]:
    var duration: float = roll_duration(dash)
    var distance: float = 0.0
@@ -2574,6 +2614,17 @@ func verify_action_windows()->void:
     timers.eva_dash=timers.dash if dash else 0.0
     distance+=travel_step(dt)
    assert(is_equal_approx(absf(distance),travel_factor()*(3.2 if dash else 4.16)))
+  auto_move=side
+  var exit_x: float = x
+  _physics_process(dt)
+  assert(remaining("dash")==0.0 and stride_visible() and (x-exit_x)*side>0.0)
+  assert(int(stride*16.0)==6)
+  auto_move=-side
+  _physics_process(dt)
+  assert(side==auto_move and remaining("mfu_turn")==MFU_TURN_SECONDS)
+  for tick:int in range(ceili(MFU_TURN_SECONDS*hz)): _physics_process(dt)
+  assert(remaining("mfu_turn")==0.0 and stride_visible() and side==auto_move)
+  auto_move=0
   profile=saved_profile
   female=saved_female
   hero=1
@@ -3515,6 +3566,24 @@ func verify()->void:
  await get_tree().process_frame
  await get_tree().process_frame
  assert(beta_model(draft) and can_save_profile() and not stage.front.visible)
+ select_page(2)
+ style_click.position=gallery_cell(2,14,true,true).get_center()
+ creator_input(style_click)
+ assert(draft.mfu_hair==14 and beta_model(draft))
+ adjust_feature(1)
+ assert(draft.mfu_hair==0)
+ draft=previous_looks.pop_back()
+ draft.look[5]=-1-0x277b51
+ var hair_save:=ConfigFile.new()
+ hair_save.set_value("vigilia","profile",draft)
+ var hair_load:=ConfigFile.new()
+ assert(hair_load.parse(hair_save.encode_to_text())==OK)
+ var restored_hair: Dictionary=hair_load.get_value("vigilia","profile")
+ assert(beta_model(restored_hair) and restored_hair.mfu_hair==14 and restored_hair.look[5]==draft.look[5])
+ await get_tree().process_frame
+ await get_tree().process_frame
+ draft=previous_looks.pop_back()
+ select_page(0)
  style_click.position=UNDO_BUTTON.get_center()
  creator_input(style_click)
  assert(draft==before_beta)
@@ -3972,6 +4041,7 @@ const CLOTHING:=36
 const CLOTH_FIELDS:=[0,CLOTHING,4]
 
 func creator_fields()->Array:
+ if page==2 and beta_model(draft): return [4,5]
  return CLOTH_FIELDS if page==0 and draft.look[0]==1 else FIELDS[page]
 
 const FIELDS:=[[0,4],[1,13,14,15,16,17,18,19],[4,5,34,33,25,12],[6,7,8,20,21,22],[10,11],[3,9,23,24,35],[26,30,31],[32]]
@@ -4400,6 +4470,9 @@ func adjust_feature(step:int)->void:
   return
  var k:int=creator_fields()[row]
  remember()
+ if k==4 and page==2 and beta_model(draft):
+  draft.mfu_hair=posmod(int(draft.get("mfu_hair",0))+step,MFU_HAIR_COUNT)
+  return
  if LIMITS.has(k):
   draft.look[k]=clampi(draft.look[k]+step,LIMITS[k][0],LIMITS[k][1])
   return
@@ -4428,11 +4501,17 @@ static func gallery(tab:int,with_clothing:bool=false)->Rect2:
  if tab==0: return Rect2(713,CREATOR_CONTENT_TOP+(158 if with_clothing else 92),780,364)
  return Rect2(713,CREATOR_CONTENT_TOP+186,780,266) if tab==4 else Rect2(713,572,780,150)
 
-static func gallery_count(tab:int)->int:
+const MFU_HAIR_COUNT:=15
+
+static func gallery_count(tab:int,beta:bool=false)->int:
+ if tab==2 and beta: return MFU_HAIR_COUNT
  return DESIGN_NAMES.size() if tab==0 else VALUES[4 if tab==2 else 10].size()
 
-static func gallery_cell(tab:int,i:int,with_clothing:bool=false)->Rect2:
+static func gallery_cell(tab:int,i:int,with_clothing:bool=false,beta:bool=false)->Rect2:
  var area:=gallery(tab,with_clothing)
+ if tab==2 and beta:
+  var span:float=area.size.x/8.0
+  return Rect2(area.position+Vector2(span*(i%8),97*(i>>3)),Vector2(span-4,92))
  if tab==0: return Rect2(area.position+Vector2(260*(i%3),182*(i/3)),Vector2(256,177))
  var h:=area.size.y/2
  var w:=area.size.x/mini(6,gallery_count(tab)-6*(i/6))
@@ -4499,12 +4578,16 @@ func creator_input(event:InputEvent)->void:
    ruler_value(p.y)
    return
   if page in [0,2,4] and gallery(page,draft.look[0]==1).has_point(p):
-   for i:int in range(gallery_count(page)):
-    if not gallery_cell(page,i,draft.look[0]==1).has_point(p): continue
+   var beta_hair:bool=page==2 and beta_model(draft)
+   for i:int in range(gallery_count(page,beta_hair)):
+    if not gallery_cell(page,i,draft.look[0]==1,beta_hair).has_point(p): continue
     if page!=0: row=0
     if page==0:
      row=creator_fields().find(4)
      apply_design(i)
+    elif beta_hair:
+     remember()
+     draft.mfu_hair=i
     else:
      remember()
      draft.look[4 if page==2 else 10]=i
@@ -4526,6 +4609,8 @@ func creator_input(event:InputEvent)->void:
   if RESET_BUTTON.has_point(p):
    remember()
    draft.look=baseline.duplicate()
+   if profile.has("mfu_hair"): draft.mfu_hair=profile.mfu_hair
+   else: draft.erase("mfu_hair")
    restore_visible_page()
   for i:int in range(creator_fields().size()):
    if page==0 and creator_fields()[i]==4: continue

@@ -227,6 +227,8 @@ func _ready()->void:
  var book_job:int=WorkerThreadPool.add_task(prepare_book.bind(sheets,rival_masks,book_rest,book_poses))
  var ink:=stage_ink
  ink.shader=preload("res://scripts/tinta.gdshader")
+ ink.set_shader_parameter("mfu_anchors",MfuProportions.anchors_texture(MFU_SHEETS))
+ ink.set_shader_parameter("mfu_foot_scale",MfuProportions.FOOT_SCALE)
  ink.set_shader_parameter("air_noise",atmosphere.noise)
  ink.set_shader_parameter("paving_art",preload("res://art/chapel_paving.png"))
  material=ink
@@ -607,7 +609,6 @@ func actor_region(tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,ash_rank:int=-1,b
  var a:Vector2=dst.position
  var b:Vector2=dst.end
  var tag:=Vector2(4,0) if tex==eva_actions or tex==EVA_DASH or tex==EVA_ROLL or tex==EVA_JUMP or tex==EVA_RUN or tex==EVA_WALK or tex==EVA_ICON or tex==EVA_REFUGE else Vector2(2,0)
- if tex in MFU_SHEETS: tag.x=4.0
  if tex==RIVALS or tex in ARMED or tex in BESTIARY: tag.x=6.0
  if ash_rank>=0: tag.y+=16.+2.*ash_rank
  if dialogue_portrait: tag=Vector2(0,2)
@@ -1056,13 +1057,14 @@ const EVA_RUN: Texture2D = preload("res://art/Eva_Sprint_48.png")
 const EVA_JUMP: Texture2D = preload("res://art/Eva_Salto_48.png")
 const EVA_ROLL: Texture2D = preload("res://art/Eva_Voltereta_48.png")
 const EVA_DASH: Texture2D = preload("res://art/Eva_Dash_20.png")
-enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND }
+enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND, TURN }
+const MfuProportions=preload("res://scripts/mfu_proportions.gd")
 const MFU_SHEETS: Array[Texture2D] = [
  preload("res://art/MFU_Idle_Frontal.png"), preload("res://art/MFU_Idle.png"),
  preload("res://art/MFU_Trote.png"), preload("res://art/MFU_Sprint.png"),
  preload("res://art/MFU_Salto.png"), preload("res://art/MFU_Voltereta.png"),
  preload("res://art/MFU_Dash.png"), preload("res://art/MFU_Descanso.png"),
- preload("res://art/MFU_Levantarse.png")]
+ preload("res://art/MFU_Levantarse.png"), preload("res://art/MFU_Giro.png")]
 const EVA_ICON := preload("res://art/EVA_FULL_BODY (2).png")
 const EVA_REFUGE:Texture2D=preload("res://art/Eva_Frontal_Cel_24_12fps.png")
 const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
@@ -1114,6 +1116,7 @@ func eva_pose(at:Vector2,h:float,dir:int,tint:Color,step:int=-1,tilt:float=0.0,a
  canvas.draw_set_transform(Vector2.ZERO)
 
 var mfu_arms := preload("res://scripts/mfu_arms.gd").new()
+var mfu_hair := preload("res://scripts/mfu_hair.gd").new()
 
 # Compensa la trayectoria dibujada en la hoja para que el salto siga la física.
 const MFU_JUMP_PIVOTS: Array[Vector2] = [
@@ -1122,17 +1125,14 @@ const MFU_JUMP_PIVOTS: Array[Vector2] = [
  Vector2(233,543), Vector2(252,620), Vector2(240,620), Vector2(240,620),
  Vector2(240,620), Vector2(240,620), Vector2(240,620), Vector2(240,620)]
 
-# El avance del dash ya lo aplica la física. Centrar cada pose sobre su eje.
-const MFU_DASH_X: Array[int] = [165,249,330,400,458,505,540,564,582,593,600,613,625,636,635,626]
-
 func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose, phase: float)->void:
  var sheet: Texture2D = MFU_SHEETS[pose]
  var idle: bool = pose==MfuPose.FRONT or pose==MfuPose.IDLE
  var cols: int = 8
  var rows: int = 3 if idle else 6
- var compact_sheet: bool = pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.JUMP,MfuPose.DASH,MfuPose.REST,MfuPose.STAND]
+ var compact_sheet: bool = pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.JUMP,MfuPose.DASH,MfuPose.REST,MfuPose.STAND,MfuPose.TURN]
  if compact_sheet:
-  rows=8 if pose==MfuPose.REST else 2
+  rows=8 if pose==MfuPose.REST else (5 if pose==MfuPose.DASH else 2)
  var cell: Vector2 = sheet.get_size()/Vector2(cols,rows)
  var index: int = int(clock*12.0)%(cols*rows) if idle else clampi(int(phase*cols*rows),0,cols*rows-1)
  var src: Rect2 = Rect2(Vector2(index%cols,floori(float(index)/cols))*cell,cell)
@@ -1140,18 +1140,37 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var unit: float = height/(839.0 if idle else 822.0)
  if compact_sheet:
   pivot=MFU_JUMP_PIVOTS[index] if pose==MfuPose.JUMP else Vector2(cell.x*0.5,492.0)
-  if pose==MfuPose.DASH:
-   pivot.x=MFU_DASH_X[index]
-  elif pose in [MfuPose.REST,MfuPose.STAND]:
+  if pose in [MfuPose.REST,MfuPose.STAND]:
    pivot.x=306.0
   unit=height/469.0
  pose_transform(Transform2D(0.0,Vector2(-1 if face<0 else 1,1)*unit,0.0,at))
+ var data: Dictionary = game.draft if creator_view else game.profile
+ var hair_index: int = int(data.get("mfu_hair",0))
+ var head:Vector2=MfuProportions.pivot(pose,index)
+ var hair_mount:Transform2D=mount(piece_transform,head,head-pivot,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
+ # Etiquetar la celda para aplicar las mismas proporciones a todas sus capas.
+ var tag:=Vector2(40+2*pose+(20 if world_actors else 0),2*index)
+ var dye: Color = Color.WHITE
+ if hair_index>0:
+  dye=Color(CreatorPortrait.hair_color(Game.HAIR,data.look[5]),tint.a)
+  if pose in [MfuPose.FRONT,MfuPose.ROLL] or (pose==MfuPose.TURN and index in [3,4,5,6]):
+   canvas.draw_set_transform_matrix(hair_mount)
+   mfu_hair.draw(canvas,hair_index,dye,pose,index,world_actors,true)
+   canvas.draw_set_transform_matrix(piece_transform)
  if pose==MfuPose.JUMP and index>=4 and index<=13 and cell==Vector2(384,640):
-  mfu_arms.draw_jump(canvas,sheet,index,src,pivot,tint,world_actors)
+  mfu_arms.draw_jump(canvas,sheet,index,src,pivot,tint,tag)
  elif pose in [MfuPose.TROT,MfuPose.SPRINT] and cell==Vector2(384,512):
-  mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,world_actors)
+  mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,tag)
  else:
-  actor_region(sheet,Rect2(-pivot,cell),src,tint)
+  var corners:=PackedVector2Array([Vector2.ZERO,Vector2(cell.x,0),cell,Vector2(0,cell.y)])
+  var uv:=Transform2D(0.0,Vector2.ONE/sheet.get_size(),0.0,tag+src.position/sheet.get_size())
+  canvas.draw_colored_polygon(Transform2D(0.0,-pivot)*corners,tint,uv*corners,sheet)
+ if hair_index>0:
+  canvas.draw_set_transform_matrix(hair_mount)
+  mfu_hair.draw(canvas,hair_index,dye,pose,index,world_actors)
+  if pose==MfuPose.ROLL:
+   canvas.draw_set_transform_matrix(piece_transform.translated_local(-pivot))
+   mfu_hair.draw_roll_front(canvas,sheet,src,index,tint,tag)
  canvas.draw_set_transform(Vector2.ZERO)
 
 func draw_beta_player(at: Vector2)->void:
@@ -1164,6 +1183,13 @@ func draw_beta_player(at: Vector2)->void:
  elif g.remaining("dash")>0.0:
   pose=MfuPose.DASH if g.remaining("eva_dash")>0.0 else MfuPose.ROLL
   phase=g.roll_progress()
+  if pose==MfuPose.DASH:
+   # Impulso en la primera fila, salida en carrera en la segunda o frenado en la quinta.
+   # Dar más tiempo a la última zancada para acercarla a la cadencia del trote.
+   var dash_phase: float = phase+0.38*phase*(1.0-phase)
+   var dash_frame: int = mini(int(dash_phase*16.0),15)
+   if dash_frame>=8 and g.moving==0: dash_frame+=24
+   phase=dash_frame/40.0
  elif g.jump_pending and g.grounded:
   pose=MfuPose.JUMP
   var progress: float = 1.0-g.remaining("mfu_crouch")/Game.MFU_CROUCH_SECONDS
@@ -1182,10 +1208,15 @@ func draw_beta_player(at: Vector2)->void:
   pose=MfuPose.REST
   var frame: int = floori((g.rest_time-Game.MFU_REST_DELAY)*24.0)
   phase=float(frame if frame<16 else 16+(frame-16)%48)/64.0
+ elif g.remaining("mfu_turn")>0.0:
+  pose=MfuPose.TURN
+  # Entrar directamente en la segunda pose al invertir la marcha.
+  phase=1.0-(15.0/16.0)*g.remaining("mfu_turn")/Game.MFU_TURN_SECONDS
  elif g.stride_visible():
   pose=MfuPose.SPRINT if g.run_blend>=0.5 else MfuPose.TROT
   phase=g.stride
- draw_mfu(at,SIZE[0]*u*g.profile.look[13]/175.0,g.side,lighting(at),pose,phase)
+ var face:int=-g.side if pose==MfuPose.TURN else g.side
+ draw_mfu(at,SIZE[0]*u*g.profile.look[13]/175.0,face,lighting(at),pose,phase)
 
 func eva_player(p:Vector2,face:int,tint:Color,frame:int)->void:
  var step:=-1
@@ -3884,6 +3915,11 @@ func skin_piece(index:int,n:int,tint:Color,clip:Rect2=FULL_BODY,direction:int=1)
  var layer:Array
  if index!=0: layer=skins[key]
  var traits:=appearance()
+ var beta_head: bool = index==0 and n==0 and world_actors and not creator_view and game.playing_beta()
+ if beta_head:
+  # Las acciones de combate usan el perfil articulado. Partir de la cabeza sin pelo.
+  traits=traits.duplicate()
+  traits[4]=8
  if traits:
   if index==0: layer=preview_face if creator_view else face_layer(key,traits,direction)
   elif game.female:
@@ -3912,6 +3948,15 @@ func skin_piece(index:int,n:int,tint:Color,clip:Rect2=FULL_BODY,direction:int=1)
   actor_region(layer[0],dst,Rect2((dst.position-area.position)*density,dst.size*density),tint)
  else:
   actor_region(layer[0],dst,Rect2((dst.position-area.position)*ratio,dst.size*ratio),tint)
+ if beta_head:
+  var style: int = int(game.profile.get("mfu_hair",0))
+  if style>0:
+   var origin: Vector3 = mfu_hair.HEAD[MfuPose.IDLE][0]
+   var hair_mount:=mount(piece_transform,Vector2(origin.x,origin.y),Vector2(393,152),0.0,Vector2.ONE*2.85)
+   canvas.draw_set_transform_matrix(hair_mount)
+   var dye: Color = CreatorPortrait.hair_color(Game.HAIR,traits[5])
+   mfu_hair.draw(canvas,style,Color(dye,tint.a),MfuPose.IDLE,0,true)
+   canvas.draw_set_transform_matrix(piece_transform)
 
 func mount(base:Transform2D,source:Vector2,target:Vector2,angle:float=0,scale_xy:Vector2=Vector2.ONE)->Transform2D:
  return base*Transform2D(angle,scale_xy,0,target)*Transform2D(0,-source)
@@ -4071,6 +4116,9 @@ func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array
   skin_piece(2,equipment[2],tint)
  var neck:=Vector2(430,298)
  var head_mount:Transform2D=mount(body,Vector2(386,298),Vector2(425,343),motion.head,Vector2.ONE*1.065) if jacket else mount(body,neck,neck,motion.head)
+ if world_actors and game.playing_beta():
+  var anchor:=Vector2(386,298) if jacket else neck
+  head_mount=mount(head_mount,anchor,anchor,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
  pose_transform(head_mount)
  skin_piece(1,equipment[1],tint)
  skin_piece(0,equipment[1],tint,FULL_BODY,dir)
@@ -4126,6 +4174,8 @@ func female_legs(base:Transform2D,travel:Texture2D,equipment:Array[int],figure:V
    canvas.draw_circle(knee,65.,shade*Color("47303b"))
   var shin:=mount(base,Vector2(310,1250),knee,Vector2.DOWN.angle_to(down),Vector2(1,down.length()/385.))
   var shoe:=mount(base,Vector2(219,1635),ankle,motion.foot_angles[i])
+  if world_actors and game.playing_beta():
+   shoe=mount(shoe,Vector2(219,1635),Vector2(219,1635),0.0,Vector2(MfuProportions.FOOT_SCALE,1.0))
   pose_transform(shin)
   if travel and not equipment[5]:
    actor_region(travel,Rect2(310.-calf_width*.5,1193,calf_width,489),TravelClothes.SHIN,shade)
@@ -6362,12 +6412,21 @@ func draw_creator()->void:
 
 
   if g.page==4: txt("Vello facial",Vector2(714,Game.gallery(4).position.y-9),16,grey)
-  for i:int in range(Game.gallery_count(g.page)):
-   var rect:=Game.gallery_cell(g.page,i,g.draft.look[0]==1)
+  var beta_hair:bool=g.page==2 and Game.beta_model(g.draft)
+  for i:int in range(Game.gallery_count(g.page,beta_hair)):
+   var rect:=Game.gallery_cell(g.page,i,g.draft.look[0]==1,beta_hair)
    var sel:bool=design==i if g.page==0 else g.draft.look[4 if g.page==2 else 10]==i
+   if beta_hair: sel=i==int(g.draft.get("mfu_hair",0))
    var hot:=rect.has_point(m)
    ui_tile(rect,sel,hot,&"gallery")
    if sel and g.row==(g.creator_fields().find(4) if g.page==0 else 0): diamond(rect.position+Vector2(11,11),4,ice)
+   if beta_hair:
+    var thumb:=Rect2(rect.get_center()-Vector2(33,44),Vector2(66,66))
+    canvas.draw_texture_rect_region(MFU_SHEETS[MfuPose.IDLE],thumb,Rect2(99,0,180,180))
+    if i>0:
+     canvas.draw_texture_rect(mfu_hair.icon(i),thumb,false)
+    middle("%02d"%(i+1),Vector2(rect.get_center().x,rect.end.y-7),15,ice if sel else WHITE)
+    continue
    var tile:=art[ART.find("choices")].get_height()/6
    var origin:=Vector2(i,3*g.draft.look[0]+int(g.page/2))*tile
    var center_tile:=rect.get_center()

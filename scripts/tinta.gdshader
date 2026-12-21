@@ -1,6 +1,10 @@
 shader_type canvas_item;
 
 varying vec4 paint_tint;
+varying flat float mfu_hair;
+uniform sampler2D mfu_anchors : filter_nearest, repeat_disable;
+uniform float mfu_foot_scale;
+varying flat vec2 mfu_cell;
 varying flat float landscape_pass;
 uniform float land_scroll;
 uniform float land_edge;
@@ -43,6 +47,19 @@ varying flat vec2 impact_pass;
 varying vec2 impact_point;
 
 void vertex() {
+ mfu_cell=vec2(-1.);
+ // Las capas de impacto ocupan hasta U=33. MFU usa 40–59 en menús y 60–79 en juego.
+ if (UV.x>=39.9 && UV.x<79.1) {
+  float world=step(59.9,UV.x);
+  vec2 tag=vec2(40.+20.*world,0.);
+  mfu_cell=floor((UV-tag+.1)*.5);
+  UV-=tag+2.*mfu_cell;
+  UV.x+=4.*world;
+ }
+ mfu_hair=float(UV.x>=7.9 && UV.x<9.1);
+ if (mfu_hair>0.5) {
+  UV-=UV.y>=1.9 ? vec2(4.,2.) : vec2(8.,0.);
+ }
  impact_pass=vec2(-1.,0.);
  impact_point=VERTEX;
  landscape_pass=float(UV.y < -0.75)+float(UV.y < -2.75)+float(UV.y < -4.75);
@@ -281,6 +298,25 @@ float masonry_detail(vec3 center, vec3 adjacent) {
 
 void fragment() {
  vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
+ if (mfu_cell.x>=0.) {
+  ivec2 key=ivec2(int(mfu_cell.y),3*int(mfu_cell.x));
+  vec4 head=texelFetch(mfu_anchors,key,0);
+  vec4 feet=texelFetch(mfu_anchors,key+ivec2(0,1),0);
+  vec4 cell=texelFetch(mfu_anchors,key+ivec2(0,2),0);
+  vec2 p=UV*size-cell.xy;
+  vec2 skull=p-head.xy;
+  float radius=length(skull/head.z+vec2(0.,mfu_cell.x==5. ? 0. : 19.));
+  float weight=1.-smoothstep(33.,55.,radius);
+  vec2 a=p-feet.xy;
+  vec2 b=p-feet.zw;
+  // Sumar influencias locales sin duplicar la punta cuando se cruzan los pies.
+  vec2 reach=vec2(mfu_cell.x==1. ? .62 : .8,1.)/head.z;
+  vec2 support=1.-smoothstep(vec2(31.),vec2(66.),vec2(length(a*reach),length(b*reach)));
+  vec2 foot=(a*support.x+b*support.y)/max(1.,support.x+support.y);
+  vec2 sample_pos=p+skull*(1./head.w-1.)*weight+foot*vec2(1./mfu_foot_scale-1.,.1);
+  vec2 coord=cell.xy+clamp(sample_pos,vec2(.5),cell.zw-.5);
+  COLOR=paint_tint*texture(TEXTURE,coord*TEXTURE_PIXEL_SIZE);
+ }
  // Lower the black point of the masonry without dimming the windows.
  if (landscape_pass>0.5) {
   // Moving light follows the distant terrain. Keep architectural edges still.
@@ -301,6 +337,13 @@ void fragment() {
   vec3 around=texture(TEXTURE,UV+d).rgb+texture(TEXTURE,UV-d).rgb;
   vec3 edge=clamp(base*2.-around*paint_tint.rgb,vec3(-0.15),vec3(0.15));
   COLOR.rgb=ink+0.24*edge+hue*sun*(0.025+0.11*luma);
+ } else if (mfu_hair>0.5) {
+  float value=dot(texture(TEXTURE,UV).rgb,vec3(.299,.587,.114));
+  vec3 dye=paint_tint.rgb;
+  vec3 shadow=mix(vec3(.026,.019,.045),dye*.43,smoothstep(.03,.12,value));
+  vec3 base=mix(shadow,dye,smoothstep(.12,.25,value));
+  vec3 shine=mix(dye,vec3(.97,.96,1.),.62);
+  COLOR.rgb=mix(base,shine,smoothstep(.27,.72,value));
  } else if (impact_pass.x>=0.) {
   COLOR=impact_pixel(UV,impact_point,paint_tint,impact_pass.x,impact_pass.y*.173);
  } else if (air_pass > 0.5) {
