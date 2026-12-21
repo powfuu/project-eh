@@ -12,6 +12,7 @@ const REFUGE := {
 const REGIONS := {"refugio":REFUGE}
 const PLATE_SCALE:=1.06
 const PLAN := Rect2(800-620*PLATE_SCALE,170,1240*PLATE_SCALE,535)
+var extent:=Vector2.ZERO
 var region:String="refugio"
 var pins:Dictionary={}
 const HIT_RADIUS:=20.
@@ -50,7 +51,7 @@ var origin:=Vector2.ZERO
 var initial_x:=0.0
 
 func bounds()->Vector2:
- return REGIONS[region].limits
+ return REFUGE.limits if region=="refugio" else extent
 
 func scale_px()->float:
  var limits:=bounds()

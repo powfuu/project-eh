@@ -501,8 +501,12 @@ func draw_soul_flights()->void:
  for flight:Game.SoulFlight in game.soul_flights:
   soul_fx.draw_flight(glow,flight,pos(flight.origin.x,flight.origin.y),soul_heart,u)
 
+var landscape:=preload("res://scripts/landscape.gd").new()
+var charts:=preload("res://scripts/realm_map.gd").new()
+var fire_x:=Game.CAMP_X
+
 func pos(x:float,y:float)->Vector2:
- return center+Vector2(x,-y)*u
+ return center+Vector2(x,-y-game.realm.elevation(x))*u
 
 const UI_ACCENT:=Color("e8d99d")
 const STROKE:=Color("ffffff30")
@@ -676,7 +680,7 @@ func shadow(p:Vector2,opacity:float=1.,lift:float=0.,body_scale:float=1.)->void:
  var airborne:float=smoothstep(0.,1.4,lift)
  var span:float=u*body_scale
  var density:float=opacity*(1.-.7*airborne)
- var fire_distance:float=(p.x-pos(Game.CAMP_X,0).x)/u
+ var fire_distance:float=(p.x-pos(fire_x,0).x)/u
  var warmth:float=1.-smoothstep(.7,3.8,absf(fire_distance))
  var slope:float=lerpf(shadow_shift/110.,.68*clampf(fire_distance,-1.,1.),warmth)
  var depth:float=.29+.09*warmth
@@ -711,17 +715,26 @@ func _draw()->void:
  center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
  # The chapel shader also matches the atlas texture dimensions.
  var mapping:bool=game.panel=="map"
- if chapel.visible==mapping:
-  chapel.visible=not mapping
-  material=null if mapping else stage_ink
+ chapel.visible=not mapping and not game.tile
+ material=null if mapping else stage_ink
  if mapping: return
- atmosphere.update(clock,climate(),weather_strength,center,pos(game.x,game.y+1.93),dusk)
- environment()
+ fire_x=Game.CAMP_X
+ if game.tile:
+  fire_x=-100.
+  for p:Dictionary in game.realm.points:
+   if p.kind=="fire" and p.key in game.realm.stones and absf(p.x-game.x)<absf(fire_x-game.x): fire_x=p.x
+ atmosphere.update(clock,climate(),weather_strength,Vector2(center.x,pos(game.x,0).y),pos(game.x,game.y+1.93),dusk)
+ if game.tile:
+  for trace:Game.ImpactField.Trace in game.impacts.traces:
+   atmosphere.impulse(pos(trace.x,.16),(2.25+trace.span)*u,trace.age,trace.power)
+  world_light(Vector2(-3000.,0.))
+  landscape.draw(self)
+ else: environment()
  if game.panel in ["creator","shop"]: return
- draw_campfire()
+ if not game.tile: draw_campfire()
  draw_impacts(false)
  world_actors=true
- residents()
+ if not game.tile: residents()
  for o:Dictionary in game.fx:
   if o.age>.31: continue
   var parried:bool=o.kind==Game.Feedback.PARRY
@@ -729,7 +742,9 @@ func _draw()->void:
   var shade:float=(1.-smoothstep(.0,.31,o.age))*(.48 if parried else .28)
   box(FULL,Color("080622",shade))
   shine(pos(o.p.x,o.p.y),u*3.1,Color(CombatFX.ICE if parried else GOLD,shade*.68))
- for e:Dictionary in game.foes: monster(e)
+ for e:Dictionary in game.foes:
+  if game.tile and (absf(e.x-game.cam.x)>15. or (e.hp<=0 and e.fade<=Game.RESPAWN_DELAY)): continue
+  monster(e)
  draw_hero()
  world_actors=false
  draw_impacts(true)
@@ -742,6 +757,7 @@ func _draw()->void:
  if game.panel.is_empty():
   last_voice=-1
   hud()
+  if game.realm.arrival>3.1: box(FULL,Color(Color.BLACK,smoothstep(3.1,3.4,game.realm.arrival)))
 
 func draw_bag_content()->void:
  if game.panel!="inventory": return
@@ -919,6 +935,48 @@ func wash(r:Rect2,start:Color,finish:Color,vertical:bool=true)->void:
  var b:=r.end
  canvas.draw_polygon(PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)]),PackedColorArray([start,start if vertical else finish,finish,finish if vertical else start]))
 
+func world_light(origin:Vector2)->void:
+ var ink:ShaderMaterial=material as ShaderMaterial
+ var light:=Vector3.ZERO
+ var tint:Color=CombatFX.SUN
+ for o:Dictionary in game.fx:
+  if o.age>.26 or o.kind not in [Game.Feedback.PARRY,Game.Feedback.HIT,Game.Feedback.SHATTER]: continue
+  var parry:bool=o.kind==Game.Feedback.PARRY
+  var power:float=(1.-o.age/.26)**2
+  if not parry and not o.get("critical",false): power*=.52
+  if power<=light.z: continue
+  var point:Vector2=pos(o.p.x,o.p.y)
+  light=Vector3(point.x,point.y,power)
+  tint=CombatFX.ICE if parry or o.get("timed",false) else CombatFX.SUN
+ for flight:Game.SoulFlight in game.soul_flights:
+  var delta:float=flight.age-Game.SoulFlight.ARRIVAL
+  var power:float=.33*smoothstep(-.4,0.,delta)*(1.-smoothstep(0.,.42,delta))
+  if power>light.z:
+   var chest:Vector2=pos(game.x,game.y+1.57)
+   light=Vector3(chest.x,chest.y,power)
+   tint=Color.WHITE
+ for tr:Game.ImpactField.Trace in game.impacts.traces:
+  if tr.age>=.46 or not tr.fractures: continue
+  var power:float=.91*tr.power*(1.-tr.age/.46)**2
+  if power>light.z:
+   var flash_at:=pos(tr.x,.29)
+   light=Vector3(flash_at.x,flash_at.y,power)
+   tint=impact_color(tr)
+ ink.set_shader_parameter("combat_light",light)
+ ink.set_shader_parameter("combat_tint",tint)
+ ink.set_shader_parameter("weather",climate())
+ ink.set_shader_parameter("weather_strength",weather_strength)
+ ink.set_shader_parameter("weather_time",clock)
+ ink.set_shader_parameter("airflow",atmosphere.flow)
+ ink.set_shader_parameter("wind_pressure",atmosphere.pressure)
+ ink.set_shader_parameter("twilight",dusk)
+ ink.set_shader_parameter("sheet_light",atmosphere.flash)
+ ink.set_shader_parameter("fire_x",pos(fire_x,0).x)
+ ink.set_shader_parameter("floor_scroll",800.0-center.x)
+ ink.set_shader_parameter("wall_x",origin.x)
+ ink.set_shader_parameter("wall_y",origin.y)
+ ink.set_shader_parameter("candle_pulse",(0.94+0.045*sin(clock*5.2)+0.025*sin(clock*8.6))*(1.0+0.65*dusk))
+
 func environment()->void:
  var floor_y:=pos(0,0).y
  var tone:=Color.WHITE.lerp(lighting(Vector2(800,450)),0.12+0.41*weather_strength)
@@ -956,46 +1014,7 @@ func environment()->void:
   var gust:=atmosphere.displacement(origin+flame_sprite.position*scale_px)
   flame_sprite.rotation+=clampf(gust.x*.008,-.53,.53)
   flame_sprite.scale.y*=1.-minf(.5,gust.length()*.006)
- var ink:ShaderMaterial=material as ShaderMaterial
- var light:=Vector3.ZERO
- var tint:Color=CombatFX.SUN
- for o:Dictionary in game.fx:
-  if o.age>.26 or o.kind not in [Game.Feedback.PARRY,Game.Feedback.HIT,Game.Feedback.SHATTER]: continue
-  var parry:bool=o.kind==Game.Feedback.PARRY
-  var power:float=(1.-o.age/.26)**2
-  if not parry and not o.get("critical",false): power*=.52
-  if power<=light.z: continue
-  var point:Vector2=pos(o.p.x,o.p.y)
-  light=Vector3(point.x,point.y,power)
-  tint=CombatFX.ICE if parry or o.get("timed",false) else CombatFX.SUN
- for flight:Game.SoulFlight in game.soul_flights:
-  var delta:float=flight.age-Game.SoulFlight.ARRIVAL
-  var power:float=.33*smoothstep(-.4,0.,delta)*(1.-smoothstep(0.,.42,delta))
-  if power>light.z:
-   var chest:Vector2=pos(game.x,game.y+1.57)
-   light=Vector3(chest.x,chest.y,power)
-   tint=Color.WHITE
- for tr:Game.ImpactField.Trace in game.impacts.traces:
-  if tr.age>=.46 or not tr.fractures: continue
-  var power:float=.91*tr.power*(1.-tr.age/.46)**2
-  if power>light.z:
-   var flash_at:=pos(tr.x,.29)
-   light=Vector3(flash_at.x,flash_at.y,power)
-   tint=impact_color(tr)
- ink.set_shader_parameter("combat_light",light)
- ink.set_shader_parameter("combat_tint",tint)
- ink.set_shader_parameter("weather",climate())
- ink.set_shader_parameter("weather_strength",weather_strength)
- ink.set_shader_parameter("weather_time",clock)
- ink.set_shader_parameter("airflow",atmosphere.flow)
- ink.set_shader_parameter("wind_pressure",atmosphere.pressure)
- ink.set_shader_parameter("twilight",dusk)
- ink.set_shader_parameter("sheet_light",atmosphere.flash)
- ink.set_shader_parameter("fire_x",pos(Game.CAMP_X,0).x)
- ink.set_shader_parameter("floor_scroll",800.0-center.x)
- ink.set_shader_parameter("wall_x",origin.x)
- ink.set_shader_parameter("wall_y",origin.y)
- ink.set_shader_parameter("candle_pulse",(0.94+0.045*sin(clock*5.2)+0.025*sin(clock*8.6))*(1.0+0.65*dusk))
+ world_light(origin)
  draw_texture_rect_region(CHAPEL,Rect2(0,horizon,1600,344),Rect2(0,728,1600,213),tone)
  draw_tracks()
  # The three wicks move with the rear wall, independently of the floor.
@@ -1424,6 +1443,9 @@ func breathing(id:int,time:float)->Vector2:
  return Vector2(1.25*sin(phase-0.85)+0.24*sin(phase*0.5),lift*float([2.35,1.85,2.1,2.05,2.6][id]))
 
 func stand(id:int,p:Vector2,face:int,tint:Color,breath:Vector2)->void:
+ if id==1:
+  eva_pose(p,SIZE[id]*u,face,tint)
+  return
  if id==0:
   cayn_pose(p,SIZE[0]*u,face,breath,tint)
   return
@@ -1522,8 +1544,8 @@ func character(id:int,frame:int,p:Vector2,face:int,tint:Color=Color.WHITE,lean:f
  actor_region(kit if kit else tex,Rect2(origin,region.size),Rect2(Vector2.ZERO,region.size) if kit else region,tint)
  draw_set_transform(Vector2.ZERO)
 
-func draw_campfire()->void:
- var hearth:Vector2=pos(Game.CAMP_X,0)
+func draw_campfire(at:float=Game.CAMP_X)->void:
+ var hearth:Vector2=pos(at,0)
  if hearth.x < -320. or hearth.x > 1920.: return
  var flicker:float=.52+.19*sin(clock*7.7)+.13*sin(clock*14.)+.07*sin(clock*23.)
  var core:Vector2=hearth-Vector2(0,u*.58)
@@ -1655,7 +1677,16 @@ func speaker_prompt()->void:
  var height:=2.65
  var label:String=tr("Osario")
  var action:String=tr("Tienda")
- if g.near_fire():
+ var place:=g.realm.nearest(g.x)
+ if place:
+  x=place.x
+  label=place.label
+  action=place.action
+  height=3.45 if place.kind=="fire" else 2.67
+ elif g.tile:
+  ui.age(&"speaker","")
+  return
+ elif g.near_fire():
   x=Game.CAMP_X
   height=1.5
   label=tr("Hoguera del refugio")
@@ -1798,10 +1829,10 @@ func draw_hero()->void:
  var accent:Color=ENAMEL[g.item(g.hero,0)] if g.item(g.hero,0)>0 else ACCENTS[g.hero]
  var root:=p
  var lean:=0.0
- if sit_weight>0.:
-  p.x=lerpf(p.x,pos(Game.CAMP_X-g.side*2.0,0).x,smoothstep(0.,1.,sit_weight))
+ if sit_weight>0. and absf(fire_x-g.x)<4.:
+  p=p.lerp(pos(fire_x-g.side*2.0,0),smoothstep(0.,1.,sit_weight))
   root=p
- shadow(Vector2(p.x,center.y),1.,g.y,SIZE[g.hero]/2.45)
+ shadow(Vector2(p.x,p.y+g.y*u),1.,g.y,SIZE[g.hero]/2.45)
  if a<1:
   var impact:=Duel.impact(g.strong)
   var lunge:=smoothstep(impact-0.09,impact+0.08,a)*(1-smoothstep(0.58,0.90,a))
@@ -2424,6 +2455,9 @@ func marker(p:Vector2,kind:String,k:float=1.0)->void:
 
 # The refuge is a single east-west path. Show actual distances along it.
 func minimap()->void:
+ if game.tile:
+  charts.compass(self)
+  return
  var g:=game
  var a:=g.atlas
  var limits:=a.bounds()
@@ -2520,6 +2554,9 @@ func map_face(point:Vector2,id:int,hover:float,offset:Vector2)->void:
  canvas.draw_set_transform(offset)
 
 func world_plan()->void:
+ if game.tile or game.realm.global_view:
+  charts.draw(self)
+  return
  var g:=game
  var a:=g.atlas
  var plan:=Game.Atlas.PLAN
@@ -2547,7 +2584,7 @@ func world_plan()->void:
   diamond(point,3,OBSIDIAN)
  middle("A T L A S    /    V I G I L I A",Vector2(800,52),14,UI_ACCENT)
  atlas_caption(tr(region.name).to_upper(),Vector2(800,105),42,IVORY)
- txt("× %.1f"%a.zoom,Vector2(80,84),16,SILVER)
+ txt("Tab   Mundo      × %.1f"%a.zoom,Vector2(80,84),16,SILVER)
  txt(tr(Game.CLIMATES[climate()]),Vector2(1260,52),16,UI_ACCENT,HORIZONTAL_ALIGNMENT_RIGHT,260)
  txt("M  /  Esc     Cerrar",Vector2(1260,84),16,SILVER,2,260)
  for area:Array in region.areas:
@@ -2822,7 +2859,7 @@ func draw_vitals(beat:float)->void:
  if hero_label!=hud_name: fit_hud_name(hero_label)
  draw_string_outline(serif,Vector2(44,19),hud_label,0,208,hud_name_size,3,Color("000000a8"))
  txt(hud_label,Vector2(44,19),hud_name_size,WHITE,0,208,true)
- for i:int in range(3):
+ for i:int in range(maxi(3,game.drinks)):
   var loc:=Vector2(266+i*18,11)
   var full:=i<game.drinks
   var pulse:=0.5+0.5*sin(t*2.7-i*0.65)
@@ -3160,6 +3197,8 @@ func popup()->void:
   rule(origin+Vector2(0,647),397,STROKE)
   var reveal:float=ui.reveal(&"detail",detail,.16)
   canvas.draw_multiline_string(serif,origin+Vector2(-165,682+7.*(1.-reveal)),detail,0,330,18,4,Color(SILVER,.35+.65*reveal))
+ if g.panel=="pause" and hud_device>=0:
+  key_hint(origin+Vector2(0,796),hud_binding(&"filter_next"),tr("Mapa"),17,true)
  var confirm:String=hud_binding(&"equipment_confirm")
  var back:String=hud_binding(&"equipment_cancel") if hud_device>=0 else "Esc"
  key_hint(origin+Vector2(-92,849),confirm,tr("Elegir"),17,true)
@@ -3176,7 +3215,11 @@ const NATURAL_WEATHER:=[0,2,0,2,1]
 
 func advance_weather(delta:float)->void:
  var target:int=game.focus if game.panel=="weather" else game.weather
- if target==0: target=NATURAL_WEATHER[game.day_phase()]
+ if target==0: target=game.realm.climate(game.day_phase(),game.x) if game.tile else NATURAL_WEATHER[game.day_phase()]
+ if game.tile>=Game.Realm.Atlas.FIRST_VAULT:
+  active_weather=0
+  weather_progress=0.
+  target=0
  if active_weather<0:
   active_weather=target if game.panel!="weather" else game.weather
   weather_progress=0. if active_weather==0 else 1.
@@ -3199,7 +3242,7 @@ func lighting(p:Vector2)->Color:
  var base:Color=WEATHER_LIGHT[0].lerp(WEATHER_LIGHT[climate()],weather_strength)
  var warm:=0.12+0.07*sin(clock*3+p.x*0.013)
  if world_actors:
-  var warmth:float=1.-smoothstep(0.,2.55*u,absf(p.x-pos(Game.CAMP_X,0).x))
+  var warmth:float=1.-smoothstep(0.,2.55*u,absf(p.x-pos(fire_x,0).x))
   return (base.lerp(Color.WHITE,0.15)*Color.WHITE.lerp(daylight,0.57)).lerp(Color(1.38,1.04,.78),warmth*(.62+.07*sin(clock*7.7)))
  warm+=0.44*maxf(0,1-absf(p.x-pos(Game.MERCHANT,0).x)/215)
  return base.lerp(Color(1.35,1.02,0.74),warm)
@@ -5132,7 +5175,7 @@ func store_catalog(id:int,mouse:Vector2)->void:
   ui_tile(tab,active,hot,&"store_tabs")
   tab_label(tr(Game.SLOTS[j]),tab,17,IVORY if active or hot else SILVER)
  equipment_header(id)
- heading(tr("Armería de Osario"),Vector2(68,147),28,WHITE,434)
+ heading(g.realm.merchant_title if g.tile else tr("Armería de Osario"),Vector2(68,147),28,WHITE,434)
  var count:int=g.equipment_ids.size()
  var first:int=g.focus-g.focus%Game.SHOP_ROWS
  var pages:int=ceili(float(count)/Game.SHOP_ROWS)

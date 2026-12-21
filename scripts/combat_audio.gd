@@ -177,9 +177,10 @@ func _process(dt:float)->void:
  var gain:float=(1.-dip*.85)*(1. if game.world_running() or game.seated else .53)
  var weather:int=stage.climate()
  var strength:float=stage.weather_strength
- var fire:float=1.-smoothstep(.85,5.1,absf(game.x-Game.CAMP_X))
+ var fire:float=1.-smoothstep(.85,5.1,absf(game.x-stage.fire_x))
  var wind:float=[0.,.031,.034,.108,.018,.026,.057,.014][weather]
- blend(&"refuge",gain*.074,dt)
+ var ambient:=.074 if not game.tile or Game.Realm.Atlas.inn(game.tile) else .042 if game.tile>=Game.Realm.Atlas.FIRST_VAULT else .012
+ blend(&"refuge",gain*ambient,dt)
  blend(&"fire",gain*.16*fire,dt)
  blend(&"rain",gain*.144*strength if weather==1 else 0.,dt)
  var gust:float=stage.atmosphere.gust(stage.clock)

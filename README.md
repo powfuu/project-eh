@@ -1,15 +1,16 @@
-# Vigilia · Refugio
+# Vigilia
 
 Abre project.godot con Godot 4.6 y ejecuta la escena Vigilia. Consulta la [guía visual de la interfaz](GUIA_UI.md) para diseñar nuevas pantallas.
 
 **MFU (Modelo Femenino Universal)** designa al modelo femenino del creador de personajes en todas sus razas, apariencias y variantes de equipo. Incluye la base femenina previa a la personalización. Eva y los demás personajes independientes quedan fuera. En código se identifica con `is_mfu()` y conserva el nombre elegido por el jugador.
 
+- Pulsa E en el punto de aparición del Refugio para salir al Valle de las campanas. Consulta la [guía del mundo](MUNDO.md) para trazar rutas, descubrir hogueras y encontrar los accesos a las mazmorras.
 - A y D para moverte, espacio para saltar y E para interactuar.
 - H cambia de personaje. P abre la pausa y el editor de personaje.
 - A la derecha está la tienda de Osario. I abre el inventario.
 - Q/E cambia entre Inventario, Pasivas, Bendiciones y Atributos. Z/X filtra la mochila. La E en una casilla indica que el objeto está equipado. Selecciona con las flechas y equipa con Intro o Espacio.
 - En la armería, A/D cambia de categoría. Las flechas seleccionan el objeto y E confirma.
-- M abre y cierra el atlas. La rueda cambia el zoom, arrastrar desplaza el plano y espacio centra al personaje. Clic izquierdo marca un destino y clic derecho lo elimina.
+- M abre y cierra el atlas. Tab cambia entre zona y mundo. En la vista global, R traza una ruta y E viaja a una hoguera encendida fuera de combate. La rueda cambia el zoom, arrastrar desplaza el plano y espacio centra al personaje. Clic izquierdo marca un destino y clic derecho lo elimina.
 - V cambia el clima.
 - En el patio de la izquierda, T cambia de rival, Y alterna sus tres variantes y E reinicia la práctica.
 - L fija el objetivo, Tab cambia de blanco y C desenfunda o guarda el arma del personaje creado.

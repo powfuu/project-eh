@@ -93,6 +93,8 @@ const CAMERA_WEST:=Atlas.WEST_EDGE+6.5
 const PEOPLE:=Atlas.REFUGE.people
 const MERCHANT:=Atlas.REFUGE.merchant
 var atlas:=Atlas.new()
+const Realm=preload("res://scripts/realm.gd")
+var realm:=Realm.new()
 var vitals:=preload("res://scripts/vital_motion.gd").new()
 var hero := 0
 const START_SOULS:=90000
@@ -800,7 +802,10 @@ func _ready() -> void:
  test_mode = "--verify" in OS.get_cmdline_user_args()
  if not test_mode: restore()
  select_starting_hero()
+ realm.build(0)
  spawn()
+ if realm.home!="0/0":
+  realm.travel(self,int(realm.home.get_slice("/",0)),int(realm.home.get_slice("/",1)),true)
  if test_mode:
   call_deferred("verify")
 
@@ -811,6 +816,7 @@ func save_progress() -> Error:
   cfg.set_value("vigilia",key,get(key))
  cfg.set_value("vigilia","souls",earned_souls())
  cfg.set_value("vigilia","ranks",ranks)
+ cfg.set_value("vigilia","realm",realm.state())
  return cfg.save(SAVE)
 
 func restore() -> bool:
@@ -820,6 +826,7 @@ func restore() -> bool:
  for key: String in ["hero","souls","weather","owned","outfit","female","profile"]:
   set(key,cfg.get_value("vigilia",key,get(key)))
  restore_ranks(cfg)
+ realm.read(cfg)
  return true
 
 var night_look:Array=[]
@@ -1038,7 +1045,7 @@ func spawn()->void:
  lock_released=false
  foes.clear()
  add_minion(1,0,PRACTICE_WEST)
- notify(tr("←  Entrenamiento      ·      E  Conversar      ·      Tienda  →"))
+ notify(tr("E   Salir al valle       ·       M   Mapa       ·       Tab   Mundo"))
 
 func remaining(key:String)->float:
  return timers.get(key,0.0)
@@ -1057,13 +1064,14 @@ func words(id:int)->Array:
  return Book.VOICES[str(id)]
 
 func person()->int:
+ if tile: return 0
  for i:int in range(PEOPLE.size()):
   if i==hero and i!=0: continue
   if absf(x-PEOPLE[i])<1.49: return 5 if resident(i)==0 else FORMS[resident(i)]
  return 0
 
 func hint()->String:
- if grounded and (absf(x-MERCHANT)<1.6 or person()): return ""
+ if not tile and grounded and (absf(x-MERCHANT)<1.6 or person()): return ""
  if remaining("notice")>0: return status
  return ""
 
@@ -1112,6 +1120,7 @@ const CAMP_REACH:float=2.24
 var seated:bool=false
 
 func near_fire()->bool:
+ if tile: return false
  var distance:float=absf(x-CAMP_X)
  if not grounded or distance>CAMP_REACH: return false
  for i:int in range(PEOPLE.size()):
@@ -1120,10 +1129,11 @@ func near_fire()->bool:
  return true
 
 func camp_menu()->void:
- menu("camp",tr("Hoguera del refugio"),"",[tr("Descansar"),tr("Subir de nivel"),tr("Esperar hasta…"),tr("Levantarse")])
+ menu("camp",realm.nearest(x).get("label","Hoguera") if tile else tr("Hoguera del refugio"),"",[tr("Descansar"),tr("Subir de nivel"),tr("Esperar hasta…"),tr("Levantarse")])
 
 func interact()->void:
  if not action_ready(): return
+ if realm.interact(self): return
  if near_fire():
   if remaining("attack")+remaining("dash")+remaining("heal")+remaining("flinch")+remaining("draw")+remaining("broken")>0: return
   seated=true
@@ -1160,7 +1170,7 @@ func pause_game()->void:
  if jump_pending and playing_beta():
   timers.buffer=0.0
  jump_pending=false
- menu("pause",tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas"),sound_action_label()])
+ menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas"),sound_action_label()])
 
 func close_pause_panel()->void:
  if panel=="bestiary":
@@ -1183,6 +1193,7 @@ var answer:=0
 func choose(n:int)->void:
  if n<0 or n>=options.size(): return
  match panel:
+  "visit": realm.visit(self,n)
   "weather":
    weather=n
    panel=""
@@ -1225,10 +1236,16 @@ func choose(n:int)->void:
   "camp":
    match n:
     0:
+     if tile:
+      realm.fallen.clear()
+      realm.populate(self)
+     else:
+      realm.home="0/0"
+      save_progress()
      life=max_life
      energy=effect(4)
      refill_stamina()
-     drinks=3
+     drinks=maxi(drinks,3)
      vitals.demo=-1.
      combat_sound.emit(&"heal",1.)
      line=tr("Vida, energía y frascos restaurados")
@@ -1315,7 +1332,7 @@ func _unhandled_input(event:InputEvent)->void:
    if not accept_combat_press(): return
    perform_action(action)
    return
- if panel.is_empty() and event.is_action_pressed(&"practice_kill"):
+ if not tile and panel.is_empty() and event.is_action_pressed(&"practice_kill"):
   defeat_rival()
   get_viewport().set_input_as_handled()
   return
@@ -1328,7 +1345,7 @@ func _unhandled_input(event:InputEvent)->void:
   else: return
   get_viewport().set_input_as_handled()
   return
- if panel.is_empty() and (event.is_action_pressed(&"practice_next") or event.is_action_pressed(&"practice_form")):
+ if not tile and panel.is_empty() and (event.is_action_pressed(&"practice_next") or event.is_action_pressed(&"practice_form")):
   next_rival(event.is_action_pressed(&"practice_form"))
   get_viewport().set_input_as_handled()
   return
@@ -1394,7 +1411,11 @@ func _unhandled_input(event:InputEvent)->void:
   if handled:
    get_viewport().set_input_as_handled()
    return
- if event is InputEventJoypadButton and panel in ["pause","day_phase","camp"]:
+ if panel=="pause" and event is InputEventJoypadButton and event.is_action_pressed(&"filter_next"):
+  realm.open_map(self,false)
+  get_viewport().set_input_as_handled()
+  return
+ if event is InputEventJoypadButton and panel in ["pause","day_phase","camp","visit"]:
   if event.is_action_pressed(&"ui_down"): focus=(focus+1)%options.size()
   elif event.is_action_pressed(&"ui_up"): focus=posmod(focus-1,options.size())
   elif event.is_action_pressed(&"ui_accept"): choose(focus)
@@ -1531,7 +1552,8 @@ func _input(event:InputEvent)->void:
  if panel=="map":
   if event is InputEventMouse:
    event=event.xformed_by(Transform2D(0.0,-atlas_offset()))
-  if atlas.handle(event,x): panel=""
+  if not realm.map_input(self,event) and atlas.handle(event,x): panel=""
+  get_viewport().set_input_as_handled()
   return
  if panel=="creator":
   if not typing:
@@ -1602,12 +1624,10 @@ func _input(event:InputEvent)->void:
  match key:
   KEY_F6: vitals.toggle_preview()
   KEY_M:
-   boxes.clear()
-   atlas.open(x)
-   panel="map"
+   realm.open_map(self,false)
   KEY_P,KEY_ESCAPE: pause_game()
   KEY_V:
-   menu("weather","El cielo del refugio","",CLIMATES.duplicate())
+   menu("weather",realm.data[0] if tile else "El cielo del refugio","",CLIMATES.duplicate())
    focus=weather
   KEY_C:
    if accept_combat_press(): toggle_axe()
@@ -1737,13 +1757,13 @@ func collect(all:bool=false)->void:
    fx.remove_at(i)
 
 func hurt(amount:int)->void:
- if absf(x-CAMP_X)<1.25: return
+ if life<=0 or (not tile and absf(x-CAMP_X)<1.25): return
  interrupt_rest()
  after_stand=&""
  guarding=false
  timers.parry_buffer=0.
  timers.precision=0.
- var damage:int=clampi(amount,0,life-1)
+ var damage:int=clampi(amount,0,life if tile else life-1)
  life-=damage
  vitals.impact()
  timers.sip=0
@@ -1802,6 +1822,7 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
   combat_sound.emit(&"ash",1.)
   e.echo=0.
   e.fade=ASH_SECONDS[e.kind]+RESPAWN_DELAY
+  if tile: realm.defeated(self,e)
   timers.slow=.14
   var source:=Vector2(e.x,e.lift+height*.56)
   soul_flights.append(SoulFlight.new(source,1. if x>=e.x else -1.,SOUL_REWARDS[e.kind]))
@@ -1945,7 +1966,13 @@ func resolve_cut(e:Dictionary,dist:float)->void:
 
 func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=INF)->void:
  if e.hp<=0:
-  e.fade-=dt
+  if e.has("tag") and e.fade<=RESPAWN_DELAY:
+   if not e.farm: return
+   e.fade-=dt
+   if e.fade> -24. or absf(e.base-x)<5.: return
+  else:
+   e.fade-=dt
+   if e.has("tag") and e.fade<=RESPAWN_DELAY: return
   if e.fade<=0:
    e.hp=e.max
    e.lag=float(e.max)
@@ -2244,6 +2271,7 @@ func _physics_process(dt:float)->void:
   var shift:float=Input.get_axis(&"preview_down",&"preview_up")
   if magnify!=0. or shift!=0.: move_preview(exp(magnify*dt*1.35),380.,shift*dt*760.)
  if not world_running(): return
+ if realm.advance(self,dt): return
  running=panel.is_empty() and Input.is_action_pressed(TOGGLE_GAIT)
  if remaining("freeze")>0:
   timers.freeze=maxf(0.,timers.freeze-dt)
@@ -2366,6 +2394,7 @@ func _physics_process(dt:float)->void:
  var close:=false
  for e:Dictionary in foes:
 
+  if tile and e.hp>0 and absf(e.x-x)>18.: continue
   update_enemy(e,dt,queued_age,previous_x)
   if not world_running(): return
   if e.hp>0:
@@ -2389,9 +2418,9 @@ func _physics_process(dt:float)->void:
  lock_offset=framing if focus_enemy.is_empty() else lerpf(lock_offset,framing,1.-exp(-12.*dt))
  var aim:float=x+lock_offset
  var patio:float=smoothstep(8.15,11.8,-x)
- cam.x=lerpf(cam.x,clampf(aim,CAMERA_WEST-3.85*patio,13.0),1-exp(-6.2*dt))
+ cam.x=lerpf(cam.x,aim if tile else clampf(aim,CAMERA_WEST-3.85*patio,13.0),1-exp(-6.2*dt))
  var rise:float=maxf(0.0,y-0.18)*0.37
- cam.y=lerpf(cam.y,camera_height()+rise,1-exp(-4.4*dt))
+ cam.y=lerpf(cam.y,camera_height()+realm.elevation(x)+rise,1-exp(-4.4*dt))
  unit=REFUGE_UNIT
 
 func verify_action_windows()->void:

@@ -74,7 +74,10 @@ static func debris(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
   var top:=at+v*.24-h*.84
   var color:=Color("433c49").lerp(ink,.38*exp(-age*3.))
   c.draw_colored_polygon(PackedVector2Array([left,rim,right,top]),Color("211d2b",fade))
-  c.draw_colored_polygon(PackedVector2Array([left,rim,right,at]),Color(color,fade))
+  # Two explicit facets keep the concave highlight stable at subpixel sizes.
+  if r>.55:
+   c.draw_colored_polygon(PackedVector2Array([left,rim,at]),Color(color,fade))
+   c.draw_colored_polygon(PackedVector2Array([rim,right,at]),Color(color,fade))
   c.draw_line(left,rim,Color(ink.lerp(LIGHT,.36),fade*(.37+.62*exp(-age*2.))),maxf(.6,r*.19),true)
 
 # Las esquirlas describen arcos cortos hacia las juntas que se están cerrando.
