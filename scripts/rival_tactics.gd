@@ -172,7 +172,20 @@ const BAIT_TIME:=.44
 const CHARGED:=[Move.CRUSH,Move.QUAKE]
 # Memoria por rival. Sólo se observan posiciones y acciones ya visibles.
 # La distancia al jugador se filtra en el tiempo de simulación.
+enum Outcome { HIT, PARRY, ROLL, JUMP, RETREAT, MISS }
+
 class Read:
+ # Cada intercambio pesa un 40 % menos que el siguiente. Una sola
+ # defensa no basta para anticiparla y los aciertos deshacen la lectura.
+ var parries:float=0.
+ var rolls:float=0.
+ var jumps:float=0.
+ var retreats:float=0.
+ var last_denied:int=-1
+ var target_x:float=0.
+ var jumped:bool=false
+ var delayed:bool=false
+
  var shot_side:=0.
  var away:=0.
  var aim:=0.
@@ -184,6 +197,38 @@ class Read:
  var duration:=0.
  var turn_cd:=0.
  var crossed:=false
+
+ func learn(result:Outcome,move:int)->void:
+  parries=parries*.6+(.4 if result==Outcome.PARRY else 0.)
+  rolls=rolls*.6+(.4 if result==Outcome.ROLL else 0.)
+  jumps=jumps*.6+(.4 if result==Outcome.JUMP else 0.)
+  retreats=retreats*.6+(.4 if result==Outcome.RETREAT else 0.)
+  last_denied=-1 if result==Outcome.HIT else move
+
+ func adaptation(move:int)->float:
+  var score:float=0.
+  var timing:float=maxf(0.,parries+rolls-.4)
+  if move==Move.FEINT: score+=timing*19.
+  elif move in CHARGED: score+=timing*9.
+  elif move==Move.REAP: score+=maxf(0.,rolls-.4)*12.
+  if jumps>.4:
+   if move==Move.RISE: score+=(jumps-.4)*22.
+   elif SHAPE[move].y>=1.6: score+=(jumps-.4)*12.
+   elif SHAPE[move].y<1.: score-=(jumps-.4)*16.
+  if retreats>.4:
+   if move in [Move.THRUST,Move.POUNCE,Move.DIVE,Move.RUSH,Move.BOLT,Move.WAVE]:
+    score+=(retreats-.4)*15.
+   elif SHAPE[move].w<.6: score-=(retreats-.4)*8.
+  return clampf(score,-5.,5.)-(1.5 if move==last_denied else 0.)
+
+ func lead()->float:
+  # Solo extrapolar una retirada que sigue en curso al iniciar el gesto.
+  return clampf((retreats-.4)*2.5,0.,1.)*clampf(away,0.,1.)*.62
+
+ func missed(player:float,heading:float,move:int)->void:
+  if jumped: learn(Outcome.JUMP,move)
+  elif not crossed and (player-target_x)*heading>.24: learn(Outcome.RETREAT,move)
+  else: learn(Outcome.MISS,move)
 
  func reset_contact(dt:float,stunned:bool)->void:
   rear=0.
@@ -220,7 +265,7 @@ class Read:
   var press:bool=id in CHAINS and not missed and e.step%2==1
   follow=.72 if press else (.34 if away>.24 else -.28)
   if STYLE[id]==Style.CAST: follow=.46 if e.volley>=2 else -.65
-  if missed: follow=-.86
+  if missed: follow=.8 if retreats>.4 else -.86
   if crossed or rear>0.: follow=.64
   duration=.24+.075*TEMPO[id].y
   if missed: duration+=.12
@@ -359,6 +404,7 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
    if STYLE[id]==Style.CAST and e.volley>=2: continue
   var age:int=e.step-e.history.get(move,0)
   var score:float=minf(age,12)*.7+affinity(id,move,distance)+read.response(move,distance)
+  score+=read.adaptation(move)
   if move==preferred: score+=1.35
   if e.step>0 and move==e.move: score-=5.
   if airborne:
@@ -420,9 +466,15 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  # siempre el aviso, el alcance y las ventanas activas del golpe.
  if read.rear>0. and move in [Move.REAP,Move.SWEEP,Move.LOW,Move.CUT]:
   e.wind=maxf(.37,e.wind*(.91-.045*read.crosses))
- e.mark=target
+ # Alternar el compás sin acortar el aviso ni cambiar un ataque en curso.
+ read.target_x=target
+ read.jumped=false
+ read.delayed=not read.delayed and read.parries+read.rolls>.4 and not e.retort and move!=Move.FEINT and not charged(move)
+ if read.delayed: e.wind+=.18
+ var lead:float=minf(read.lead(),maxf(0.,reach(move,id)-absf(target-e.x)))
+ e.mark=target+signf(target-e.x)*lead if marked(move) else target
  e.origin=e.x
- e.lunge=clampf(absf(target-e.x)-gap,0.,SHAPE[move].w)
+ e.lunge=clampf(absf(target-e.x)+lead-gap,0.,SHAPE[move].w)
  # Absorber la carrera en el primer apoyo sin añadir alcance.
  e.plant=minf(e.lunge*.36,maxf(0.,e.velocity*e.side)*e.wind*.11) if move!=Move.FEINT else 0.
  e.clock=.001
