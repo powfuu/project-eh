@@ -131,7 +131,7 @@ func _init(id:int,cel:int,tex:Texture2D,src:Rect2,pivot:Vector2,ref_height:float
     indices.append_array(PackedInt32Array([k-COLS-2,k-COLS-1,k,k-COLS-2,k,k-1]))
  posed.resize(points.size())
  residual.resize(points.size())
- register_pose(sheet,index,cel,src)
+ register_pose(sheet,index,cel,src,id)
  bind_contour(mask,src)
  if cel==Cel.REST and limb.has_area():
   stride=Stride.new(id,src,pivot,height,tex,COLS,ROWS,limb,mask)
@@ -600,7 +600,7 @@ const FORM_WEAPONS:={
  39:Vector4(84,123,38,10),40:Vector4(156,109,40,9),41:Vector4(401,149,38,10),
  45:Vector4(88,412,8,8),46:Vector4(130,325,12,8),47:Vector4(416,345,12,8)}
 
-func register_pose(sheet:int,index:int,cel:int,src:Rect2)->void:
+func register_pose(sheet:int,index:int,cel:int,src:Rect2,id:int)->void:
  var row:int=sheet if sheet>=0 else 4
  var point:Vector2=FORMS[index] if index>=0 else FACES[row][cel]
  var contact:Vector4=FORM_SUPPORT[index] if index>=0 else SUPPORT[row][cel]
@@ -609,6 +609,14 @@ func register_pose(sheet:int,index:int,cel:int,src:Rect2)->void:
  var hand:Vector2=origin+Vector2(contact.z,contact.w)*3./height
  upper=Vector4(face.x,face.y,hand.x,hand.y)
  feet=Vector2.ONE*origin.x+Vector2(contact.x,contact.y)*3./height
+ if id>=Stride.Crypt.FIRST:
+  var n:int=id-Stride.Crypt.FIRST
+  var row_data:Array=Stride.Crypt.STANCE[n]
+  var arm:Array=Stride.Crypt.ARMS[n]
+  face=offset+Vector2(row_data[6],19.)*src.size*.01/height
+  hand=offset+Vector2(arm[2],arm[3])*src.size*.01/height
+  upper=Vector4(face.x,face.y,hand.x,hand.y)
+  feet=Vector2(row_data[3],row_data[4])*src.size.x*.01/height+Vector2.ONE*offset.x
  # Resolver las dos piernas sobre los tobillos del dibujo. Durante una
  # estocada, el talón puede quedar muy por delante de la cadera.
  for s:int in [-1,1]:
@@ -620,7 +628,7 @@ func register_pose(sheet:int,index:int,cel:int,src:Rect2)->void:
   anchors.append(ankle)
  # Calcular una sola vez cuánto acompaña cada vértice a los cuatro apoyos.
  var prop:Vector4=FORM_WEAPONS.get(index,Vector4.ZERO)
- if index<0 and WEAPONS.has(row): prop=WEAPONS[row][cel]
+ if id<Stride.Crypt.FIRST and index<0 and WEAPONS.has(row): prop=WEAPONS[row][cel]
  var base:Vector2=hand
  var width:float=prop.w*3./height
  if width>0.:

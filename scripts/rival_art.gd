@@ -10,12 +10,22 @@ const INK:Array[Color]=[
  Color("fff3db"),Color("e9decd"),Color("d4e4dc"),Color("ebe6ff"),Color("c4dcff"),Color("ffc7bd"),
  Color("dbcdf9"),Color("efecff"),Color("c4ddcb"),Color("fdd3be"),Color("ffe5bf"),Color("ddd0c8"),
  Color("c0edff"),Color("cfebff"),Color("e4e6d3"),Color("ffded4"),Color("c6d3ef"),Color("b4e8e4"),
- Color("f5c2d4"),Color("e4ddfa"),Color("f8e5bb"),Color("ffe1ad"),Color("ffd4ad"),Color("ffe8ca")]
+ Color("f5c2d4"),Color("e4ddfa"),Color("f8e5bb"),Color("ffe1ad"),Color("ffd4ad"),Color("ffe8ca"),
+ Color("fff1dc"), Color("f8e1ff"), Color("e0efd4"), Color("ffe4ec"), Color("e0ebff"), Color("eedaff"),
+ Color("e0f9f8"), Color("f5dcff"), Color("fde7e2"), Color("fff3ce"), Color("ffdbdb"), Color("e9e4ff"),
+ Color("ffd5b5"), Color("d0f6ff"), Color("dcf0ff"), Color("dcfff8"), Color("f3deff"), Color("e2f4ca"),
+ Color("ffdfca"), Color("fff1be"), Color("d6f3b2"), Color("ffe0d4"), Color("f4eafa"), Color("fff0cd"),
+ Color("ffe2d7"), Color("cfeaff"), Color("edd3ff"), Color("fff2ca"), Color("ffd3c4"), Color("d3ffff")]
 const MARK:Array[Color]=[
  Color("e6c997"),Color("ce9676"),Color("b6ce91"),Color("df776d"),Color("b2caff"),Color("dd5359"),
  Color("9bdef0"),Color("d1b8ed"),Color("9db795"),Color("ed8962"),Color("e5ad68"),Color("be6459"),
  Color("a4ddfa"),Color("bef5fd"),Color("b7d5c9"),Color("ec7c74"),Color("beb5e4"),Color("5fdacb"),
- Color("ef9fb0"),Color("f8dfbb"),Color("ddb765"),Color("f1c474"),Color("ff853e"),Color("ef515e")]
+ Color("ef9fb0"),Color("f8dfbb"),Color("ddb765"),Color("f1c474"),Color("ff853e"),Color("ef515e"),
+ Color("e6ba71"), Color("c989bc"), Color("a8d69c"), Color("ff7658"), Color("9dc5e6"), Color("e65bcc"),
+ Color("8dcab8"), Color("eeb159"), Color("f48d69"), Color("e8ad51"), Color("f04d65"), Color("d3c8ff"),
+ Color("ff7127"), Color("5edad0"), Color("53caff"), Color("85ffdf"), Color("ffcc40"), Color("c0da62"),
+ Color("e5754b"), Color("ffde60"), Color("a8df69"), Color("ff6253"), Color("ebdbb5"), Color("e8a952"),
+ Color("ff733d"), Color("8be5ff"), Color("c87bff"), Color("ffc647"), Color("ff4056"), Color("54ebda")]
 const EYE:=[Vector2(168,46),Vector2(228,90),Vector2(307,57)]
 const CHARCOAL:=Color("221926")
 const IVORY:=Color("e7d4ae")

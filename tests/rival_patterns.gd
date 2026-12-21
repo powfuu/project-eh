@@ -66,6 +66,10 @@ func _init()->void:
     assert(is_equal_approx(Tactics.reach(move,id),range_x+Tactics.SHAPE[move].w))
     assert(not Tactics.in_arc(foe,foe.x-foe.side*.25,0.))
     assert(not Tactics.in_arc(foe,foe.x+foe.side*range_x*.9,Tactics.SHAPE[move].y+.01))
+   if Tactics.projectile(move):
+    assert(not Tactics.in_arc(foe,foe.x+foe.side*range_x,0.))
+    assert(is_equal_approx(Tactics.shot_x(foe,1.),foe.origin+foe.side*range_x))
+    continue
    var origin:float=foe.mark if Tactics.marked(move) else foe.x
    assert(Tactics.in_arc(foe,origin+foe.side*(range_x-.01),0.))
    assert(not Tactics.in_arc(foe,origin+foe.side*(range_x+.01),0.))

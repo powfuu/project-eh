@@ -61,7 +61,7 @@ func run()->void:
     assert(slot.has_point(thumb*thumbnail[i]))
     assert(thumbnail[i].distance_to(pose.layer.posed[i])*thumb.y.y<1.)
    last=thumbnail
- print("PASS Pulverización, escala y continuidad de las 24 criaturas del bestiario")
+ print("PASS Pulverización, escala y continuidad de las 54 criaturas del bestiario")
  game.queue_free()
  await process_frame
  quit()

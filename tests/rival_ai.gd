@@ -141,7 +141,7 @@ func pressure()->void:
  game.x=-7.99
  for tick:int in range(120): game.update_enemy(foe,dt)
  assert(foe.step==0 and foe.x==foe.base)
- print("PASS Prioridades de los 24 rivales y límite del patio")
+ print("PASS Prioridades de los 54 rivales y límite del patio")
 
 func repertoire(id:int,facing:int)->void:
  var kit:Array=[Tactics.PRIMARY[id],Tactics.SECONDARY[id]]+Tactics.EXTRA[id]

@@ -11,6 +11,9 @@ const Scythe=preload("res://scripts/rival_scythe.gd")
 var scythe:Scythe
 const Oracle=preload("res://scripts/rival_oracle.gd")
 var oracle:Oracle
+const Crypt=preload("res://scripts/crypt_atlas.gd")
+var striking_arm:Part
+var gauntlet:Part
 const SHARED:={12:3,18:3,21:15}
 const STANCE:={
  0:[2,.395,.035,14,63], 1:[1,.397,.05,25,67], 2:[1,.41,.031,21,65],
@@ -187,8 +190,9 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
  rival=id
  roll=ROLL.get(id,Vector3.ZERO)
  if TRAINS.has(kind): train=part(TRAINS[kind])
- var stance:Array=STANCE[kind]
- var row:Array=LEGS[kind]
+ var n:int=id-Crypt.FIRST
+ var stance:Array=Crypt.STANCE[n] if n>=0 else STANCE[kind]
+ var row:Array=Crypt.LEGS[n] if n>=0 else LEGS[kind]
  var cut:=PackedVector2Array()
  for i:int in range(8,row.size(),2): cut.append(Vector2(row[i],row[i+1]))
  var hip:=Vector2(row[0],row[1])
@@ -204,7 +208,7 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
  cell=limb
  var length:float=((hip-knee)*limb.size).length()+((knee-ankle)*limb.size).length()+(sole.y-ankle.y)*limb.size.y
  var slack:float=.071 if kind in [0,1,3,4,14] else .057
- slack=RESERVE.get(id,slack)
+ slack=.098 if n>=0 else RESERVE.get(id,slack)
  size=limb.size*((h+slack)*100./length)
  origin=-sole*size*.01
  # Ajustar el solape al ancho de cada rodilla y tobillo.
@@ -285,10 +289,10 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
  elif id==17: held.append(part(HELD[id][0]))
  var torso_start:int=indices.size()
  var hem:=PackedVector2Array([Vector2.ZERO])
- var edge:Array=Weapons.HEMS[id] if Weapons.HEMS.has(id) else HEMS[kind]
+ var edge:Array=Crypt.HEMS[n] if n>=0 else Weapons.HEMS[id] if Weapons.HEMS.has(id) else HEMS[kind]
  for i:int in range(0,edge.size(),2): hem.append(Vector2(edge[i],edge[i+1]))
  hem.append(Vector2(100,0))
- cut_body(hem,Rect2(0,12,100,88) if train!=null or axe!=null or id==20 or kind==3 else Rect2(0,31,100,69))
+ cut_body(hem,Rect2(0,0,100,100) if n>=0 else Rect2(0,12,100,88) if train!=null or axe!=null or id==20 or kind==3 else Rect2(0,31,100,69))
  if foreground>=0:
   indices=indices.slice(0,foreground)+indices.slice(torso_start)+indices.slice(foreground,torso_start)
  if scythe!=null: scythe.build(self)
@@ -321,6 +325,21 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
   segment(cut,joint_cap(hinge,1.,.049))
   claw_start=points.size()
   segment(cut,joint_cap(hinge,-1.,.041))
+  posed.resize(points.size())
+ if n>=0:
+  var arm:Array=Crypt.ARMS[n]
+  var outline:=PackedVector2Array()
+  for i:int in range(4,arm.size(),2): outline.append(Vector2(arm[i],arm[i+1]))
+  striking_arm=Part.new()
+  striking_arm.pivot=local(Vector2(arm[0],arm[1]))
+  striking_arm.start=points.size()
+  segment(outline,PackedVector2Array([Vector2.ZERO,Vector2(arm[2]+3,0),Vector2(arm[2]+3,100),Vector2(0,100)]))
+  striking_arm.end=points.size()
+  gauntlet=Part.new()
+  gauntlet.pivot=local(Vector2(arm[2],arm[3]))
+  gauntlet.start=points.size()
+  segment(outline,PackedVector2Array([Vector2(arm[2]-3,0),Vector2(100,0),Vector2(100,100),Vector2(arm[2]-3,100)]))
+  gauntlet.end=points.size()
   posed.resize(points.size())
  ink.resize(points.size())
 
@@ -357,6 +376,19 @@ func foot_arc(phase:float,support:float,track:Vector3)->Vector3:
  return track
 
 func equipment(skin:PackedVector2Array,a:float,weight:float,run:float,cloth:float,gesture:float,stroke:Vector4,rake:Vector4)->void:
+ if striking_arm!=null:
+  var root:Vector2=anchor(skin,striking_arm.pivot)
+  var tilt:float=(anchor(skin,striking_arm.pivot+Vector2(.046,0.))-root).angle()
+  # Anticipación de codo, extensión, estocada y caída. La muñeca sigue
+  # al extremo del antebrazo, sin cambiar la longitud de ninguna pieza.
+  var drag:float=.105*weight*sin(a-.55)+.26*gesture
+  var torque:float=1.18 if rival in [28,33,36,38,42,44,47,48,50] else .93
+  var swing:float=stroke.dot(Vector4(-torque,.17,-.28,.58))
+  pin(striking_arm,root,tilt+drag+swing)
+  var joint:=striking_arm.pose*gauntlet.pivot
+  var wrist_turn:float=stroke.dot(Vector4(-.32,.19,.04,.22))
+  pin(gauntlet,joint,tilt+drag+swing+wrist_turn)
+  return
  if upper_arm!=null:
   var root:Vector2=anchor(skin,upper_arm.pivot)
   var tilt:float=(anchor(skin,upper_arm.pivot+Vector2(.065,0))-root).angle()

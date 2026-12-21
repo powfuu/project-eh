@@ -24,7 +24,17 @@ const BODY:Array[Vector4]=[
  Vector4(.04,1.07,.54,.65),Vector4(.028,.71,.29,.68),Vector4(.034,1.11,.63,.66),
  Vector4(.017,.84,1.,.71),Vector4(.038,1.02,1.,.67),Vector4(.026,.85,.82,.7),
  Vector4(.026,1.02,.92,.65),Vector4(.016,1.,1.,.71),Vector4(.02,.86,.93,.73),
- Vector4(.021,.76,1.,.71),Vector4(.041,.91,.72,.67),Vector4(.018,.88,1.,.69)]
+ Vector4(.021,.76,1.,.71),Vector4(.041,.91,.72,.67),Vector4(.018,.88,1.,.69),
+ Vector4(0.0266,0.8904,0.44,0.69), Vector4(0.0237,0.8248,0.5,0.69), Vector4(0.026,0.8776,0.56,0.69),
+ Vector4(0.0328,1.0328,0.62,0.64), Vector4(0.0242,0.836,0.68,0.69), Vector4(0.0252,0.8584,0.74,0.69),
+ Vector4(0.0269,0.8968,0.8,0.69), Vector4(0.0324,1.0232,0.86,0.64), Vector4(0.0264,0.8872,0.92,0.69),
+ Vector4(0.0245,0.8424,0.98,0.69), Vector4(0.0316,1.0056,0.44,0.69), Vector4(0.0238,0.828,0.5,0.69),
+ Vector4(0.0234,0.8184,0.56,0.69), Vector4(0.028,0.924,0.62,0.69), Vector4(0.0227,0.8024,0.68,0.69),
+ Vector4(0.0248,0.8504,0.74,0.69), Vector4(0.0318,1.0088,0.8,0.64), Vector4(0.0264,0.8872,0.86,0.69),
+ Vector4(0.0275,0.9112,0.92,0.69), Vector4(0.0334,1.0456,0.98,0.64), Vector4(0.0225,0.7976,0.44,0.69),
+ Vector4(0.0321,1.0168,0.5,0.69), Vector4(0.0302,0.9736,0.56,0.69), Vector4(0.0258,0.8728,0.62,0.69),
+ Vector4(0.028,0.9224,0.68,0.69), Vector4(0.0289,0.9432,0.74,0.69), Vector4(0.0241,0.8328,0.8,0.69),
+ Vector4(0.0253,0.8616,0.86,0.69), Vector4(0.0311,0.9944,0.92,0.69), Vector4(0.0283,0.9288,0.98,0.69)]
 # Elevación en milésimas de altura, asimetría del aliento, retraso del brazo
 # en poses y giro del hombro en milirradianes. Mismo orden que BODY.
 const RESPIRATION:Array[Vector4]=[
@@ -35,7 +45,17 @@ const RESPIRATION:Array[Vector4]=[
  Vector4(19,.47,4,91),Vector4(21,.31,7,59),Vector4(18,.44,4,75),
  Vector4(14,.26,6,48),Vector4(13,.28,6,24),Vector4(14,.23,7,32),
  Vector4(17,.39,5,92),Vector4(13,.23,7,71),Vector4(14,.30,6,51),
- Vector4(15,.24,7,53),Vector4(22,.46,5,78),Vector4(14,.21,7,63)]
+ Vector4(15,.24,7,53),Vector4(22,.46,5,78),Vector4(14,.21,7,63),
+ Vector4(12,0.19,4,35), Vector4(13,0.202,5,42), Vector4(14,0.214,6,49),
+ Vector4(15,0.226,7,56), Vector4(16,0.238,8,63), Vector4(17,0.25,4,70),
+ Vector4(18,0.262,5,77), Vector4(19,0.274,6,35), Vector4(20,0.286,7,42),
+ Vector4(12,0.298,8,49), Vector4(13,0.31,4,56), Vector4(14,0.322,5,63),
+ Vector4(15,0.334,6,70), Vector4(16,0.346,7,77), Vector4(17,0.358,8,35),
+ Vector4(18,0.37,4,42), Vector4(19,0.382,5,49), Vector4(20,0.394,6,56),
+ Vector4(12,0.19,7,63), Vector4(13,0.202,8,70), Vector4(14,0.214,4,77),
+ Vector4(15,0.226,5,35), Vector4(16,0.238,6,42), Vector4(17,0.25,7,49),
+ Vector4(18,0.262,8,56), Vector4(19,0.274,4,63), Vector4(20,0.286,5,70),
+ Vector4(12,0.298,6,77), Vector4(13,0.31,7,35), Vector4(14,0.322,8,42)]
 
 # Columna (radianes), flexión de cadera (fracción de altura), giro del brazo,
 # desplazamiento de la pelvis. Orden de Tactics.Move.

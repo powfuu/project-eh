@@ -11,15 +11,35 @@ const TEMPO:Array[Vector4]=[
  Vector4(2.28,.53,.2,.55), Vector4(1.19,1.08,.24,.91), Vector4(2.79,.66,.17,.69),
  Vector4(2.04,.58,.16,.49), Vector4(2.63,.69,.15,.62), Vector4(1.68,.84,.27,.68),
  Vector4(2.51,.63,.21,.51), Vector4(2.82,.57,.17,.53), Vector4(1.56,1.02,.2,.61),
- Vector4(2.19,.71,.18,.46), Vector4(1.79,1.14,.28,.74), Vector4(2.36,.77,.15,.44)]
+ Vector4(2.19,.71,.18,.46), Vector4(1.79,1.14,.28,.74), Vector4(2.36,.77,.15,.44),
+ Vector4(1.94,0.55,0.15,0.68), Vector4(1.53,0.73,0.22,0.82), Vector4(1.86,0.62,0.16,0.54),
+ Vector4(2.83,0.42,0.13,0.55), Vector4(1.6,0.86,0.23,0.85), Vector4(1.74,0.78,0.19,0.63),
+ Vector4(1.98,0.69,0.18,0.73), Vector4(2.77,0.49,0.15,0.51), Vector4(1.92,0.64,0.16,0.58),
+ Vector4(1.64,0.82,0.21,0.78), Vector4(2.66,0.48,0.14,0.49), Vector4(1.55,0.87,0.2,0.65),
+ Vector4(1.49,0.96,0.24,0.83), Vector4(2.15,0.67,0.22,0.69), Vector4(1.39,0.98,0.23,0.94),
+ Vector4(1.69,0.79,0.21,0.6), Vector4(2.68,0.54,0.16,0.56), Vector4(1.92,0.75,0.18,0.72),
+ Vector4(2.07,0.82,0.25,0.86), Vector4(2.91,0.44,0.14,0.51), Vector4(1.36,1.05,0.27,0.88),
+ Vector4(2.73,0.45,0.13,0.47), Vector4(2.46,0.59,0.19,0.54), Vector4(1.83,0.84,0.23,0.65),
+ Vector4(2.14,0.79,0.21,0.74), Vector4(2.27,0.68,0.19,0.53), Vector4(1.58,1.02,0.26,0.81),
+ Vector4(1.76,0.91,0.2,0.59), Vector4(2.59,0.52,0.15,0.48), Vector4(2.18,0.72,0.21,0.58)]
 const PRIMARY:=[Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.POUNCE,Move.DIVE,
  Move.SIGIL,Move.REAP,Move.SIGIL,Move.SLAM,Move.RUSH,Move.SWEEP,
  Move.POUNCE,Move.FROST,Move.RUSH,Move.THRUST,Move.DIVE,Move.REAP,
- Move.DIVE,Move.THRUST,Move.SIGIL,Move.SWEEP,Move.ERUPTION,Move.THRUST]
+ Move.DIVE,Move.THRUST,Move.SIGIL,Move.SWEEP,Move.ERUPTION,Move.THRUST,
+ Move.CUT, Move.SWEEP, Move.THRUST, Move.POUNCE, Move.SLAM, Move.SIGIL,
+ Move.REAP, Move.POUNCE, Move.BOLT, Move.SLAM, Move.THRUST, Move.SIGIL,
+ Move.SLAM, Move.RUSH, Move.SWEEP, Move.SIGIL, Move.POUNCE, Move.THRUST,
+ Move.RUSH, Move.DIVE, Move.SLAM, Move.CUT, Move.REAP, Move.SLAM,
+ Move.RUSH, Move.THRUST, Move.SLAM, Move.ERUPTION, Move.THRUST, Move.SWEEP]
 const SECONDARY:=[Move.LOW,Move.POUNCE,Move.CUT,Move.POUNCE,Move.LOW,Move.CUT,
  Move.SWEEP,Move.LOW,Move.FROST,Move.SWEEP,Move.SLAM,Move.RUSH,
  Move.FROST,Move.SLAM,Move.REAP,Move.CUT,Move.THRUST,Move.SLAM,
- Move.REAP,Move.DIVE,Move.THRUST,Move.SIGIL,Move.SWEEP,Move.RUSH]
+ Move.REAP,Move.DIVE,Move.THRUST,Move.SIGIL,Move.SWEEP,Move.RUSH,
+ Move.LOW, Move.POUNCE, Move.CUT, Move.LOW, Move.SWEEP, Move.SWEEP,
+ Move.SLAM, Move.RISE, Move.CUT, Move.LOW, Move.REAP, Move.REAP,
+ Move.SWEEP, Move.REAP, Move.SLAM, Move.FROST, Move.LOW, Move.REAP,
+ Move.SLAM, Move.THRUST, Move.SWEEP, Move.FEINT, Move.THRUST, Move.REAP,
+ Move.SWEEP, Move.FROST, Move.REAP, Move.SWEEP, Move.FEINT, Move.THRUST]
 # Las dos firmas de cada criatura se completan en el orden del bestiario.
 const EXTRA:Array[Array]=[
  [Move.THRUST,Move.POUNCE,Move.RISE],
@@ -45,7 +65,37 @@ const EXTRA:Array[Array]=[
  [Move.BOLT,Move.WAVE,Move.ERUPTION,Move.QUAKE,Move.FEINT,Move.DIVE,Move.REAP,Move.SWEEP],
  [Move.CRUSH,Move.FEINT,Move.BOLT,Move.QUAKE,Move.REAP,Move.THRUST,Move.RUSH,Move.RISE,Move.ERUPTION],
  [Move.QUAKE,Move.WAVE,Move.BOLT,Move.RUSH,Move.SLAM,Move.POUNCE,Move.CRUSH,Move.REAP,Move.DIVE],
- [Move.FEINT,Move.CRUSH,Move.RISE,Move.DIVE,Move.LOW,Move.REAP,Move.WAVE,Move.SIGIL,Move.CUT]]
+ [Move.FEINT,Move.CRUSH,Move.RISE,Move.DIVE,Move.LOW,Move.REAP,Move.WAVE,Move.SIGIL,Move.CUT],
+ [Move.THRUST,Move.RISE,Move.SLAM],
+ [Move.SLAM,Move.LOW,Move.RISE],
+ [Move.LOW,Move.FEINT,Move.SLAM],
+ [Move.CUT,Move.FEINT,Move.RISE,Move.SLAM],
+ [Move.CRUSH,Move.RUSH,Move.RISE,Move.LOW],
+ [Move.BOLT,Move.LOW,Move.RISE,Move.WAVE],
+ [Move.LOW,Move.RISE,Move.THRUST,Move.FEINT],
+ [Move.SWEEP,Move.FEINT,Move.RUSH,Move.QUAKE],
+ [Move.LOW,Move.WAVE,Move.THRUST,Move.SLAM],
+ [Move.CRUSH,Move.RISE,Move.SWEEP,Move.RUSH],
+ [Move.DIVE,Move.CUT,Move.RISE,Move.FEINT,Move.SLAM],
+ [Move.WAVE,Move.FROST,Move.BOLT,Move.RISE,Move.THRUST],
+ [Move.QUAKE,Move.CRUSH,Move.RUSH,Move.RISE,Move.ERUPTION],
+ [Move.SWEEP,Move.LOW,Move.SLAM,Move.RISE,Move.WAVE],
+ [Move.THRUST,Move.CRUSH,Move.QUAKE,Move.FROST,Move.RUSH],
+ [Move.WAVE,Move.BOLT,Move.RISE,Move.REAP,Move.SWEEP],
+ [Move.RISE,Move.THRUST,Move.FEINT,Move.DIVE,Move.SLAM,Move.BOLT],
+ [Move.SIGIL,Move.RUSH,Move.WAVE,Move.SLAM,Move.RISE,Move.FEINT],
+ [Move.CRUSH,Move.QUAKE,Move.SWEEP,Move.POUNCE,Move.RISE,Move.LOW],
+ [Move.RUSH,Move.RISE,Move.FEINT,Move.REAP,Move.SLAM,Move.BOLT],
+ [Move.CRUSH,Move.QUAKE,Move.RISE,Move.RUSH,Move.ERUPTION,Move.WAVE],
+ [Move.THRUST,Move.LOW,Move.RISE,Move.POUNCE,Move.REAP,Move.SLAM,Move.BOLT],
+ [Move.DIVE,Move.FEINT,Move.RISE,Move.SLAM,Move.SWEEP,Move.WAVE,Move.SIGIL],
+ [Move.CRUSH,Move.QUAKE,Move.RUSH,Move.FEINT,Move.RISE,Move.SIGIL,Move.BOLT],
+ [Move.THRUST,Move.SLAM,Move.QUAKE,Move.CRUSH,Move.RISE,Move.REAP,Move.FEINT],
+ [Move.RISE,Move.DIVE,Move.SWEEP,Move.FEINT,Move.SIGIL,Move.BOLT,Move.WAVE],
+ [Move.RUSH,Move.CRUSH,Move.QUAKE,Move.RISE,Move.ERUPTION,Move.SWEEP,Move.LOW],
+ [Move.SIGIL,Move.BOLT,Move.QUAKE,Move.REAP,Move.RISE,Move.THRUST,Move.WAVE,Move.CRUSH],
+ [Move.RISE,Move.RUSH,Move.CUT,Move.SWEEP,Move.DIVE,Move.CRUSH,Move.SLAM,Move.LOW],
+ [Move.CRUSH,Move.QUAKE,Move.DIVE,Move.RUSH,Move.FEINT,Move.RISE,Move.WAVE,Move.ERUPTION,Move.BOLT]]
 # Alcance horizontal, altura, salto del atacante y avance máximo.
 const SHAPE:Array[Vector4]=[
  Vector4(1.6,1.2,.04,.68),Vector4(1.88,.5,0,.51),Vector4(2.29,1.18,0,.84),
@@ -56,7 +106,12 @@ const SHAPE:Array[Vector4]=[
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
 const WOLF:=4
 const CLAW_EXTENSION:=.50
-const OPENING:=[2.19,2.35,2.94,2.45,3.32+CLAW_EXTENSION,3.44,3.05,2.35,3.9,3.18,3.15,2.5,3.04,2.8,3.38,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06]
+const OPENING:=[2.19,2.35,2.94,2.45,3.32+CLAW_EXTENSION,3.44,3.05,2.35,3.9,3.18,3.15,2.5,3.04,2.8,3.38,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06,
+ 2.23, 2.32, 2.93, 3.17, 2.51, 3.65,
+ 2.39, 3.21, 4.12, 2.53, 2.95, 3.94,
+ 2.72, 3.28, 2.09, 4.1, 3.34, 2.96,
+ 3.54, 3.34, 2.49, 2.22, 2.31, 2.58,
+ 2.99, 2.92, 2.77, 4.22, 2.89, 2.34]
 
 enum Style { DUEL, HUNT, CHARGE, HEAVY, CAST, HYBRID }
 const STYLE:=[
@@ -67,7 +122,17 @@ const STYLE:=[
  Style.HUNT,Style.HEAVY,Style.CHARGE,
  Style.DUEL,Style.HUNT,Style.HEAVY,
  Style.HUNT,Style.DUEL,Style.CAST,
- Style.HYBRID,Style.HYBRID,Style.DUEL]
+ Style.HYBRID,Style.HYBRID,Style.DUEL,
+ Style.DUEL, Style.HEAVY, Style.DUEL,
+ Style.HUNT, Style.HEAVY, Style.CAST,
+ Style.DUEL, Style.HUNT, Style.CAST,
+ Style.HEAVY, Style.DUEL, Style.CAST,
+ Style.HEAVY, Style.CHARGE, Style.HEAVY,
+ Style.CAST, Style.HUNT, Style.HYBRID,
+ Style.CHARGE, Style.HUNT, Style.HEAVY,
+ Style.DUEL, Style.HYBRID, Style.HYBRID,
+ Style.CHARGE, Style.HYBRID, Style.HEAVY,
+ Style.CAST, Style.DUEL, Style.HYBRID]
 # Distancia preferida, límite para iniciar un golpe sin carrera, factor de
 # marcha rápida y acciones físicas entre dos ataques a distancia.
 const PROFILE:Array[Vector4]=[
@@ -78,13 +143,25 @@ const PROFILE:Array[Vector4]=[
  Vector4(1.53,2.18,1.14,3), Vector4(1.98,2.72,1.08,2), Vector4(1.56,2.25,1.15,3),
  Vector4(1.85,2.56,1.12,0), Vector4(1.71,2.31,1.15,3), Vector4(1.91,2.42,1.10,3),
  Vector4(1.65,2.27,1.15,2), Vector4(1.95,2.54,1.12,2), Vector4(3.87,2.45,1.09,0),
- Vector4(2.11,2.54,1.10,1), Vector4(2.28,2.72,1.13,1), Vector4(1.94,2.51,1.08,2)]
+ Vector4(2.11,2.54,1.10,1), Vector4(2.28,2.72,1.13,1), Vector4(1.94,2.51,1.08,2),
+ Vector4(1.6252,2.38,1.12,3), Vector4(1.6824,2.44,1.1,3), Vector4(1.6188,2.38,1.12,3),
+ Vector4(1.6264,2.1,1.15,3), Vector4(1.688,2.44,1.1,3), Vector4(3.3992,2.44,1.1,0),
+ Vector4(1.6284,2.38,1.12,3), Vector4(1.6216,2.1,1.15,3), Vector4(3.4136,2.44,1.1,0),
+ Vector4(1.6912,2.44,1.1,3), Vector4(1.6828,2.38,1.12,3), Vector4(3.384,2.44,1.1,0),
+ Vector4(1.6792,2.44,1.1,3), Vector4(1.522,2.25,1.14,4), Vector4(1.6712,2.44,1.1,3),
+ Vector4(3.3952,2.44,1.1,0), Vector4(1.6144,2.1,1.15,3), Vector4(2.0336,2.48,1.13,1),
+ Vector4(1.5156,2.25,1.14,4), Vector4(1.6328,2.1,1.15,3), Vector4(1.6688,2.44,1.1,3),
+ Vector4(1.6884,2.38,1.12,3), Vector4(2.0768,2.48,1.13,1), Vector4(2.0264,2.48,1.13,1),
+ Vector4(1.5212,2.25,1.14,4), Vector4(2.0616,2.48,1.13,1), Vector4(1.6864,2.44,1.1,3),
+ Vector4(3.4008,2.44,1.1,0), Vector4(1.6772,2.38,1.12,3), Vector4(2.0544,2.48,1.13,1)]
 
 static func pursuit_speed(id:int)->float:
  return TEMPO[id].x*PROFILE[id].z
 
-const RETREAT:=[0,4,5,6,8,16,19,20]
-const CHAINS:=[4,15,19,23]
+const RETREAT:=[0,4,5,6,8,16,19,20,
+ 27, 29, 32, 34, 35, 39, 40, 43, 45, 46, 49, 51]
+const CHAINS:=[4,15,19,23,
+ 26, 27, 31, 34, 43, 45, 48, 52, 53]
 const FENCE_DURATION:=.56
 const FENCE_START:=.34
 const FENCE_END:=.15
@@ -238,6 +315,13 @@ static func signature(id:int,e:Dictionary,distance:float,healing:bool)->int:
   21: follow=distance>2.25 or healing or (wounded and follow)
   22: follow=distance<1.9 and (not wounded or follow)
   23: follow=distance>2.65 or e.missed or healing
+  24,26,30,34,41,46,49,52: follow=distance<1.73 or e.evaded
+  25: follow=distance>2.11 or healing
+  27,31,37,40,42,43,48: follow=distance<1.85 or e.missed
+  28,33,36,38,44,47,50: follow=distance<1.72 or (follow and wounded)
+  29,32,35,39,51: follow=distance<2.22 or e.volley>=2
+  45: follow=e.evaded or (wounded and follow)
+  53: follow=distance>2.1 or healing or e.missed
  return SECONDARY[id] if follow else PRIMARY[id]
 
 static func span(move:int,id:int)->float:
@@ -302,7 +386,7 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  read.settle=0.
  var timing:Vector4=TEMPO[id]
  var alternate:bool=move==SECONDARY[id]
- var enraged:bool=id>=18 and e.hp*2<=e.max
+ var enraged:bool=(id in [18,19,20,21,22,23] or id>=42) and e.hp*2<=e.max
  e.move=move
  e.step+=1
  e.history[move]=e.step

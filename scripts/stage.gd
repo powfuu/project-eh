@@ -25,6 +25,25 @@ const PORTRAITS:=[Rect2(10,12,348,868),Rect2(665,187,876,3120),Rect2(411,43,280,
 const FACE:=[Rect2(135,12,156,156),Rect2(846,156,534,534),Rect2(477,39,154,154),Rect2(799,42,174,174),Rect2(1139,13,187,187)]
 const CHAPEL:=preload("res://art/Refugio.png")
 var chapel:=preload("res://scripts/chapel_layers.gd").new()
+const Crypt=preload("res://scripts/crypt_atlas.gd")
+var crypt_sheets:Array[Texture2D]=[
+ preload("res://art/Cripta0.png"),preload("res://art/Cripta1.png"),preload("res://art/Cripta2.png"),
+ preload("res://art/Cripta3.png"),preload("res://art/Cripta4.png")]
+
+# La primera lámina codifica el fondo por debajo del 65 % de cobertura.
+# Remapear ese canal antes de calcular tanto la máscara como la sombra.
+func prepare_crypt()->void:
+ var image:=crypt_sheets[0].get_image()
+ if image.is_compressed(): image.decompress()
+ image.convert(Image.FORMAT_RGBA8)
+ var data:=image.get_data()
+ var curve:=PackedByteArray()
+ for i:int in range(256): curve.append(roundi(255.*smoothstep(165.,226.,i)))
+ for i:int in range(3,image.get_width()*image.get_height()*4,4): data[i]=curve[data[i]]
+ image.set_data(image.get_width(),image.get_height(),false,Image.FORMAT_RGBA8,data.slice(0,image.get_width()*image.get_height()*4))
+ image.generate_mipmaps()
+ crypt_sheets[0]=ImageTexture.create_from_image(image)
+
 const BESTIARY:Array[Texture2D]=[
  preload("res://art/Bestiario0.png"),preload("res://art/Bestiario1.png"),
  preload("res://art/Bestiario2.png"),preload("res://art/Bestiario3.png")]
@@ -55,12 +74,14 @@ static func extra_index(id:int)->int:
  return (int(id/3)*2+id%3-1)*3 if id%3 else -1
 
 func idle_sheet(id:int)->Texture2D:
+ if id>=Crypt.FIRST: return crypt_sheets[(id-Crypt.FIRST)/6]
  var extra:int=extra_index(id)
  if extra>=0: return BESTIARY[int(extra/12)]
  var row:int=ARMED_ROW[int(id/3)]
  return ARMED[row] if row>=0 else RIVALS
 
 func idle_cell(id:int)->Rect2:
+ if id>=Crypt.FIRST: return Crypt.CELLS[id-Crypt.FIRST]
  var extra:int=extra_index(id)
  if extra>=0: return FORMS_CELLS[extra]
  var row:int=ARMED_ROW[int(id/3)]
@@ -109,7 +130,7 @@ func _input(event:InputEvent)->void:
  if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
   ui.press(event.position,&"")
  elif event is InputEventKey or event is InputEventJoypadButton:
-  if game.panel=="inventory":
+  if game.panel in ["inventory","bestiary"]:
    for binding:StringName in [&"bag_prev",&"bag_next",&"filter_prev",&"filter_next"]:
     if event.is_action_pressed(binding):
      ui.press(Vector2.INF,binding)
@@ -208,6 +229,7 @@ func _ready()->void:
  Input.joy_connection_changed.connect(refresh_hud_keys)
  atmosphere.build()
  tracks.resize(16)
+ prepare_crypt()
  prepare_ash()
  var sheets:Array[Texture2D]=[]
  for id:int in range(Game.CREATURES.size()): sheets.append(idle_sheet(id))
@@ -792,7 +814,7 @@ func book_creature(id:int,base:Vector2,unit_px:float,selected:bool,ash_age:float
   var extent:Vector2=idle_cell(id).size*(mount.x.x/main.height)
   var bottom:Vector2=mount*main.offset+extent*Vector2(.5,1.)
   if ash_age<.82:
-   main.ash(canvas,mount.origin,mount.get_scale(),RANK_COLORS[Game.RANKS[kind]],ash_age,kind)
+   main.ash(canvas,mount.origin,mount.get_scale(),RANK_COLORS[Game.RANKS[Game.GRADE[kind]]],ash_age,Game.GRADE[kind])
   pulverize(id,bottom,1,ash_age,true,extent,true)
   return
  if id==12 or id==18 or id==21:
@@ -827,7 +849,9 @@ func draw_bestiary()->void:
  canvas.draw_set_transform(Vector2.ZERO)
  heading(game.title,Vector2(146,74),26,IVORY,666)
  txt("%02d / %02d"%[id+1,Game.CREATURES.size()],Vector2(820,72),18,Color("dbbf90"),2,128)
- for index:int in range(Game.CREATURES.size()):
+ var page_index:int=id/Game.BOOK_PAGE
+ var first:int=page_index*Game.BOOK_PAGE
+ for index:int in range(first,mini(first+Game.BOOK_PAGE,Game.CREATURES.size())):
   var slot:Rect2=Game.creature_slot(index)
   var selected:bool=index==id
   var center:Vector2=slot.get_center()
@@ -855,9 +879,16 @@ func draw_bestiary()->void:
   diamond(axis+Vector2(0,side*RING_RADIUS),5.,tint)
  if portrait_age<Game.ARRIVAL_SECONDS:
   book_creature(id,BOOK_BASE,BOOK_UNIT,true,book_ash_age())
- inscription(tr(entry[0]),Vector2(1044,598),490,29,RANK_COLORS[Game.RANKS[id/3]])
+ inscription(tr(entry[0]),Vector2(1044,598),490,29,RANK_COLORS[Game.RANKS[Game.GRADE[id/3]]])
+ var role:String=tr("Común de mazmorra") if id in Game.DUNGEON_COMMON else tr("Especialista") if id>=Crypt.FIRST else tr("Refugio")
+ middle(role+"    ·    "+tr("Rango")+" "+Game.RANKS[Game.GRADE[id/3]],Vector2(1289,662),17,SILVER,true)
  canvas.draw_multiline_string(serif,Vector2(1045,708),tr(entry[1]),HORIZONTAL_ALIGNMENT_CENTER,488,18,5,SILVER)
  rule(Vector2(512,798),886,STROKE)
+ var pages:int=ceili(float(Game.CREATURES.size())/Game.BOOK_PAGE)
+ middle("%d   /   %d"%[page_index+1,pages],Vector2(830,848),20,PEARL,true)
+ for direction:int in [-1,1]:
+  var arrow:=Game.book_arrow(direction)
+  tab_key(arrow,&"bag_prev" if direction<0 else &"bag_next",get_viewport().get_mouse_position())
  var back:Rect2=Game.BESTIARY_BACK
  ui_tile(back,false,back.has_point(get_viewport().get_mouse_position()))
  focus_mark(back.position+Vector2(20,28),-1)
@@ -1755,7 +1786,7 @@ func prepare_ash()->void:
  rng.seed=2719
  var images:Dictionary={}
  for id:int in range(Game.CREATURES.size()):
-  var kind:int=int(id/3)
+  var kind:int=Game.GRADE[id/3]
   var sheet:Texture2D=idle_sheet(id)
   if not images.has(sheet):
    var image:Image=sheet.get_image()
@@ -1788,20 +1819,22 @@ func ash_release(uv:Vector2,kind:int)->float:
   _: return .1+.62*absf(d.length()-.34)
 
 func pulverize(id:int,foot:Vector2,facing:int,age:float,forming:bool,portrait_size:Vector2=Vector2.ZERO,posed:bool=false)->void:
- var kind:int=int(id/3)
+ var family:int=id/3
+ var kind:int=Game.GRADE[family]
  var row:int=ARMED_ROW[kind]*ARMED_POSES
  var cell:Rect2=idle_cell(id)
  var extra:int=extra_index(id)
  var pivot:Vector2=Vector2(ARMED_FEET[row],cell.size.y) if row>=0 else DEMON_PIVOTS[0]
- if extra>=0: pivot=Vector2(FORM_PIVOTS[extra],cell.size.y)
- var factor:float=u*Game.ENEMY_HEIGHT[kind]/(cell.size.y if extra>=0 or row>=0 else 396.)
+ if id>=Crypt.FIRST: pivot=Vector2(Crypt.STANCE[id-Crypt.FIRST][5]*.01*cell.size.x,cell.size.y)
+ elif extra>=0: pivot=Vector2(FORM_PIVOTS[extra],cell.size.y)
+ var factor:float=u*Game.ENEMY_HEIGHT[family]/(cell.size.y if id>=Crypt.FIRST or extra>=0 or row>=0 else 396.)
  var extent:Vector2=cell.size*factor
  var origin:Vector2=-pivot*factor
  var unit_px:float=u
  if portrait_size!=Vector2.ZERO:
   extent=portrait_size
   origin=Vector2(-extent.x*.5,-extent.y)
-  unit_px=extent.y/Game.ENEMY_HEIGHT[kind]
+  unit_px=extent.y/Game.ENEMY_HEIGHT[family]
  var ink:Color=RANK_COLORS[Game.RANKS[kind]]
  if age<.82 and not posed:
   canvas.draw_set_transform(foot+origin*Vector2(facing,1),0.,extent*Vector2(facing,1))
@@ -1944,7 +1977,8 @@ var rigs:Dictionary[int,Array]={}
 func rival_parts(id:int,cel:int)->Array:
  # Las variantes tienen tres ilustraciones. Cada una conserva los mismos
  # huesos y la misma silueta también al agacharse y recuperar el equilibrio.
- if id%3!=0: cel=[Cel.REST,Cel.LOAD,Cel.STRIKE][form_pose(cel)]
+ if id>=Crypt.FIRST: cel=Cel.REST
+ elif id%3!=0: cel=[Cel.REST,Cel.LOAD,Cel.STRIKE][form_pose(cel)]
  var key:int=id*8+cel
  if rigs.has(key): return rigs[key]
  var texture:=idle_sheet(id)
@@ -1953,6 +1987,11 @@ func rival_parts(id:int,cel:int)->Array:
  return parts
 
 static func build_rival_parts(id:int,cel:int,texture:Texture2D,mask:BitMap)->Array[RivalRig]:
+ if id>=Crypt.FIRST:
+  var n:int=id-Crypt.FIRST
+  var cell:Rect2=Crypt.CELLS[n]
+  var foot:=Vector2(cell.size.x*Crypt.STANCE[n][5]*.01,cell.size.y)
+  return [RivalRig.new(id,Cel.REST,texture,cell,foot,cell.size.y,0,-1,mask,cell)]
  var base:int=extra_index(id)
  var sheet:int=ARMED_ROW[id/3]
  var src:Rect2
@@ -2016,7 +2055,7 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->Rival
  if main.wing!=null and e.flight>0.:
   var shoulder:Vector2=mount*main.wing.anchor(main.posed,main.wing.pivot)
   RivalArt.draft(canvas,shoulder,height*u,id,m,e.flight/Game.Gait.FLIGHT[id])
- if e.form==0 and (e.kind==4 or e.kind>=6):
+ if id in [12,18,21]:
   var chest:=Vector2(.0,-.68)
   var center:Vector2=mount*(main.head_pose*chest-chest)
   rival_regalia(e.kind,center,height,1.,m)
@@ -2095,7 +2134,7 @@ func monster(e:Dictionary)->void:
   var drift:Vector4=choreography.body
   var fading:Vector2=p+Vector2(e.side*drift.w,drift.y-e.lift)*u
   if opacity>0.: shadow(p,opacity,e.lift,height/2.45)
-  if e.form==0 and (e.kind==4 or e.kind>=6):
+  if id in [12,18,21]:
    rival_regalia(e.kind,fading,height,1.-smoothstep(.0,.47,ash_age))
   var age:float=choreography.detail.z
   var flow:RivalMotion.Flow=e.get("_flow")
@@ -2103,17 +2142,17 @@ func monster(e:Dictionary)->void:
   if forming and age<.82:
    choreography.solve(e,id,game.elapsed)
    choreography.turn_pose(e.side)
-   var ink:Color=RANK_COLORS[Game.RANKS[e.kind]]
+   var ink:Color=RANK_COLORS[Game.RANKS[Game.GRADE[e.kind]]]
    for part:RivalRig in rival_parts(id,Cel.REST):
     part.pose(choreography)
-    part.ash(self,fading+Vector2.UP*choreography.float_height*u,Vector2(e.side,1.)*height*u,ink,age,e.kind)
+    part.ash(self,fading+Vector2.UP*choreography.float_height*u,Vector2(e.side,1.)*height*u,ink,age,Game.GRADE[e.kind])
    posed=true
   elif posed:
    choreography.last_pose(flow,id,t)
-   var ink:Color=RANK_COLORS[Game.RANKS[e.kind]]
+   var ink:Color=RANK_COLORS[Game.RANKS[Game.GRADE[e.kind]]]
    for part:RivalRig in rival_parts(id,Cel.REST):
     part.pose(choreography)
-    part.ash(self,fading+Vector2.UP*(flow.altitude-e.lift)*u,Vector2(choreography.facing,1.)*height*u,ink,age,e.kind)
+    part.ash(self,fading+Vector2.UP*(flow.altitude-e.lift)*u,Vector2(choreography.facing,1.)*height*u,ink,age,Game.GRADE[e.kind])
   if forming and t>.9: choreography.arriving(e,id,game.elapsed)
   pulverize(id,fading,e.side,age,forming,Vector2.ZERO,posed)
   return
@@ -2133,6 +2172,7 @@ func rival_marker_anchor(e:Dictionary)->Vector2:
  var id:int=Game.creature_id(e)
  var cell:Rect2=idle_cell(id)
  var extra:int=extra_index(id)
+ if id>=Crypt.FIRST: return pos(e.x,e.lift)
  var row:int=ARMED_ROW[e.kind]*ARMED_POSES
  var pivot:float=DEMON_PIVOTS[0].x
  if extra>=0: pivot=FORM_PIVOTS[extra]
@@ -2143,7 +2183,7 @@ func rival_marker_anchor(e:Dictionary)->Vector2:
 
 func rival_status(e:Dictionary,anchor:Vector2)->void:
  var opacity:float=game.lock_blend
- var tint:Color=RANK_COLORS[Game.RANKS[e.kind]]
+ var tint:Color=RANK_COLORS[Game.RANKS[Game.GRADE[e.kind]]]
  var at:Vector2=anchor-Vector2(0,u*(Game.ENEMY_HEIGHT[e.kind]+.28))
  var pulse:float=.5+.5*sin(clock*4.2)
  at.y=maxf(12.,at.y-27.+4.*pulse)

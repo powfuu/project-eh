@@ -5,7 +5,11 @@ var duel:=Duel.new()
 const Book = preload("res://scripts/content.gd")
 const SAVE := "user://refugio.cfg"
 const NAMES := ["Errante","La Enmascarada","Eva","Sélene","Nara","Cayn"]
-const ENEMY := ["Ratero de la cripta","Homúnculo","Viuda del velo","Verdugo de hierro","Devorador de escarcha","Caballero del ocaso","Serafín caído","Rey de las cenizas"]
+const ENEMY := ["Ratero de la cripta","Homúnculo","Viuda del velo","Verdugo de hierro","Devorador de escarcha","Caballero del ocaso","Serafín caído","Rey de las cenizas",
+ "Soldado del umbral", "Salteador de nichos", "Fosero de la peste",
+ "Decapitador de leva", "Horno ambulante", "Novia de la resaca",
+ "Jabalí del diezmo", "Zorra de las ofrendas", "Bastión del rubí",
+ "Sol insepulto"]
 const CREATURES:=[
  [ENEMY[0],"Roía los sellos de las tumbas hasta que aprendió a abrirlas con su daga."],
  ["Roedor del osario","Lleva al cinto la cuchilla del sepulturero. Aún vuelve a afilarla contra su lápida."],
@@ -30,17 +34,63 @@ const CREATURES:=[
  ["Pontífice de la muda","Cada piel que abandona conserva la memoria de una fe extinguida."],
  [ENEMY[7],"Su reino cabe en un puñado de polvo. Aun así exige que los vivos doblen la rodilla."],
  ["Draco de la caldera","La piedra se agrieta al ritmo de su pulso. Bajo las escamas duerme un volcán."],
- ["Soberano sin sepulcro","La corona flota sobre huesos sin nombre. Solo el filo carmesí recuerda al rey."]]
+ ["Soberano sin sepulcro","La corona flota sobre huesos sin nombre. Solo el filo carmesí recuerda al rey."],
+ [ENEMY[8],"Su insignia ya no tiene escudo. Da la misma voz de alto en cada puerta que encuentra."],
+ ["Porteador febril","Después de perder la campana siguió cargando el badajo. Al golpear el suelo aún lo oye sonar."],
+ ["Lancero de ronda","La orden de relevo nunca llegó. Cuenta sus pasos con la punta de la lanza."],
+ [ENEMY[9],"Afila su cuchillo con los dientes de sus víctimas. Se agacha antes de saltar."],
+ ["Carcelero del hierro","Fundió las llaves para reforzar su maza. Detrás de su máscara aún se oyen los presos."],
+ ["Acólito del rescoldo","Enciende una brasa por cada tumba sin nombre. Si te detienes, encenderá la tuya."],
+ [ENEMY[10],"Cava hasta encontrar piedra. Las vendas le impiden ver qué tiene delante del pico."],
+ ["Necrófago errante","Aprendió a caminar erguido imitando al último viajero que devoró."],
+ ["Ballestero de guardia","La torre cayó hace siglos. Aún espera detrás de la primera línea, con la cuerda tensa."],
+ [ENEMY[11],"Hace una muesca en su yelmo por cada cabeza. Hace tiempo que se quedó sin espacio."],
+ ["Polilla del lacre","Una carta sellada duerme bajo sus alas. Su aguijón protege la última voluntad de la reina."],
+ ["Vicario menguante","Su mitra pierde una esquirla cada luna nueva. Los fragmentos vuelven a él cuando alza el báculo."],
+ [ENEMY[12],"Los herreros tapiaron la fragua desde fuera. A medianoche algo salió por la chimenea."],
+ ["Corsario de la sima","Arrancó el ancla del pecio que lo arrastró al fondo. Ahora la usa para cobrar sus deudas."],
+ ["Buzo del arrecife","El coral selló su escafandra. Golpea las losas para llamar a quienes quedaron bajo cubierta."],
+ [ENEMY[13],"En la caracola guarda el último aliento de su amante. El agua le devuelve una voz distinta cada noche."],
+ ["Señuelo abisal","La luz sobre su frente imita un farol de puerto. Solo los náufragos conocen el resto de su rostro."],
+ ["Prior del musgo","Ató el cráneo del último ciervo a su capucha. Cada primavera brota una rama en su lanza."],
+ [ENEMY[14],"Cobra en bronce el paso por el molino. Un golpe de su martillo basta para acuñar la moneda."],
+ ["Avispa de ámbar","El enjambre entero duerme dentro de su coraza. La vibración del estoque lo despierta."],
+ ["Tocón de la horca","Las raíces crecieron alrededor del patíbulo. Todavía aprietan el nudo cuando alguien se acerca."],
+ [ENEMY[15],"Robó una máscara en la fiesta de los muertos. Quien reconoce su rostro recibe el primer corte."],
+ ["Grulla de los votos","Corta con la hoz los cordones de los peregrinos. Ninguno ha conseguido desandar el camino."],
+ ["Relojero de vísperas","La última campanada partió la esfera de su rostro. Cada golpe intenta hacer avanzar las agujas."],
+ [ENEMY[16],"El cuerno abrió una brecha en la muralla. El caballero se quedó en ella para siempre."],
+ ["Iria del cristal","Su corona crece con cada invierno que sobrevive la ciudad. Ya empieza a clavarse en el cielo."],
+ ["Alcaide de la jaula","La llama violeta devoró primero al prisionero. Ahora lleva al carcelero de celda en celda."],
+ [ENEMY[17],"Enterraron al pontífice de cara al amanecer. Al tercer día el sol salió de su tumba."],
+ ["Ciempiés de la guerra","Cada placa roja perteneció a un soldado de su ejército. Al desenvainar se oyen cien pasos."],
+ ["Draco del último faro","Guardó la luz entre los dientes hasta que volvió la flota. Solo regresaron los barcos vacíos."]]
+# Cada familia mantiene tres formas. El rango ya no es el índice de la familia.
+const GRADE:=[0,1,2,3,4,5,6,7, 0,1,2,3,4,4,5,5,6,7]
+const DUNGEON_COMMON:=[24,25,26,27,28,29,30,31,32,33]
+const BOOK_PAGE:=24
 var folio:int=0
+
+func add_creature(id:int,loc:int,start:float)->void:
+ assert(id>=0 and id<CREATURES.size())
+ add_minion(id/3,loc,start)
+ var foe:Dictionary=foes.back()
+ foe.form=id%3
+ foe.move=Tactics.PRIMARY[id]
+
 
 static func creature_id(foe:Dictionary)->int:
  return foe.kind*3+foe.form
 
 const RANKS := ["F","C","B","A","A+","S","S+","S++"]
-const ENEMY_HP := [7,12,16,22,28,36,46,60]
-const SOUL_REWARDS := [20,35,55,80,115,160,230,340]
-const ENEMY_POWER := [1,2,3,5,6,8,10,12]
-const ENEMY_HEIGHT := [1.72,2.38,2.26,2.65,2.57,2.62,2.82,2.93]
+const ENEMY_HP := [7,12,16,22,28,36,46,60,
+ 8, 14, 17, 23, 31, 34, 39, 45, 53, 68]
+const SOUL_REWARDS := [20,35,55,80,115,160,230,340,
+ 24, 39, 49, 81, 119, 133, 176, 221, 279, 385]
+const ENEMY_POWER := [1,2,3,5,6,8,10,12,
+ 1, 2, 3, 5, 6, 7, 8, 9, 11, 13]
+const ENEMY_HEIGHT := [1.72,2.38,2.26,2.65,2.57,2.62,2.82,2.93,
+ 1.86, 2.03, 2.12, 2.36, 2.54, 2.37, 2.59, 2.48, 2.76, 2.86]
 const LOCK_RANGE := 10.0
 const FORMS:=[0,2,3,4,1]
 const Atlas=preload("res://scripts/world_map.gd")
@@ -828,7 +878,8 @@ func drink()->void:
   timers.sip=0.64
   combat_sound.emit(&"potion",1.)
 
-const ASH_SECONDS:=[1.5,1.8,2.1,2.5,2.9,3.4,4.1,5.0]
+const ASH_SECONDS:=[1.5,1.8,2.1,2.5,2.9,3.4,4.1,5.0,
+ 1.52, 1.77, 2.03, 2.44, 2.86, 3.04, 3.28, 3.59, 4.12, 4.8]
 const RESPAWN_DELAY:=0.12
 const ARRIVAL_SECONDS:=0.75
 
@@ -885,15 +936,13 @@ func next_rival(change_form:bool=false)->void:
  var locked:bool=is_same(old,focus_enemy)
  var kind:int=old.kind if change_form else (old.kind+1)%ENEMY.size()
  foes.clear()
- add_minion(kind,tile,old.base)
- foes[0].form=(old.form+1)%3 if change_form else old.form
- foes[0].move=Tactics.PRIMARY[creature_id(foes[0])]
+ add_creature(kind*3+((old.form+1)%3 if change_form else old.form),tile,old.base)
  foes[0].x=old.x
  foes[0].side=1 if x>old.x else -1
  if locked:
   focus_enemy=foes[0]
   lock_blend=0.0
- notify("%s  ·  %s"%[tr(CREATURES[creature_id(foes[0])][0]),RANKS[kind]])
+ notify("%s  ·  %s"%[tr(CREATURES[creature_id(foes[0])][0]),RANKS[GRADE[kind]]])
 
 func spawn()->void:
  impacts.clear()
@@ -1327,17 +1376,36 @@ func bag_input(event:InputEvent)->bool:
 
 const BESTIARY_BACK:=Rect2(64,814,176,56)
 
+static func book_arrow(step:int)->Rect2:
+ return Rect2(706 if step<0 else 894,817,60,48)
+
+func turn_folio(step:int)->void:
+ var pages:int=ceili(float(CREATURES.size())/BOOK_PAGE)
+ folio=posmod(folio/BOOK_PAGE+step,pages)*BOOK_PAGE
+
 static func creature_slot(id:int)->Rect2:
- return Rect2(78+150*(id%6),160+165*int(id/6),120,120)
+ return Rect2(78+150*(id%6),160+165*int((id%BOOK_PAGE)/6),120,120)
 
 func _input(event:InputEvent)->void:
  if panel=="bestiary":
+  if event.is_action_pressed(&"bag_prev") or event.is_action_pressed(&"bag_next"):
+   turn_folio(-1 if event.is_action_pressed(&"bag_prev") else 1)
+   get_viewport().set_input_as_handled()
+   return
   if event is InputEventMouseMotion or event is InputEventMouseButton:
    var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
-   if click and BESTIARY_BACK.has_point(event.position):
+   if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+    turn_folio(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+   elif click and BESTIARY_BACK.has_point(event.position):
     close_pause_panel()
    elif click or event is InputEventMouseMotion:
-    for id:int in range(CREATURES.size()):
+    var first:int=folio/BOOK_PAGE*BOOK_PAGE
+    if click:
+     for step:int in [-1,1]:
+      if book_arrow(step).has_point(event.position):
+       turn_folio(step)
+       break
+    for id:int in range(first,mini(first+BOOK_PAGE,CREATURES.size())):
      if creature_slot(id).has_point(event.position):
       folio=id
       break
@@ -1854,7 +1922,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   var retreat_limit:float=PRACTICE_WEST if e.side>0 else PRACTICE_EAST
   if ready and e.brace>0.:
    travel=maxf(far-approach,0.)
-  elif ready and charging and far<2.72 and e.x!=retreat_limit and e.kind>0 and Tactics.skirmisher(id) and not e.retort:
+  elif ready and charging and far<2.72 and e.x!=retreat_limit and GRADE[e.kind]>0 and Tactics.skirmisher(id) and not e.retort:
    # Reaccionan al arma ya alzada. El paso atrás no concede invulnerabilidad.
    travel=far-2.72
   elif ready and e.cool<=0. and remaining("sip")<=0. and Tactics.can_fence(e,far):
@@ -1886,7 +1954,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
      travel*=absf(read.follow)
     elif Tactics.skirmisher(id) and e.step>0 and e.volley==0 and not Tactics.closing(e.move):
      travel=far-maxf(gap,2.38)
-    elif e.missed and e.kind>=3 and far<1.85:
+    elif e.missed and GRADE[e.kind]>=3 and far<1.85:
      travel=far-1.85
     else:
      travel=maxf(far-gap,0.)
@@ -2904,6 +2972,7 @@ func verify()->void:
  var nav:=InputEventAction.new()
  nav.pressed=true
  nav.action=&"ui_right"
+ folio=0
  for i:int in range(CREATURES.size()):
   var motion:=InputEventMouseMotion.new()
   motion.position=creature_slot(i).get_center()
@@ -2914,7 +2983,7 @@ func verify()->void:
   assert(folio==(i+1)%CREATURES.size())
  nav.action=&"ui_up"
  _unhandled_input(nav)
- assert(folio==18)
+ assert(folio==CREATURES.size()-6)
  nav.action=&"ui_down"
  _unhandled_input(nav)
  assert(folio==0)
