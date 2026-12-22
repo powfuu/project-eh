@@ -538,9 +538,10 @@ func deflect(e:Dictionary,precise:bool)->void:
  timers.riposte=RIPOSTE_MOTION
  timers.freeze=.075 if precise else .05
  timers.slow=.12 if precise else .075
- timers.shake=.18 if precise else .105
  energy=minf(effect(4),energy+(parry_cost() if precise else 12)+item(hero,2))
  pulse(contact_x,height,Color.AQUAMARINE,Feedback.PARRY,int(precise))
+ # El impulso conserva el lado del choque y avanza durante la pausa de impacto.
+ contact_feedback(Vector2(-side,.28),precise,6.8 if precise else 3.6)
  fx.back().deflected=creature_id(e) if Tactics.projectile(e.move) else -1
  combat_sound.emit(&"perfect" if precise else &"parry",1.)
 
@@ -1194,6 +1195,7 @@ func sound_action_label()->String:
 
 const WeatherWheel=preload("res://scripts/weather_wheel.gd")
 var weather_from_pause:=false
+var day_from_pause:bool=false
 var weather_stick:=Vector2.ZERO
 
 func open_weather()->void:
@@ -1207,9 +1209,13 @@ func pause_game()->void:
  if jump_pending and playing_beta():
   timers.buffer=0.0
  jump_pending=false
- menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas"),sound_action_label(),tr("Clima")])
+ menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas"),sound_action_label(),tr("Clima"),tr("Cambiar hora")])
 
 func close_pause_panel()->void:
+ if panel=="day_phase" and day_from_pause:
+  pause_game()
+  focus=5
+  return
  if panel=="weather" and weather_from_pause:
   pause_game()
   focus=4
@@ -1303,12 +1309,14 @@ func choose(n:int)->void:
     AudioServer.set_bus_mute(0,not AudioServer.is_bus_mute(0))
     options[n]=sound_action_label()
    elif n==4: open_weather()
+   elif n==5: open_day_menu()
   "day_phase":
    day_offset=PHASE_HOURS[n]*60.0-DAY_START-elapsed
    if seated: close_pause_panel()
    else: panel=""
 
 func open_day_menu()->void:
+ day_from_pause=panel=="pause"
  var labels:Array[String]=[]
  for i:int in range(DAY_PHASES.size()):
   labels.append("%02d:00   ·   %s"%[PHASE_HOURS[i],tr(DAY_PHASES[i])])
@@ -1894,7 +1902,9 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
  var slope:float=-.88 if combo==2 or duel.cut==Duel.Cut.ECLIPSE else .68
  if duel.ranged or duel.cut in [Duel.Cut.LUNGE,Duel.Cut.REPLY]: slope=0.
  elif duel.aerial: slope=1.6
- contact_feedback(Vector2(side,slope),heavy or decisive,5.2 if decisive else (4. if heavy else 1.65))
+ var kick:float=5.2 if decisive else (4. if heavy else 2.15)
+ if strong and not echo: kick+=2.6*charge_ratio*charge_ratio
+ contact_feedback(Vector2(side,slope),heavy or decisive,kick)
  fx.back().critical=decisive
  fx.back().timed=duel.on_beat or echo
  fx.back().echo=echo
@@ -2576,6 +2586,11 @@ func _physics_process(dt:float)->void:
  var rise:float=maxf(0.0,y-0.18)*0.37
  cam.y=lerpf(cam.y,camera_height()+realm.elevation(x)+rise,1-exp(-4.4*dt))
  unit=REFUGE_UNIT
+ if charge_ratio>0. and remaining("attack")>0.:
+  # Mantener el encuadre durante la pausa de impacto y abrirlo en la recuperación.
+  var tension:float=smoothstep(.04,1.,charge_ratio)
+  var release:float=smoothstep(Duel.impact(true),.76,phase())
+  unit*=1.+.065*tension*(1.-release)
 
 func verify_action_windows()->void:
  var jump_event:=InputEventAction.new()
@@ -3568,7 +3583,7 @@ func verify()->void:
  assert(folio==0)
  nav.action=&"ui_cancel"
  _unhandled_input(nav)
- assert(panel=="pause" and options.size()==5)
+ assert(panel=="pause" and options.size()==6)
  var muted_before:bool=AudioServer.is_bus_mute(0)
  assert(not muted_before and options[3]==tr("Silenciar sonido"))
  var sound_label:String=options[3]

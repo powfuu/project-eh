@@ -8,27 +8,28 @@ const VISTAS: Array[Texture2D] = [
 ]
 const ROAD = preload("res://art/mundo/ValleCalzada.png")
 
-# Pan each illustration once. The existing landscape shader feathers the
-# incoming vista along a moving diagonal, also when walking back west.
-static func draw(s:Node2D, top:float, tone:Color, entering:bool)->void:
+const Profiles = preload("res://scripts/horizon_profiles.gd")
+
+static func draw(s:Node2D, top:float, tone:Color, entering:bool, west:bool)->void:
  var district:RefCounted = s.game.realm.world[1]
  var span:float = district.data[2] / 3.
  var distance:float = s.game.cam.x - district.origin
  var boundary:int = clampi(roundi(distance / span), 1, 2)
  var delta:float = distance - boundary * span
  var first:int = boundary if delta >= 16. else boundary - 1
- layer(s, first, distance / span - first, top, tone, entering)
+ layer(s, first, distance / span - first, top, tone, entering, west or absf(delta)<16.)
  if absf(delta) < 16.:
   s.stage_ink.set_shader_parameter(&"land_edge", 800. - delta * 90.)
   layer(s, boundary, distance / span - boundary, top, tone, true)
 
-static func layer(s:Node2D, index:int, progress:float, top:float, tone:Color, reveal:bool)->void:
+static func layer(s:Node2D, index:int, progress:float, top:float, tone:Color, reveal:bool, west:bool=false)->void:
  var tex:Texture2D = VISTAS[index]
  var height:float = 825.
  var width:float = height * tex.get_size().aspect()
  var x:float = -(width - 1600.) * clampf((progress + .15) / 1.3, 0., 1.)
  var y:float = top - 69.
- var band:float = -4. if reveal else -2.
+ s.stage_ink.set_shader_parameter(&"east_profile" if reveal else &"west_profile",Profiles.VALLEY+index)
+ var band:float = -6. if west else -4. if reveal else -2.
  var corners:=PackedVector2Array([Vector2(x,y),Vector2(x+width,y),Vector2(x+width,y+height),Vector2(x,y+height)])
  var uv:=PackedVector2Array([Vector2(0,band),Vector2(1,band),Vector2(1,band+1.),Vector2(0,band+1.)])
  s.draw_colored_polygon(corners,tone,uv,tex)

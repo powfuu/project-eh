@@ -109,7 +109,7 @@ func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool
  var head: Vector3 = anchors[frame%anchors.size()]
  var origin: Vector3 = HEAD[1][0]
  var center: Vector2 = Vector2(origin.x,origin.y)
- var tag: Vector2 = Vector2(8,2 if world else 0)
+ var tag: Vector2 = Vector2(8,4 if world and pose==6 else (2 if world else 0))
  var uv: Transform2D = Transform2D(0.0,Vector2.ONE/sheet.get_size(),0.0,tag+center/sheet.get_size())
  var at: Vector2 = Vector2(head.x,head.y)
  if pose==0 or (pose==9 and frame in [3,4,5,6]):

@@ -40,6 +40,18 @@ func _init() -> void:
  game.day_offset = 361.0
  stage.advance_weather(5.0)
  assert(stage.climate() == 4 and stage.weather_strength == 1.0)
+ var before: float = game.day_minutes()
+ game.pause_game()
+ game.choose(5)
+ assert(game.panel == "day_phase" and game.focus == game.day_phase())
+ game.close_pause_panel()
+ assert(game.panel == "pause" and game.focus == 5 and game.day_minutes() == before)
+ for i: int in range(game.PHASE_HOURS.size()):
+  game.pause_game()
+  game.choose(5)
+  game.choose(i)
+  assert(game.panel.is_empty() and game.day_minutes() == game.PHASE_HOURS[i] * 60.0)
+  assert(game.weather == 4)
  # Los nodos de presentación se adoptan en _ready, que aquí no se ejecuta.
  free_fixture(stage)
  free_fixture(game)

@@ -61,11 +61,22 @@ func impact_weight()->void:
  var heavy:Dictionary=game.fx.back()
  assert(heavy.heavy and heavy.axis.x<0.)
  var peak:Vector2=Stage.impact_offset(game.fx)
+ heavy.age=.04
+ assert(Stage.impact_focus(game.fx)==0.)
+ heavy.age=0.
  game.strong=false
  game.side=1
+ game.combo=1
  game.strike(e,9)
  assert(not game.fx.back().heavy and game.fx.back().kick<heavy.kick)
  assert(Stage.impact_offset(game.fx)==peak and game.remaining("freeze")==.063)
+ game.fx.back().age=.04
+ assert(Stage.impact_focus(game.fx)==0.)
+ for step:int in [2,3]:
+  game.combo=step
+  game.strike(e,2)
+  game.fx.back().age=.04
+  assert(Stage.impact_focus(game.fx)==0.)
  game.panel="pause"
  game._physics_process(.02)
  assert(heavy.age==0.)
@@ -74,6 +85,7 @@ func impact_weight()->void:
  assert(heavy.age>0. and Stage.impact_offset(game.fx).length()<peak.length())
  for event:Dictionary in game.fx: event.age=.2
  assert(Stage.impact_offset(game.fx)==Vector2.ZERO)
+ assert(Stage.impact_focus(game.fx)==0.)
  game.spawn()
  game.x=-13.
  game.hurt(0,Vector2.LEFT,true)
@@ -112,7 +124,9 @@ func _init()->void:
   game.update_enemy(e,1./120.)
   if e.spent: break
  assert(e.spent and field.traces.size()==3)
- assert(Stage.impact_offset(game.fx)==Vector2.ZERO)
+ assert(game.fx.back().kind==Game.Feedback.PARRY)
+ assert(Stage.impact_offset(game.fx).x*game.side<0.)
+ assert(Stage.impact_focus(game.fx)==0.)
  assert(field.traces[1].move==Field.PARRY)
  assert(is_equal_approx(field.traces.back().x,game.x+T.SHOT_RADIUS))
  var hit:Field.Trace=field.traces.back()

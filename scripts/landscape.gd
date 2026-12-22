@@ -44,8 +44,10 @@ const ICE:=Color("86f7ff")
 
 static func panorama(s:Node2D,index:int,scroll:float,y:float,tone:Color,joining:bool=false,west:bool=false)->void:
  if index==0 and y<=0.:
-  Valley.draw(s,y,tone,joining)
+  Valley.draw(s,y,tone,joining,west)
   return
+ if y<=0.:
+  s.stage_ink.set_shader_parameter(&"east_profile" if joining else &"west_profile",index if index<24 else 0)
  var sheet:Texture2D=VIEWS[index/2]
  var half:=sheet.get_height()*.5
  var src:=Rect2(0,half*(index%2)+6,sheet.get_width(),half-12.)
@@ -100,26 +102,36 @@ func draw(s:Node2D)->void:
  var weight:float=smoothstep(-12.,12.,x-edge)
  var indoor:float=float(area>=Atlas.FIRST_VAULT)
  if joining: indoor=lerpf(float(left>=Atlas.FIRST_VAULT),float(right>=Atlas.FIRST_VAULT),weight)
- var tone:Color=Color.WHITE.lerp(s.daylight,lerpf(.82,.14,indoor))
+ var weather:Color=Color.WHITE.lerp(s.WEATHER_LIGHT[s.climate()],s.weather_strength*.55)
+ var outdoor:Color=s.daylight*weather*Color.WHITE.lerp(Color("99aecf"),s.dusk)
+ var tone:Color=outdoor.lerp(Color.WHITE.lerp(s.daylight,.14),indoor)
  tone=tone.lerp(Color.WHITE,s.atmosphere.flash*.45)
  var view:int=view_at(r,area,x)
  s.stage_ink.set_shader_parameter(&"land_scroll",scroll)
+ s.stage_ink.set_shader_parameter(&"refuge_edge",entry)
  if entry:
-  s.stage_ink.set_shader_parameter(&"land_edge",800.-entrance*s.u)
+  # Cerrar el último arco sobre su pilar, donde la piedra oculta la unión.
+  var pillar:float=clampf(s.chapel.position.x+s.chapel.EAST_PILLAR*s.chapel.scale.x,0.,1600.)
+  s.chapel_bounds.size.x=pillar
+  s.chapel_bounds.visible=pillar>0.
+  s.stage_ink.set_shader_parameter(&"chapel_edge",pillar)
+  s.stage_ink.set_shader_parameter(&"land_edge",pillar)
   panorama(s,0,scroll,top,tone,true)
  elif joining:
-  panorama(s,view_at(r,left,x),scroll,top,tone)
+  panorama(s,view_at(r,left,x),scroll,top,tone,false,true)
   s.stage_ink.set_shader_parameter(&"land_edge",800.+(edge-x)*100.)
   panorama(s,view_at(r,right,x),scroll,top,tone,true)
  elif Atlas.vault(area):
   var rooms:Array=Atlas.VAULTS[area-Atlas.FIRST_VAULT][3]
   var distance:float=(x-current.origin)*3./current.data[2]
-  var room:int=clampi(floori(distance+.06),0,2)
-  var tint:Color=tone
-  if room>0 and distance<room+.06:
-   panorama(s,rooms[room-1],scroll,top,tone)
-   tint.a=smoothstep(room-.06,room+.06,distance)
-  panorama(s,rooms[room],scroll,top,tint)
+  var boundary:int=clampi(roundi(distance),1,2)
+  var delta:float=(distance-boundary)*current.data[2]/3.
+  if absf(delta)<10.:
+   s.stage_ink.set_shader_parameter(&"land_edge",800.-delta*100.)
+   panorama(s,rooms[boundary-1],scroll,top,tone,false,true)
+   panorama(s,rooms[boundary],scroll,top,tone,true)
+  else:
+   panorama(s,rooms[clampi(floori(distance),0,2)],scroll,top,tone)
  else:
   panorama(s,view,scroll,top,tone)
  var valley:float=reveal*(1.-smoothstep(-12.,12.,x-r.world[1].origin-r.world[1].data[2])) if area==1 or (joining and left==1) else 0.
@@ -209,7 +221,7 @@ func trail(s:Node2D,tone:Color)->void:
  var r:RefCounted=s.game.realm
  var index:int=floori(s.game.cam.x-r.THRESHOLD)
  var tint:Color=tone*Color("e4dfe2")
- for i:int in range(maxi(-4,index-13),index+14):
+ for i:int in range(maxi(-1,index-13),index+14):
   var x:float=r.THRESHOLD+i
   var a:Vector2=s.pos(x,0.)
   var b:Vector2=s.pos(x+1.,0.)
@@ -224,8 +236,8 @@ func trail(s:Node2D,tone:Color)->void:
   var u1:float=absf(posmod(n+1,36)/18.-1.)
   var mix_a:float=smoothstep(-4.,4.,i-boundary) if left!=right else 0.
   var mix_b:float=smoothstep(-4.,4.,i+1.-boundary) if left!=right else 0.
-  if i<3:
-   pavement(s,a,b,u0,u1,left,Color(tint,smoothstep(-4.,3.,i)),Color(tint,smoothstep(-4.,3.,i+1)))
+  if i==-1:
+   pavement(s,a,b,u0,u1,left,Color(tint,0.),tint)
   elif mix_a<1.: pavement(s,a,b,u0,u1,left,tint,tint)
   if mix_b>0.: pavement(s,a,b,u0,u1,right,Color(tint,mix_a),Color(tint,mix_b))
 

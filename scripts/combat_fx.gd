@@ -150,19 +150,26 @@ static func burst(c:Node2D,at:Vector2,u:float,q:float,d:float,ink:Color,large:bo
   spike(c,pos,ray*size*2.,size,Color(tint,1.-q))
 
 static func deflection(c:Node2D,at:Vector2,u:float,q:float,precise:bool)->void:
- var fade:float=(1.-q)**2
- var radius:float=u*(.53+1.31*(1.-(1.-q)**4))
+ # El filo aparece al contacto. La onda se abre detrás de las primeras chispas.
+ if precise and q<.38:
+  var flash:float=1.-smoothstep(0.,.38,q)
+  star(c,at,.04,5.2*u*flash,6.*flash,Color(ICE,.87*flash))
+  star(c,at,.04,3.8*u*flash,2.4*flash,Color(PEARL,flash))
+ var t:float=clampf((q-.065)/.935,0.,1.)
+ var fade:float=smoothstep(0.,.09,t)*(1.-t)**2
+ if fade<.01: return
+ var radius:float=u*(.32+(1.75 if precise else 1.16)*(1.-(1.-t)**3))
+ var gleam:float=smoothstep(.12,.31,t)*(1.-smoothstep(.31,.67,t))
  for i:int in range(6):
-  var angle:float=TAU*i/6+q*.89
+  var angle:float=TAU*i/6+t*.89
   var ink:Color=ICE if i%2==0 else PEARL
   crescent(c,at,Vector2.ONE*radius,angle,angle+.94,10.*fade,Color(ink,fade))
   c.draw_arc(at,radius+6.,angle+.34,angle+1.13,18,Color(ink,.76*fade),1.4,true)
-  if precise:
+  if precise and gleam>.01:
    var ray:Vector2=Vector2.from_angle(angle)
-   spike(c,at+ray*radius,ray*.41*u*fade,5.*fade,Color(SUN,fade))
- if precise:
-  star(c,at,.04,5.2*u*fade,6.*fade,Color(ICE,.87*fade))
-  star(c,at,.04,3.8*u*fade,2.4*fade,Color(PEARL,fade))
+   var point:Vector2=at+ray*radius
+   spike(c,point,ray*.41*u*gleam,4.*gleam,Color(SUN,gleam))
+   spike(c,point,-ray*.17*u*gleam,3.*gleam,Color(PEARL,gleam))
 
 # Astillas de cristal. La trayectoria depende sólo de la edad del impacto
 # para conservar el mismo dibujo durante hitstop y a distintas frecuencias.

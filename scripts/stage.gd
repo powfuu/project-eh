@@ -25,6 +25,8 @@ const CELS:=[
 const PORTRAITS:=[Rect2(10,12,348,868),Rect2(665,187,876,3120),Rect2(411,43,280,840),Rect2(717,4,326,878),Rect2(1048,9,364,874),Rect2(1414,79,359,806)]
 const FACE:=[Rect2(135,12,156,156),Rect2(846,156,534,534),Rect2(477,39,154,154),Rect2(799,42,174,174),Rect2(1139,13,187,187)]
 const CHAPEL:=preload("res://art/Refugio.png")
+var world_sky := preload("res://scripts/world_sky.gd").new()
+var chapel_bounds: Control = Control.new()
 var chapel:=preload("res://scripts/chapel_layers.gd").new()
 const Crypt=preload("res://scripts/crypt_atlas.gd")
 const CRYPT_SHEETS:Array[Texture2D]=[
@@ -233,9 +235,17 @@ func _ready()->void:
  ink.set_shader_parameter("paving_art",preload("res://art/chapel_paving.png"))
  material=ink
  chapel.name="ChapelLayers"
- add_child(chapel)
+ world_sky.build(atmosphere.noise)
+ add_child(world_sky)
+ ink.set_shader_parameter(&"sky_art",world_sky.texture)
+ ink.set_shader_parameter(&"horizons",preload("res://scripts/horizon_profiles.gd").build())
+ chapel_bounds.name="ChapelBounds"
+ chapel_bounds.show_behind_parent=true
+ chapel_bounds.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ chapel_bounds.clip_contents=true
+ add_child(chapel_bounds)
+ chapel_bounds.add_child(chapel)
  chapel.build(CHAPEL,ink)
- chapel.galaxy.set_shader_parameter("air_noise",atmosphere.noise)
  soul_fx.setup(atmosphere.noise)
  soul_fx.draw.connect(draw_soul_flights)
  add_child(soul_fx)
@@ -725,16 +735,31 @@ static func impact_offset(events:Array[Dictionary])->Vector2:
   offset=strength*(axis*cos(t*TAU*1.65)+axis.orthogonal()*.22*sin(t*TAU*2.))
  return offset
 
+static func impact_focus(events:Array[Dictionary])->float:
+ var zoom:float=0.
+ for event:Dictionary in events:
+  if event.kind!=Game.Feedback.PARRY or event.age>=.32: continue
+  var perfect:bool=event.value==1
+  var age:float=event.age
+  var rise:float=smoothstep(0.,.062 if perfect else .043,age)
+  var decay:float=1.-smoothstep(.078 if perfect else .05,.32 if perfect else .21,age)
+  zoom=maxf(zoom,(.055 if perfect else .024)*rise*decay)
+ return zoom
+
 func _draw()->void:
  if not is_node_ready(): return
- u=game.unit
+ u=game.unit*(1.+impact_focus(game.fx))
  var shake:=game.remaining("shake")*21
  center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
  if shake<=0.: center+=impact_offset(game.fx)
  # The chapel shader also matches the atlas texture dimensions.
  var mapping:bool=game.panel=="map"
  var entry:bool=game.tile==1 and game.cam.x<Game.Realm.THRESHOLD+17.
- chapel.visible=not mapping and (not game.tile or entry)
+ world_sky.visible=not mapping and game.tile<Game.Realm.Atlas.FIRST_VAULT
+ var edge:float=clampf(center.x+Game.Realm.THRESHOLD*u,0.,1600.)
+ chapel_bounds.visible=not mapping and (not game.tile or entry) and edge>0.
+ chapel_bounds.size=Vector2(edge,900.)
+ stage_ink.set_shader_parameter(&"chapel_edge",edge)
  material=null if mapping else stage_ink
  if mapping: return
  fire_x=Game.CAMP_X
@@ -743,6 +768,8 @@ func _draw()->void:
   for p:Dictionary in game.realm.points:
    if p.kind=="fire" and p.key in game.realm.stones and absf(p.x-game.x)<absf(fire_x-game.x): fire_x=p.x
  atmosphere.update(clock,climate(),weather_strength,Vector2(center.x,pos(game.x,0).y),pos(game.x,game.y+1.93),dusk)
+ if world_sky.visible:
+  world_sky.update_light(clock,800.-center.x,daylight,dusk,climate(),weather_strength,atmosphere.flow,atmosphere.flash)
  if game.tile:
   for trace:Game.ImpactField.Trace in game.impacts.traces:
    atmosphere.impulse(pos(trace.x,.16),(2.25+trace.span)*u,trace.age,trace.power)
@@ -768,7 +795,9 @@ func _draw()->void:
   if o.age>.31: continue
   var parried:bool=o.kind==Game.Feedback.PARRY
   if not parried and not o.get("critical",false): continue
-  var shade:float=(1.-smoothstep(.0,.31,o.age))*(.48 if parried else .28)
+  var shade:float=(1.-smoothstep(.0,.31,o.age))*.28
+  if parried:
+   shade=(.53 if o.value==1 else .32)*(1.-smoothstep(.035,.24,o.age))
   box(FULL,Color("080622",shade))
   shine(pos(o.p.x,o.p.y),u*3.1,Color(CombatFX.ICE if parried else GOLD,shade*.68))
  for e:Dictionary in game.foes:
@@ -1022,8 +1051,7 @@ func environment(offset:float=0.)->void:
  chapel.scale=Vector2.ONE*scale_px
  tone*=daylight
  chapel.modulate=tone
- chapel.animate(clock,travel,climate(),breeze(),weather_strength,atmosphere.flow,atmosphere.flash,dusk)
- chapel.sky.self_modulate*=daylight
+ chapel.animate(clock,travel,climate(),breeze(),weather_strength)
  # La campana reacciona más tarde y con más inercia que las llamas y la cinta.
  var bell_x:float=origin.x+chapel.bell.position.x*scale_px
  var swing:=0.
@@ -1242,6 +1270,38 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
    mfu_hair.draw_roll_front(canvas,sheet,src,index,tint,tag)
  canvas.draw_set_transform(Vector2.ZERO)
 
+# Muestras en coordenadas del mundo para que la estela siga el salto y la cámara.
+var dash_echoes: Array[Vector4] = []
+var dash_last_age: float = -1.0
+
+func draw_soul_dash(at: Vector2, height: float, face: int, phase: float)->void:
+ var age: float = Game.MFU_DASH_ANIMATION_SECONDS-game.remaining("mfu_dash_pose")
+ if age<dash_last_age or dash_last_age<0.0:
+  dash_echoes.clear()
+ dash_last_age=age
+ if age<0.10 and (dash_echoes.is_empty() or age-dash_echoes.back().z>=0.03):
+  dash_echoes.append(Vector4(game.x,game.y,age,phase))
+ var tint: Color = lighting(at)
+ for sample: Vector4 in dash_echoes:
+  var life: float = (age-sample.z)/0.14
+  if life<=0.0 or life>=1.0: continue
+  var foot: Vector2 = pos(sample.x,sample.y)
+  var fade: float = (1.0-life)*smoothstep(0.0,height*0.22,foot.distance_to(at))
+  if fade<0.01: continue
+  var drift: float = height*life*life
+  foot.y-=drift*0.08
+  draw_mfu(foot,height,face,Color(tint,0.38*fade),MfuPose.DASH,sample.w)
+  for i: int in range(5):
+   var seed_angle: float = i*2.4+sample.z*46.0
+   var mote: Vector2 = foot+Vector2(face*(0.14*sin(seed_angle)-life*0.13),-0.09-i*0.13)*height
+   mote.y-=drift*(0.17+0.12*cos(seed_angle))
+   shine(mote,height*0.049,Color(0.70,0.85,1.0,fade*0.47))
+   canvas.draw_circle(mote,height*0.006,Color(1.0,0.98,0.91,fade),true,-1.0,true)
+ var veil: float = smoothstep(0.0,0.033,age)*(1.0-smoothstep(0.095,Game.MFU_DASH_SECONDS,age))
+ shine(at+Vector2(face*0.12,-0.43)*height,height*0.55,Color(0.67,0.83,1.0,veil*0.24))
+ # Tinta reserva la mitad superior del alfa para el cuerpo y la inferior para ecos.
+ draw_mfu(at,height,face,Color(tint,1.0-0.48*veil),MfuPose.DASH,phase)
+
 func draw_beta_player(at: Vector2)->void:
  var g: Game = game
  var pose: MfuPose = MfuPose.IDLE
@@ -1290,7 +1350,12 @@ func draw_beta_player(at: Vector2)->void:
   pose=MfuPose.SPRINT if g.run_blend>=0.5 else MfuPose.TROT
   phase=g.stride
  var face:int=-g.side if pose==MfuPose.TURN else g.side
- draw_mfu(at,SIZE[0]*u*g.profile.look[13]/175.0,face,lighting(at),pose,phase)
+ var height: float = SIZE[0]*u*g.profile.look[13]/175.0
+ if pose==MfuPose.DASH:
+  draw_soul_dash(at,height,face,phase)
+ else:
+  dash_last_age=-1.0
+  draw_mfu(at,height,face,lighting(at),pose,phase)
 
 func eva_player(p:Vector2,face:int,tint:Color,frame:int)->void:
  var step:=-1
@@ -2007,10 +2072,13 @@ func draw_hero()->void:
   var radius:=u*(0.30+0.35*(1-fade))
   var angle:=PI if g.side<0 else 0.0
   draw_arc(c,radius,angle-1.08,angle+1.08,32,Color(WHITE,fade),2.5,true)
-  if ok:
-   for j:int in range(9):
-    var ray:=Vector2.RIGHT.rotated(j*TAU/9.0)
-    draw_line(c+ray*radius,c+ray*(radius+fade*0.42*u),Color(AQUA,fade),2,true)
+  if not ok:
+   var age:float=Game.PARRY_WINDOW-g.remaining("parry")
+   var focus:float=1.-smoothstep(0.,Duel.PRECISION,age)
+   for direction:int in [-1,1]:
+    var tip:Vector2=c+Vector2.from_angle(angle+direction*(.18+.9*focus))*radius
+    shine(tip,u*.22*fade,Color(CombatFX.ICE,.7*fade))
+    diamond(tip,fade*(1.8+2.2*focus),Color(WHITE,fade))
  if a<1.:
   if g.duel.ranged:
    var source:Vector2=shot_origin if g.is_mfu() else p+Vector2(g.side*.76,-1.36)*u
@@ -2462,7 +2530,7 @@ func effects()->void:
     elif o.get("fenced",false):
      CombatFX.clash(self,p,u,t,-o.side,Color.LIGHT_BLUE,false)
     else:
-     CombatFX.burst(self,p,u,t,o.side,ink,parry)
+     CombatFX.burst(self,p,u,t,o.side,ink,parry and o.value==1)
     if parry:
      var source:int=o.get("deflected",-1)
      var glint:Color=RivalArt.MARK[source] if source>=0 else CombatFX.ICE
@@ -2497,6 +2565,8 @@ func effects()->void:
    if o.age<duration:
     var tint:Color=o.color if hurt else (CombatFX.ICE if o.timed else CombatFX.SUN)
     impact_light(p,o.age/duration,axis,tint,heavy)
+    if not heavy and o.kind==Game.Feedback.HIT:
+     light_cut_glint(p,axis,tint,o.age/duration)
   if not heal: continue
   var ease:float=1.-pow(1.-q,3.)
   var fade:float=1.-smoothstep(.59,1.,q)
@@ -2522,6 +2592,19 @@ func healing_light(p:Vector2,q:float)->void:
   wash(Rect2(tip-Vector2(.8,0),Vector2(1.6,tail.y-tip.y)),Color(AQUA,.75*alpha),Color(JADE,0))
   shine(tip,14.*alpha,Color(AQUA,.62*alpha))
   diamond(tip,(3.+i%3)*alpha,Color(PEARL,alpha))
+
+func light_cut_glint(p:Vector2,axis:Vector2,tint:Color,t:float)->void:
+ # El reflejo alcanza la punta del corte al apagarse el destello inicial.
+ var fade:float=smoothstep(.04,.26,t)*(1.-smoothstep(.26,.9,t))
+ if fade<=0.: return
+ var reach:float=u*(.26+.85*(1.-(1.-t)**2))
+ var tip:Vector2=p+axis*reach
+ var normal:Vector2=axis.orthogonal()*u*.17*fade
+ shine(tip,u*.31*fade,Color(tint,.65*fade))
+ draw_line(tip-normal,tip+normal,Color(PEARL,fade),1.25,true)
+ diamond(tip,3.2*fade,Color(PEARL,fade))
+ var angle:float=axis.angle()
+ draw_arc(p,reach,angle-.44*fade,angle+.44*fade,14,Color(tint,.72*fade),1.4,true)
 
 func impact_light(p:Vector2,t:float,axis:Vector2,tint:Color,heavy:bool)->void:
  var reach:float=u*(1.34 if heavy else .79)
@@ -3173,13 +3256,33 @@ func day_medallion(p:Vector2)->void:
 func heavy_charge()->void:
  var amount:float=game.charge_ratio
  if amount<=0.: return
- if not game.charge_held and (amount<1. or game.phase()>=Duel.impact(true)): return
+ var phase:float=game.phase()
+ var release:float=smoothstep(Game.CHARGE_POSE,Duel.impact(true),phase)
+ if release>=1.: return
  var height:float=SIZE[game.hero]
  if game.hero==0: height*=appearance()[13]/175.
  var center_at:Vector2=pos(game.x,game.y+height+.18).clamp(Vector2(50,102),Vector2(1550,880))
  var start:=center_at-Vector2(35,1.5)
- draw_rect(Rect2(start-Vector2.ONE,Vector2(72,5)),Color("080e0c"))
- draw_rect(Rect2(start,Vector2(70.*amount,3)),STAMINA_GOLD)
+ var tip:Vector2=center_at+Vector2.RIGHT*(70.*amount-35.)
+ var opacity:float=1.-release
+ var power:float=amount*amount
+ var flash:float=opacity if amount>=1. else 0.
+ var ink:Color=STAMINA_GOLD.lerp(WHITE,flash)
+ draw_rect(Rect2(start-Vector2.ONE,Vector2(72,5)),Color("080e0c",opacity))
+ draw_rect(Rect2(start,Vector2(70.*amount,3)),Color(ink,opacity))
+ shine(tip,7.+12.*power+12.*flash,Color(ink,opacity*(.45+.5*power)))
+ diamond(tip,1.8+1.6*power+3.*flash,Color(WHITE,opacity))
+ # Las chispas confluyen en el extremo de la barra y se abren al descargar.
+ for i:int in range(6):
+  var angle:float=i*TAU/6.+amount*.8
+  var axis:Vector2=Vector2.from_angle(angle)*Vector2(1.45,.72)
+  var radius:float=3.+(1.-amount)*(23.+6.*(i%3))+release*26.*power
+  var point:Vector2=tip+axis*radius
+  draw_line(point,point+axis*(2.+power*5.),Color(ink,opacity*amount*.9),1.,true)
+ if amount>=1.:
+  var span:Vector2=Vector2.RIGHT*(36.+release*32.)
+  draw_line(center_at-span,center_at+span,Color(WHITE,flash),1.5,true)
+  draw_line(tip-Vector2.UP*13.*flash,tip+Vector2.UP*13.*flash,Color(WHITE,flash),1.,true)
 
 func stamina_ring()->void:
  if game.stamina_alpha<=0.: return
@@ -3337,7 +3440,7 @@ func popup()->void:
  var detail:String=g.line
  if detail.is_empty() and g.panel=="pause":
   var sound:String=tr("Sonido desactivado") if AudioServer.is_bus_mute(0) else tr("Sonido activado")
-  detail=[tr("Reanudar la partida."),tr("Personaliza tu rostro, linaje y equipo inicial."),tr("Examina las criaturas del patio."),sound,tr("Previsualiza y cambia el clima.")][g.focus]
+  detail=[tr("Reanudar la partida."),tr("Personaliza tu rostro, linaje y equipo inicial."),tr("Examina las criaturas del patio."),sound,tr("Previsualiza y cambia el clima."),tr("Elige la hora del día.")][g.focus]
  elif detail.is_empty() and g.panel=="camp":
   detail=[tr("Recupera vida, energía y frascos."),tr("Usa almas para mejorar tus atributos."),tr("Elige en qué momento del día levantarte."),tr("Abandona la hoguera.")][g.focus]
  if not detail.is_empty():

@@ -10,6 +10,11 @@ varying flat vec2 mfu_cell;
 varying flat float landscape_pass;
 uniform float land_scroll;
 uniform float land_edge;
+uniform bool refuge_edge;
+uniform float chapel_edge = 1600.;
+uniform int west_profile;
+uniform int east_profile;
+uniform sampler2D horizons : filter_linear, repeat_disable;
 varying flat float floor_shadow;
 uniform vec4 shadow_color : source_color = vec4(0.070588,0.058824,0.12549,1.0);
 uniform float floor_scroll;
@@ -56,6 +61,11 @@ void vertex() {
  }
  mfu_hair=float(UV.x>=7.9 && UV.x<9.1);
  if (mfu_hair>0.5) {
+  // La banda V=4 identifica solo el pelo del dash en el mundo.
+  if (UV.y>=3.9) {
+   mfu_hair=2.;
+   UV.y-=2.;
+  }
   UV-=UV.y>=1.9 ? vec2(4.,2.) : vec2(8.,0.);
  }
  impact_pass=vec2(-1.,0.);
@@ -349,7 +359,7 @@ void fragment() {
   // El idle lateral ya incorpora las proporciones de cabeza y pies en el PNG.
   vec2 sample_pos=mfu_cell.x==1. ? p : p+skull*(1./head_scale-1.)*weight+foot_shift;
   vec2 coord=cell.xy+clamp(sample_pos,vec2(.5),cell.zw-.5);
-  if (customized) edge_uv=coord*TEXTURE_PIXEL_SIZE;
+  if (customized || mfu_cell.x==6.) edge_uv=coord*TEXTURE_PIXEL_SIZE;
   COLOR=paint_tint*texture(TEXTURE,coord*TEXTURE_PIXEL_SIZE);
  }
  // Lower the black point of the masonry without dimming the windows.
@@ -359,9 +369,22 @@ void fragment() {
   float shaft=p.x+0.38*p.y;
   float veil=texture(air_noise,vec2(shaft*0.00094-weather_time*0.014,0.42+weather_time*0.009)).r;
   float sun=smoothstep(0.52,0.57,veil)+0.4*smoothstep(0.68,0.70,veil);
+  bool east = landscape_pass>1.5 && landscape_pass<2.5;
   if (landscape_pass>1.5) {
-   float border=impact_point.x-land_edge+0.29*(impact_point.y-350.)+145.*(veil-.5);
-   COLOR.a*=smoothstep(-345.,345.,landscape_pass>2.5 ? -border : border);
+   float border=impact_point.x-land_edge;
+   if (!refuge_edge) border+=0.12*(impact_point.y-350.)+52.*(veil-.5);
+   float cover=refuge_edge ? step(0.,border) : smoothstep(-8.,8.,border);
+   COLOR.a*=east ? cover : 1.-step(8.,border);
+  }
+  int profile=east ? east_profile : west_profile;
+  if (profile>0) {
+   vec2 dims=vec2(textureSize(horizons,0));
+   float ridge=texture(horizons,(vec2(UV.x*(dims.x-1.),float(profile))+.5)/dims).r;
+   float height=profile>=24 ? UV.y : fract(UV.y*2.);
+   float haze=profile>=24 ? .018 : .055;
+   float light=dot(texture(TEXTURE,UV).rgb,vec3(.299,.587,.114));
+   if (ridge>0.) COLOR.a*=smoothstep(-haze,haze,height-ridge+haze*(.65-light));
+   sun*=1.-twilight;
   }
   vec3 base=COLOR.rgb;
   float luma=dot(base,vec3(0.299,0.587,0.114));
@@ -383,6 +406,7 @@ void fragment() {
   COLOR=impact_pixel(UV,impact_point,paint_tint,impact_pass.x,impact_pass.y*.173);
  } else if (air_pass > 0.5) {
   COLOR = atmosphere(UV*vec2(1600.0,900.0));
+  COLOR.a *= 1.-smoothstep(chapel_edge-40.,chapel_edge,impact_point.x);
  } else if (floor_shadow > 0.5) {
   float height = clamp(2.0 * paint_tint.r - 0.5, 0.0, 1.0);
   float blur = smoothstep(0.66, 0.98, height);
@@ -556,5 +580,18 @@ void fragment() {
   COLOR.rgb = mix(COLOR.rgb,imprint,charge*0.86);
   COLOR.rgb = mix(COLOR.rgb,ash_color,rim);
   COLOR.a *= smoothstep(-0.02,0.015,edge_time);
+ }
+ // El cuerpo conserva el contorno incluso en el punto de máxima transparencia.
+ if ((mfu_cell.x==6. || mfu_hair>1.5) && actor>.5 && paint_tint.a<.999) {
+  vec2 d=TEXTURE_PIXEL_SIZE*4.;
+  float inner=min(texture(TEXTURE,edge_uv+vec2(d.x,0.)).a,texture(TEXTURE,edge_uv-vec2(d.x,0.)).a);
+  inner=min(inner,min(texture(TEXTURE,edge_uv+vec2(0.,d.y)).a,texture(TEXTURE,edge_uv-vec2(0.,d.y)).a));
+  float rim=1.-inner;
+  bool echo=paint_tint.a<.5;
+  float veil=echo ? 1. : clamp((1.-paint_tint.a)/.48,0.,1.);
+  float light=dot(COLOR.rgb,vec3(.30,.59,.11));
+  vec3 pearl=mix(vec3(.48,.65,.79),vec3(1.,.985,.93),clamp(rim+light*.65,0.,1.));
+  COLOR.rgb=mix(COLOR.rgb,pearl,veil);
+  COLOR.a*=echo ? .44+.56*rim : mix(1.,.17+.77*rim,veil)/paint_tint.a;
  }
 }
