@@ -10,6 +10,7 @@ var warnings:int=0
 
 func _init()->void:
  game.test_mode=true
+ game.equipped_blessings[0]=Game.Blessing.DASH
  game.combat_sound.connect(func(cue:StringName,_pitch:float)->void:
   if cue==&"warn": warnings+=1)
  assert(Tactics.EXTRA.size()==Game.CREATURES.size())
@@ -27,6 +28,7 @@ func _init()->void:
    adaptation(facing)
    bull(facing)
    roll_past_bull(facing)
+   cross_during_cut(facing)
    for id:int in [15,16,17]: fencing(id,facing)
    for move:int in [Move.BOLT,Move.WAVE]: flight(move,facing)
    area_and_bait(facing)
@@ -285,16 +287,16 @@ func flight(move:int,facing:int)->void:
  assert(game.life==100 and not foe.spent)
 
 func roll_past_bull(facing:int)->void:
- # Con una rodada temprana cruza durante la preparación. El toro
- # corrige la embestida, sin rearmar ni duplicar el aviso.
- start(10,Move.RUSH,facing,3.1)
- for tick:int in range(ceili(1.3/dt)):
-  if game.stamina==Game.STAMINA_MAX and foe.wind*(1.-foe.clock/Game.CLAW_START)<.34:
-   game.dodge_roll()
-  game._physics_process(dt)
-  if foe.spent: break
- assert(foe.step==1 and foe.side==-facing and foe.spent)
- assert(warnings==1 and game.life==100-Game.ENEMY_POWER[foe.kind])
+ # Tanto el dash como la rodada pueden cruzar la embestida antes del impacto.
+ for dash:bool in [false,true]:
+  start(10,Move.RUSH,facing,3.1)
+  for tick:int in range(ceili(1.3/dt)):
+   if game.stamina==Game.STAMINA_MAX and foe.wind*(1.-foe.clock/Game.CLAW_START)<.34:
+    game.dodge_roll(dash)
+   game._physics_process(dt)
+   if foe.clock>=Game.CLAW_END: break
+  assert(foe.read.dodge_cross and foe.step==1 and not foe.spent)
+  assert(warnings==1 and game.life==100)
  # Una rodada tardía aún permite superar el impacto y desviar la respuesta.
  start(10,Move.RUSH,facing,3.1)
  var rolled:=false
@@ -314,6 +316,33 @@ func roll_past_bull(facing:int)->void:
   game._physics_process(dt)
   if foe.dazed>0.: break
  assert(warnings==2 and game.life==100 and foe.dazed>0.)
+
+func cross_during_cut(facing:int)->void:
+ var saved:Dictionary=game.profile
+ var female:bool=game.female
+ var hero:int=game.hero
+ var look:Array=Game.BASE_LOOK.duplicate()
+ look[0]=1
+ game.hero=0
+ game.female=true
+ game.profile={"look":look,"mfu_base":look.duplicate()}
+ for dash:bool in [true,false]:
+  start(0,Move.CUT,facing,Game.body_gap(0))
+  game.auto_move=-facing
+  foe.clock=Game.CLAW_START*(1.-.26/foe.wind)
+  game.dodge_roll(dash)
+  assert(game.remaining("dash")==game.roll_duration(dash))
+  game.auto_move=0
+  for tick:int in range(ceili(1./dt)):
+   game._physics_process(dt)
+   if foe.clock>=Game.CLAW_END: break
+  assert(foe.read.dodge_cross and game.life==100 and not foe.spent)
+  assert((game.x-foe.x)*facing<0. and game.remaining("inv")==0.)
+  Tactics.begin(foe,0,Move.CUT,game.x,Game.body_gap(0))
+  assert(not foe.read.dodge_cross)
+ game.profile=saved
+ game.female=female
+ game.hero=hero
 
 func rear_turn(id:int,facing:int)->void:
  start(id,Tactics.PRIMARY[id],facing)

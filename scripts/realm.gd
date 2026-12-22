@@ -1,6 +1,14 @@
 extends RefCounted
 
 const Atlas=preload("res://scripts/territories.gd")
+const REFUGE_SOULS: Array[float] = [-5.62, 6.7, 10.65, 14.7]
+const SOUL_RESPAWN: float = 20.0
+const FORM_SECONDS: float = 0.9
+var soul_clock: float = 0.0
+var world_entry: float = 0.0
+var hero_entry: float = 0.0
+var stone_scatter: Dictionary = {}
+var stone_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 const GATE:=-1.53
 const THRESHOLD:float=preload("res://scripts/world_map.gd").REFUGE.limits.y
 const SERVICES:=["Armería","Tabernera","Alquimia","Caravana","Exploradora","Centinela"]
@@ -20,6 +28,7 @@ var points:Array[Dictionary]=[]
 var visited:Dictionary={0:true}
 var stones:Dictionary={}
 var spoils:Dictionary={}
+var refuge_respawns: Dictionary[String, float] = {}
 var cleared:Dictionary={}
 var home:="0/0"
 var global_view:=false
@@ -141,13 +150,25 @@ func _init()->void:
   stones[key]=true
 
 func state()->Dictionary:
- return {"visited":visited,"stones":stones,"spoils":spoils,"cleared":cleared,"home":home,"grave":grave}
+ var remaining: Dictionary = {}
+ for key: String in refuge_respawns:
+  if refuge_respawns[key]>soul_clock:
+   remaining[key]=refuge_respawns[key]-soul_clock
+ return {"visited":visited,"stones":stones,"spoils":spoils,"refuge_respawns":remaining,"stone_scatter":stone_scatter,"cleared":cleared,"home":home,"grave":grave}
 
 func read(cfg:ConfigFile)->void:
  world.clear()
  var save:Variant=cfg.get_value("vigilia","realm",{})
  if not save is Dictionary: return
- for key:String in ["visited","spoils","cleared","grave"]:
+ refuge_respawns.clear()
+ stone_scatter={}
+ # Las antiguas ruinas permanentes no tenían tiempo pendiente.
+ if save.get("refuge_respawns") is Dictionary:
+  for key: Variant in save.refuge_respawns:
+   var seconds: Variant = save.refuge_respawns[key]
+   if key is String and (seconds is float or seconds is int) and seconds>0.0:
+    refuge_respawns[key]=soul_clock+minf(seconds,SOUL_RESPAWN)
+ for key:String in ["visited","spoils","cleared","grave","stone_scatter"]:
   if save.get(key) is Dictionary: set(key,save[key])
  if save.get("stones") is Dictionary:
   stones.merge(save.stones)
@@ -169,6 +190,10 @@ func destinations(include_unlit:bool=false)->Array[String]:
 func point(at:float,kind:String,label:String,action:String,value:int=0)->void:
  points.append({"area":id,"x":at,"kind":kind,"label":label,"action":action,"value":value,"key":"%d/%d"%[id,value]})
 
+func lost_soul(at: float, slot: int)->void:
+ # Conservar el índice de botín de cada zona para las partidas existentes.
+ point(at,"lost_soul",tr("Alma perdida"),tr("Recoger"),slot)
+
 func npc(at:float,job:int)->void:
  var settlement:=Atlas.TOWNS.find(Atlas.parent(id))
  var names:Array=PEOPLE[settlement if settlement>=0 else id%PEOPLE.size()]
@@ -186,6 +211,8 @@ func build(region:int)->void:
  farm=Vector2.ZERO
  if id==0:
   point(GATE,"road",Atlas.zone(1)[0],"Salir al valle",1)
+  for i: int in REFUGE_SOULS.size():
+   lost_soul(REFUGE_SOULS[i],10+i)
   return
  var width:float=data[2]
  var links:=Atlas.neighbors(id)
@@ -199,7 +226,7 @@ func build(region:int)->void:
  if id>=Atlas.FIRST_DEPTH:
   point(1.5,"stairs","Subir al oeste","Ascender",0)
   point(width-1.5,"stairs","Subir al este","Ascender",1)
-  point(width*.48,"chest","Vasija de peregrino","Recoger",4)
+  lost_soul(width*.48,4)
   if grave.get("id",-1)==id: point(grave.x,"grave","%d almas"%grave.amount,"Recuperar")
   return
  if Atlas.inn(id):
@@ -226,26 +253,33 @@ func build(region:int)->void:
   point(fires[i],"fire",names[i],"Descansar" if key in stones else "Encender",i)
  if id in Atlas.TOWNS:
   for i:int in 5: npc(width*[.106,.29,.45,.55,.89][i],[5,0,2,3,4][i])
-  point(width*.67,"chest","Cofre de la villa","Abrir",0)
+  lost_soul(width*.67,0)
  else:
   if not Atlas.vault(id):
    farm=Vector2(width*.53,width*.6)
    npc(width*.5-5.,4 if id%2 else 3)
   for i:int in 3:
-   point(width*[.135,.338,.86][i],"chest",["Alijo oculto","Arca del camino","Tesoro sellado"][i],"Abrir",i)
-  if Atlas.vault(id): point(width-13.,"chest","Relicario","Abrir",3)
+   lost_soul(width*[.135,.338,.86][i],i)
+  if Atlas.vault(id): lost_soul(width-13.,3)
  if grave.get("id",-1)==id: point(grave.x,"grave","%d almas"%grave.amount,"Recuperar")
  points.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return a.x<b.x)
 
+func assembly_age(site: Dictionary)->float:
+ if site.area!=0 or not refuge_respawns.has(site.key): return FORM_SECONDS
+ return soul_clock-refuge_respawns[site.key]
+
 func active(p:Dictionary)->bool:
- return not (p.kind=="chest" and p.key in spoils) and not (p.kind=="grave" and grave.is_empty())
+ if p.area==0 and p.kind=="lost_soul": return soul_clock>=refuge_respawns.get(p.key,0.0)
+ return not (p.kind=="lost_soul" and p.key in spoils) and not (p.kind=="grave" and grave.is_empty())
 
 func nearest(x:float)->Dictionary:
  var result:Dictionary={}
- var distance:=1.68 if id else 1.05
+ var distance: float = INF
  for p:Dictionary in points:
   var dx:=absf(p.x-x)
-  if dx<distance and active(p):
+  var reach: float = 1.68 if id else 1.05
+  if p.kind=="lost_soul": reach=1.95 if id else 1.35
+  if dx<reach and dx<distance and active(p):
    result=p
    distance=dx
  return result
@@ -372,7 +406,6 @@ func travel(g:Node,region:int,anchor:int=-1,rest:=false,stair:int=-1)->void:
   if not shortcut: g.side=-1 if g.x>origin+data[2]*.75 else 1
   g.cam=Vector2(g.x+g.side*.9,g.camera_height()+elevation(g.x))
  if shortcut:
-  g.lock_released=false
   if absf(framing.x)<4.: g.cam=Vector2(g.x,elevation(g.x))+framing
  update_window(g)
  finish_trip(g,shortcut)
@@ -382,6 +415,8 @@ func finish_trip(g:Node,shortcut:bool=false)->void:
  guide()
  g.timers.notice=0.
  global_view=false
+ world_entry=soul_clock
+ hero_entry=soul_clock
  arrival=3. if shortcut else 3.4
  if not visited.has(id):
   visited[id]=true
@@ -407,6 +442,7 @@ func defeated(g:Node,e:Dictionary)->void:
   g.notify("Guardián vencido   ·   Atajo abierto")
 
 func advance(g:Node,dt:float)->bool:
+ soul_clock+=dt
  arrival=maxf(0.,arrival-dt)
  if not id: return false
  if g.life<=0:
@@ -439,6 +475,7 @@ func interact(g:Node)->bool:
    else:
     travel(g,p.value)
   "fire":
+   if not stones.has(p.key): p["lit_at"]=soul_clock
    stones[p.key]=true
    p.action="Descansar"
    home=p.key
@@ -448,19 +485,29 @@ func interact(g:Node)->bool:
    g.guarding=false
    g.camp_menu()
    g.save_progress()
-  "chest":
+  "lost_soul":
    if p.value==3 and not id in cleared:
-    g.notify("El guardián conserva el sello")
+    g.notify(tr("El guardián conserva el sello"))
     return true
    var reward:int=400+id*10 if p.value==3 else 30+id*3+20*p.value
-   spoils[p.key]=true
-   g.souls+=reward
-   g.combat_sound.emit(&"coin",1.)
-   if p.value==4:
-    g.drinks=5
-    g.notify("Frascos al máximo   ·   +%d almas"%reward)
-   else: g.notify("+%d almas"%reward)
-   g.save_progress()
+   if id==0:
+    reward=30
+    p["assembly_at_pickup"]=assembly_age(p)
+    refuge_respawns[p.key]=soul_clock+SOUL_RESPAWN
+   else:
+    spoils[p.key]=true
+   p["released_at"]=soul_clock
+   # Limitar la acumulación en el refugio, donde las almas reaparecen.
+   p["scatter_now"]=stone_rng.randf()<0.68
+   if p.scatter_now:
+    var batches: PackedInt32Array = stone_scatter.get(p.key,PackedInt32Array())
+    if batches.size()>=2: batches.remove_at(0)
+    batches.append(stone_rng.randi_range(1,65535))
+    stone_scatter[p.key]=batches
+   g.collect_lost_soul(p.x,reward)
+   g.notify(tr("+%d almas")%reward)
+   if g.save_progress()!=OK:
+    push_warning("No se pudo guardar la recogida del alma perdida.")
   "grave":
    g.souls+=grave.amount
    grave.clear()
@@ -474,7 +521,7 @@ func interact(g:Node)->bool:
     1: g.menu("visit","La posada","Una cama caliente y provisiones para el camino.",["Descansar  ·  15 almas","Esperar","Salir"])
     2: g.menu("visit","Alquimia","%d almas   ·   Hasta cinco frascos."%g.souls,["Frasco  ·  20 almas","Tónico de vida  ·  12","Salir"])
     3: g.menu("visit","Caravana","%d almas   ·   Viaje al Refugio con todas tus almas."%g.souls,["Volver al Refugio  ·  25","Ración de energía  ·  5","Salir"])
-    4,5: g.menu("visit",p.label,"Puedo señalarte el camino.",["Marcar un cofre","Marcar la siguiente salida","Salir"])
+    4,5: g.menu("visit",p.label,"Puedo señalarte el camino.",[tr("Marcar un alma perdida"),"Marcar la siguiente salida","Salir"])
  return true
 
 func visit(g:Node,n:int)->void:
@@ -485,10 +532,10 @@ func visit(g:Node,n:int)->void:
   for p:Dictionary in points:
    var delta:=absf(p.x-g.x)
    if delta>=best or not active(p): continue
-   if (n==0 and p.kind=="chest") or (n==1 and p.kind in ["road","vault"]):
+   if (n==0 and p.kind=="lost_soul") or (n==1 and p.kind in ["road","vault"]):
     best=delta
     g.atlas.pins[g.atlas.region]=p.x
-  g.notify("Ruta marcada" if best<INF else "Aquí ya no quedan cofres")
+  g.notify(tr("Ruta marcada") if best<INF else (tr("Aquí ya no quedan almas perdidas") if n==0 else tr("No hay salidas cercanas")))
   return
  if service==1 and n==1:
   g.open_day_menu()

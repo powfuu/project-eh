@@ -6,7 +6,7 @@ const REFUGE := {
  "name":"Refugio",
  "limits":Vector2(WEST_EDGE,18.5),
  "merchant":16.5,
- "people":[-7.15,4.95,8.45,12.85,-4.10],
+ "people":[-7.15,3.875,8.45,12.85,-4.10],
  "areas":[[WEST_EDGE,-5.15,"Patio de las voces"],[-5.15,12.5,"Capilla"],[12.5,18.5,"Armería"]]
 }
 const REGIONS := {"refugio":REFUGE}

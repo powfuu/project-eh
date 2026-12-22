@@ -40,7 +40,10 @@ func _init() -> void:
  assert(is_same(game.focus_enemy,game.foes[1]))
  game.foes[1].hp=0
  game.target_lock(.1)
- assert(is_same(game.focus_enemy,game.foes[0]))
+ assert(game.focus_enemy.is_empty())
+ game.foes[0].arrival=0.
+ game.target_lock(.1)
+ assert(game.focus_enemy.is_empty())
  game.foes[0].x=8.
  game.focus_enemy={}
  game.select_target()

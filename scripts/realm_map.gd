@@ -13,7 +13,7 @@ const LINE:=Color("eae1cf58")
 
 func color(p:Dictionary,r:Realm)->Color:
  match p.kind:
-  "chest": return GOLD
+  "lost_soul": return GOLD
   "vault": return RED
   "stairs": return Color("cda4ff")
   "npc": return Color("c6e19c")
@@ -420,8 +420,12 @@ func local(s:Node2D,r:Realm,mouse:Vector2)->void:
   s.diamond(foot,5.,tint)
   s.canvas.draw_circle(at,25.,Color("090b13f3"),true,-1,true)
   s.canvas.draw_arc(at,25.,0,TAU,40,GOLD if hot else tint,2 if hot else 1,true)
-  var icon:int={"road":4,"stairs":0,"vault":2,"chest":3,"npc":5,"fire":1,"grave":1}[p.kind]
-  Art.site(s,icon,at+Vector2(0,17),30.,Color.WHITE)
+  if p.kind=="lost_soul":
+   s.shine(at,24.0,Color(GOLD,0.32))
+   s.canvas.draw_texture_rect(s.SOUL_FLAME,Rect2(at-Vector2(10,15),Vector2(20,30)),false,GOLD)
+  else:
+   var icon:int={"road":4,"stairs":0,"vault":2,"npc":5,"fire":1,"grave":1}[p.kind]
+   Art.site(s,icon,at+Vector2(0,17),30.,Color.WHITE)
   if p.kind in ["road","fire","vault","stairs"]:
    s.middle(p.label,at+Vector2(0,-32 if at.y<450 else 49),16,tint,true)
   if hot or is_equal_approx(p.x,r.point_x) and is_finite(r.point_x):

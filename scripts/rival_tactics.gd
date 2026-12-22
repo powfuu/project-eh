@@ -197,6 +197,7 @@ class Read:
  var duration:=0.
  var turn_cd:=0.
  var crossed:=false
+ var dodge_cross:bool=false
 
  func learn(result:Outcome,move:int)->void:
   parries=parries*.6+(.4 if result==Outcome.PARRY else 0.)
@@ -236,6 +237,7 @@ class Read:
   settle=0. if stunned else maxf(0.,settle-dt)
   crosses=maxf(0.,crosses-dt*.105) if stunned else 0.
   crossed=false
+  dodge_cross=false
   turn_cd=0.
   away=0.
   aim=0.
@@ -437,6 +439,7 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  var read:Read=e.read
  if read.side==0.: read.side=signf(target-e.x)
  read.crossed=false
+ read.dodge_cross=false
  read.shot_side=0.
  read.settle=0.
  var timing:Vector4=TEMPO[id]
@@ -524,4 +527,5 @@ static func in_arc(e:Dictionary,player:float,height:float)->bool:
  # Al deshacer el paso de la finta, la suma de avances puede dejar la
  # garra a unas milmillonésimas del límite exacto.
  if id==WOLF: limit+=1e-9
+ if ahead<0. and e.read.dodge_cross: return false
  return ahead>=-.24 and ahead<=limit

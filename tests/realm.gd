@@ -174,7 +174,7 @@ func run()->void:
  var types:Dictionary={}
  var count:=0
  var length:=0
- var coffers:=0
+ var lost_souls: int = 0
  var markets:=0
  var camps:=0
  var hunts:=0
@@ -209,11 +209,19 @@ func run()->void:
      if A.seal(id,p.value):
       g.interact()
       assert(g.tile==id)
-    "chest":
-     coffers+=1
-     if p.value==3: continue
+    "lost_soul":
+     lost_souls+=1
+     var balance: int = g.earned_souls()
+     var flasks: int = g.drinks
      g.interact()
-     assert(not r.active(p))
+     if p.value==3:
+      assert(r.active(p) and g.earned_souls()==balance)
+      continue
+     var reward: int = 30+id*3+20*p.value
+     assert(not r.active(p) and g.drinks==flasks)
+     assert(g.earned_souls()==balance+reward)
+     g.advance_soul_flights(2.0)
+     assert(g.souls==balance+reward)
     "npc": markets+=1
   assert(paths==A.neighbors(id).size())
   if A.vault(id):
@@ -224,6 +232,14 @@ func run()->void:
    g.strike(boss,boss.max+1)
    assert(id in r.cleared)
    g.timers.clear()
+   for sealed: Dictionary in r.points:
+    if sealed.kind!="lost_soul" or sealed.value!=3: continue
+    g.x=sealed.x
+    var before: int = g.earned_souls()
+    g.interact()
+    assert(not r.active(sealed) and g.earned_souls()==before+400+id*10)
+    g.interact()
+    assert(g.earned_souls()==before+400+id*10)
    g.x=r.origin+r.data[2]-1.5
    g.interact()
    assert(g.tile==A.VAULTS[id-A.FIRST_VAULT][2])
@@ -277,7 +293,8 @@ func run()->void:
  var other:=R.new()
  other.read(loaded)
  assert(other.state()==r.state())
- print("Mundo ",length," m, ",count," enemigos, ",types.size()," tipos, ",markets," NPC, ",coffers," cofres, ",camps," hogueras, ",hunts," cotos")
+ assert(lost_souls==120 and other.spoils.size()==lost_souls)
+ print("Mundo ",length," m, ",count," enemigos, ",types.size()," tipos, ",markets," NPC, ",lost_souls, " almas perdidas, ",camps," hogueras, ",hunts," cotos")
  for i:int in G.CREATURES.size():
   if not types.has(i): print("Ausente ",i)
  assert(types.size()==G.CREATURES.size() and hunts==18)

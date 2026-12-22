@@ -64,6 +64,7 @@ func tick(count:int=1)->void:
 
 func locked_movement(facing:int)->void:
  duel(15,facing)
+ g.toggle_target()
  foe.stun=2.
  g.auto_move=-facing
  Input.action_press(Game.TOGGLE_GAIT)
@@ -154,6 +155,8 @@ func responses()->void:
  assert(g.life<100 and g.remaining("counter")==0.)
  duel()
  g.target_lock(dt)
+ assert(g.focus_enemy.is_empty())
+ g.toggle_target()
  assert(is_same(g.focus_enemy,foe))
  g.toggle_target()
  g.side=1
@@ -288,6 +291,7 @@ func charged_attack(hz:int)->void:
   var cost:float=g.energy
   tick(roundi((g.duel.duration*Game.CHARGE_POSE+hold)*hz))
   assert(foe.hp==hp and g.energy==cost)
+  assert(g.unit==Game.REFUGE_UNIT)
   assert(absf(g.charge_ratio-minf(1.,hold/Game.CHARGE_SECONDS))<.04)
   if hold==Game.CHARGE_SECONDS:
    tick()

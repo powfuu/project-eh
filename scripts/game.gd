@@ -100,7 +100,10 @@ var hero := 0
 const START_SOULS:=90000
 enum BagPage { INVENTORY, PASSIVES, BLESSINGS, ATTRIBUTES }
 const PAGES_BAG:=["Inventario","Pasivas","Bendiciones","Atributos"]
-const BLESSING_SLOTS:=["I","II","III","IV","V","VI"]
+const BLESSING_SLOTS:=["I","II","III"]
+const BLESSING_COUNT:int=15
+const BLESSING_COLUMNS:int=3
+const LEGACY_GEAR_COUNT:int=6
 const ATTRIBUTES:=["Vitalidad","Fuerza","Destreza","Inteligencia","Resistencia"]
 const EFFECTS:=["Vida máxima","Daño adicional del golpe fuerte","Energía recuperada por segundo","Curación por bebida","Energía máxima"]
 const STAT_CAP:=99
@@ -123,7 +126,16 @@ class SoulFlight:
 
 var ranks:=PackedInt32Array([0,0,0,0,0])
 var bag_page:int=0
+const BLESSING_ACTION := Rect2(1089,731,446,58)
 var blessing_cursor:int=0
+enum Blessing { DASH, DOUBLE_JUMP }
+const UNLOCKED_BLESSINGS: Array[int] = [Blessing.DASH, Blessing.DOUBLE_JUMP]
+var selected_blessing:int=Blessing.DASH
+var equipped_blessings:=PackedInt32Array([-1,-1,-1])
+var dash_slot:int:
+ get: return equipped_blessings.find(Blessing.DASH)
+var jump_slot:int:
+ get: return equipped_blessings.find(Blessing.DOUBLE_JUMP)
 var passive_cursor:int=0
 var bag_filter:int=0
 var bag_indices:Array[int]=[]
@@ -181,7 +193,50 @@ static func filter_tab(index:int)->Rect2:
  return Rect2(111+index*116,128,116,44)
 
 static func blessing_slot(index:int)->Rect2:
- return Rect2(68+222*(index%2),185+196*int(index/2),212,184)
+ return Rect2(68+148*index,180,138,150)
+
+static func blessing_card(index:int)->Rect2:
+ return Rect2(68+148*(index%BLESSING_COLUMNS),393+82*int(index/BLESSING_COLUMNS),138,74)
+
+static func blessing_key(direction:int)->Rect2:
+ return Rect2(1089 if direction<0 else 1495,438,40,44)
+
+func toggle_blessing()->void:
+ if selected_blessing not in UNLOCKED_BLESSINGS: return
+ var previous:PackedInt32Array=equipped_blessings.duplicate()
+ var origin:int=equipped_blessings.find(selected_blessing)
+ if origin==blessing_cursor:
+  equipped_blessings[origin]=-1
+ else:
+  if origin>=0: equipped_blessings[origin]=equipped_blessings[blessing_cursor]
+  equipped_blessings[blessing_cursor]=selected_blessing
+ save_failed=save_progress()!=OK
+ if save_failed:
+  equipped_blessings=previous
+  return
+ timers.erase("run_tap")
+ timers.erase("run_released")
+ if jump_slot<0:
+  timers.erase("second_jump_window")
+  timers.erase("second_jump")
+
+func restore_blessings(cfg:ConfigFile)->void:
+ equipped_blessings.fill(-1)
+ var saved:Variant=cfg.get_value("vigilia","blessings") if cfg.has_section_key("vigilia","blessings") else null
+ if saved is PackedInt32Array:
+  for i:int in range(mini(saved.size(),BLESSING_SLOTS.size())):
+   var id:int=saved[i]
+   if id in UNLOCKED_BLESSINGS and not equipped_blessings.has(id):
+    equipped_blessings[i]=id
+  return
+ # Conservar primero las posiciones I–III y recolocar las antiguas IV–VI.
+ var legacy:Array=[cfg.get_value("vigilia","dash_slot",-1),cfg.get_value("vigilia","jump_slot",-1)]
+ for i:int in LEGACY_GEAR_COUNT:
+  for id:int in legacy.size():
+   if legacy[id] is int and legacy[id]==i:
+    var slot:int=i if i<BLESSING_SLOTS.size() else equipped_blessings.find(-1)
+    if slot>=0: equipped_blessings[slot]=id
+    break
 
 static func passive_row(index:int)->Rect2:
  return Rect2(68,185+index*98,434,86)
@@ -236,6 +291,12 @@ func balance()->String:
  return str(souls)
 
 # Al cerrar o reiniciar el patio se conservan también las almas en vuelo.
+const LOST_SOUL_HEIGHT: float = 0.62
+
+func collect_lost_soul(at: float, amount: int)->void:
+ var source: Vector2 = Vector2(at,LOST_SOUL_HEIGHT)
+ soul_flights.append(SoulFlight.new(source,1.0 if x>=at else -1.0,amount))
+
 func earned_souls()->int:
  var total:int=souls
  for flight:SoulFlight in soul_flights:
@@ -376,8 +437,7 @@ const MFU_AIR_SPEED_RATE: float = 0.80
 const MFU_TROT_JUMP_RATE: float = 1.10
 const MFU_SPRINT_JUMP_RATE: float = 1.30
 var mfu_jump_rate: float = 1.0
-var mfu_rise_gravity: float = 1.0
-var mfu_second_jump_active:bool=false
+var vault_flash_pending: bool = false
 const MFU_FALL_RATE: float = 1.10*1.15
 var contact_arc:=1.0
 var stride := 0.0
@@ -405,7 +465,7 @@ func playing_beta()->bool:
 
 func action_ready(for_attack:bool=false,for_air_move:bool=false)->bool:
  var can_jump_attack:=for_attack and is_mfu()
- if not grounded and not can_jump_attack and not (for_air_move and playing_beta()): return false
+ if not grounded and not can_jump_attack and not (for_air_move and (playing_beta() or jump_slot>=0)): return false
  if remaining("land")>0. and not (can_jump_attack and duel.aerial and remaining("chain")>0.): return false
  return not jump_pending and not parrying() and remaining("dash")+remaining("attack")+remaining("draw")+remaining("heal")+remaining("flinch")+remaining("broken")==0.
 
@@ -833,6 +893,7 @@ func save_progress() -> Error:
   cfg.set_value("vigilia",key,get(key))
  cfg.set_value("vigilia","souls",earned_souls())
  cfg.set_value("vigilia","ranks",ranks)
+ cfg.set_value("vigilia","blessings",equipped_blessings)
  cfg.set_value("vigilia","realm",realm.state())
  return cfg.save(SAVE)
 
@@ -843,6 +904,7 @@ func restore() -> bool:
  for key: String in ["hero","souls","weather","owned","outfit","female","profile"]:
   set(key,cfg.get_value("vigilia",key,get(key)))
  restore_ranks(cfg)
+ restore_blessings(cfg)
  realm.read(cfg)
  return true
 
@@ -872,8 +934,6 @@ func restore_ranks(cfg:ConfigFile)->void:
     ranks[i]=clampi(data[i],0,STAT_CAP)
  max_life=effect(0)
 
-const AUTO_LOCK_RANGE:=5.5
-var lock_released:bool=false
 var focus_enemy:Dictionary={}
 var lock_blend:float=0.
 var lock_offset:float=0.
@@ -902,31 +962,18 @@ func select_target(cycle:bool=false)->void:
 func toggle_target(cycle:bool=false)->void:
  var previous:=focus_enemy
  if focus_enemy.is_empty():
-  lock_released=false
   select_target()
  elif cycle:
   select_target(true)
  else:
   focus_enemy={}
-  lock_released=true
  if not is_same(previous,focus_enemy): combat_sound.emit(&"tick",.85 if focus_enemy.is_empty() else 1.15)
 
 func target_lock(dt:float)->void:
- if focus_enemy.is_empty():
-  var nearest:float=AUTO_LOCK_RANGE
-  for enemy:Dictionary in foes:
-   if enemy.hp<=0 or enemy.tile!=tile or enemy.arrival>0.: continue
-   var distance:float=absf(enemy.x-x)
-   if distance>=nearest: continue
-   if lock_released: return
-   nearest=distance
-   focus_enemy=enemy
-   lock_blend=0.
-  lock_released=false
-  if focus_enemy.is_empty(): return
+ if focus_enemy.is_empty(): return
  if focus_enemy.hp<=0 or focus_enemy.tile!=tile or absf(focus_enemy.x-x)>LOCK_RANGE+.5:
-  select_target()
-  if focus_enemy.is_empty(): return
+  focus_enemy={}
+  return
  lock_blend=minf(1.,lock_blend+dt*5.)
  if not parrying() and remaining("attack")+remaining("dash")==0 and absf(focus_enemy.x-x)>.05:
   side=1 if focus_enemy.x>x else -1
@@ -949,6 +996,7 @@ const ARRIVAL_SECONDS:=0.75
 static func ash_progress(foe:Dictionary)->float:
  return clampf(1.-(foe.fade-RESPAWN_DELAY)/ASH_SECONDS[foe.kind],0.,1.)
 const FOE_REACH:=1.85
+const FOE_APPROACH_MARGIN: float = 0.22
 const Tactics=preload("res://scripts/rival_tactics.gd")
 const Gait=preload("res://scripts/rival_gait.gd")
 const CLAW_START:=.655
@@ -1029,9 +1077,9 @@ func next_rival(change_form:bool=false)->void:
  notify("%s  ·  %s"%[tr(CREATURES[creature_id(foes[0])][0]),RANKS[GRADE[kind]]])
 
 func spawn()->void:
+ realm.hero_entry=realm.soul_clock
  mfu_jump_rate=1.0
- mfu_rise_gravity=1.0
- mfu_second_jump_active=false
+ vault_flash_pending=false
  after_stand=&""
  impacts.clear()
  souls=earned_souls()
@@ -1066,7 +1114,6 @@ func spawn()->void:
  jump_pending=false
  fx.clear()
  focus_enemy={}
- lock_released=false
  foes.clear()
  add_minion(1,0,PRACTICE_WEST)
  if not realm.world.is_empty():
@@ -1082,9 +1129,10 @@ func notify(text:String)->void:
  status=text
  timers.notice=1.8
 
-func resident(slot:int)->int:
- # The active hero occupies the central spawn. Cayn stands by the entrance.
- return slot
+const EVA_SLOT: int = 1
+
+func resident_visible(slot: int)->bool:
+ return slot==EVA_SLOT and hero!=EVA_SLOT
 
 func words(id:int)->Array:
  if id==5:
@@ -1094,12 +1142,12 @@ func words(id:int)->Array:
 func person()->int:
  if tile: return 0
  for i:int in range(PEOPLE.size()):
-  if i==hero and i!=0: continue
-  if absf(x-PEOPLE[i])<1.49: return 5 if resident(i)==0 else FORMS[resident(i)]
+  if not resident_visible(i): continue
+  if absf(x-PEOPLE[i])<1.49: return FORMS[i]
  return 0
 
 func hint()->String:
- if not tile and grounded and (absf(x-MERCHANT)<1.6 or person()): return ""
+ if not tile and grounded and person(): return ""
  if remaining("notice")>0: return status
  return ""
 
@@ -1112,6 +1160,7 @@ func menu(kind:String,heading:String,body:String,choices:Array)->void:
  boxes.clear()
 
 func transform_into(id:int)->void:
+ realm.hero_entry=realm.soul_clock
  after_stand=&""
  duel=Duel.new()
  axe_out=false
@@ -1152,7 +1201,7 @@ func near_fire()->bool:
  var distance:float=absf(x-CAMP_X)
  if not grounded or distance>CAMP_REACH: return false
  for i:int in range(PEOPLE.size()):
-  if i==hero and i!=0: continue
+  if not resident_visible(i): continue
   if absf(x-PEOPLE[i])<minf(distance,1.49): return false
  return true
 
@@ -1175,10 +1224,7 @@ func interact()->void:
   timers.buffer=0.
   camp_menu()
   return
- if absf(x-MERCHANT)<1.6:
-  shop(0)
-  return
- elif person(): conversation(person())
+ if person(): conversation(person())
  elif x < -5:
   var before:=x
   var framing:Vector2=cam
@@ -1356,9 +1402,10 @@ func perform_action(action: StringName)->void:
     jump_pending=true
     if playing_beta():
      timers.mfu_crouch=MFU_CROUCH_SECONDS
-     timers.second_jump_window=MFU_CROUCH_SECONDS+MFU_SECOND_JUMP_WINDOW
+    if jump_slot>=0:
+     timers.second_jump_window=remaining("mfu_crouch")+MFU_SECOND_JUMP_WINDOW
      timers.erase("second_jump")
-   elif playing_beta() and remaining("second_jump_window")>0.0 and (jump_pending or (not grounded and action_ready(false,true))):
+   elif jump_slot>=0 and remaining("second_jump_window")>0.0 and (jump_pending or (not grounded and action_ready(false,true))):
     timers.erase("second_jump_window")
     timers.second_jump=MFU_CROUCH_SECONDS+0.20
   &"light_attack": request_attack(false)
@@ -1370,11 +1417,6 @@ func perform_action(action: StringName)->void:
   &"dash": dodge_roll(true)
 
 func _unhandled_input(event:InputEvent)->void:
- if (jump_pending or vy>0.0 or after_stand==&"jump") and playing_beta() and mfu_rise_gravity==1.0:
-  if event.is_action_released(&"jump") and not mfu_second_jump_active and not Input.is_action_pressed(&"jump"):
-   # Contar también el tiempo pulsado durante la flexión previa.
-   var crouch_left:float=1.0 if after_stand==&"jump" else remaining("mfu_crouch")/MFU_CROUCH_SECONDS
-   mfu_rise_gravity=lerpf(1.75,2.25,crouch_left)
  if panel.is_empty():
   if rest_time>0.0 and playing_beta():
    for action: StringName in [&"move_left",&"move_right",TOGGLE_GAIT,&"interact",&"target_lock",&"target_next"]:
@@ -1389,8 +1431,6 @@ func _unhandled_input(event:InputEvent)->void:
    interrupt_rest()
    get_viewport().set_input_as_handled()
    if not accept_combat_press(): return
-   if action==&"jump" and not jump_pending and grounded and after_stand==&"":
-    mfu_rise_gravity=1.0
    perform_action(action)
    return
  if not tile and panel.is_empty() and event.is_action_pressed(&"practice_kill"):
@@ -1486,7 +1526,7 @@ func _unhandled_input(event:InputEvent)->void:
   return
  if panel.is_empty() and event.is_action(TOGGLE_GAIT):
   running=event.is_pressed()
-  if (grounded and hero==1) or playing_beta():
+  if dash_slot>=0 and ((grounded and (hero==0 or hero==1)) or playing_beta()):
    if event.is_action_released(TOGGLE_GAIT):
     timers.run_released=remaining("run_tap")
    elif event.is_action_pressed(TOGGLE_GAIT):
@@ -1499,6 +1539,9 @@ func _unhandled_input(event:InputEvent)->void:
   get_viewport().set_input_as_handled()
 
 func bag_input(event:InputEvent)->bool:
+ if bag_page==BagPage.BLESSINGS:
+  if event is InputEventKey or event is InputEventMouseButton: using_pad=false
+  elif event is InputEventJoypadButton: using_pad=true
  if not seated and (event.is_action_pressed(&"bag_prev") or event.is_action_pressed(&"bag_next")):
   set_bag_page(bag_page+(-1 if event.is_action_pressed(&"bag_prev") else 1))
   return true
@@ -1529,13 +1572,22 @@ func bag_input(event:InputEvent)->bool:
   if reviewing: reviewing=false
   else: close_pause_panel()
  elif bag_page==BagPage.BLESSINGS:
-  if click or event is InputEventMouseMotion:
-   for i:int in range(BLESSING_SLOTS.size()):
+  for step:int in [-1,1]:
+   var binding:StringName=&"filter_prev" if step<0 else &"filter_next"
+   if event.is_action_pressed(binding) or (click and blessing_key(step).has_point(event.position)):
+    blessing_cursor=posmod(blessing_cursor+step,BLESSING_SLOTS.size())
+    return true
+  if event.is_action_pressed(&"equipment_confirm") or event.is_action_pressed(&"ui_accept") or (click and BLESSING_ACTION.has_point(event.position)):
+   toggle_blessing()
+  elif click:
+   for i:int in BLESSING_SLOTS.size():
     if blessing_slot(i).has_point(event.position): blessing_cursor=i
+   for i:int in BLESSING_COUNT:
+    if blessing_card(i).has_point(event.position): selected_blessing=i
   elif event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"ui_right"):
-   blessing_cursor^=1
+   selected_blessing=posmod(selected_blessing+(-1 if event.is_action_pressed(&"ui_left") else 1),BLESSING_COUNT)
   elif event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"ui_down"):
-   blessing_cursor=posmod(blessing_cursor+(-2 if event.is_action_pressed(&"ui_up") else 2),BLESSING_SLOTS.size())
+   selected_blessing=posmod(selected_blessing+(-BLESSING_COLUMNS if event.is_action_pressed(&"ui_up") else BLESSING_COLUMNS),BLESSING_COUNT)
  elif bag_page==BagPage.PASSIVES:
   if click or event is InputEventMouseMotion:
    for i:int in range(SLOTS.size()):
@@ -1718,8 +1770,15 @@ func roll_progress()->float:
  return 1.-clampf(remaining("dash")/roll_duration(remaining("eva_dash")>0.0),0.,1.)
 
 func dash_gait_ready()->bool:
+ if dash_slot<0: return false
  if not grounded: return playing_beta()
- return not playing_beta() or (stride_visible() and run_blend<0.5 and pace*direction()>0.0)
+ if not playing_beta() or (stride_visible() and run_blend<0.5 and pace*direction()>0.0): return true
+ # El contacto corta el trote. Permitir la salida en ambas direcciones desde parado.
+ if charge_held: return false
+ for foe: Dictionary in foes:
+  if solid_foe(foe) and absf(foe.x-x)<=body_gap(foe.kind)+FOE_APPROACH_MARGIN+0.000001:
+   return true
+ return false
 
 func dodge_roll(eva_dash: bool = false)->void:
  if eva_dash and not dash_gait_ready(): return
@@ -1819,7 +1878,7 @@ func advance_charge(dt:float)->float:
 func phase()->float:
  return 1.-remaining("attack")/duel.duration
 
-enum Feedback { PULSE, HEAL, HIT, HURT, PARRY, SHATTER, BLOCK, EVADE }
+enum Feedback { PULSE, HEAL, HIT, HURT, PARRY, SHATTER, BLOCK, EVADE, VAULT }
 
 func pulse(px:float,py:float,color:Color,kind:Feedback=Feedback.PULSE,value:int=0)->void:
  var label:String="" if kind==Feedback.HURT else str(value)
@@ -1927,6 +1986,16 @@ static func body_gap(kind:int)->float:
 
 func solid_foe(e:Dictionary)->bool:
  return e.tile==tile and e.hp>0 and e.arrival<=0. and remaining("dash")<=0. and y-e.lift<ENEMY_HEIGHT[e.kind]*.78
+
+func check_vault_flash(e: Dictionary)->void:
+ if e.tile!=tile or e.hp<=0 or e.arrival>0.0: return
+ if absf(x-e.x)>body_gap(e.kind)*0.55: return
+ # El impulso puede empezar antes de superar la altura de colisión del rival.
+ var clearance: float = y+realm.elevation(x)-e.lift-realm.elevation(e.x)
+ if clearance<ENEMY_HEIGHT[e.kind]*0.78: return
+ vault_flash_pending=false
+ var support:float=minf(clearance,ENEMY_HEIGHT[e.kind]*.94)
+ fx.append({"kind":Feedback.VAULT,"target":e,"takeoff_x":x,"p":Vector2(e.x,e.lift+support),"age":0.0,"duration":0.32})
 
 func free_distance(axis:float)->float:
  var space:float=INF
@@ -2139,7 +2208,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  var start_x:float=e.x
  var released:=false
  var expired:=false
- var approach:float=body_gap(e.kind)+.22
+ var approach:float=body_gap(e.kind)+FOE_APPROACH_MARGIN
  var travel:=0.
  e.fence_cd=maxf(0.,e.fence_cd-dt)
  if e.stun>0:
@@ -2204,9 +2273,12 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  else:
   e.velocity=0.
  var contact_lag:float=0.
- # El cruce se resuelve antes de soltar el golpe, también en una finta.
- # Conservar la fase del ataque impide repetir el aviso o el daño al girar.
- if ready and e.clock>0. and dist*e.side<-.09:
+ # Al esquivar por detrás, el golpe anunciado conserva su dirección hasta la recuperación.
+ if ready and e.clock>0. and e.clock<CLAW_END and e.fence<=0. and dist*e.side<0. and remaining("dash")>0.:
+  read.dodge_cross=true
+  read.crossed=true
+  e.plant=0.
+ if ready and e.clock>0. and dist*e.side<-.09 and (not read.dodge_cross or e.clock>=CLAW_END):
   e.side=signf(dist)
   read.rear=maxf(read.rear,.74)
   if e.fence<=0.:
@@ -2493,10 +2565,9 @@ func _physics_process(dt:float)->void:
  # Separar los impulsos incluso si ambos toques llegaron durante la flexión.
  if not grounded and remaining("second_jump")>0.0 and air_time>=0.13:
   timers.erase("second_jump")
-  if playing_beta() and action_ready(false,true):
-   vy=MFU_JUMP_SPEED
-   mfu_rise_gravity=1.0
-   mfu_second_jump_active=true
+  if jump_slot>=0 and action_ready(false,true):
+   vy=MFU_JUMP_SPEED if playing_beta() else JUMP_SPEED
+   vault_flash_pending=true
    combat_sound.emit(&"jump",1.)
  var space:float=free_distance(moving) if moving else INF
  if grounded and space<.012: moving=0
@@ -2529,8 +2600,6 @@ func _physics_process(dt:float)->void:
  if not grounded and playing_beta():
   vertical_dt*=MFU_FALL_RATE if vy<0.0 else MFU_RISE_RATE
  var gravity:float=FALL_GRAVITY if vy<0 else 23.0
- if vy>0.0 and playing_beta():
-  gravity*=mfu_rise_gravity
  vy-=gravity*vertical_dt
  y+=vy*vertical_dt
  grounded=false
@@ -2544,7 +2613,7 @@ func _physics_process(dt:float)->void:
    if remaining("dash")==0.0: timers.erase("mfu_dash_pose")
    timers.erase("second_jump_window")
    timers.erase("second_jump")
-   mfu_second_jump_active=false
+   vault_flash_pending=false
    mfu_jump_rate=1.0
    combat_sound.emit(&"land",1.)
    timers.land=MFU_LAND_SECONDS if playing_beta() else 0.18
@@ -2561,6 +2630,7 @@ func _physics_process(dt:float)->void:
   if tile and e.hp>0 and absf(e.x-x)>18.: continue
   update_enemy(e,dt,queued_age,previous_x)
   if not world_running(): return
+  if vault_flash_pending: check_vault_flash(e)
   if e.hp>0:
    if absf(e.x-x)<3.3: close=true
  if queued_age>=0. and remaining("parry_cd")<=PARRY_EPSILON: start_parry(queued_age)
@@ -2586,11 +2656,6 @@ func _physics_process(dt:float)->void:
  var rise:float=maxf(0.0,y-0.18)*0.37
  cam.y=lerpf(cam.y,camera_height()+realm.elevation(x)+rise,1-exp(-4.4*dt))
  unit=REFUGE_UNIT
- if charge_ratio>0. and remaining("attack")>0.:
-  # Mantener el encuadre durante la pausa de impacto y abrirlo en la recuperación.
-  var tension:float=smoothstep(.04,1.,charge_ratio)
-  var release:float=smoothstep(Duel.impact(true),.76,phase())
-  unit*=1.+.065*tension*(1.-release)
 
 func verify_action_windows()->void:
  var jump_event:=InputEventAction.new()
@@ -2604,6 +2669,13 @@ func verify_action_windows()->void:
   spawn()
   var tap: InputEventAction = InputEventAction.new()
   tap.action=TOGGLE_GAIT
+  equipped_blessings.fill(-1)
+  for pressed:bool in [true,false,true,false]:
+   tap.pressed=pressed
+   _unhandled_input(tap)
+  dodge_roll(true)
+  assert(remaining("dash")==0. and stamina==STAMINA_MAX)
+  equipped_blessings[0]=Blessing.DASH
   tap.pressed=true
   _unhandled_input(tap)
   assert(running and remaining("dash")==0.0)
@@ -2716,7 +2788,8 @@ func verify_action_windows()->void:
   assert(remaining("eva_dash")==MFU_DASH_SECONDS and exhausted and stamina==0.0)
   var release:=InputEventAction.new()
   release.action=&"jump"
-  for delay:float in [0.06,0.40,0.55]:
+  for delay:float in [0.0,0.06,0.40,0.55]:
+   equipped_blessings[1]=-1 if delay==0. else Blessing.DOUBLE_JUMP
    spawn()
    _unhandled_input(jump_event)
    if delay<0.5: _unhandled_input(release)
@@ -2736,22 +2809,22 @@ func verify_action_windows()->void:
      if impulses==2: second_start=previous_y
     if impulses==2: second_height=maxf(second_height,y-second_start)
     if grounded and not jump_pending: break
-   assert(grounded and impulses==(2 if delay<0.5 else 1))
+   assert(grounded and impulses==(2 if jump_slot>=0 and delay<0.5 else 1))
    if impulses==2: assert(is_equal_approx(second_height,peak))
-  var last_peak:float=0.0
+  equipped_blessings[1]=-1
+  # Soltar durante la flexión o la subida conserva la altura del salto completo.
   for hold:float in [-MFU_CROUCH_SECONDS,0.0,0.12]:
    spawn()
    _unhandled_input(jump_event)
    for tick:int in range(ceili((MFU_CROUCH_SECONDS+hold)*hz)):
     _physics_process(dt)
    _unhandled_input(release)
-   var short_peak:float=y
+   var released_peak: float = y
    for tick:int in range(hz):
     _physics_process(dt)
-    short_peak=maxf(short_peak,y)
+    released_peak=maxf(released_peak,y)
     if grounded and not jump_pending: break
-   assert(grounded and short_peak>last_peak and short_peak<peak)
-   last_peak=short_peak
+   assert(grounded and is_equal_approx(released_peak,peak))
   for sprint:bool in [false,true]:
    spawn()
    auto_move=1
@@ -2782,6 +2855,19 @@ func verify_action_windows()->void:
   assert(remaining("dash")==MFU_ROLL_SECONDS and roll_progress()==0.0)
   timers.dash=MFU_ROLL_SECONDS*0.5
   assert(is_equal_approx(roll_progress(),0.5))
+  for axis: int in [-1,1]:
+   spawn()
+   var blocker: Dictionary = foes[0]
+   blocker.arrival=0.0
+   blocker.x=x+axis*body_gap(blocker.kind)
+   auto_move=axis
+   assert(not stride_visible() and is_zero_approx(free_distance(axis)))
+   for pressed: bool in [true,false,true,false]:
+    tap.pressed=pressed
+    _unhandled_input(tap)
+   assert(remaining("eva_dash")==MFU_DASH_SECONDS and side==axis)
+   assert(is_inf(free_distance(axis)) and stamina==STAMINA_MAX-EVA_DASH_COST)
+  auto_move=0
   spawn()
   dodge_roll(true)
   assert(remaining("dash")==0.0 and stamina==STAMINA_MAX)
@@ -2952,6 +3038,8 @@ func verify_action_windows()->void:
   attack(true)
   assert(strong and remaining("attack")>0.)
 
+ equipped_blessings.fill(-1)
+
 func verify()->void:
  var original_time:float=elapsed
  var original_panel:String=panel
@@ -3104,21 +3192,23 @@ func verify()->void:
  assert(panel=="map" and life==100)
  await get_tree().process_frame
  var click:=InputEventMouseButton.new()
- click.position=Vector2(atlas.screen_x(MERCHANT),430)+atlas_offset()
+ var eva_x: float = PEOPLE[EVA_SLOT]
+ assert(not atlas.targets.values().has(MERCHANT))
+ click.position=Vector2(atlas.screen_x(eva_x),430)+atlas_offset()
  click.button_index=MOUSE_BUTTON_LEFT
  click.pressed=true
  _input(click)
  click.pressed=false
  _input(click)
- assert(is_equal_approx(atlas.pins[atlas.region],MERCHANT))
+ assert(is_equal_approx(atlas.pins[atlas.region],eva_x))
  await get_tree().process_frame
- var merchant_icon:Vector2=atlas.targets.find_key(MERCHANT)
- click.position=merchant_icon+Vector2(16,0)+atlas_offset()
+ var eva_icon:Vector2=atlas.targets.find_key(eva_x)
+ click.position=eva_icon+Vector2(16,0)+atlas_offset()
  click.pressed=true
  _input(click)
  click.pressed=false
  _input(click)
- assert(atlas.pins[atlas.region]==MERCHANT)
+ assert(atlas.pins[atlas.region]==eva_x)
  atlas.magnify(4,800)
  atlas.pan(MERCHANT)
  assert(is_equal_approx(atlas.world_x(Atlas.PLAN.end.x),atlas.bounds().y))
@@ -3131,12 +3221,12 @@ func verify()->void:
  assert(panel=="")
  atlas.update_arrival(x,0.01)
  assert(atlas.arrival_time==0)
- atlas.update_arrival(MERCHANT,0.01)
+ atlas.update_arrival(eva_x,0.01)
  assert(atlas.arrival_time==Atlas.MESSAGE_DURATION and not atlas.pins.has(atlas.region))
- atlas.update_arrival(MERCHANT,3.0)
+ atlas.update_arrival(eva_x,3.0)
  assert(atlas.arrival_time==0)
  atlas.update_arrival(x,0.01)
- atlas.update_arrival(MERCHANT,0.01)
+ atlas.update_arrival(eva_x,0.01)
  assert(atlas.arrival_time==0)
  await get_tree().process_frame
  _input(key)
@@ -3247,21 +3337,45 @@ func verify()->void:
  _input(shop_pad)
  assert(bag_page==BagPage.PASSIVES)
  _input(shop_pad)
- assert(bag_page==BagPage.BLESSINGS and BLESSING_SLOTS.size()==6)
- for i:int in range(BLESSING_SLOTS.size()):
-  tab_click.position=blessing_slot(i).get_center()
+ assert(bag_page==BagPage.BLESSINGS and BLESSING_SLOTS.size()==3)
+ var old_gears:=ConfigFile.new()
+ old_gears.set_value("vigilia","dash_slot",5)
+ old_gears.set_value("vigilia","jump_slot",0)
+ restore_blessings(old_gears)
+ assert(dash_slot==1 and jump_slot==0)
+ restore_blessings(ConfigFile.new())
+ for i:int in BLESSING_COUNT:
+  tab_click.position=blessing_card(i).get_center()
   _input(tab_click)
-  assert(blessing_cursor==i and boxes.is_empty())
- shop_pad.button_index=JOY_BUTTON_DPAD_DOWN
+  assert(selected_blessing==i)
+  if i not in UNLOCKED_BLESSINGS:
+   toggle_blessing()
+   assert(equipped_blessings.count(-1)==3)
+ await get_tree().process_frame
+ shop_pad.button_index=JOY_BUTTON_DPAD_RIGHT
  _input(shop_pad)
- assert(blessing_cursor==1)
- shop_pad.button_index=JOY_BUTTON_DPAD_LEFT
+ assert(selected_blessing==Blessing.DASH)
+ shop_pad.button_index=JOY_BUTTON_A
+ _input(shop_pad)
+ assert(item(1,0)==3 and souls==wallet and dash_slot==0)
+ tab_click.position=blessing_slot(2).get_center()
+ _input(tab_click)
+ tab_click.position=blessing_card(Blessing.DOUBLE_JUMP).get_center()
+ _input(tab_click)
+ tab_click.position=BLESSING_ACTION.get_center()
+ _input(tab_click)
+ assert(jump_slot==2 and dash_slot==0)
+ await get_tree().process_frame
+ shop_pad.button_index=JOY_BUTTON_Y
  _input(shop_pad)
  assert(blessing_cursor==0)
  shop_pad.button_index=JOY_BUTTON_A
  _input(shop_pad)
- assert(item(1,0)==3 and souls==wallet)
- await get_tree().process_frame
+ assert(jump_slot==0 and dash_slot==2)
+ _input(shop_pad)
+ assert(jump_slot==-1 and dash_slot==2)
+ equipped_blessings.fill(-1)
+ selected_blessing=Blessing.DASH
  tab_click.position=bag_tab(BagPage.PASSIVES).get_center()
  _input(tab_click)
  assert(bag_page==BagPage.PASSIVES)
@@ -3374,14 +3488,14 @@ func verify()->void:
  for direction:int in [-1,1]:
   x=CAMP_X+direction*(CAMP_REACH+0.01)
   assert(not near_fire())
-  x=CAMP_X+direction*1.5
+  x=CAMP_X+direction*0.85
   interact()
   assert(seated and panel=="camp" and side==-direction)
   close_pause_panel()
  x=CAMP_X-CAMP_REACH
  assert(near_fire())
  if hero!=1:
-  x=PEOPLE[1]-1.0
+  x=PEOPLE[1]-0.5
   assert(not near_fire() and person()!=0)
  x=CAMP_X
  life=1
@@ -3452,9 +3566,8 @@ func verify()->void:
    choose(1)
  x=MERCHANT
  await get_tree().process_frame
- assert(hint().is_empty())
  interact()
- assert(panel=="shop")
+ assert(panel.is_empty())
  spawn()
  assert(foes.size()==1)
  for i:int in range(120): _physics_process(1.0/120)

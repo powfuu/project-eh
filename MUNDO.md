@@ -4,7 +4,7 @@
 
 El terreno mide **14.028 metros** de extremo a extremo, incluido el Refugio. Camina hacia la derecha, pasa la armería y sigue por el Valle de las campanas. Tras el valle encontrarás la Mina del bronce, el Pozo de fundición y el Bosque de Linde. El recorrido termina en la Ciudadela del eclipse. Puedes volver caminando en dirección contraria.
 
-Las 55 áreas comparten el mismo espacio. No hace falta interactuar para avanzar. Las puertas y escaleras ofrecen atajos opcionales y los guardianes custodian los pasos sellados y sus relicarios. Las patrullas lejanas pausan su actividad y conservan sus heridas hasta el descanso.
+Las 55 áreas comparten el mismo espacio. No hace falta interactuar para avanzar. Las puertas y escaleras ofrecen atajos opcionales y los guardianes custodian los pasos sellados y las almas perdidas selladas. Las patrullas lejanas pausan su actividad y conservan sus heridas hasta el descanso.
 
 ## Orientación
 
@@ -33,12 +33,12 @@ El arco señala una mazmorra, la torre una población y el rombo blanco sobre un
 - Las 109 hogueras están disponibles desde el inicio, incluida la del Refugio. Usar una hoguera fija el punto de retorno. Descansar recupera vida, energía, aguante y al menos tres frascos. Los viajes rápidos también descansan y cambian el punto de retorno. Los caminos y las escaleras conservan los recursos actuales.
 - Los enemigos comunes vuelven tras descansar. Los 18 cotos de caza permiten repetir encuentros tras unos 24 segundos si te apartas del punto de aparición. Los guardianes derrotados permanecen muertos.
 - Al caer en el exterior pierdes una cuarta parte de las almas y vuelves a la última hoguera. Recupera el depósito con **E**. Solo se conserva el último depósito. Las muertes de práctica en el patio no descuentan almas.
-- La armería comparte el equipo del Refugio. La alquimia vende frascos y restaura vida. La caravana vende raciones y ofrece transporte. En la posada puedes descansar o esperar a otra hora. Los guías marcan cofres y caminos.
-- El archivo de partida conserva visitas, hogueras, punto de retorno, cofres, guardianes y almas pendientes de recuperar. Las partidas anteriores empiezan en el Refugio.
+- La armería comparte el equipo del Refugio. La alquimia vende frascos y restaura vida. La caravana vende raciones y ofrece transporte. En la posada puedes descansar o esperar a otra hora. Los guías marcan almas perdidas y caminos.
+- El archivo de partida conserva visitas, hogueras, punto de retorno, almas perdidas recogidas, guardianes y almas pendientes de recuperar. Las partidas anteriores empiezan en el Refugio.
 
 ## Mazmorras
 
-Cada mazmorra tiene tres tramos, dos escaleras a una galería opcional y un atajo que desbloquea el guardián. Las galerías contienen vasijas que permiten llevar cinco frascos.
+Cada mazmorra tiene tres tramos, dos escaleras a una galería opcional y un atajo que desbloquea el guardián. Las galerías también contienen almas perdidas. Al recogerlas, su luz viaja hasta el personaje y aumenta el saldo de almas una sola vez.
 
 | Entrada | Mazmorra | Galería | Atajo |
 | --- | --- | --- | --- |

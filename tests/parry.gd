@@ -36,7 +36,6 @@ func run()->void:
 
 func reset(facing:int=1)->void:
  g.spawn()
- g.lock_released=true
  g.x=-13.
  g.realm.update_window(g)
  g.foes.clear()
