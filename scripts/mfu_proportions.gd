@@ -2,7 +2,111 @@ extends RefCounted
 
 const HEAD_SCALE: float = 0.855
 const FOOT_SCALE: float = 0.82
-const Arms=preload("res://scripts/mfu_arms.gd")
+# Hombro, muslo y cintura en píxeles de cada celda. Cero indica cintura tapada.
+const BRAKE_MARKS:Array[Vector4]=[
+ Vector4(204,113,177,281), Vector4(199,125,179,291),
+ Vector4(198,144,184,307), Vector4(167,165,194,327),
+ Vector4(164,178,210,337), Vector4(168,179,220,336),
+ Vector4(184,171,226,326), Vector4(196,161,226,316),
+ Vector4(201,150,221,309), Vector4(201,141,214,302),
+ Vector4(197,134,208,298), Vector4(191,130,202,295),
+ Vector4(186,128,196,293), Vector4(183,128,195,293),
+ Vector4(185,128,195,293), Vector4(186,128,194,293)
+]
+const BRAKE_WAIST:Array[Vector2]=[
+ Vector2(225,182), Vector2(222,192), Vector2(216,210), Vector2(213,226),
+ Vector2(211,240), Vector2(215,244), Vector2(219,237), Vector2(221,227),
+ Vector2(221,211), Vector2(222,199), Vector2(221,194), Vector2(216,190),
+ Vector2(211,187), Vector2(209,185), Vector2(209,185), Vector2(208,185)
+]
+const TROT_MARKS:Array[Vector4]=[
+ Vector4(205,139,218,301),
+ Vector4(209,142,218,301),
+ Vector4(207,146,214,301),
+ Vector4(207,148,205,301),
+ Vector4(210,148,198,301),
+ Vector4(212,146,192,301),
+ Vector4(215,142,182,301),
+ Vector4(218,137,173,298),
+ Vector4(219,134,166,294),
+ Vector4(217,131,163,294),
+ Vector4(216,130,163,294),
+ Vector4(216,132,170,294),
+ Vector4(216,137,176,301),
+ Vector4(218,141,192,301),
+ Vector4(215,144,208,301),
+ Vector4(211,146,218,301),
+ Vector4(210,147,230,301),
+ Vector4(207,146,237,301),
+ Vector4(204,142,240,294),
+ Vector4(202,137,240,288),
+ Vector4(200,134,237,285),
+ Vector4(199,131,234,285),
+ Vector4(199,131,227,288),
+ Vector4(201,133,224,294)
+]
+const TROT_WAIST:Array[Vector2]=[
+ Vector2(216,196),
+ Vector2(218,200),
+ Vector2(218,204),
+ Vector2(220,205),
+ Vector2.ZERO,
+ Vector2.ZERO,
+ Vector2.ZERO,
+ Vector2(211,195),
+ Vector2(211,193),
+ Vector2(211,190),
+ Vector2(211,190),
+ Vector2(211,192),
+ Vector2(212,196),
+ Vector2(212,200),
+ Vector2.ZERO,
+ Vector2.ZERO,
+ Vector2.ZERO,
+ Vector2(217,204),
+ Vector2(217,200),
+ Vector2(216,195),
+ Vector2(216,193),
+ Vector2(216,191),
+ Vector2(216,191),
+ Vector2(216,193)
+]
+const SPRINT_MARKS:Array[Vector4]=[
+ Vector4(201,132,221,291),
+ Vector4(204,139,218,294),
+ Vector4(207,140,195,294),
+ Vector4(213,137,170,294),
+ Vector4(220,129,160,291),
+ Vector4(223,122,160,282),
+ Vector4(223,120,170,278),
+ Vector4(221,124,179,285),
+ Vector4(221,132,195,291),
+ Vector4(219,139,214,294),
+ Vector4(212,140,237,291),
+ Vector4(205,137,246,282),
+ Vector4(201,129,250,253),
+ Vector4(198,122,246,243),
+ Vector4(197,120,243,246),
+ Vector4(198,124,237,259)
+]
+const SPRINT_WAIST:Array[Vector2]=[
+ Vector2(214,194),
+ Vector2(215,199),
+ Vector2.ZERO,
+ Vector2.ZERO,
+ Vector2(213,187),
+ Vector2(213,180),
+ Vector2(213,178),
+ Vector2(213,182),
+ Vector2(214,194),
+ Vector2(215,199),
+ Vector2.ZERO,
+ Vector2.ZERO,
+ Vector2(213,187),
+ Vector2(213,180),
+ Vector2(213,178),
+ Vector2(213,182)
+]
 # Pares de apoyos en una cuadrícula de 112 por celda, en orden de MfuPose.
 const FEET: Array = [
  [36,110,76,110],
@@ -120,10 +224,9 @@ static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
    if pose==9: facing=1.0-2.0*smoothstep(2.0,8.0,frame)
    var axis:Vector2=offset.normalized().rotated(0.23*facing)
    data.set_pixel(frame,sheets.size()*3+pose,Color(center.x,center.y,axis.x,axis.y))
-   # La segunda mitad de la fila de carrera guarda el brazo visible.
-   if pose==2 or pose==3:
-    var half:int=12 if pose==2 else 8
-    var index:int=2*(frame%half)+int(frame>=half)
-    var arm:Vector4=Arms.TROT[index] if pose==2 else Arms.SPRINT[index]
-    data.set_pixel(frame+32,sheets.size()*3+pose,Color(arm.x,arm.y,arm.z,arm.w))
+   if pose==2 or pose==3 or pose==10:
+    var marks:Vector4=BRAKE_MARKS[frame] if pose==10 else (TROT_MARKS[frame] if pose==2 else SPRINT_MARKS[frame])
+    var waist:Vector2=BRAKE_WAIST[frame] if pose==10 else (TROT_WAIST[frame] if pose==2 else SPRINT_WAIST[frame])
+    data.set_pixel(frame+32,pose*3,Color(marks.x,marks.y,marks.z,marks.w))
+    data.set_pixel(frame+32,pose*3+1,Color(waist.x,waist.y,0.,0.))
  return ImageTexture.create_from_image(data)

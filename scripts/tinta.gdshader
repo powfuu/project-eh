@@ -17,6 +17,7 @@ uniform int west_profile;
 uniform int east_profile;
 uniform sampler2D horizons : filter_linear, repeat_disable;
 varying flat float floor_shadow;
+varying flat float statue;
 uniform vec4 shadow_color : source_color = vec4(0.070588,0.058824,0.12549,1.0);
 uniform float floor_scroll;
 uniform float wall_x;
@@ -52,6 +53,15 @@ varying vec2 impact_point;
 
 void vertex() {
  mfu_cell=vec2(-1.);
+ if (UV.x>=85.9 && UV.x<89.1) {
+  float braid=step(87.9,UV.x);
+  mfu_cell.x=-3.-braid;
+  UV-=vec2(78.+2.*braid,-2.);
+ }
+ if (UV.x>=83.9 && UV.x<85.1) {
+  mfu_cell.x=-2.;
+  UV.x-=80.;
+ }
  // Las capas de impacto ocupan hasta U=33. MFU usa 40–61 en menús y 62–83 en juego.
  if (UV.x>=39.9 && UV.x<83.1) {
   float world=step(61.9,UV.x);
@@ -78,6 +88,9 @@ void vertex() {
   UV-=vec2(10.,0.)+impact_pass*2.;
  }
  // The creator already displays the painted travel palette directly.
+ // Banda de piedra de Landscape, común a figuras y fragmentos.
+ statue = float(UV.x < -2.5)+float(UV.x < -4.5)+float(UV.x < -6.5);
+ UV.x += statue>0.5 ? 2.+2.*statue : 0.;
  floor_shadow = float(UV.x < -0.5);
  UV.x += 2.0 * floor_shadow;
  ash_age = -1.0;
@@ -270,14 +283,100 @@ vec3 paving(vec2 pixel) {
  return max(stone-0.045*seam,vec3(0.0));
 }
 
-vec3 weather_light(vec3 result, vec2 pos, float top, vec3 paint) {
+// Cada canal tiene su propio ritmo y deja una estela corta tras la gota.
+float runoff(vec2 p) {
+ float lane=floor(p.x/12.);
+ float key=seed(vec2(lane,17.));
+ float phase=fract(weather_time*(.26+.32*key)+key*27.);
+ phase-=.105*sin(6.283185*phase);
+ float y=(fract(p.y/(66.+30.*key)-phase+.5)-.5)*(66.+30.*key);
+ float x=mod(p.x,12.)-2.-8.*key+.55*sin(p.y*.15+lane);
+ float trail=smoothstep(-12.,0.,y)*(1.-smoothstep(0.,1.,y));
+ float bead=1.-smoothstep(.42,1.36,length(vec2(x,y*.76)));
+ return (.29*trail*(1.-smoothstep(.12,.94,abs(x)))+bead)*smoothstep(.08,.38,key);
+}
+
+// La gota se acumula, vence la tensión superficial y deja una estela que se seca.
+float surface_drop(vec2 p, float relief) {
+ p.x+=.85*sin(p.y*.135)+.55*relief;
+ p.y+=37.*seed(vec2(floor(p.x/14.),9.));
+ vec2 tile=floor(p/vec2(14.,46.));
+ float rate=seed(tile+13.);
+ float clock=weather_time*(.39+.32*rate)+seed(tile+41.);
+ float t=fract(clock);
+ float key=seed(tile+vec2(floor(clock),71.));
+ float slide=smoothstep(.22,.96,t*t);
+ float fade=smoothstep(.02,.24,t)*(1.-smoothstep(.76,.99,t));
+ vec2 q=mod(p,vec2(14.,46.))-vec2(3.+8.*key,4.+36.*slide);
+ q.x+=.68*sin(p.y*.27+key*19.);
+ float stretch=smoothstep(.15,.55,slide);
+ vec2 bulb=q*vec2(1.,.84-.29*stretch);
+ float body=1.-smoothstep(.62,1.66,length(bulb));
+ float glint=1.-smoothstep(.16,1.08,length(bulb+vec2(.31,.43)));
+ float tail=smoothstep(-3.-10.*stretch,0.,q.y)*(1.-smoothstep(-1.,0.,q.y));
+ tail*=1.-smoothstep(.04,.84,abs(q.x));
+ return fade*(.65+.35*rate)*(.39*body+.69*glint+.35*tail);
+}
+
+// El hielo se fija al dibujo de cada fragmento, incluso al girar y caer.
+vec3 frozen_statue(vec3 base, vec2 pixel, float lip, float rim) {
+ vec2 local=fract(pixel/512.);
+ vec2 p=pixel*.45;
+ float bank=texture(air_noise,p*.0024).r;
+ float grain_ice=texture(air_noise,p*vec2(.011,.016)).r;
+ float wing=smoothstep(.15,.43,abs(local.x-.5));
+ float foot=smoothstep(.72,.93,local.y);
+ float shelter=1.-smoothstep(.07,.24,length((local-vec2(.52,.38))*vec2(1.,1.35)));
+ float depth=.68*bank+.32*grain_ice+.14*wing+.13*foot+.10*lip-.16*shelter;
+ float glaze=smoothstep(.39,.61,depth);
+ float crust=smoothstep(.57,.615,depth);
+ vec2 planes=fract(mat2(vec2(.042,.019),vec2(.018,-.029))*p+bank*.64);
+ float facet=step(planes.x,planes.y);
+ float vein=(1.-smoothstep(.0,.046,abs(planes.x-planes.y)))*smoothstep(.45,.7,grain_ice);
+ float sheen=smoothstep(.93,1.,sin(weather_time*1.35+p.x*.041+p.y*.027));
+ vec3 ice=base*vec3(.69,.88,1.04)+vec3(.065,.17,.26);
+ vec3 color=mix(base,ice,.65*glaze);
+ color+=vec3(.56,.81,.97)*crust*(.09+.066*facet+.21*vein+.14*lip);
+ color+=vec3(.77,.94,1.)*(rim*.23+lip*.085+sheen*(vein+.5*lip)*.28)*glaze;
+ return color;
+}
+
+// La nieve se posa sobre los salientes. La escarcha conserva el dibujo interior.
+vec3 winter_surface(vec3 base, vec2 p, float top, float relief, float stone) {
+ float bank=texture(air_noise,p*vec2(.004,.006)).r;
+ float exposed=max(top,relief*(.19+.23*stone));
+ float cover=smoothstep(.35,.68,bank);
+ if (weather==4) {
+  p.y+=11.*seed(vec2(floor(p.x/12.),19.));
+  vec2 tile=floor(p/12.);
+  float key=seed(tile);
+  float age=fract(weather_time*(.22+.16*key)+seed(tile+15.));
+  float drift=1.-smoothstep(.0,.32,age);
+  vec2 q=mod(p,12.)-vec2(2.+8.*key,6.+3.*seed(tile+7.));
+  q+=vec2(1.7*drift,4.5*drift);
+  float flake=(1.-smoothstep(.4,1.55,length(q)))*smoothstep(.0,.24,age)*(1.-smoothstep(.48,.98,age));
+  float snow=exposed*(.40+.46*cover)+flake*(.12+.32*cover+.20*exposed)*smoothstep(.10,.51,key);
+  return mix(base,vec3(.84,.91,.98),min(.86,snow));
+ }
+ vec2 cut=abs(fract(mat2(vec2(.047,.021),vec2(.018,-.036))*p+bank*.32)-.5);
+ float seam=1.-smoothstep(.0,.043,min(cut.x,cut.y));
+ float frost=smoothstep(.49,.71,bank+.12*exposed);
+ float glimmer=smoothstep(.89,1.,sin(weather_time*1.7+p.x*.055+p.y*.032));
+ float ice=.31*exposed+frost*(.045+stone*.19+seam*.14);
+ return mix(base,vec3(.54,.77,.93),ice)+vec3(.65,.89,1.)*glimmer*exposed*.13;
+}
+
+vec3 weather_light(vec3 result, vec2 pos, float top, vec3 paint, vec2 surface, float glint) {
  vec3 dry = result;
  float t = weather_time;
  if (weather==1) {
-  float sheen = pow(max(0.0,sin(pos.x*0.32+pos.y*0.08-t*3.8)),12.0);
-  result = result*vec3(0.78,0.83,0.91)+vec3(0.6,0.8,1.0)*(top*0.13+sheet_light*(top*0.26+0.08)+sheen*paint.g*0.18);
+  float film=texture(air_noise,surface*vec2(.016,.004)-vec2(0.,t*.026)).r;
+  float shine=smoothstep(.43,.76,film);
+  float water=surface_drop(surface,glint)*(.23+.10*shine+.07*glint);
+  float specular=top*.115+glint*(.035+.15*shine)+shine*.075*paint.g;
+  result=result*vec3(.83,.86,.92)+vec3(.73,.88,1.)*(water+specular+sheet_light*(top*.26+.08));
  } else if (weather==4 || weather==6) {
-  result += vec3(0.68,0.84,1.0)*top*(weather==4 ? 0.36 : 0.23);
+  result=winter_surface(result,surface,top,glint,0.);
  } else if (weather==5) {
   result += vec3(1.0,0.36,0.09)*(0.06+0.035*sin(t*4.0+pos.x*0.05))*(1.0+top);
  } else if (weather==7) {
@@ -314,9 +413,21 @@ float mfu_scratch(vec2 p, float span, float slope, float width) {
  return smoothstep(0.,.26,taper)*(1.-smoothstep(width*taper,width*taper+1.25,d));
 }
 
-float mfu_arm_distance(vec2 p, vec2 a, vec2 b) {
- vec2 axis=b-a;
- return length(p-a-axis*clamp(dot(p-a,axis)/max(1.,dot(axis,axis)),0.,1.));
+vec3 mfu_skin_marks(vec3 base, vec2 arm, vec2 waist, vec2 thigh, float damage) {
+ float early=smoothstep(.04,.38,damage);
+ float deep=smoothstep(.32,.85,damage);
+ float dist=min(length(arm),min(length(waist),length(thigh)));
+ if (dist>15.) return base;
+ float bruise=1.-smoothstep(2.,14.,dist);
+ vec3 wine=vec3(.39,.065,.09)*paint_tint.rgb;
+ base=mix(base,base*vec3(.73,.45,.48),early*bruise*.62);
+ float nick=mfu_scratch(arm,6.,.45,.95);
+ nick=max(nick,.65*mfu_scratch(arm-vec2(1.,3.5),4.5,.39,.62));
+ float cut=mfu_scratch(waist,6.5,.35,1.15);
+ cut=max(cut,.76*mfu_scratch(waist+vec2(2.,4.),5.,.42,.65));
+ cut=max(cut,mfu_scratch(thigh,8.5,-.48,1.15));
+ cut=max(cut,.66*mfu_scratch(thigh-vec2(2.,4.),6.,-.42,.7));
+ return mix(base,wine,max(.82*early*nick,.94*deep*cut));
 }
 
 vec3 mfu_marks(vec3 base, vec2 q, vec2 cheek, float damage, vec2 pixel) {
@@ -325,30 +436,26 @@ vec3 mfu_marks(vec3 base, vec2 q, vec2 cheek, float damage, vec2 pixel) {
  float blood=smoothstep(.48,.78,damage);
  vec2 flank=q-vec2(-7.,38.);
  vec2 shoulder=q-vec2(-32.,-24.);
- float visible=1.;
- float graze=0.;
- if (mfu_cell.x==2. || mfu_cell.x==3.) {
-  ivec2 key=ivec2(32+int(mfu_cell.y),textureSize(mfu_anchors,0).y*3/4+int(mfu_cell.x));
-  vec4 arm=texelFetch(mfu_anchors,key,0);
-  vec2 joint=pixel-cheek+vec2(-19.,40.);
-  float cover=min(mfu_arm_distance(pixel,joint,arm.xy),mfu_arm_distance(pixel,arm.xy,arm.zw));
-  visible=smoothstep(10.,14.,cover);
-  vec2 upper=normalize(arm.xy-joint);
-  shoulder=transpose(mat2(vec2(upper.y,-upper.x),upper))*(pixel-joint)-vec2(0.,8.);
-  vec2 fore=normalize(arm.zw-arm.xy);
-  vec2 local=transpose(mat2(vec2(fore.y,-fore.x),fore))*(pixel-arm.xy)-vec2(0.,25.);
-  graze=mfu_scratch(local,5.5,.68,1.15);
-  cheek.y+=9.;
+ if (mfu_cell.x==2. || mfu_cell.x==3. || mfu_cell.x==1. || mfu_cell.x==10.) {
+  vec4 joints=vec4(186.,133.,193.,293.);
+  vec2 waist=vec2(208.,185.);
+  if (mfu_cell.x!=1.) {
+   ivec2 key=ivec2(32+int(mfu_cell.y),int(mfu_cell.x)*3);
+   joints=texelFetch(mfu_anchors,key,0);
+   waist=texelFetch(mfu_anchors,key+ivec2(0,1),0).xy;
+   cheek.y+=9.;
+  }
+  base=mfu_skin_marks(base,pixel-joints.xy,pixel-waist,pixel-joints.zw,damage);
+  return mix(base,vec3(.42,.075,.105)*paint_tint.rgb,.77*scrape*mfu_scratch(cheek-vec2(11.,1.),5.5,.47,.68));
  }
  float grit=seed(floor(q*.45));
- float stain=min(length((flank+vec2(4.,4.))*vec2(.65,1.))+16.*(1.-visible),length(shoulder));
+ float stain=min(length((flank+vec2(4.,4.))*vec2(.65,1.)),length(shoulder));
  float dirt=1.-smoothstep(5.,14.,stain+grit*5.);
  base=mix(base,base*vec3(.52,.39,.33),dust*dirt*(.32+.52*grit));
  float rub=mfu_scratch(shoulder,10.,.52,1.6);
  rub=max(rub,mfu_scratch(shoulder+vec2(2.,-5.),7.,.43,.9));
  float cut=mfu_scratch(flank,13.,.34,1.55);
  cut=max(cut,mfu_scratch(flank-vec2(4.,5.),7.,.42,.8));
- cut=max(cut*visible,.86*graze);
  cut=max(cut,.84*mfu_scratch(cheek-vec2(11.,1.),5.5,.47,.68));
  vec3 wine=vec3(.42,.075,.105)*paint_tint.rgb;
  base=mix(base,wine,max(.72*dust*rub,.92*scrape*cut));
@@ -356,7 +463,7 @@ vec3 mfu_marks(vec3 base, vec2 q, vec2 cheek, float damage, vec2 pixel) {
  float spots=min(length(drop*vec2(1.,.52))-2.3,length(flank-vec2(6.,10.))-1.65);
  spots=min(spots,length((q-vec2(9.,10.))*vec2(.85,1.3))-3.6+grit*1.6);
  spots=min(spots,length(q-vec2(15.,5.))-1.55);
- return mix(base,wine*.79,blood*visible*(1.-smoothstep(-.55,.8,spots)));
+ return mix(base,wine*.79,blood*(1.-smoothstep(-.55,.8,spots)));
 }
 
 void fragment() {
@@ -369,6 +476,19 @@ void fragment() {
  float rival = actor_flags.z;
  vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
  vec2 edge_uv=UV;
+ vec2 rain_coord=UV*size*(rival>.5 ? .54 : .28);
+ // Eva frontal usa 24 celdas con la misma postura de apoyo.
+ if (eva>.5 && size==vec2(2560.,2640.)) rain_coord=mod(UV*size,vec2(320.,880.))*.28;
+ if (mfu_cell.x==-2. && UV.y*size.y<246.) {
+  vec2 rear=UV*size;
+  // El eje de la nuca pasa por el cuello. Usar solo la mitad sin rostro.
+  rear.x=478.-abs(rear.x-478.)+25.*(1.-smoothstep(148.,208.,rear.y));
+  COLOR=paint_tint*texture(TEXTURE,rear*TEXTURE_PIXEL_SIZE);
+ }
+ if (mfu_cell.x==-2. && mfu_damage>0. && COLOR.a>.5) {
+  vec2 p=UV*size;
+  COLOR.rgb=mfu_skin_marks(COLOR.rgb,(p-vec2(552.,315.))*.34,(p-vec2(467.,477.))*.27,(p-vec2(552.,745.))*.34,mfu_damage);
+ }
  if (mfu_cell.x>=0.) {
   ivec2 key=ivec2(int(mfu_cell.y),3*int(mfu_cell.x));
   vec4 head=texelFetch(mfu_anchors,key,0);
@@ -419,10 +539,13 @@ void fragment() {
   // El idle lateral ya incorpora las proporciones de cabeza y pies en el PNG.
   vec2 sample_pos=mfu_cell.x==1. ? p : p+skull*(1./head_scale-1.)*weight+foot_shift;
   vec2 coord=cell.xy+clamp(sample_pos,vec2(.5),cell.zw-.5);
+  rain_coord=sample_pos*(cell.w>700. ? .26 : .46);
   if (customized || mfu_cell.x==6.) edge_uv=coord*TEXTURE_PIXEL_SIZE;
   COLOR=paint_tint*texture(TEXTURE,coord*TEXTURE_PIXEL_SIZE);
-  if (marked && COLOR.a>.5 && abs(marks.x)<110. && marks.y<95.) {
-   vec2 face=(mfu_cell.x==2. || mfu_cell.x==3.) ? sample_pos-head.xy : cheek;
+  bool stride=mfu_cell.x==2. || mfu_cell.x==3. || mfu_cell.x==10.;
+  // En locomoción los límites los marca cada articulación, incluso al levantar la pierna.
+  if (marked && COLOR.a>.5 && (stride || mfu_cell.x==1. || (abs(marks.x)<125. && marks.y<95.))) {
+   vec2 face=stride ? sample_pos-head.xy : cheek;
    COLOR.rgb=mfu_marks(COLOR.rgb,marks,face,mfu_damage,sample_pos);
   }
  }
@@ -459,8 +582,36 @@ void fragment() {
   vec3 around=texture(TEXTURE,UV+d).rgb+texture(TEXTURE,UV-d).rgb;
   vec3 edge=clamp(base*2.-around*paint_tint.rgb,vec3(-0.15),vec3(0.15));
   COLOR.rgb=ink+0.24*edge+hue*sun*(0.025+0.11*luma);
+  if (weather==1) {
+   float gleam=smoothstep(.025,.135,edge.g)*smoothstep(.42,.69,veil);
+   COLOR.rgb=mix(COLOR.rgb,COLOR.rgb*vec3(.86,.9,.95)+vec3(.06,.09,.13)*gleam,weather_strength);
+  } else if (weather==4 || weather==6) {
+   float crest=smoothstep(.04,.14,edge.g)*smoothstep(.36,.66,veil);
+   COLOR.rgb+=vec3(.12,.16,.19)*crest*weather_strength*(weather==4 ? 1. : .45);
+  }
  } else if (mfu_hair>0.5) {
-  float value=dot(texture(TEXTURE,UV).rgb,vec3(.299,.587,.114));
+  vec2 hair_coord=UV;
+  if (mfu_cell.x<=-3.) {
+   vec2 p=UV*vec2(188.,200.)-vec2(94.,0.);
+   // Centrar la nuca conservando una sola trenza.
+   float tail=smoothstep(35.,90.,p.y);
+   float x=mix(182.,166.,tail)-abs(p.x);
+   if (mfu_cell.x==-4.) {
+    // La coronilla se cierra sobre la nuca y deja una única trenza central.
+    float nape=smoothstep(45.,80.,p.y);
+    if (p.y>51.-.28*abs(p.x) && abs(p.x)<mix(19.,12.,tail)) {
+     x=165.-16.*smoothstep(52.,115.,p.y)+p.x;
+    } else {
+     if (p.y>85.) discard;
+     x=182.-abs(p.x)*(1.+.74*nape);
+     p.y-=14.*nape;
+    }
+   }
+   hair_coord=vec2(x,p.y)*TEXTURE_PIXEL_SIZE;
+  }
+  vec4 strand=texture(TEXTURE,hair_coord);
+  if (mfu_cell.x<=-3.) COLOR.a=paint_tint.a*strand.a;
+  float value=dot(strand.rgb,vec3(.299,.587,.114));
   vec3 dye=paint_tint.rgb;
   vec3 shadow=mix(vec3(.026,.019,.045),dye*.43,smoothstep(.03,.12,value));
   vec3 base=mix(shadow,dye,smoothstep(.12,.25,value));
@@ -511,11 +662,19 @@ void fragment() {
     COLOR.rgb += paint_tint.rgb * clamp(detail * 0.21, -0.035, 0.035);
    }
    COLOR.rgb += vec3(0.21,0.29,0.39)*sheet_light*(0.14+facade.r);
+   if (weather==1 && COLOR.a>.01) {
+    vec4 previous=texture(TEXTURE,UV-vec2(0.,2.)*TEXTURE_PIXEL_SIZE);
+    float lip=max(1.-previous.a,smoothstep(.035,.21,facade.g-previous.g));
+    float film=texture(air_noise,pixel*vec2(.009,.0016)-vec2(0.,weather_time*.009)).r;
+    float shine=smoothstep(.43,.74,film);
+    float water=lip*(.09+.18*shine)+shine*(.025+.11*runoff(pixel*.64));
+    COLOR.rgb=mix(COLOR.rgb,COLOR.rgb*vec3(.79,.84,.9)+vec3(.64,.82,1.)*water,weather_strength);
+   }
    if (weather==4 || weather==6) {
     vec3 above = texture(TEXTURE,UV-vec2(0.0,0.004)).rgb;
     float lip = smoothstep(0.08,0.32,max(facade.r-above.r,above.g-above.r));
-   lip *= 0.37+0.62*texture(air_noise,UV*3.0).r;
-    COLOR.rgb += vec3(0.42,0.54,0.63)*lip*weather_strength;
+    vec3 cold= winter_surface(COLOR.rgb,pixel,lip,0.,.32);
+    COLOR.rgb=mix(COLOR.rgb,cold,weather_strength*(.36+.64*lip));
    }
   }
   vec3 stone = max(COLOR.rgb - vec3(0.055), vec3(0.0));
@@ -569,6 +728,71 @@ void fragment() {
   }
   COLOR.rgb = mix(paint,vec3(0.105,0.05,0.08),0.64*(1.0-smoothstep(0.0,0.65,edge)));
  }
+ bool rubble=statue>2.5;
+ if (statue>.5 && (weather==1 || weather==4 || weather==6 || (rubble && weather!=0))) {
+  vec2 stone_pos=UV*size*.48;
+  // La gravedad sigue el eje vertical aunque cada cascote gire al caer.
+  if (statue>1.5) {
+   vec2 cell_id=floor(UV*size/512.);
+   stone_pos=impact_point*86.+cell_id*vec2(79.,113.)+vec2(cell_id.y*43.,cell_id.x*29.);
+  }
+  // Seguir la vertical del mundo incluso al girar las caras de la fractura.
+  vec2 up=vec2(.8,2.4);
+  if (rubble) {
+   vec2 axis=dFdy(UV)*size*sign(dFdy(SCREEN_UV.y));
+   up=axis*(3.4/max(.001,length(axis)));
+  }
+  vec4 above=texture(TEXTURE,UV-up*TEXTURE_PIXEL_SIZE);
+  float ridge=smoothstep(.09,.29,texture(TEXTURE,UV).g-above.g);
+  float lip=max(1.-above.a,ridge*.53);
+  if (rubble) {
+   vec2 p=impact_point*86.;
+   float high=smoothstep(.03,.46,-impact_point.y);
+   float deposit=texture(air_noise,p*.0045).r;
+   float cap=smoothstep(.46,.64,deposit+.14*high+.18*lip);
+   vec3 base=COLOR.rgb;
+   vec3 tone=base;
+   if (weather==6) {
+    float rim=1.-texture(TEXTURE,UV-up*2.*TEXTURE_PIXEL_SIZE).a;
+    tone=frozen_statue(base,UV*size,lip,rim);
+    tone+=vec3(.09,.17,.22)*cap*(.32+.68*lip);
+   } else if (weather==4) {
+    tone=winter_surface(base,stone_pos,1.-above.a,ridge,1.);
+    tone=mix(tone,vec3(.73,.82,.92),cap*(.09+.18*high+.30*lip));
+   } else if (weather==1) {
+    float stream=runoff(p*vec2(1.05,.68)+vec2(1.7*deposit,0.));
+    float wet=texture(air_noise,p*vec2(.007,.03)-vec2(0.,weather_time*.11)).r;
+    float sheen=smoothstep(.5,.75,wet)*(.16+.21*(1.-high));
+    tone=base*vec3(.77,.83,.9)+vec3(.68,.85,1.)*(lip*(.13+sheen)+.37*stream+.25*sheen);
+   } else if (weather==5) {
+    tone+=vec3(1.,.36,.09)*(.045+.035*sin(weather_time*4.+p.x*.05))*(1.-high+lip);
+   } else if (weather==7) {
+    tone+=mix(vec3(.48,.22,.95),vec3(.2,.76,1.),deposit)*lip*(.15+.09*sin(p.x*.04+weather_time));
+   } else {
+    tone*=.96+.08*texture(air_noise,p*.003-vec2(airflow*.08,0.)).r;
+   }
+   COLOR.rgb=mix(base,tone,weather_strength);
+  } else if (weather==6 && statue>1.5) {
+   float rim=1.-texture(TEXTURE,UV-vec2(2.,6.)*TEXTURE_PIXEL_SIZE).a;
+   COLOR.rgb=mix(COLOR.rgb,frozen_statue(COLOR.rgb,UV*size,lip,rim),weather_strength);
+  } else if (weather!=1) {
+   vec3 cold=winter_surface(COLOR.rgb,stone_pos,1.-above.a,ridge,statue>1.5 ? 1. : .42);
+   COLOR.rgb=mix(COLOR.rgb,cold,weather_strength);
+  } else {
+  float film=texture(air_noise,stone_pos*vec2(.013,.003)-vec2(0.,weather_time*.017)).r;
+  float shine=smoothstep(.38,.72,film);
+  float water;
+  if (statue>1.5) {
+   vec2 path=stone_pos*vec2(1.05,.55)+vec2(1.8*(film-.5),0.);
+   float rivulet=runoff(path)+.56*runoff(path*vec2(.81,1.18)+vec2(31.,18.));
+   water=lip*(.055+.13*shine)+rivulet*(.29+.14*shine);
+  } else {
+   water=lip*(.055+.16*shine)+surface_drop(stone_pos,lip)*(.20+.10*shine);
+  }
+  vec3 wet_stone=COLOR.rgb*vec3(.81,.85,.91)+vec3(.7,.86,1.)*(water+.022*shine);
+  COLOR.rgb=mix(COLOR.rgb,wet_stone,weather_strength);
+  }
+ }
  if (actor>0.5 || dialogue>0.5) {
   float scale = min(1.0/(SCREEN_PIXEL_SIZE.x*1600.0),1.0/(SCREEN_PIXEL_SIZE.y*900.0));
   vec2 canvas = (SCREEN_UV-0.5)/SCREEN_PIXEL_SIZE/scale+vec2(800.0,450.0);
@@ -608,9 +832,16 @@ void fragment() {
     float fade = 1.0-smoothstep(24.0,265.0,height);
     result += bounce*fade*(paint+0.48*smoothstep(0.3,0.65,exposed));
    }
-   if (weather!=0) {
-    float top = 1.0-texture(TEXTURE,UV-dy*2.2).a;
-    result = weather_light(result,pos,top,paint);
+   if (weather!=0 && COLOR.a>.01) {
+    float top = 1.0-texture(TEXTURE,edge_uv-dy*2.2).a;
+    float glint=0.;
+    if (weather==1 || weather==4 || weather==6) {
+     // El relieve interior también recoge luz en los brazos y pliegues.
+     vec4 adjacent=texture(TEXTURE,edge_uv-dx*1.6-dy*1.2);
+     float ridge=texture(TEXTURE,edge_uv).g-adjacent.g;
+     glint=max((1.-adjacent.a)*.65,smoothstep(.025,.16,ridge));
+    }
+    result = weather_light(result,pos,top,paint,rain_coord,glint);
    }
    COLOR.rgb = result;
    if (combat_light.z > 0.001) {

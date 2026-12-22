@@ -267,10 +267,19 @@ func pavement(s:Node2D,a:Vector2,b:Vector2,u0:float,u1:float,ground:int,ca:Color
   var uv:=PackedVector2Array([Vector2(u0,v0),Vector2(u1,v0),Vector2(u1,v1),Vector2(u0,v1)])
   s.draw_polygon(vertices,colors,uv,texture)
 
+static func outdoor(canvas:Node2D,tex:Texture2D,dst:Rect2,src:Rect2,tint:Color)->void:
+ # El shader elimina la etiqueta antes de muestrear el atlas.
+ src.position+=STONE_TAG*tex.get_size()
+ RenderingServer.canvas_item_add_texture_rect_region(canvas.get_canvas_item(),dst,tex.get_rid(),src,tint,false,false)
+
 static func site(s:Node2D,i:int,p:Vector2,h:float,col:Color)->void:
  var src:Rect2=CUT[i]
  var w:=h*src.size.x/src.size.y
- s.canvas.draw_texture_rect_region(SITES,Rect2(p-Vector2(w*.5,h),Vector2(w,h)),src,col)
+ var dst:=Rect2(p-Vector2(w*.5,h),Vector2(w,h))
+ if s.canvas==s and s.material!=null:
+  outdoor(s,SITES,dst,src,col)
+ else:
+  s.canvas.draw_texture_rect_region(SITES,dst,src,col)
 
 # Cada velo tiene dos bordes transparentes y un hilo de luz central.
 const SOUL_STEPS: int = 20
@@ -309,6 +318,17 @@ func soul_veil(s: Node2D, core: Vector2, height: float, width: float, t: float, 
  RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),soul_indices,soul_vertices,soul_colors)
 
 var statue_cells: Array[Rect2] = []
+const STONE_TAG:=Vector2(-4.,0.)
+const STATUE_TAG:=Vector2(-6.,0.)
+const RUBBLE_TAG:=Vector2(-8.,0.)
+var statue_faces:Array[PackedVector2Array]=[]
+var rain_hits:Array[PackedVector2Array]=[]
+var rain_gaps:Array[PackedVector3Array]=[]
+var rubble_hits:Array[PackedVector2Array]=[]
+var rubble_bounds:Array[Rect2]=[]
+var no_gaps:=PackedVector3Array()
+var statue_uv: Array[PackedVector2Array] = []
+var statue_quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
 var shards: PackedVector2Array = PackedVector2Array()
 var shard_uv: Array[PackedVector2Array] = []
 var shard_indices: PackedInt32Array = PackedInt32Array()
@@ -383,12 +403,22 @@ func prepare_angel_dust()->void:
   var cell: Rect2 = Rect2(atlas.get_region(Rect2i(origin,Vector2i(512,512))).get_used_rect())
   cell.position+=Vector2(origin)
   statue_cells.append(cell)
+  trace_rain(atlas,Rect2i(cell))
+  var face:=PackedVector2Array()
+  var corners:=PackedVector2Array()
+  for corner:Vector2 in statue_quad:
+   corners.append(STATUE_TAG+(cell.position+corner*cell.size)/Vector2(atlas.get_size()))
+   face.append((corner-Vector2(.5,1.))*cell.size*(STATUE_HEIGHTS[frame]/cell.size.y))
+  statue_faces.append(face)
+  statue_uv.append(corners)
   var coords: PackedVector2Array = PackedVector2Array()
   for vertex: Vector2 in shards:
-   coords.append((cell.position+vertex*cell.size)/Vector2(atlas.get_size()))
+   coords.append(RUBBLE_TAG+(cell.position+vertex*cell.size)/Vector2(atlas.get_size()))
   shard_uv.append(coords)
   prepare_supports(atlas,cell,frame)
-  move_blocks(frame,ASH_DURATION)
+  var rubble:=PackedVector2Array()
+  move_blocks(frame,ASH_DURATION,rubble)
+  trace_rubble(rubble)
   settled_faces.append(shard_vertices.duplicate())
   settled_cuts.append(cut_vertices.duplicate())
   var grains: PackedVector4Array = PackedVector4Array()
@@ -414,7 +444,7 @@ func prepare_supports(atlas: Image, cell: Rect2, frame: int)->void:
     samples.append((uv-block_centers[i])*extent)
   supports.append(Geometry2D.convex_hull(samples) if samples.size()>2 else samples)
 
-func move_blocks(frame: int, age: float)->void:
+func move_blocks(frame: int, age: float, rubble:PackedVector2Array=PackedVector2Array())->void:
  var cell: Rect2 = statue_cells[frame]
  var extent: Vector2 = cell.size*(STATUE_HEIGHTS[frame]/cell.size.y)
  for i: int in block_centers.size():
@@ -451,12 +481,31 @@ func move_blocks(frame: int, age: float)->void:
   for p: Vector2 in hull: bottom=maxf(bottom,p.dot(down))
   center.y=minf(center.y,-bottom-depth.y)
   var turn: Transform2D = Transform2D(angle,center)
+  if age>=ASH_DURATION:
+   for point:Vector2 in hull:
+    rubble.append(turn*(point*.955))
   var cut: Color = Color(solid_edges[0],opening)
   for j: int in range(block_starts[i],block_starts[i+1]):
    var local: Vector2 = (shards[j]-uv)*extent
    cut_vertices[j]=turn*local+depth
    cut_colors[j]=cut
    shard_vertices[j]=turn*(local*(1.0-0.045*opening))
+
+# Guardar solo la piedra más alta de cada franja, en la dirección de la lluvia.
+func trace_rubble(points:PackedVector2Array)->void:
+ var bounds:=Rect2(points[0],Vector2.ZERO)
+ for p:Vector2 in points: bounds=bounds.expand(p)
+ var lanes:=PackedVector2Array()
+ lanes.resize(48)
+ lanes.fill(Vector2.INF)
+ for p:Vector2 in points:
+  var lane:int=clampi(floori(48.*(p.x-bounds.position.x-.12*p.y)/bounds.size.x),0,47)
+  if p.y<lanes[lane].y: lanes[lane]=p
+ var hits:=PackedVector2Array()
+ for p:Vector2 in lanes:
+  if p.is_finite(): hits.append((p-bounds.position)/bounds.size)
+ rubble_bounds.append(bounds)
+ rubble_hits.append(hits)
 
 func fracture(s: Node2D, sheet: Texture2D, frame: int, ground: Vector2, age: float)->void:
  var moving: bool = age<ASH_DURATION
@@ -523,6 +572,33 @@ func soul_entry(s: Node2D, foot: Vector2, height: float, age: float, width: floa
 func assembly_phase(age: float, duration: float)->float:
  return ASH_DURATION*(1.0-smoothstep(0.0,duration,age))
 
+# Muestreo único del contorno. Los rayos inclinados reciben lluvia y los
+# huecos verticales delimitan la caída libre desde las alas y salientes.
+func trace_rain(atlas:Image,cell:Rect2i)->void:
+ var hits:=PackedVector2Array()
+ var gaps:=PackedVector3Array()
+ var height:=float(cell.size.y)
+ for i:int in 48:
+  var x:=int((i+.5)*cell.size.x/48.)
+  var found:=false
+  var edge:int=-1
+  var longest:=Vector3.ZERO
+  for y:int in cell.size.y:
+   var ray:=x+roundi((y-height*.5)*.12)
+   if not found and ray>=0 and ray<cell.size.x and atlas.get_pixelv(cell.position+Vector2i(ray,y)).a>.55:
+    hits.append(Vector2((ray+.5)/cell.size.x,(y+.5)/height))
+    found=true
+   if atlas.get_pixelv(cell.position+Vector2i(x,y)).a>.45:
+    if edge>=0 and y-edge>longest.z:
+     longest=Vector3((x+.5)/cell.size.x,edge,y-edge)
+    edge=y+1
+  if edge>=0 and height-edge>longest.z:
+   longest=Vector3((x+.5)/cell.size.x,edge,height-edge)
+  if longest.z>height*.07:
+   gaps.append(Vector3(longest.x,longest.y/height,longest.z/height))
+ rain_hits.append(hits)
+ rain_gaps.append(gaps)
+
 func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->void:
  var realm: RefCounted = s.game.realm
  var size: float = STATUE_HEIGHTS[frame]*s.u
@@ -539,11 +615,19 @@ func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->voi
   if forming<realm.FORM_SECONDS:
    fracture(s,sheet,frame,ground,assembly_phase(forming,realm.FORM_SECONDS))
   else:
-   s.canvas.draw_texture_rect_region(sheet,dst,src,STONE)
+   s.canvas.draw_set_transform(ground,0.,Vector2.ONE*s.u)
+   s.canvas.draw_colored_polygon(statue_faces[frame],STONE,statue_uv[frame],sheet)
+   s.canvas.draw_set_transform(Vector2.ZERO)
+   s.atmosphere.stone_precipitation(s.canvas,dst,rain_hits[frame],rain_gaps[frame],roundi(site.x*100.))
   soul_entry(s,ground,size,minf(forming,realm.soul_clock-realm.world_entry),0.66)
  else:
   var interrupted: float = site.get("assembly_at_pickup",realm.FORM_SECONDS)
-  fracture(s,sheet,frame,ground,maxf(0.,age)+assembly_phase(interrupted,realm.FORM_SECONDS))
+  var fracture_age:float=maxf(0.,age)+assembly_phase(interrupted,realm.FORM_SECONDS)
+  fracture(s,sheet,frame,ground,fracture_age)
+  if fracture_age>=ASH_DURATION:
+   var bounds:Rect2=rubble_bounds[frame]
+   var pile:=Rect2(ground+bounds.position*s.u,bounds.size*s.u)
+   s.atmosphere.stone_precipitation(s.canvas,pile,rubble_hits[frame],no_gaps,roundi(site.x*100.))
  if realm.stone_scatter.has(site.key):
   var batches: PackedInt32Array = realm.stone_scatter[site.key]
   for i: int in batches.size():
@@ -560,7 +644,7 @@ func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->voi
   var cloud: Vector2 = s.u*Vector2(0.39,0.22)*(0.24+drift)
   var dust: Color = Color("ada198",0.42*smoothstep(0.0,0.13,phase)*(1.0-phase))
   s.canvas.draw_texture_rect(s.glow,Rect2(center-cloud,cloud*2.0),false,dust)
- var core: Vector2 = ground+Vector2.UP*s.game.LOST_SOUL_HEIGHT*s.u
+ var core: Vector2 = ground+Vector2.UP*s.game.STATUE_SOUL_HEIGHT*s.u
  var flash: float = smoothstep(0.0,0.09,age)*(1.0-smoothstep(0.1,0.5,age))
  Motion.sparkle(s,core,s.u*0.14*flash,Color(Color.WHITE,flash))
  for grain: Vector4 in angel_dust[frame]:
@@ -597,7 +681,9 @@ func lost_soul(s: Node2D, ground: Vector2, seed_x: float, forming: float = INF, 
  var t: float = s.clock+fposmod(seed_x,TAU)
  var pulse: float = 0.5+0.5*sin(t*2.7)
  var near: float = 1.0-smoothstep(1.68,3.8,absf(s.game.x-seed_x))
- var core: Vector2 = ground+Vector2(0.035*sin(t*1.7),-s.game.LOST_SOUL_HEIGHT-0.065*sin(t*2.1))*u
+ var elevation:float=s.game.LOST_SOUL_HEIGHT if tint.a>0.0 else s.game.STATUE_SOUL_HEIGHT
+ var bob:float=0.065 if tint.a>0.0 else 0.035
+ var core: Vector2 = ground+Vector2(0.035*sin(t*1.7),-elevation-bob*sin(t*2.1))*u
  var sun: Color = tint if tint.a>0.0 else SUN
  var mist: Color = tint if tint.a>0.0 else SOUL_MIST
  var pearl: Color = tint.lerp(Color.WHITE,0.42) if tint.a>0.0 else SOUL_PEARL
@@ -666,7 +752,9 @@ func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
     Motion.sparkle(s,stall+Vector2(-.5,-1.62)*u,4.+breath*3.,ICE)
    var h:float=(2.51+.014*breath)*u
    var source:=Rect2(512*(job%3),512*(job/3),512,512)
-   s.draw_texture_rect_region(PEOPLE,Rect2(pos-Vector2(h*.5,h),Vector2.ONE*h),source,soft)
+   outdoor(s,PEOPLE,Rect2(pos-Vector2(h*.5,h),Vector2.ONE*h),source,soft)
+   if s.atmosphere.mode==s.Air.SNOW:
+    s.atmosphere.actor_precipitation(pos-Vector2.DOWN*h*.97,h,roundi(p.x*100.))
 
  if p.kind!="lost_soul":
   var realm: RefCounted = s.game.realm
@@ -706,8 +794,9 @@ func scenery(s:Node2D,id:int,tone:Color,shift:float,sites:Array[Dictionary])->vo
    if unit==8 and layer==0: h*=2.6; w*=2.6
    var rect:=Rect2(base-Vector2(w*.5,h),Vector2(w,h))
    if unit==6 or unit==10:
+    src.position+=STONE_TAG*RELICS.get_size()
     Motion.ripple(s,RELICS,src,rect,tint,x,unit==10)
-   else: s.draw_texture_rect_region(RELICS if unit>=6 else RUINS,rect,src,tint)
+   else: outdoor(s,RELICS if unit>=6 else RUINS,rect,src,tint)
    if unit==9: Motion.flame(s,base-Vector2(0,h*.76),h*.35,x,s.breeze())
    if unit==8 or unit==11: Motion.sparks(s,base-Vector2(0,h*.5),x,ICE if unit==8 else SUN,h)
    if unit in [8,9,11]:

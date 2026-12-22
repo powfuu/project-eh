@@ -69,33 +69,53 @@ var pickup_arm:=PackedVector2Array([Vector2(560,238),Vector2(570,335),
  Vector2(1000,446),Vector2(1000,582)])
 var arm_indices:=PackedInt32Array([0,1,2,2,1,3,2,3,4,4,3,5,4,5,6,6,5,7,6,7,8,8,7,9,8,9,10,10,9,11])
 var arm_points:PackedVector2Array=pickup_arm.duplicate()
-var pickup_uv:=Transform2D(0.,Vector2.ONE/PICKUP.get_size(),0.,Vector2(4,0))
+var pickup_uv:=Transform2D(0.,Vector2.ONE/PICKUP.get_size(),0.,Vector2(84,0))
 var arm_uv:PackedVector2Array=pickup_uv*pickup_arm
 var body_uv:PackedVector2Array=pickup_uv*pickup_body
 var arm_color:=PackedColorArray([Color.WHITE])
+const PICKUP_FRAMES:int=48
+var pickup_poses:PackedVector4Array=PackedVector4Array()
+var pickup_accents:PackedVector4Array=PackedVector4Array()
+var hair_quad:=PackedVector2Array([Vector2(-94,-55),Vector2(94,-55),Vector2(94,145),Vector2(-94,145)])
+var hair_uv:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+
+func _init()->void:
+ var take:float=Game.SoulFlight.TAKE
+ for frame:int in range(PICKUP_FRAMES):
+  var t:float=Game.SoulFlight.DURATION*frame/(PICKUP_FRAMES-1)
+  var pivot:float=smoothstep(.075,.53,t)*(1.-smoothstep(1.54,1.925,t))
+  var reach:float=smoothstep(.28,1.04,t)*(1.-smoothstep(take+.06,1.81,t))
+  var fore:float=smoothstep(.38,1.12,t)*(1.-smoothstep(take+.10,1.84,t))
+  var wrist:float=smoothstep(.49,1.19,t)*(1.-smoothstep(take+.14,1.87,t))
+  var catch:float=smoothstep(1.16,take,t)*(1.-smoothstep(take,1.58,t))
+  var recoil:float=smoothstep(take,1.41,t)*(1.-smoothstep(1.41,1.68,t))
+  var sway:float=.024*sin(TAU*pivot)+.026*(reach-wrist)-.018*recoil
+  pickup_poses.append(Vector4(pivot,reach,fore,wrist))
+  pickup_accents.append(Vector4(catch,recoil,sway,smoothstep(.08,.94,pivot)))
 
 func draw_pickup(s:Node2D,foot:Vector2,height:float,hand:int,facing:int,age:float,tint:Color,traits:Array)->Vector2:
- var take:float=Game.SoulFlight.TAKE
- var pivot:float=smoothstep(.075,.52,age)*(1.-smoothstep(1.54,1.925,age))
- var blend:float=smoothstep(.10,.24,pivot)
- var reach:float=smoothstep(.29,.92,age)*(1.-smoothstep(take,1.81,age))
- var fore:float=smoothstep(.38,1.03,age)*(1.-smoothstep(take+.055,1.83,age))
- var wrist:float=smoothstep(.48,1.12,age)*(1.-smoothstep(take+.095,1.84,age))
- var catch:float=smoothstep(1.12,take,age)*(1.-smoothstep(take,1.57,age))
- if blend<1.:
-  s.draw_mfu(foot,height,facing,Color(tint,1.-blend*blend*blend),s.MfuPose.IDLE,0.)
-  if blend<=0.: return s.soul_heart
- tint.a*=1.-pow(1.-blend,2.)
+ var cursor:float=clampf(age/Game.SoulFlight.DURATION,0.,1.)*(PICKUP_FRAMES-1)
+ var i0:int=mini(floori(cursor),PICKUP_FRAMES-2)
+ var pose:Vector4=pickup_poses[i0].lerp(pickup_poses[i0+1],cursor-i0)
+ var accent:Vector4=pickup_accents[i0].lerp(pickup_accents[i0+1],cursor-i0)
+ var pivot:float=pose.x
+ var reach:float=pose.y
+ var fore:float=pose.z
+ var wrist:float=pose.w
+ var catch:float=accent.x
+ if pivot<.08:
+  s.draw_mfu(foot,height,facing,tint,s.MfuPose.IDLE,0.,false,true)
+  return s.soul_heart
  var scale_px:float=height/1318.
  var body:=Transform2D(0.,Vector2(hand,1.)*scale_px,0.,foot).translated_local(Vector2(-502,-1353))
  # El peso pasa al pie adelantado mientras el talón de apoyo sigue en el suelo.
- var lean:float=.037*reach-.012*catch-.009*sin(PI*pivot)
+ var lean:float=.021*reach+.006*catch-.014*accent.y-.008*sin(PI*pivot)
  body.y.x-=hand*scale_px*lean
  body.origin.x+=hand*scale_px*lean*1353.
- var settle:float=.018*sin(PI*pivot)+.007*catch
+ var settle:float=.018*sin(PI*pivot)-.006*reach+.012*accent.y
  body.y.y-=scale_px*settle
  body.origin.y+=scale_px*settle*1353.
- var width:float=.63+.37*pivot
+ var width:float=.76+.24*accent.w
  body.origin.x+=body.x.x*502.*(1.-width)
  body.x.x*=width
  var c:Node2D=s.canvas
@@ -103,7 +123,7 @@ func draw_pickup(s:Node2D,foot:Vector2,height:float,hand:int,facing:int,age:floa
  c.draw_colored_polygon(pickup_body,tint,body_uv,PICKUP)
  var shoulder:=Vector2(566,303)
  var elbow:=Vector2(699,405)
- var swing:float=lerpf(.53,.045,reach)+.055*catch
+ var swing:float=lerpf(.73,.045,reach)-.04*catch+.08*accent.y
  var lift:float=.025*(1.-fore)-.24*fore-.13*sin(PI*fore)-.11*catch
  var upper:=Transform2D(swing,shoulder).translated_local(-shoulder)
  var lower:=Transform2D(swing+lift,upper*elbow).translated_local(-elbow)
@@ -118,10 +138,17 @@ func draw_pickup(s:Node2D,foot:Vector2,height:float,hand:int,facing:int,age:floa
  var hair:int=s.game.profile.get("mfu_hair",0)
  if hair>0:
   var dye:Color=Color(Portrait.hair_color(Game.HAIR,traits[5]),tint.a)
-  var sway:float=.045*sin(PI*pivot)-.035*sin(PI*fore)+.025*catch
-  var head:=Transform2D(.11+sway,Vector2(2.85,2.95),0.,Vector2(500,124)).translated_local(Vector2(-197,-55))
+  var head:=Transform2D(accent.z,Vector2(2.9/width,2.95),0.,Vector2(478,124))
   s.pose_transform(body*head)
-  s.mfu_hair.draw(c,hair,dye,s.MfuPose.IDLE,0,true)
+  if s.mfu_hair.style!=hair:
+   s.mfu_hair.sheet=load(s.mfu_hair.path(hair))
+   s.mfu_hair.style=hair
+  var tag:float=88. if hair==9 else 86.
+  hair_uv[0]=Vector2(tag,0)
+  hair_uv[1]=Vector2(tag+1.,0)
+  hair_uv[2]=Vector2(tag+1.,1)
+  hair_uv[3]=Vector2(tag,1)
+  c.draw_colored_polygon(hair_quad,dye,hair_uv,s.mfu_hair.sheet)
  s.pose_transform(Transform2D.IDENTITY)
  return body*palm*lower*Vector2(905,510)
 
@@ -149,7 +176,7 @@ func draw(s:Node2D,foot:Vector2,flight:Game.SoulFlight)->Vector2:
  var turn:float=smoothstep(.04,Game.SoulFlight.TURN,age)*(1.-smoothstep(1.62,1.96,age))
  var reach:float=smoothstep(.25,.78,age)*(1.-smoothstep(Game.SoulFlight.TAKE,1.73,age))
  reach*=1.-.09*smoothstep(.94,Game.SoulFlight.TAKE,age)
- var hand:int=1 if flight.origin.x>g.x else -1
+ var hand:int=-int(flight.direction)
  var facing:int=flight.original_side
  var beta:bool=g.playing_beta()
  var style:int=traits[Game.CLOTHING] if g.is_mfu() else (4 if g.hero==1 else 0)

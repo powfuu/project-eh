@@ -61,5 +61,38 @@ func _init()->void:
   var origin:=(air.vertices[i]+air.vertices[i+2])*.5
   assert(origin.distance_to(hit)<.01)
  assert(air.uv.size()==air.vertices.size() and air.colors.size()==air.uv.size())
+ replay.update(0.,Air.CLEAR,1.,Vector2.ZERO,hit,0.)
+ replay.actor_rain(hit,200.,0)
+ assert(replay.vertices.is_empty())
+ var snow:=Air.new(951)
+ var offset:float=snow.sample_at(0,3).w
+ var contacts:=PackedVector2Array()
+ for phase:float in [.25,.56,.66]:
+  snow.update((1.+phase-offset)/.81,Air.SNOW,1.,Vector2.ZERO,hit,0.)
+  var first:int=snow.vertices.size()
+  snow.actor_precipitation(hit,200.,0)
+  contacts.append((snow.vertices[first]+snow.vertices[first+2])*.5)
+ var total:int=snow.vertices.size()
+ assert(total>12 and total<=36)
+ var settled:Vector2=contacts[1]
+ assert(settled.distance_to(hit)<12.)
+ assert(contacts[0].y<settled.y-20.)
+ assert(settled.is_equal_approx(contacts[2]))
+ snow.update(1.,Air.ICE,1.,Vector2.ZERO,hit,0.)
+ snow.actor_precipitation(hit,200.,0)
+ assert(snow.vertices.size()==total)
+ var contact:float=(1.44-replay.sample_at(0,0).w)/2.85
+ replay.update(contact+.00001,Air.RAIN,1.,Vector2.ZERO,hit,0.)
+ replay.actor_rain(hit,200.,0)
+ assert(replay.vertices.size()>=12)
+ var splash:Vector2=(replay.vertices[0]+replay.vertices[2])*.5
+ assert(splash.distance_to(hit)<11.)
+ air.vertices.clear()
+ air.indices.clear()
+ air.colors.clear()
+ air.uv.clear()
+ air.update(contact-.00001,Air.RAIN,1.,Vector2.ZERO,hit,0.)
+ air.actor_rain(hit,200.,0)
+ assert(((air.vertices[1]+air.vertices[2])*.5).distance_to(splash)<.1)
  print("Atmosphere OK")
  quit()

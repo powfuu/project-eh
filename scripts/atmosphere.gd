@@ -197,6 +197,118 @@ func layer(canvas:Node2D,near:bool)->void:
     stamp(star,p,size,size*1.3,sin(wave)*.27,Color("fffaff",opacity*(.46+.54*pulse)))
  flush(canvas)
 
+func stone_precipitation(canvas:Node2D,rect:Rect2,hits:PackedVector2Array,gaps:PackedVector3Array,key:int)->void:
+ if mode==RAIN:
+  stone_rain(canvas,rect,hits,gaps,key)
+ elif mode==SNOW and strength>0. and rect.end.x>=0. and rect.position.x<=1600.:
+  var count:=mini(hits.size(),clampi(roundi(rect.size.x/19.),5,18))
+  for i:int in count:
+   var stream:=key+i+301
+   var cycle:=time*(.48+.31*sample_at(stream,5).x)+sample_at(stream,3).w
+   var flake:=sample_at(stream,floori(cycle))
+   var index:=mini(hits.size()-1,int((i+flake.x)*hits.size()/count))
+   settle_snow(rect.position+rect.size*hits[index],cycle-floorf(cycle),flake)
+  flush(canvas)
+
+func stone_rain(canvas:Node2D,rect:Rect2,hits:PackedVector2Array,gaps:PackedVector3Array,key:int)->void:
+ if mode!=RAIN or strength<=0. or hits.is_empty() or rect.end.x<0. or rect.position.x>1600.: return
+ var count:=clampi(roundi(rect.size.x/12.),9,24)
+ for i:int in count:
+  var stream:int=key+i
+  var phase:=sample_at(stream,0)
+  var period:=.48+.38*phase.x
+  var cycle:=time/period+phase.y
+  var b:=sample_at(stream,floori(cycle))
+  var age:float=(cycle-floorf(cycle))*period-.17
+  var hit:=rect.position+rect.size*hits[mini(hits.size()-1,int((i+b.z)*hits.size()/count))]
+  var alpha:=strength*(.49+.32*b.w)
+  if age<0.:
+   var axis:=Vector2(.12,1.)
+   var length:=16.+14.*b.x
+   var tip:=hit+axis*(age*(940.+210.*b.y)+320.*age*age)
+   stamp(Art.DROP,tip-axis*length*.5,length,8.,axis.angle(),Color("cbe4ff",alpha*smoothstep(-.17,-.09,age)))
+  elif age<.14:
+   var t:=age/.14
+   var tint:=Color("d9efff",alpha*(1.-t))
+   stamp(Art.SPRAY,hit,8.+13.*t,9.,0.,tint)
+   for side:int in [-1,1]:
+    var velocity:=Vector2(side*(38.+b.y*32.)+pressure*12.,-69.-28.*b.x)
+    var at:=hit+velocity*age+Vector2.DOWN*640.*age*age
+    stamp(Art.DROP,at,4.,4.,(velocity+Vector2.DOWN*1280.*age).angle(),tint)
+ var outlets:=mini(7,gaps.size())
+ for i:int in outlets:
+  var phase:=sample_at(key+i,21)
+  var period:=.87+.34*phase.w
+  var cycle:=time/period+phase.x
+  var b:=sample_at(key+i,floori(cycle)+43)
+  var gap:=gaps[mini(gaps.size()-1,int((i+b.y)*gaps.size()/outlets))]
+  var edge:=rect.position+rect.size*Vector2(gap.x,gap.y)
+  var distance:=gap.z*rect.size.y
+  var duration:=sqrt(distance/640.)
+  var age:float=(cycle-floorf(cycle))*period-.13
+  var alpha:=strength*(.62+.23*b.z)
+  if age<duration:
+   var fall:=maxf(0.,age)
+   var length:=minf(4.+fall*45.,4.+640.*fall*fall)
+   var tip:=edge+Vector2.DOWN*(640.*fall*fall)
+   stamp(Art.DROP,tip+Vector2.DOWN*(1.-length*.5),length,8.,PI*.5,Color("d8efff",alpha*smoothstep(-.13,0.,age)))
+  elif age<duration+.16:
+   var t:float=(age-duration)/.16
+   var at:=edge+Vector2.DOWN*distance
+   var tint:=Color("cae5ff",alpha*(1.-t))
+   stamp(Art.SPRAY,at,9.+13.*t,10.,0.,tint)
+   if gap.y+gap.z>.999: stamp(Art.RING,at,10.+22.*t,4.+5.*t,0.,tint)
+ flush(canvas)
+
+func actor_precipitation(crown:Vector2,height:float,key:int)->void:
+ if mode==RAIN:
+  actor_rain(crown,height,key)
+ elif mode==SNOW and strength>0. and crown.x>=-80. and crown.x<=1680.:
+  for lane:int in 3:
+   var stream:=key*3+lane
+   var cycle:=time*(.81-.11*lane)+sample_at(stream,3).w
+   var flake:=sample_at(stream+91,floori(cycle))
+   var x:float=(flake.x-.5)*.10
+   var offset:=Vector2(x,x*x*7.+.006)
+   if lane>0:
+    offset=Vector2((.067+.034*flake.x)*(-1. if lane==1 else 1.),.163+.021*flake.x)
+   settle_snow(crown+offset*height,cycle-floorf(cycle),flake)
+
+func settle_snow(contact:Vector2,t:float,flake:Vector4)->void:
+ var fall:=maxf(0.,1.-t/.55)
+ var drift_x:=fall*(7.*sin(time*3.+flake.z*TAU)-pressure*12.)
+ var at:=contact+Vector2(drift_x,-fall*(51.+25.*flake.w))
+ var alpha:=strength*smoothstep(0.,.16,t)*(1.-smoothstep(.68,1.,t))
+ var size:=5.+4.*flake.y
+ var shape:int=Art.FLAKE if flake.y>.82 else Art.SNOW
+ stamp(shape,at,size,size*(.58+.42*smoothstep(0.,.09,fall)),fall*2.,Color("effaff",alpha*.87))
+
+func actor_rain(crown:Vector2,height:float,key:int)->void:
+ if mode!=RAIN or strength<=0. or crown.x< -80. or crown.x>1680.: return
+ # Una sola secuencia por figura, con pausas entre impactos.
+ var stream:int=key*2
+ var frequency:float=2.85-.9*absf(sin(float(key)))
+ var cycle:float=time*frequency+sample_at(stream,0).w
+ var b:=sample_at(stream,floori(cycle))
+ var age:float=(cycle-floorf(cycle)-.44)/frequency
+ var x:float=(b.x-.5)*.10
+ var hit:=crown+Vector2(x,x*x*7.)*height
+ var alpha:float=strength*(.39+.27*b.w)
+ if age<0.:
+  var velocity:=Vector2(.055+.16*b.z+.14*pressure,1.)*(1110.+420.*b.y)
+  var length:float=12.+10.*b.y
+  var center:=hit+velocity*age-velocity.normalized()*length*.5
+  stamp(Art.DROP,center,length,5.,velocity.angle(),Color("cbe4ff",alpha*smoothstep(-.061,-.018,age)))
+ else:
+  var t:float=age/.105
+  if t>=1.: return
+  var size:float=clampf(height*.062,9.,19.)
+  var tint:=Color("cbe9ff",alpha*(1.-t))
+  stamp(Art.SPRAY,hit,size*(.4+sqrt(t)),size*.67,0.,tint)
+  for side:int in [-1,1]:
+   var arc:=Vector2((side*.55+.21*pressure)*t,t*(1.21*t-.88-b.z*.36))
+   stamp(Art.MOTE,hit+arc*size,6.,6.,0.,tint)
+
 func rain(x:float,y:float,d:float,b:Vector4,f:float,life:float,near:bool)->void:
  # The streak ends at a fixed point on the paving. Spray and rings share it.
  var impact:=life*.79

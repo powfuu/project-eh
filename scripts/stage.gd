@@ -835,9 +835,10 @@ func _draw()->void:
    shade=(.53 if o.value==1 else .32)*(1.-smoothstep(.035,.24,o.age))
   box(FULL,Color("080622",shade))
   shine(pos(o.p.x,o.p.y),u*3.1,Color(CombatFX.ICE if parried else GOLD,shade*.68))
- for e:Dictionary in game.foes:
+ for foe_index:int in range(game.foes.size()):
+  var e:Dictionary=game.foes[foe_index]
   if game.tile and (absf(e.x-game.cam.x)>15. or (e.hp<=0 and e.fade<=Game.RESPAWN_DELAY)): continue
-  monster(e)
+  monster(e,0.,foe_index)
  for flight:Game.SoulFlight in game.soul_flights:
   if flight.drop_tile!=game.tile or flight.age>=.45 or absf(flight.origin.x-game.cam.x)>14.: continue
   var fall:float=minf(1.,flight.elapsed/Game.SoulFlight.LAND)
@@ -1292,7 +1293,7 @@ var soul_body_outline:PackedVector2Array=PackedVector2Array([
  Vector2(226,209),Vector2(223,230),Vector2(226,250),Vector2(227,270),Vector2(384,270),
  Vector2(384,512),Vector2(0,512)])
 
-func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose, phase: float, echo: bool = false)->void:
+func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose, phase: float, echo: bool = false, statue_turn:bool=false)->void:
  var sheet: Texture2D = MFU_SHEETS[pose]
  var idle: bool = pose==MfuPose.FRONT or pose==MfuPose.IDLE
  var cols: int = 6 if pose==MfuPose.DASH else 8
@@ -1304,7 +1305,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var cell: Vector2 = sheet.get_size()/Vector2(cols,rows)
  var cursor:float=fposmod(clock*12.0,cols*rows) if idle else phase*cols*rows
  var index:int=clampi(floori(cursor),0,cols*rows-1)
- var reach:float=game.soul_reach() if projecting_hero and pose==MfuPose.IDLE else 0.
+ var reach:float=game.soul_reach() if projecting_hero and pose==MfuPose.IDLE and not statue_turn else 0.
  if reach>0.:
   index=0
   cursor=0.
@@ -1337,13 +1338,20 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var head:Vector2=MfuProportions.pivot(pose,index)
  var hair_mount:Transform2D=mount(piece_transform,head,head-pivot+lean,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
  var bend:=Transform2D.IDENTITY
- if projecting_hero and game.mfu_wounded() and reach==0. and pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT]:
+ if projecting_hero and game.mfu_wounded() and reach==0. and pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.BRAKE]:
   var effort:float=1.-float(game.life)/game.max_life
   var inhale:float=FemaleMotion.sample(FemaleMotion.EVA_LIFT,clock)/9.
   var strength:float=effort*(1. if idle else lerpf(.54,.24,game.run_blend))
+  if pose==MfuPose.BRAKE:
+   var start_phase:float=0. if game.mfu_brake_sprint else 2.0/Game.MFU_BRAKE_FRAMES
+   strength=effort*lerpf(.24 if game.mfu_brake_sprint else .54,1.,smoothstep(start_phase,1.,phase))
   var waist:=Vector2(192,225)
   bend=mount(Transform2D.IDENTITY,waist,waist+Vector2(-6,13-10*inhale)*strength,(.39-.15*inhale)*strength)
   hair_mount=mount(piece_transform,head,bend*(head+lean)-pivot,bend.get_rotation(),Vector2.ONE*MfuProportions.HEAD_SCALE)
+ if projecting_hero and not echo and (atmosphere.mode==Air.RAIN or atmosphere.mode==Air.SNOW):
+  var anchors:Array=mfu_hair.HEAD[pose]
+  var skull:Vector3=anchors[index%anchors.size()]
+  rain_crown=hair_mount*Vector2(skull.x,skull.y)-Vector2.DOWN*height*.056
  # Etiquetar la celda para aplicar las mismas proporciones a todas sus capas.
  var tag:=Vector2(40+2*pose+(22 if world_actors else 0),2*index)
  var dye: Color = Color.WHITE
@@ -1360,7 +1368,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   canvas.draw_colored_polygon(Transform2D(0.,-pivot)*soul_body_outline,tint,uv*soul_body_outline,sheet)
   soul_heart=body*arm*Vector2(194,258)
  elif (pose in [MfuPose.TROT,MfuPose.SPRINT] or bend!=Transform2D.IDENTITY) and cell==Vector2(384,512):
-  mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,tag,lean,bend,idle)
+  mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,tag,lean,bend,idle or pose==MfuPose.BRAKE)
  else:
   var corners:=PackedVector2Array([Vector2.ZERO,Vector2(cell.x,0),cell,Vector2(0,cell.y)])
   var uv:=Transform2D(0.0,Vector2.ONE/sheet.get_size(),0.0,tag+src.position/sheet.get_size())
@@ -1882,6 +1890,7 @@ func residents(offset:float=0.)->void:
   if p.x < -170 or p.x>1770: continue
   shadow(p)
   front_pose(i,p,clock+i*1.37)
+  atmosphere.actor_precipitation(p-Vector2.DOWN*SIZE[i]*u,SIZE[i]*u,i+1)
   landscape.soul_entry(self,p,SIZE[i]*u,game.realm.soul_clock-game.realm.hero_entry)
 
 var hud_pad:bool=false
@@ -2139,6 +2148,8 @@ func roll_trail(p:Vector2,face:int,t:float,ink:Color)->void:
   if t<.44: dust(p,t/.44,face)
   elif t>.73: dust(p,(t-.73)/.27,face)
 
+var rain_crown:Vector2
+
 func draw_hero()->void:
  var g:=game
  stage_ink.set_shader_parameter(&"mfu_damage",clampf(1.-float(g.life)/maxi(1,g.max_life),0.,1.) if g.is_mfu() else 0.)
@@ -2174,6 +2185,9 @@ func draw_hero()->void:
  soul_heart=root-Vector2(0,SIZE[g.hero]*u*.69)
  projecting_hero=true
  var pickup:Game.SoulFlight=g.statue_flight()
+ var rain_height:float=SIZE[g.hero]*u
+ var crouch:float=sin(PI*g.roll_progress()) if g.remaining("dash")>0. else 0.
+ rain_crown=root-Vector2.DOWN*rain_height*(1.-.44*sit_weight-.56*crouch)
  if pickup!=null and pickup.elapsed>=.075 and pickup.elapsed<1.925:
   soul_heart=soul_turn.draw(self,root,pickup)
  elif g.playing_beta() and (g.remaining("stand")>0.0 or (frame in [0,28] and sit_weight==0.0 and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
@@ -2190,6 +2204,7 @@ func draw_hero()->void:
  else:
   character(g.hero,frame,root,g.side,Color("ffbdb3") if g.remaining("flinch")>0.2 else Color.WHITE,lean)
  projecting_hero=false
+ atmosphere.actor_precipitation(rain_crown,rain_height,0)
  if g.remaining("heal")>0:
   var elapsed:float=.94-g.remaining("heal")
   var warmth:float=smoothstep(.28,.64,elapsed)*(1.-smoothstep(.64,.94,elapsed))
@@ -2582,7 +2597,7 @@ func rival_step(mark:Vector4,id:int)->void:
  if weather_strength>0.:
   atmosphere.kick(self,at,mark.y/.36,mark.z,key+7,strength*weather_strength,climate())
 
-func monster(e:Dictionary,shift:float=0.)->void:
+func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
  # La coreografía usa una escala común de 0 a 1.5 en todos los rangos.
  var forming:bool=e.hp>0 and e.arrival>0.
  var ash_age:float=1.5*Game.ash_progress(e) if e.hp<=0 else 0.
@@ -2636,6 +2651,10 @@ func monster(e:Dictionary,shift:float=0.)->void:
  var tone:Color=lighting(p)*creature_tint(id)
  tone=tone.lerp(Color(1.9,.94,.87),choreography.shock*.83)
  var rig:RivalRig=draw_rival(e,id,p-Vector2(0,lift*u),height,tone)
+ if atmosphere.mode==Air.RAIN or atmosphere.mode==Air.SNOW:
+  var skull:Vector2=rig.head_pose*Vector2(rig.upper.x,rig.upper.y-.085)
+  var top:=p-Vector2.DOWN*lift*u+skull*Vector2(choreography.facing,1.)*height*u
+  atmosphere.actor_precipitation(top,height*u,16+foe_index)
  var approach:float=0.
  if game.vault_flash_pending and e.tile==game.tile:
   var gap:float=absf(game.x-e.x)/Game.body_gap(e.kind)
@@ -3147,10 +3166,16 @@ func vital_bars(hp:Vector2,energy:Vector2,hp_width:float,en_width:float,beat:flo
  var stamina_color:Color=Color("74bba9") if hud else jade
  var hp_tip:=hp+Vector2(hp_width*v.hp-4,center_y)
  var en_tip:=energy+Vector2(en_width*v.stamina-2,2)
- blade_meter(hp-Vector2(1,2),hp_width+6,height+4,1,Color("080e0c"))
+ if hud:
+  blade_meter(hp,hp_width,height,1,Color("080e0c"))
+ else:
+  blade_meter(hp-Vector2(1,2),hp_width+6,height+4,1,Color("080e0c"))
  blade_meter(hp,hp_width,height,v.trail,Color("eb885a"))
  blade_meter(hp,hp_width,height,v.hp,ruby.lerp(Color("efece3"),kick),hud)
- blade_meter(energy-Vector2(1,0),en_width+5,6,1,Color("080e0c"))
+ if hud:
+  blade_meter(energy,en_width,5,1,Color("080e0c"))
+ else:
+  blade_meter(energy-Vector2(1,0),en_width+5,6,1,Color("080e0c"))
  blade_meter(energy,en_width,5,v.echo,Color("cf9d5a"))
  blade_meter(energy,en_width,5,v.stamina,stamina_color.lerp(Color("efece3"),v.recharge),hud)
  if v.heal>0:
@@ -3211,12 +3236,12 @@ func draw_soul_flame(at:Vector2,size:int,flare:float)->void:
  canvas.draw_texture_rect(SOUL_FLAME,Rect2(foot-Vector2(dim.x*.5,height),dim),false)
 
 func draw_souls()->void:
- const BASE:=Vector2(64,80)
+ const BASE:=Vector2(64,74)
  const SIZE_PX:=20
  var flare:float=sin(PI*soul_progress) if soul_gain>0 else 0.
  var value:String=str(soul_display)
  var edge:float=BASE.x+ceilf(soul_digits.get_string_size(value,0,-1,SIZE_PX).x)
- draw_texture_rect(glow,Rect2(8,48,edge+28.,52),false,Color("030304d0"))
+ draw_texture_rect(glow,Rect2(8,42,edge+28.,52),false,Color("030304d0"))
  draw_soul_flame(BASE-Vector2(0,1),15,flare)
  soul_text(BASE,value,SIZE_PX,Color("e8e8e8").lerp(Color.WHITE,flare))
  if soul_gain<=0: return
@@ -3276,7 +3301,7 @@ func draw_vitals(beat:float)->void:
  var hud_origin:Vector2=Vector2(74,32)+vital_shake(kick)
  draw_set_transform(hud_origin,0,Vector2.ONE)
  var hp:=Vector2(44,30)
- var energy:=hp+Vector2(0,17)
+ var energy:=hp+Vector2(0,14)
  draw_texture_rect(glow,Rect2(-92,-38,554,155),false,Color("000000db"))
  var hero_label:String=game.hero_name(game.hero)
  if hero_label!=hud_name: fit_hud_name(hero_label)

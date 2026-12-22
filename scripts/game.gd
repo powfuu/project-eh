@@ -305,9 +305,10 @@ func balance()->String:
 
 # Al cerrar o reiniciar el patio se conservan también las almas en vuelo.
 const LOST_SOUL_HEIGHT: float = 0.62
+const STATUE_SOUL_HEIGHT: float = 0.52
 
 func collect_lost_soul(at: float, amount: int)->void:
- var source: Vector2 = Vector2(at,LOST_SOUL_HEIGHT)
+ var source: Vector2 = Vector2(at,STATUE_SOUL_HEIGHT)
  var flight: SoulFlight = SoulFlight.new(source,1.0 if x>=at else -1.0,amount)
  flight.statue=true
  flight.original_side=side
@@ -951,6 +952,8 @@ func _ready() -> void:
  realm.prepare(self)
  if realm.home!="0/0":
   realm.travel(self,int(realm.home.get_slice("/",0)),int(realm.home.get_slice("/",1)),true)
+ else:
+  life=maxi(1,roundi(max_life*.01))
  if test_mode:
   call_deferred("verify")
 
@@ -3124,6 +3127,8 @@ func verify_action_windows()->void:
  equipped_blessings.fill(-1)
 
 func verify()->void:
+ assert(tile==0 and life==1 and max_life==100)
+ life=max_life
  var original_time:float=elapsed
  var original_panel:String=panel
  for minute:int in [300,480,720,900,1200]:

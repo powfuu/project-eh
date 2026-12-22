@@ -2,11 +2,18 @@ extends SceneTree
 
 const Game = preload("res://scripts/game.gd")
 const Landscape = preload("res://scripts/landscape.gd")
+const SoulTurn = preload("res://scripts/soul_turn.gd")
 
 func _initialize() -> void:
  run.call_deferred()
 
 func run() -> void:
+ var turn: SoulTurn = SoulTurn.new()
+ assert(turn.pickup_poses.size()==48 and turn.pickup_accents.size()==48)
+ assert(turn.pickup_poses[0]==Vector4.ZERO and turn.pickup_poses[-1]==Vector4.ZERO)
+ for frame:int in range(1,48):
+  assert(turn.pickup_poses[frame].distance_to(turn.pickup_poses[frame-1])<.45)
+  assert(turn.pickup_accents[frame].is_finite())
  verify_statue_fracture()
  var game: Game = Game.new()
  game.test_mode = true
@@ -40,13 +47,18 @@ func run() -> void:
  assert(game.soul_reach()==0.)
  for hz:int in [30,60,120]:
   var balance_before:int=game.souls
-  game.collect_lost_soul(game.x+1.,30)
+  var statue_side:int=-1 if hz==60 else 1
+  game.side=-statue_side
+  game.collect_lost_soul(game.x+statue_side,30)
   for tick:int in range(2*hz):
    assert(game.statue_flight()!=null)
+   assert(game.statue_flight().direction==-statue_side)
+   assert(game.statue_flight().original_side==-statue_side)
    game.advance_soul_flights(1./hz)
    assert(game.earned_souls()==balance_before+30)
    assert(game.souls==balance_before+(30 if tick+1>=roundi(Game.SoulFlight.TAKE*hz) else 0))
-  assert(game.statue_flight()==null)
+  assert(game.statue_flight()==null and game.side==-statue_side)
+ game.side=start_side
  game.realm.prepare(game)
  assert(game.realm.nearest(game.x).kind == "road")
  assert(game.realm.nearest(Game.CAMP_X).is_empty())
@@ -111,7 +123,22 @@ func verify_statue_fracture() -> void:
  var art: Landscape = Landscape.new()
  for frame: int in Landscape.STATUE_HEIGHTS.size():
   var cell: Rect2 = art.statue_cells[frame]
+  assert(art.rubble_bounds[frame].has_area())
+  assert(art.rubble_hits[frame].size()>=9)
+  for hit:Vector2 in art.rubble_hits[frame]:
+   assert(hit.is_finite() and hit==hit.clamp(Vector2.ZERO,Vector2.ONE))
+   assert((art.rubble_bounds[frame].position+hit*art.rubble_bounds[frame].size).y<=0.)
+  assert(not art.rain_hits[frame].is_empty() and not art.rain_gaps[frame].is_empty())
+  for gap:Vector3 in art.rain_gaps[frame]:
+   assert(gap.y>0. and gap.z>.07 and gap.y+gap.z<=1.00001)
   var extent: Vector2 = cell.size*(Landscape.STATUE_HEIGHTS[frame]/cell.size.y)
+  for k:int in art.statue_quad.size():
+   var expected:Vector2=(art.statue_quad[k]-Vector2(.5,1.))*extent
+   assert(art.statue_faces[frame][k].is_equal_approx(expected))
+  for uv:Vector2 in art.statue_uv[frame]:
+   assert(uv.x>=Landscape.STATUE_TAG.x and uv.x<=Landscape.STATUE_TAG.x+1.)
+  for uv:Vector2 in art.shard_uv[frame]:
+   assert(uv.x>=Landscape.RUBBLE_TAG.x and uv.x<=Landscape.RUBBLE_TAG.x+1.)
   art.move_blocks(frame,art.assembly_phase(1.0,1.0))
   for j: int in art.shards.size():
    var original: Vector2 = (art.shards[j]-Vector2(0.5,1.0))*extent
