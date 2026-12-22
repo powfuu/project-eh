@@ -2,6 +2,7 @@ extends RefCounted
 
 const HEAD_SCALE: float = 0.855
 const FOOT_SCALE: float = 0.82
+const Arms=preload("res://scripts/mfu_arms.gd")
 # Pares de apoyos en una cuadrícula de 112 por celda, en orden de MfuPose.
 const FEET: Array = [
  [36,110,76,110],
@@ -119,4 +120,10 @@ static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
    if pose==9: facing=1.0-2.0*smoothstep(2.0,8.0,frame)
    var axis:Vector2=offset.normalized().rotated(0.23*facing)
    data.set_pixel(frame,sheets.size()*3+pose,Color(center.x,center.y,axis.x,axis.y))
+   # La segunda mitad de la fila de carrera guarda el brazo visible.
+   if pose==2 or pose==3:
+    var half:int=12 if pose==2 else 8
+    var index:int=2*(frame%half)+int(frame>=half)
+    var arm:Vector4=Arms.TROT[index] if pose==2 else Arms.SPRINT[index]
+    data.set_pixel(frame+32,sheets.size()*3+pose,Color(arm.x,arm.y,arm.z,arm.w))
  return ImageTexture.create_from_image(data)

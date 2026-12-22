@@ -2,10 +2,13 @@ shader_type canvas_item;
 render_mode unshaded, blend_add;
 
 uniform sampler2D mist : filter_linear, repeat_enable;
+uniform vec4 palette[9] : source_color;
 varying vec4 flow;
+varying vec3 tint;
 
 void vertex() {
  flow = COLOR;
+ tint = palette[int(round(COLOR.b * 8.0))].rgb;
 }
 
 // La fase sigue el vuelo, por lo que la niebla también se detiene al pausar.
@@ -45,8 +48,8 @@ float spirit(vec2 p, float phase, float seed) {
 void fragment() {
  // U entre 0 y 1 conserva la textura de las motas.
  if (UV.x > 3.5) {
-  COLOR=vec4(1.,.992,.95,spirit(UV-vec2(5.,0.),flow.r,flow.g)*flow.a);
+  COLOR=vec4(flow.b == 0.0 ? vec3(1.,.992,.95) : tint,spirit(UV-vec2(5.,0.),flow.r,flow.g)*flow.a);
  } else if (UV.x > 1.5) {
-  COLOR=vec4(vec3(1.0),veil(clamp(UV.x-2.0,0.0,1.0),UV.y,flow.r,flow.g)*flow.a);
+  COLOR=vec4(tint,veil(clamp(UV.x-2.0,0.0,1.0),UV.y,flow.r,flow.g)*flow.a);
  }
 }

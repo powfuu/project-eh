@@ -1,14 +1,52 @@
 extends SceneTree
 
 const Game = preload("res://scripts/game.gd")
+const Landscape = preload("res://scripts/landscape.gd")
 
 func _initialize() -> void:
  run.call_deferred()
 
 func run() -> void:
+ verify_statue_fracture()
  var game: Game = Game.new()
  game.test_mode = true
  game.spawn()
+ game.hero=0
+ game.female=true
+ var start_side:int=game.side
+ var start_souls:int=game.souls
+ game.collect_lost_soul(game.x-1.,30)
+ assert(game.side==start_side and game.soul_reach()==0.)
+ game.auto_move=1
+ game.perform_action(&"jump")
+ assert(game.direction()==0 and not game.jump_pending and not game.action_ready())
+ game.advance_soul_flights(Game.SoulFlight.TURN)
+ assert(game.soul_reach()==0.)
+ game.advance_soul_flights(.14)
+ assert(game.soul_reach()==1.)
+ game.female=false
+ assert(game.soul_reach()==0.)
+ game.female=true
+ game.advance_soul_flights(.79)
+ assert(game.souls==start_souls and game.earned_souls()==start_souls+30)
+ game.advance_soul_flights(.04)
+ assert(game.souls==start_souls+30 and game.statue_flight().elapsed<Game.SoulFlight.BREAK)
+ assert(game.soul_reach()>0. and game.soul_reach()<1.)
+ game.advance_soul_flights(.66)
+ assert(game.direction()==0)
+ game.advance_soul_flights(.01)
+ assert(game.direction()==1 and game.side==start_side and game.statue_flight()==null)
+ game.auto_move=0
+ assert(game.soul_reach()==0.)
+ for hz:int in [30,60,120]:
+  var balance_before:int=game.souls
+  game.collect_lost_soul(game.x+1.,30)
+  for tick:int in range(2*hz):
+   assert(game.statue_flight()!=null)
+   game.advance_soul_flights(1./hz)
+   assert(game.earned_souls()==balance_before+30)
+   assert(game.souls==balance_before+(30 if tick+1>=roundi(Game.SoulFlight.TAKE*hz) else 0))
+  assert(game.statue_flight()==null)
  game.realm.prepare(game)
  assert(game.realm.nearest(game.x).kind == "road")
  assert(game.realm.nearest(Game.CAMP_X).is_empty())
@@ -34,6 +72,7 @@ func run() -> void:
    assert(site.released_at==game.realm.soul_clock)
    assert(is_equal_approx(game.soul_flights.back().origin.x,site.x))
    assert(game.realm.nearest(game.x).is_empty())
+   game.advance_soul_flights(Game.SoulFlight.DURATION)
   game.advance_soul_flights(19.75)
   game.realm.advance(game, 19.75)
   assert(game.souls == balance and game.realm.spoils.is_empty())
@@ -41,6 +80,7 @@ func run() -> void:
   game.realm.advance(game, 0.25)
  assert(game.realm.nearest(game.x).kind == "lost_soul")
  game.interact()
+ game.advance_soul_flights(7.0)
  game.realm.advance(game, 7.0)
  assert(scattered>0 and scattered<12)
  var cfg: ConfigFile = ConfigFile.new()
@@ -66,3 +106,36 @@ func run() -> void:
  assert(restored.spoils.has("1/0"))
  game.free()
  quit()
+
+func verify_statue_fracture() -> void:
+ var art: Landscape = Landscape.new()
+ for frame: int in Landscape.STATUE_HEIGHTS.size():
+  var cell: Rect2 = art.statue_cells[frame]
+  var extent: Vector2 = cell.size*(Landscape.STATUE_HEIGHTS[frame]/cell.size.y)
+  art.move_blocks(frame,art.assembly_phase(1.0,1.0))
+  for j: int in art.shards.size():
+   var original: Vector2 = (art.shards[j]-Vector2(0.5,1.0))*extent
+   assert(art.shard_vertices[j].distance_to(original)<0.00001)
+   assert(is_zero_approx(art.cut_colors[j].a))
+  var previous: PackedVector2Array = art.shard_vertices.duplicate()
+  for tick: int in range(187):
+   art.move_blocks(frame,tick/120.0)
+   for j: int in art.shards.size():
+    assert(art.shard_vertices[j].is_finite() and art.cut_vertices[j].is_finite())
+    assert(art.shard_vertices[j].distance_to(previous[j])<0.125)
+    assert(art.shard_colors[j]==Landscape.STONE)
+   # Comprobar el apoyo de la piedra visible sin incluir el margen transparente.
+   for i: int in art.block_centers.size():
+    var first: int = art.block_starts[i]
+    var edge: Vector2 = (art.shards[first+1]-art.shards[first])*extent
+    var angle: float = edge.angle_to(art.cut_vertices[first+1]-art.cut_vertices[first])
+    var offset: Vector2 = (art.shards[first]-art.block_centers[i])*extent
+    var center: Vector2 = art.cut_vertices[first]-offset.rotated(angle)
+    for point: Vector2 in art.supports[frame*art.block_centers.size()+i]:
+     assert(center.y+point.rotated(angle).y<=0.0001)
+   previous=art.shard_vertices.duplicate()
+  assert(art.shard_vertices==art.settled_faces[frame])
+  assert(art.cut_vertices==art.settled_cuts[frame])
+  assert(art.cut_colors==art.solid_edges)
+  art.move_blocks(frame,Landscape.ASH_DURATION+1.0)
+  assert(art.shard_vertices==art.settled_faces[frame])

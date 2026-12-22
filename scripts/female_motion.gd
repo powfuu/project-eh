@@ -78,6 +78,7 @@ var sip:float
 var sway:float
 var rest:float
 var inhale:float
+var wound:float
 var travel_legs:bool
 var stride_scale:float
 var last_cycle:float=0.
@@ -118,6 +119,13 @@ func solve(g:Game,look:Array,live:bool,preview:float,travel:bool,seat:float,brea
  rest=(1.-drive)*(1.-maxf(maxf(air,tuck),maxf(brace,pain)))
  sway=breath.x*rest
  inhale=sample(EVA_LIFT,time*.5)*HEIGHT/839.*rest
+ wound=0.
+ var pant:float=0.
+ if live and g.mfu_wounded() and not flying:
+  var severity:float=1.-float(g.life)*4./g.max_life
+  wound=(.78+.22*severity)*(1.-sit)*(1.-lift)*(1.-land)*(1.-maxf(maxf(tuck,pain),brace))
+  pant=sample(EVA_LIFT,time)/9.
+  inhale=lerpf(inhale,48.*pant*rest,wound)
  var bob:float=lerpf(sample(EVA_DROP,cycle)*TROT_SCALE-14.,sample(EVA_RUN_DROP,cycle*2.),run)
  hip=Vector2(5.*sway,(-963. if travel else -935.)+step*bob)
  pitch=.012*sway+lerpf(.105+.016*sin(cycle*TAU*2.),.46+.035*sin(cycle*TAU*2.),run)*step
@@ -128,6 +136,9 @@ func solve(g:Game,look:Array,live:bool,preview:float,travel:bool,seat:float,brea
  hip.x+=-92.*pain+weapon.shift.x
  hip.y+=weapon.shift.y
  pitch+=weapon.tilt
+ var slump:float=wound*(1.-.7*drive)
+ pitch+=slump*(.35-.14*pant)
+ hip+=Vector2(-42.,70.-28.*pant)*slump
  if weapon.aerial:
   if weapon.shoot:
    pitch-=.18*air*brace
@@ -150,6 +161,7 @@ func solve(g:Game,look:Array,live:bool,preview:float,travel:bool,seat:float,brea
  hip=hip.lerp(Vector2(-207,-462),tuck)
  pitch=lerpf(pitch,1.22,tuck)
  head=-.68*pitch+.04*step-.035*air+.13*land-.16*lift+.10*pain
+ head+=slump*(.24-.07*pant)
  if weapon.aerial: head+=brace*(.42*weapon.aim if weapon.shoot else .16*air)
  head=lerpf(head,.61,tuck)
  torso=Transform2D(pitch,hip+Vector2(0,-inhale))*Transform2D(0.,-PELVIS)
@@ -157,7 +169,7 @@ func solve(g:Game,look:Array,live:bool,preview:float,travel:bool,seat:float,brea
  for i:int in range(2):
   var phase:float=cycle+(.5 if i==0 else 0.)
   solve_leg(i,phase,sole)
-  solve_arm(i,phase)
+  solve_arm(i,phase,g.soul_reach() if live and i==1 else 0.)
  if tuck>0.: ground_roll(sole)
 
 static func roll_turn(t:float)->float:
@@ -231,7 +243,7 @@ func solve_leg(i:int,phase:float,sole:Array)->void:
  ankles[i]=foot
  foot_angles[i]=angle
 
-func solve_arm(i:int,phase:float)->void:
+func solve_arm(i:int,phase:float,reach:float=0.)->void:
  var near:bool=i==1
  var side:float=1. if near else -1.
  var socket:=Vector2(420.,411.) if near else Vector2(482.,404.)
@@ -241,6 +253,8 @@ func solve_arm(i:int,phase:float)->void:
  var walk:=Vector2(sample(EVA_FIST_X,phase)-shoulder,sample(EVA_ARM_Y,phase)).rotated(-.105)*TROT_SCALE
  var sprint:=Vector2(-36,233).rotated(sample(EVA_RUN_UPPER,phase))+Vector2(39,277).rotated(sample(EVA_RUN_FORE,phase))
  var aim:Vector2=relaxed.lerp(walk.lerp(sprint,run),drive)
+ if near and wound>0.:
+  aim=aim.lerp(Vector2(102.,302.),minf(1.,wound*1.3)*(1.-.65*drive))
  if air>0.:
   var extend:float=smoothstep(.31,.9,jump)
   var leap:Vector2=Vector2(-263,282).lerp(Vector2(-317,365),extend) if near else Vector2(366,-97).lerp(Vector2(387,198),extend)
@@ -249,6 +263,8 @@ func solve_arm(i:int,phase:float)->void:
  aim=aim.lerp(Vector2(-291,354) if near else Vector2(265,286),pain)
  aim=aim.lerp(Vector2(306,333),sit)
  aim=aim.lerp(Vector2(137.+side*62.,-163.+side*55.),tuck)
+ if reach>0. and weapon.weight==0. and lift+pain+sit+tuck==0.:
+  aim=aim.lerp(Vector2(493,64),reach)
  var target:Vector2=socket+aim
  if weapon.weight>0.:
   var goal:Vector2=weapon.hand(i)

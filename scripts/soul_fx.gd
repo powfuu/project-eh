@@ -12,11 +12,17 @@ var vertices:=PackedVector2Array()
 var colors:=PackedColorArray()
 var uv:=PackedVector2Array()
 
-func setup(noise:Texture2D)->void:
+var grade:int=-1
+var palette:=PackedColorArray([Color.WHITE])
+
+func setup(noise:Texture2D,rank_colors:Dictionary)->void:
  name="Almas"
  var ink:=ShaderMaterial.new()
  ink.shader=preload("res://scripts/soul_mist.gdshader")
  ink.set_shader_parameter("mist",noise)
+ for rank:String in Game.RANKS:
+  palette.append(rank_colors[rank])
+ ink.set_shader_parameter("palette",palette)
  material=ink
  vertices.resize(TIP+4)
  colors.resize(vertices.size())
@@ -33,7 +39,7 @@ func setup(noise:Texture2D)->void:
 
 func light(glow:Texture2D,p:Vector2,r:float,energy:float)->void:
  if r<.6 or energy<.005: return
- draw_texture_rect(glow,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2.),false,Color(Color.WHITE,energy))
+ draw_texture_rect(glow,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2.),false,Color(palette[grade+1],energy))
 
 static func mote_count(reward:int)->int:
  return 10+roundi(6.*smoothstep(Game.SOUL_REWARDS[0],Game.SOUL_REWARDS[-1],reward))
@@ -87,7 +93,7 @@ func mist_trail(start:Vector2,a:Vector2,b:Vector2,end:Vector2,tail:float,head:fl
  vertices[TIP+1]=tip-along+across
  vertices[TIP+2]=tip+along-across
  vertices[TIP+3]=tip+along+across
- colors.fill(Color(head,fposmod(lane*.61803,1.),0.,alpha))
+ colors.fill(Color(head,fposmod(lane*.61803,1.),float(grade+1)/Game.RANKS.size(),alpha))
  RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,vertices,colors,uv)
 
 func dust(glow:Texture2D,start:Vector2,a:Vector2,b:Vector2,end:Vector2,tail:float,head:float,size:float,alpha:float,lane:int)->void:
@@ -102,6 +108,19 @@ func dust(glow:Texture2D,start:Vector2,a:Vector2,b:Vector2,end:Vector2,tail:floa
   p+=Vector2(cos(phase),.82*sin(phase)-lag*.44)*radius
   var opacity:float=alpha*(.32+.22*sin(seed*8.6+head*11.))*(1.-lag*lag)
   light(glow,p,size*(.049+.013*(j%4)),opacity)
+
+func hand_flame(glow:Texture2D,p:Vector2,u:float,power:float,age:float)->void:
+ var flare:float=1.-smoothstep(0.,.16,absf(age-ARRIVAL))
+ var radius:float=u*(.066+.009*sin(age*24.)+.042*flare)*power
+ draw_circle(p,radius,Color(Color.WHITE,power),true,-1.,true)
+ light(glow,p,u*.25,power*(.85+.15*flare))
+ light(glow,p,u*.42,power*.46)
+ light(glow,p,u*.15,power*.95)
+ for i:int in range(14):
+  var t:float=fposmod(age*1.65+i*.618,1.)
+  var angle:float=i*2.4+t*4.
+  var tip:Vector2=p+Vector2(cos(angle)*.095*(1.-t),.045*sin(angle)-.29*t*t)*u
+  light(glow,tip,u*lerpf(.085,.018,t),power*sin(PI*t)*.72)
 
 func absorb(glow:Texture2D,p:Vector2,age:float,size:float)->void:
  var t:float=clampf((age-ARRIVAL)/AFTERGLOW,0.,1.)

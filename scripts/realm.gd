@@ -486,6 +486,7 @@ func interact(g:Node)->bool:
    g.camp_menu()
    g.save_progress()
   "lost_soul":
+   if g.charge_held or g.statue_flight()!=null: return true
    if p.value==3 and not id in cleared:
     g.notify(tr("El guardián conserva el sello"))
     return true
@@ -505,7 +506,6 @@ func interact(g:Node)->bool:
     batches.append(stone_rng.randi_range(1,65535))
     stone_scatter[p.key]=batches
    g.collect_lost_soul(p.x,reward)
-   g.notify(tr("+%d almas")%reward)
    if g.save_progress()!=OK:
     push_warning("No se pudo guardar la recogida del alma perdida.")
   "grave":

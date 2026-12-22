@@ -5,6 +5,7 @@ varying flat float mfu_hair;
 uniform sampler2D mfu_anchors : filter_nearest, repeat_disable;
 uniform float mfu_foot_scale;
 uniform vec3 mfu_world_shape;
+uniform float mfu_damage;
 uniform vec3 mfu_preview_shape;
 varying flat vec2 mfu_cell;
 varying flat float landscape_pass;
@@ -306,6 +307,58 @@ float masonry_detail(vec3 center, vec3 adjacent) {
  return delta * (1.0 - smoothstep(0.012, 0.025, key));
 }
 
+// Trazos afilados en unidades del atlas lateral de MFU.
+float mfu_scratch(vec2 p, float span, float slope, float width) {
+ float taper=max(0.,1.-abs(p.x)/span);
+ float d=abs(p.y+slope*p.x+.16*abs(p.x));
+ return smoothstep(0.,.26,taper)*(1.-smoothstep(width*taper,width*taper+1.25,d));
+}
+
+float mfu_arm_distance(vec2 p, vec2 a, vec2 b) {
+ vec2 axis=b-a;
+ return length(p-a-axis*clamp(dot(p-a,axis)/max(1.,dot(axis,axis)),0.,1.));
+}
+
+vec3 mfu_marks(vec3 base, vec2 q, vec2 cheek, float damage, vec2 pixel) {
+ float dust=smoothstep(.0,.32,damage);
+ float scrape=smoothstep(.20,.54,damage);
+ float blood=smoothstep(.48,.78,damage);
+ vec2 flank=q-vec2(-7.,38.);
+ vec2 shoulder=q-vec2(-32.,-24.);
+ float visible=1.;
+ float graze=0.;
+ if (mfu_cell.x==2. || mfu_cell.x==3.) {
+  ivec2 key=ivec2(32+int(mfu_cell.y),textureSize(mfu_anchors,0).y*3/4+int(mfu_cell.x));
+  vec4 arm=texelFetch(mfu_anchors,key,0);
+  vec2 joint=pixel-cheek+vec2(-19.,40.);
+  float cover=min(mfu_arm_distance(pixel,joint,arm.xy),mfu_arm_distance(pixel,arm.xy,arm.zw));
+  visible=smoothstep(10.,14.,cover);
+  vec2 upper=normalize(arm.xy-joint);
+  shoulder=transpose(mat2(vec2(upper.y,-upper.x),upper))*(pixel-joint)-vec2(0.,8.);
+  vec2 fore=normalize(arm.zw-arm.xy);
+  vec2 local=transpose(mat2(vec2(fore.y,-fore.x),fore))*(pixel-arm.xy)-vec2(0.,25.);
+  graze=mfu_scratch(local,5.5,.68,1.15);
+  cheek.y+=9.;
+ }
+ float grit=seed(floor(q*.45));
+ float stain=min(length((flank+vec2(4.,4.))*vec2(.65,1.))+16.*(1.-visible),length(shoulder));
+ float dirt=1.-smoothstep(5.,14.,stain+grit*5.);
+ base=mix(base,base*vec3(.52,.39,.33),dust*dirt*(.32+.52*grit));
+ float rub=mfu_scratch(shoulder,10.,.52,1.6);
+ rub=max(rub,mfu_scratch(shoulder+vec2(2.,-5.),7.,.43,.9));
+ float cut=mfu_scratch(flank,13.,.34,1.55);
+ cut=max(cut,mfu_scratch(flank-vec2(4.,5.),7.,.42,.8));
+ cut=max(cut*visible,.86*graze);
+ cut=max(cut,.84*mfu_scratch(cheek-vec2(11.,1.),5.5,.47,.68));
+ vec3 wine=vec3(.42,.075,.105)*paint_tint.rgb;
+ base=mix(base,wine,max(.72*dust*rub,.92*scrape*cut));
+ vec2 drop=flank-vec2(-3.,4.);
+ float spots=min(length(drop*vec2(1.,.52))-2.3,length(flank-vec2(6.,10.))-1.65);
+ spots=min(spots,length((q-vec2(9.,10.))*vec2(.85,1.3))-3.6+grit*1.6);
+ spots=min(spots,length(q-vec2(15.,5.))-1.55);
+ return mix(base,wine*.79,blood*visible*(1.-smoothstep(-.55,.8,spots)));
+}
+
 void fragment() {
  float dialogue = layer_flags.x;
  float travel_piece = layer_flags.y;
@@ -324,10 +377,16 @@ void fragment() {
   vec2 p=UV*size-cell.xy;
   vec3 figure=actor>0.5 ? mfu_world_shape : mfu_preview_shape;
   bool customized=any(notEqual(figure,vec3(0.)));
-  if (customized) {
+  bool marked=actor>.5 && mfu_damage>0.;
+  vec2 marks=vec2(0.);
+  vec2 cheek=vec2(0.);
+  if (customized || marked) {
    vec4 torso=texelFetch(mfu_anchors,ivec2(key.x,textureSize(mfu_anchors,0).y*3/4+int(mfu_cell.x)),0);
    mat2 basis=mat2(vec2(torso.w,-torso.z),torso.zw);
    vec2 q=transpose(basis)*(p-torso.xy)/head.z;
+   marks=q;
+   cheek=transpose(basis)*(p-head.xy)/head.z;
+   if (customized) {
    float side=mfu_cell.x==0. ? 0. : 1.;
    if (mfu_cell.x==9.) side=1.-2.*smoothstep(2.,8.,mfu_cell.y);
    float front=1.-abs(side);
@@ -341,6 +400,7 @@ void fragment() {
    float span=mix(profile,1.-smoothstep(28.,53.,abs(q.x)),front);
    shift+=vec2(side*17.+q.x*(.15+.09*front),q.y*.27)*figure.y*bust*span;
    p-=basis*shift*head.z;
+   }
   }
   vec2 skull=p-head.xy;
   float radius=length(skull/head.z+vec2(0.,mfu_cell.x==5. ? 0. : 19.));
@@ -361,6 +421,10 @@ void fragment() {
   vec2 coord=cell.xy+clamp(sample_pos,vec2(.5),cell.zw-.5);
   if (customized || mfu_cell.x==6.) edge_uv=coord*TEXTURE_PIXEL_SIZE;
   COLOR=paint_tint*texture(TEXTURE,coord*TEXTURE_PIXEL_SIZE);
+  if (marked && COLOR.a>.5 && abs(marks.x)<110. && marks.y<95.) {
+   vec2 face=(mfu_cell.x==2. || mfu_cell.x==3.) ? sample_pos-head.xy : cheek;
+   COLOR.rgb=mfu_marks(COLOR.rgb,marks,face,mfu_damage,sample_pos);
+  }
  }
  // Lower the black point of the masonry without dimming the windows.
  if (landscape_pass>0.5) {

@@ -16,7 +16,7 @@ func run()->void:
  var track: AudioStreamWAV = music.stream as AudioStreamWAV
  assert(music.playing and track.loop_mode==AudioStreamWAV.LOOP_FORWARD)
  assert(track.loop_end==roundi(track.get_length()*track.mix_rate))
- assert(not AudioServer.is_bus_mute(0))
+ assert(AudioServer.is_bus_mute(0))
  var sound:Audio=game.get_node("CombatAudio")
  if not sound.mixer: sound.start_audio()
  var count:=0
@@ -36,6 +36,25 @@ func run()->void:
  var saved_female:bool=game.female
  var saved_hero:int=game.hero
  game.female=true
+ var saved_panel:=game.panel
+ var saved_life:=game.life
+ game.hero=0
+ game.panel=""
+ game.life=25
+ sound.update_pant()
+ assert(sound.pant_id!=AudioStreamPlaybackPolyphonic.INVALID_ID)
+ game.panel="pause"
+ sound.update_pant()
+ assert(sound.pant_id==AudioStreamPlaybackPolyphonic.INVALID_ID)
+ game.panel=""
+ game.life=1
+ sound.update_pant()
+ assert(sound.pant_id!=AudioStreamPlaybackPolyphonic.INVALID_ID)
+ game.life=26
+ sound.update_pant()
+ assert(sound.pant_id==AudioStreamPlaybackPolyphonic.INVALID_ID)
+ game.life=saved_life
+ game.panel=saved_panel
  for hero_id:int in [0,1]:
   game.hero=hero_id
   for cue:StringName in [&"step",&"jump",&"land",&"roll"]:

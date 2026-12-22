@@ -6,6 +6,7 @@ const CombatFX=preload("res://scripts/combat_fx.gd")
 const SoulFX=preload("res://scripts/soul_fx.gd")
 var soul_fx:=SoulFX.new()
 var soul_heart:Vector2
+var soul_turn:=preload("res://scripts/soul_turn.gd").new()
 const Duel=Game.Duel
 const TravelClothes:=preload("res://scripts/travel_clothes.gd")
 
@@ -86,6 +87,7 @@ var cast_art:Texture2D
 const SIZE:=[2.45,2.4,2.42,2.56,2.52]
 const ACCENTS:=[Color("ffaf65"),Color("cceaff"),Color("ffe3be"),Color("ce99ff"),Color("8fe4d2")]
 const FULL:=Rect2(0,0,1600,900)
+var vignette:GradientTexture2D=GradientTexture2D.new()
 @onready var game:Game=get_parent() as Game
 var art:Array[Texture2D]=[]
 var font:Font=ThemeDB.fallback_font
@@ -246,7 +248,7 @@ func _ready()->void:
  add_child(chapel_bounds)
  chapel_bounds.add_child(chapel)
  chapel.build(CHAPEL,ink)
- soul_fx.setup(atmosphere.noise)
+ soul_fx.setup(atmosphere.noise,RANK_COLORS)
  soul_fx.draw.connect(draw_soul_flights)
  add_child(soul_fx)
  menu_layer.name="MenuLayer"
@@ -313,6 +315,13 @@ func _ready()->void:
  gradient.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,0)])
  gradient.gradient.add_point(0.46,Color(1,1,1,0.24))
  glow=gradient
+ var shade:Gradient=Gradient.new()
+ shade.offsets=PackedFloat32Array([0.0,0.34,0.50,0.707,1.0])
+ shade.colors=PackedColorArray([Color.TRANSPARENT,Color.TRANSPARENT,Color(0,0,0,0.035),Color(0,0,0,0.16),Color(0,0,0,0.36)])
+ vignette.fill=GradientTexture2D.FILL_RADIAL
+ vignette.fill_from=Vector2(0.5,0.5)
+ vignette.fill_to=Vector2.ONE
+ vignette.gradient=shade
  var cast_image:=preload("res://art/Habitantes.png").get_image()
  cast_image.clear_mipmaps()
  cast_image.convert(Image.FORMAT_RGBA8)
@@ -511,8 +520,30 @@ func _process(dt:float)->void:
  if soul_fx.visible: soul_fx.queue_redraw()
 
 func draw_soul_flights()->void:
+ var pulse:float=0.
+ var age:float=0.
  for flight:Game.SoulFlight in game.soul_flights:
-  soul_fx.draw_flight(glow,flight,pos(flight.origin.x,flight.origin.y),soul_heart,u)
+  soul_fx.grade=flight.grade
+  if flight.drop_tile!=-1:
+   if flight.resting and flight.drop_tile!=game.tile: continue
+   if not flight.resting:
+    var source:Vector2=pos(flight.origin.x,Game.LOST_SOUL_HEIGHT)
+    soul_fx.draw_flight(glow,flight,source,pos(game.x,game.y+SIZE[game.hero]*.65),u)
+   continue
+  var source:Vector2=pos(flight.origin.x,flight.origin.y)
+  if flight.statue and flight.elapsed<Game.SoulFlight.TURN+.15:
+   var fade:float=1.-smoothstep(Game.SoulFlight.TURN,Game.SoulFlight.TURN+.15,flight.elapsed)
+   soul_fx.light(glow,source,u*.48,.86*fade)
+   soul_fx.light(glow,source,u*.14,fade)
+  soul_fx.draw_flight(glow,flight,source,soul_heart,u)
+  if game.is_mfu() or flight.statue:
+   var strength:float=smoothstep(.02,.16,flight.age)*(1.-smoothstep(SoulFX.ARRIVAL,SoulFX.ARRIVAL+.28,flight.age))
+   if strength>pulse:
+    pulse=strength
+    age=flight.age
+ soul_fx.grade=-1
+ if pulse>0.:
+  soul_fx.hand_flame(glow,soul_heart,u,pulse,age)
 
 var landscape:=preload("res://scripts/landscape.gd").new()
 var charts:=preload("res://scripts/realm_map.gd").new()
@@ -807,6 +838,13 @@ func _draw()->void:
  for e:Dictionary in game.foes:
   if game.tile and (absf(e.x-game.cam.x)>15. or (e.hp<=0 and e.fade<=Game.RESPAWN_DELAY)): continue
   monster(e)
+ for flight:Game.SoulFlight in game.soul_flights:
+  if flight.drop_tile!=game.tile or flight.age>=.45 or absf(flight.origin.x-game.cam.x)>14.: continue
+  var fall:float=minf(1.,flight.elapsed/Game.SoulFlight.LAND)
+  var fade:float=1.-smoothstep(.08,.45,flight.age)
+  var h:float=lerpf(flight.origin.y,Game.LOST_SOUL_HEIGHT,fall*fall)
+  var ground:Vector2=pos(flight.origin.x,h-Game.LOST_SOUL_HEIGHT*fade)
+  landscape.lost_soul(self,ground,flight.origin.x,INF,soul_fx.palette[flight.grade+1],fade)
  draw_hero()
  world_actors=false
  landscape.soul_entry(self,pos(game.x,game.y),SIZE[game.hero]*u,game.realm.soul_clock-game.realm.hero_entry)
@@ -818,6 +856,7 @@ func _draw()->void:
    if is_same(game.focus_enemy,e): rival_status(e,rival_marker_anchor(e))
  if game.tile or game.cam.x>1.: landscape.foreground(self)
  atmosphere.layer(self,true)
+ draw_texture_rect(vignette,FULL,false)
  if game.panel.is_empty():
   last_voice=-1
   hud()
@@ -1018,7 +1057,7 @@ func world_light(origin:Vector2)->void:
   if power>light.z:
    var chest:Vector2=pos(game.x,game.y+1.57)
    light=Vector3(chest.x,chest.y,power)
-   tint=Color.WHITE
+   tint=soul_fx.palette[flight.grade+1]
  for tr:Game.ImpactField.Trace in game.impacts.traces:
   if tr.age>=.46 or not tr.fractures: continue
   var power:float=.91*tr.power*(1.-tr.age/.46)**2
@@ -1216,7 +1255,44 @@ func mfu_half_step(pose:MfuPose, index:int, pivot:Vector2)->Transform2D:
  var angle:float=clampf(from_head.angle_to(to_head)*0.5,-0.025,0.025)
  return Transform2D(angle,Vector2.ZERO)
 
-func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose, phase: float)->void:
+# Centros de la mano en el atlas a un cuarto de escala, interpolados entre poses.
+const SOUL_HAND_KEYS: Dictionary = {
+ MfuPose.JUMP:[Vector2(51,171),Vector2(45,154),Vector2(40,109),Vector2(40,75),Vector2(41,39),Vector2(44,34),Vector2(51,28),Vector2(56,53),Vector2(59,69),Vector2(68,119),Vector2(65,102)],
+ MfuPose.BRAKE:[Vector2(43,50),Vector2(44,61),Vector2(41,74),Vector2(49,75),Vector2(61,67),Vector2(62,65),Vector2(48,65),Vector2(47,64)],
+ MfuPose.TURN:[Vector2(73,39),Vector2(66,40),Vector2(53,42),Vector2(44,49),Vector2(28,63),Vector2(25,70),Vector2(32,44),Vector2(25,45)],
+ MfuPose.REST:[Vector2(77,65),Vector2(90,76),Vector2(65,85)],
+ MfuPose.STAND:[Vector2(65,85),Vector2(68,85),Vector2(83,81),Vector2(101,77),Vector2(112,72),Vector2(106,69),Vector2(87,65),Vector2(81,64)],
+ MfuPose.DASH:[Vector2(73,59),Vector2(58,67),Vector2(48,61),Vector2(48,61),Vector2(48,61),Vector2(48,61),Vector2(49,61),Vector2(60,61)],
+ MfuPose.ROLL:[Vector2(117,99),Vector2(130,113),Vector2(215,97),Vector2(211,158),Vector2(114,180),Vector2(93,200),Vector2(157,122),Vector2(139,113)]
+}
+
+func mfu_soul_hand(pose:MfuPose,index:int,lean:Vector2)->Vector2:
+ if pose in [MfuPose.TROT,MfuPose.SPRINT]:
+  var sprint:bool=pose==MfuPose.SPRINT
+  var half:int=8 if sprint else 12
+  var joints:Array[Vector4]=mfu_arms.SPRINT if sprint else mfu_arms.TROT
+  var joint:Vector4=joints[2*(index%half)+int(index>=half)]
+  var hand:Vector2=Vector2(joint.z,joint.w)
+  return hand+lean+hand.direction_to(Vector2(joint.x,joint.y))*(mfu_arms.SPRINT_SHORTEN if sprint else mfu_arms.TROT_SHORTEN)
+ if not SOUL_HAND_KEYS.has(pose): return Vector2(194,260)
+ var keys:Array=SOUL_HAND_KEYS[pose]
+ var step:int=4 if pose==MfuPose.JUMP else (8 if pose==MfuPose.REST else (6 if pose==MfuPose.ROLL else (3 if pose==MfuPose.DASH else 2)))
+ var frame:float=minf(float(index)/step,keys.size()-1)
+ var start:Vector2=keys[floori(frame)]
+ return start.lerp(keys[ceili(frame)],frame-floorf(frame))*4.
+
+# Contornos de la celda inicial. El brazo extendido queda detrás del torso.
+var soul_arm_outline:PackedVector2Array=PackedVector2Array([
+ Vector2(167,112),Vector2(184,99),Vector2(201,112),Vector2(200,132),
+ Vector2(190,169),Vector2(189,186),Vector2(195,241),Vector2(204,252),
+ Vector2(207,262),Vector2(203,269),Vector2(195,271),Vector2(187,268),
+ Vector2(182,263),Vector2(183,241),Vector2(172,209),Vector2(166,187)])
+var soul_body_outline:PackedVector2Array=PackedVector2Array([
+ Vector2.ZERO,Vector2(384,0),Vector2(384,190),Vector2(226,190),
+ Vector2(226,209),Vector2(223,230),Vector2(226,250),Vector2(227,270),Vector2(384,270),
+ Vector2(384,512),Vector2(0,512)])
+
+func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose, phase: float, echo: bool = false)->void:
  var sheet: Texture2D = MFU_SHEETS[pose]
  var idle: bool = pose==MfuPose.FRONT or pose==MfuPose.IDLE
  var cols: int = 6 if pose==MfuPose.DASH else 8
@@ -1228,6 +1304,10 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var cell: Vector2 = sheet.get_size()/Vector2(cols,rows)
  var cursor:float=fposmod(clock*12.0,cols*rows) if idle else phase*cols*rows
  var index:int=clampi(floori(cursor),0,cols*rows-1)
+ var reach:float=game.soul_reach() if projecting_hero and pose==MfuPose.IDLE else 0.
+ if reach>0.:
+  index=0
+  cursor=0.
  var lean:=Vector2.ZERO
  if pose in [MfuPose.TROT,MfuPose.SPRINT] and not creator_view and game.run_blend>0.0 and game.run_blend<1.0:
   var frames:Vector2i=mfu_stride_frames(phase,game.run_blend)
@@ -1246,12 +1326,24 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var body:=Transform2D(0.0,Vector2(-1 if face<0 else 1,1)*unit,0.0,at)
  if cursor-index>=0.5 and cursor-index<1.0 and index in MFU_INBETWEENS[pose] and lean.is_zero_approx():
   body=body*mfu_half_step(pose,index,pivot)
+ if projecting_hero and game.is_mfu() and not game.soul_flights.is_empty():
+  soul_heart=body*(mfu_soul_hand(pose,index,lean)-pivot)
+ if projecting_hero and not echo:
+  project_piece(sheet,Rect2(-pivot,cell),src,body)
  pose_transform(body)
  var data: Dictionary = game.draft if creator_view else game.profile
  stage_ink.set_shader_parameter(&"mfu_world_shape" if world_actors else &"mfu_preview_shape",MfuProportions.shape(data.look))
  var hair_index: int = int(data.get("mfu_hair",0))
  var head:Vector2=MfuProportions.pivot(pose,index)
  var hair_mount:Transform2D=mount(piece_transform,head,head-pivot+lean,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
+ var bend:=Transform2D.IDENTITY
+ if projecting_hero and game.mfu_wounded() and reach==0. and pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT]:
+  var effort:float=1.-float(game.life)/game.max_life
+  var inhale:float=FemaleMotion.sample(FemaleMotion.EVA_LIFT,clock)/9.
+  var strength:float=effort*(1. if idle else lerpf(.54,.24,game.run_blend))
+  var waist:=Vector2(192,225)
+  bend=mount(Transform2D.IDENTITY,waist,waist+Vector2(-6,13-10*inhale)*strength,(.39-.15*inhale)*strength)
+  hair_mount=mount(piece_transform,head,bend*(head+lean)-pivot,bend.get_rotation(),Vector2.ONE*MfuProportions.HEAD_SCALE)
  # Etiquetar la celda para aplicar las mismas proporciones a todas sus capas.
  var tag:=Vector2(40+2*pose+(22 if world_actors else 0),2*index)
  var dye: Color = Color.WHITE
@@ -1261,8 +1353,14 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
    canvas.draw_set_transform_matrix(hair_mount)
    mfu_hair.draw(canvas,hair_index,dye,pose,index,world_actors,true)
    canvas.draw_set_transform_matrix(piece_transform)
- if pose in [MfuPose.TROT,MfuPose.SPRINT] and cell==Vector2(384,512):
-  mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,tag,lean)
+ if reach>0.:
+  var uv:=Transform2D(0.,Vector2.ONE/sheet.get_size(),0.,tag)
+  var arm:=Transform2D(-1.25*reach-.09,Vector2(213,123)-pivot)*Transform2D(0.,Vector2(-184,-116))
+  canvas.draw_colored_polygon(arm*soul_arm_outline,tint,uv*soul_arm_outline,sheet)
+  canvas.draw_colored_polygon(Transform2D(0.,-pivot)*soul_body_outline,tint,uv*soul_body_outline,sheet)
+  soul_heart=body*arm*Vector2(194,258)
+ elif (pose in [MfuPose.TROT,MfuPose.SPRINT] or bend!=Transform2D.IDENTITY) and cell==Vector2(384,512):
+  mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,tag,lean,bend,idle)
  else:
   var corners:=PackedVector2Array([Vector2.ZERO,Vector2(cell.x,0),cell,Vector2(0,cell.y)])
   var uv:=Transform2D(0.0,Vector2.ONE/sheet.get_size(),0.0,tag+src.position/sheet.get_size())
@@ -1324,7 +1422,7 @@ func draw_soul_dash(at: Vector2, height: float, face: int, phase: float)->void:
   if fade<0.01: continue
   var drift: float = height*life*life
   foot.y-=drift*0.08
-  draw_mfu(foot,height,face,Color(tint,0.38*fade),MfuPose.DASH,sample.w)
+  draw_mfu(foot,height,face,Color(tint,0.38*fade),MfuPose.DASH,sample.w,true)
   for i: int in range(5):
    var seed_angle: float = i*2.4+sample.z*46.0
    var mote: Vector2 = foot+Vector2(face*(0.14*sin(seed_angle)-life*0.13),-0.09-i*0.13)*height
@@ -2043,6 +2141,7 @@ func roll_trail(p:Vector2,face:int,t:float,ink:Color)->void:
 
 func draw_hero()->void:
  var g:=game
+ stage_ink.set_shader_parameter(&"mfu_damage",clampf(1.-float(g.life)/maxi(1,g.max_life),0.,1.) if g.is_mfu() else 0.)
  var p:=pos(g.x,g.y)
  var a:=g.phase()
  var frame:=player_frame()
@@ -2074,7 +2173,10 @@ func draw_hero()->void:
   for dir:int in [-1,1]: dust(p,1-g.remaining("land")/land_seconds,dir)
  soul_heart=root-Vector2(0,SIZE[g.hero]*u*.69)
  projecting_hero=true
- if g.playing_beta() and (g.remaining("stand")>0.0 or (frame in [0,28] and sit_weight==0.0 and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
+ var pickup:Game.SoulFlight=g.statue_flight()
+ if pickup!=null and pickup.elapsed>=.075 and pickup.elapsed<1.925:
+  soul_heart=soul_turn.draw(self,root,pickup)
+ elif g.playing_beta() and (g.remaining("stand")>0.0 or (frame in [0,28] and sit_weight==0.0 and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
   draw_beta_player(root)
  elif g.hero==1 and g.remaining("dash")>0.:
   var dash: bool = g.remaining("eva_dash")>0.0
@@ -2575,6 +2677,12 @@ func rival_status(e:Dictionary,anchor:Vector2)->void:
  diamond(at,radius,Color(tint,opacity))
  diamond(at,radius*.7,Color(OBSIDIAN,opacity))
  diamond(at,radius*.35,Color(IVORY,opacity))
+ var label:String=tr(Game.CREATURES[Game.creature_id(e)][0]).to_upper()
+ const NAME_SIZE:int=16
+ var width:float=capitals.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,NAME_SIZE).x
+ var start:=Vector2(clampf(at.x-width*.5,16.,1584.-width),at.y+32.).round()
+ canvas.draw_string_outline(capitals,start,label,HORIZONTAL_ALIGNMENT_LEFT,-1,NAME_SIZE,4,Color(OBSIDIAN,.85*opacity))
+ canvas.draw_string(capitals,start,label,HORIZONTAL_ALIGNMENT_LEFT,-1,NAME_SIZE,Color(IVORY.lerp(GOLD,.3),opacity))
 
 # El rival se dibuja antes que el personaje y comparte el apoyo con el destello.
 var vault_weight:float=0.
@@ -4374,6 +4482,8 @@ func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array
  base*=motion.roll
  var body:Transform2D=base*motion.torso
  if projecting_hero: soul_heart=body*Vector2(464,500)
+ if projecting_hero and game.is_mfu() and not game.soul_flights.is_empty():
+  soul_heart=body*motion.lower[1]*(FemaleMotion.FIST if motion.fists[1] else FemaleMotion.OPEN)
  if traits[26]==Lineage.DEMON:
   var fold:=maxf(motion.tuck,motion.sit)
   var size:=lerpf(1.,.34,motion.tuck)
@@ -5117,8 +5227,12 @@ static func make_blessing_rim()->PackedVector2Array:
  rim.append(rim[0])
  return rim
 
-func blessing_seal(at:Vector2,radius:float,jump:bool)->void:
- if not jump:
+func blessing_seal(at:Vector2,radius:float,id:int)->void:
+ if id==Game.Blessing.SOUL_CALL:
+  var size:int=roundi(radius*1.5)
+  draw_soul_flame(at+Vector2(.86,.43)*size,size,0.)
+  return
+ if id==Game.Blessing.DASH:
   eclipse(at,radius)
   return
  shine(at,radius*3.2,Color(UI_ACCENT,.21))
@@ -5139,9 +5253,8 @@ func blessing_slots(mouse:Vector2)->void:
  var selected:int=game.selected_blessing
  var jump:bool=selected==Game.Blessing.DOUBLE_JUMP
  var equipped:int=game.equipped_blessings.find(selected)
- var jump_name:String=tr("Doble salto")
- var dash_name:String=tr("Paso de sombra")
- var name_text:String=jump_name if jump else dash_name
+ var soul_call:bool=selected==Game.Blessing.SOUL_CALL
+ var names:Array[String]=[tr("Paso de sombra"),tr("Doble salto"),tr("Llamada de almas")]
  var unavailable:String=tr("No disponible")
  equipment_figure(game.hero)
  bag_section(tr("Engranajes"),146,"%d / %d"%[Game.BLESSING_SLOTS.size()-game.equipped_blessings.count(-1),Game.BLESSING_SLOTS.size()])
@@ -5157,10 +5270,10 @@ func blessing_slots(mouse:Vector2)->void:
   canvas.draw_arc(Vector2.ZERO,50.,0.,TAU,80,ink,1.3,true)
   canvas.draw_arc(Vector2.ZERO,43.,0.,TAU,80,Color(ink,.4),1.,true)
   for side:int in range(4): diamond(Vector2.UP.rotated(side*PI*.5)*50.,4.,ink)
-  if worn>=0: blessing_seal(Vector2.ZERO,15.,worn==Game.Blessing.DOUBLE_JUMP)
+  if worn>=0: blessing_seal(Vector2.ZERO,15.,worn)
   else: heading(Game.BLESSING_SLOTS[i],Vector2(-40,10),28,ink,80.,HORIZONTAL_ALIGNMENT_CENTER)
   canvas.draw_set_transform(Vector2.ZERO)
-  var caption:String=tr("Vacío") if worn<0 else jump_name if worn==Game.Blessing.DOUBLE_JUMP else dash_name
+  var caption:String=tr("Vacío") if worn<0 else names[worn]
   heading(caption,cell.position+Vector2(4,138),13,SILVER if worn<0 else UI_ACCENT,130.,HORIZONTAL_ALIGNMENT_CENTER)
  focus_frame(Game.blessing_slot(slot),&"blessing_frame")
  bag_section(tr("Bendiciones"),365,"%d / %d"%[Game.UNLOCKED_BLESSINGS.size(),Game.BLESSING_COUNT])
@@ -5171,8 +5284,8 @@ func blessing_slots(mouse:Vector2)->void:
   var unlocked:bool=id in Game.UNLOCKED_BLESSINGS
   var label:String=unavailable
   if unlocked:
-   label=jump_name if id==Game.Blessing.DOUBLE_JUMP else dash_name
-   blessing_seal(center,12.,id==Game.Blessing.DOUBLE_JUMP)
+   label=names[id]
+   blessing_seal(center,12.,id)
    var gear:int=game.equipped_blessings.find(id)
    if gear>=0: middle(Game.BLESSING_SLOTS[gear],card.position+Vector2(119,22),14,UI_ACCENT,true)
   else:
@@ -5196,22 +5309,27 @@ func blessing_slots(mouse:Vector2)->void:
  heading(state,Vector2(1089,151),15,UI_ACCENT,446.,HORIZONTAL_ALIGNMENT_CENTER)
  tab_key(Game.blessing_key(-1),&"filter_prev",mouse)
  tab_key(Game.blessing_key(1),&"filter_next",mouse)
- inscription(name_text,Vector2(1134,199),356,25)
+ inscription(names[selected],Vector2(1134,199),356,25)
  var axis:=Vector2(1312,354)
  canvas.draw_arc(axis,96.,0.,TAU,100,STROKE,1.,true)
  for i:int in 4: diamond(axis+Vector2.UP.rotated(i*PI*.5)*96.,4.,UI_ACCENT)
- blessing_seal(axis,36.,jump)
+ blessing_seal(axis,36.,selected)
  inscription(tr("Engranaje %s")%Game.BLESSING_SLOTS[slot],Vector2(1134,466),356,25)
  var description:String=tr("Cruza al enemigo con un impulso fugaz. El filo de su ataque seguirá de frente. Los golpes de área aún pueden alcanzarte.")
- if jump:
+ if soul_call:
+  description=tr("Las almas de los enemigos caídos vuelan hacia ti desde cualquier punto de la zona. Las de las estatuas permanecen en su lugar.")
+ elif jump:
   description=tr("El aire sostiene tus pasos un instante. Vuelve a saltar durante el ascenso para ganar altura. Solo podrás repetirlo al tocar tierra.")
  canvas.draw_multiline_string(serif,Vector2(1100,518),description,HORIZONTAL_ALIGNMENT_CENTER,424,18,4,PEARL)
  rule(Vector2(1312,608),445,STROKE)
  var binding:String=hud_binding(&"jump" if jump else Game.TOGGLE_GAIT)
  if jump and binding.is_empty() and hud_device>=0: binding=tr("LS ↑")
- key_hint(Vector2(1312,648),binding,tr("Pulsar dos veces"),18,true)
+ if soul_call:
+  middle(tr("Efecto pasivo"),Vector2(1312,648),18,SILVER,true)
+ else:
+  key_hint(Vector2(1312,648),binding,tr("Pulsar dos veces"),18,true)
  var cost:String=tr("Resistencia · %d en tierra")%roundi(Game.EVA_DASH_COST)
- if jump:
+ if jump or soul_call:
   cost=tr("Sin coste de resistencia")
  elif game.playing_beta():
   middle(tr("Al trote, junto a un rival o en el aire"),Vector2(1312,710),15,SILVER,true)

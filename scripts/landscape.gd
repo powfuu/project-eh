@@ -317,7 +317,12 @@ var shard_colors: PackedColorArray = PackedColorArray()
 
 var block_starts: PackedInt32Array = PackedInt32Array()
 var block_centers: PackedVector2Array = PackedVector2Array()
-var resting_blocks: Array[PackedVector2Array] = []
+var supports: Array[PackedVector2Array] = []
+var settled_faces: Array[PackedVector2Array] = []
+var settled_cuts: Array[PackedVector2Array] = []
+var solid_edges: PackedColorArray = PackedColorArray()
+var cut_vertices: PackedVector2Array = PackedVector2Array()
+var cut_colors: PackedColorArray = PackedColorArray()
 
 # Intersección de las mediatrices para formar bloques convexos sin huecos.
 func stone_block(origin: Vector2, seeds: PackedVector2Array)->PackedVector2Array:
@@ -341,12 +346,17 @@ func stone_block(origin: Vector2, seeds: PackedVector2Array)->PackedVector2Array
 func prepare_angel_dust()->void:
  var rng: RandomNumberGenerator = RandomNumberGenerator.new()
  rng.seed=9147
- # Piezas centrales anchas para mantener juntos el rostro y la coraza.
+
  var seeds: PackedVector2Array = PackedVector2Array([
   Vector2(0.13,0.12),Vector2(0.48,0.13),Vector2(0.87,0.1),
   Vector2(0.10,0.39),Vector2(0.56,0.37),Vector2(0.94,0.42),
   Vector2(0.18,0.64),Vector2(0.51,0.66),Vector2(0.84,0.68),
-  Vector2(0.08,0.93),Vector2(0.36,0.86),Vector2(0.62,0.94),Vector2(0.93,0.9)])
+  Vector2(0.08,0.93),Vector2(0.36,0.86),Vector2(0.62,0.94),Vector2(0.93,0.9),
+  Vector2(0.29,0.22),Vector2(0.72,0.29),Vector2(0.32,0.49),Vector2(0.69,0.54),
+  Vector2(0.24,0.79),Vector2(0.73,0.83),Vector2(0.47,0.91),Vector2(0.42,0.38),
+  Vector2(0.62,0.69),Vector2(0.31,0.64),Vector2(0.82,0.48),Vector2(0.56,0.52),
+  Vector2(0.44,0.24),Vector2(0.62,0.18),Vector2(0.49,0.46),Vector2(0.18,0.52),
+  Vector2(0.79,0.72),Vector2(0.61,0.82),Vector2(0.38,0.73),Vector2(0.85,0.28)])
  for seed: Vector2 in seeds:
   var polygon: PackedVector2Array = stone_block(seed,seeds)
   var first: int = shards.size()
@@ -357,8 +367,12 @@ func prepare_angel_dust()->void:
    shard_indices.append_array(PackedInt32Array([first,first+j,first+j+1]))
  block_starts.append(shards.size())
  shard_vertices.resize(shards.size())
+ cut_vertices.resize(shards.size())
+ cut_colors.resize(shards.size())
  shard_colors.resize(shards.size())
  shard_colors.fill(STONE)
+ solid_edges.resize(shards.size())
+ solid_edges.fill(STONE.darkened(0.61))
  var atlas: Image = ANGELS.get_image()
  if atlas.is_compressed(): atlas.decompress()
  for frame: int in STATUE_HEIGHTS.size():
@@ -373,14 +387,32 @@ func prepare_angel_dust()->void:
   for vertex: Vector2 in shards:
    coords.append((cell.position+vertex*cell.size)/Vector2(atlas.get_size()))
   shard_uv.append(coords)
+  prepare_supports(atlas,cell,frame)
   move_blocks(frame,ASH_DURATION)
-  resting_blocks.append(shard_vertices.duplicate())
+  settled_faces.append(shard_vertices.duplicate())
+  settled_cuts.append(cut_vertices.duplicate())
   var grains: PackedVector4Array = PackedVector4Array()
   for i: int in range(360):
    var uv: Vector2 = Vector2(rng.randf(),rng.randf()).min(Vector2.ONE*0.999)
    if atlas.get_pixelv(Vector2i(cell.position+uv*cell.size)).a<0.52: continue
    grains.append(Vector4(uv.x,uv.y,0.06+0.38*uv.distance_to(Vector2(0.5,0.42)),rng.randf()))
   angel_dust.append(grains)
+
+# Muestrear una vez la silueta opaca de cada polígono en su propia textura.
+func prepare_supports(atlas: Image, cell: Rect2, frame: int)->void:
+ var extent: Vector2 = cell.size*(STATUE_HEIGHTS[frame]/cell.size.y)
+ for i: int in block_centers.size():
+  var samples: PackedVector2Array = PackedVector2Array()
+  var polygon: PackedVector2Array = shards.slice(block_starts[i],block_starts[i+1])
+  var bounds: Rect2 = Rect2(polygon[0],Vector2.ZERO)
+  for point: Vector2 in polygon: bounds=bounds.expand(point)
+  for y: int in range(25):
+   for x: int in range(25):
+    var uv: Vector2 = bounds.position+bounds.size*Vector2(x+0.5,y+0.5)/25.0
+    if not Geometry2D.is_point_in_polygon(uv,polygon): continue
+    if atlas.get_pixelv(Vector2i(cell.position+uv*cell.size)).a<0.5: continue
+    samples.append((uv-block_centers[i])*extent)
+  supports.append(Geometry2D.convex_hull(samples) if samples.size()>2 else samples)
 
 func move_blocks(frame: int, age: float)->void:
  var cell: Rect2 = statue_cells[frame]
@@ -391,33 +423,50 @@ func move_blocks(frame: int, age: float)->void:
   var seed: float = sin(i*13.73+frame*1.72)
   var side: float = 2.0*uv.x-1.0
   var edge: float = absf(side)
-  var delay: float = 0.07+0.29*(1.0-uv.y)+0.05*seed
+  var crack: float = 0.015+0.23*uv.distance_to(Vector2(0.5,0.42))
+  var opening: float = smoothstep(crack,crack+0.095,age)
+  var delay: float = crack+0.1+0.12*(1.0-uv.y)+0.035*seed
   var t: float = maxf(0.0,age-delay)
   # Los laterales salen hacia fuera. Los bloques centrales se apilan sobre la base.
-  var spread: float = side*(0.06+0.12*(1.0-uv.y))+seed*0.045
-  var lift: float = 0.22+0.14*seed+0.42*edge
-  var drop: float = -origin.y*(0.23+0.25*edge+0.045*seed)
+  var spread: float = extent.x*(side*(0.06+0.09*(1.0-uv.y))+seed*0.085)
+  var rotation: float = seed*(1.8+0.9*edge)+side*1.1
+  var hull: PackedVector2Array = supports[frame*block_centers.size()+i]
+  var axis: Vector2 = Vector2.DOWN.rotated(-rotation)
+  var base: float = 0.0 if hull.is_empty() else -INF
+  for p: Vector2 in hull: base=maxf(base,p.dot(axis))
+  var pile: float = extent.y*0.105*(1.0-smoothstep(0.1,0.68,edge))*(1.0-uv.y)
+  var drop: float = maxf(0.0,-origin.y-base-pile-0.022)
+  var lift: float = 0.32+0.17*seed+0.52*edge
   var hit: float = (lift+sqrt(lift*lift+19.62*drop))/9.81
   var flight: float = minf(t,hit)
-  var bounce: float = clampf((t-hit)/0.17,0.0,1.0)
-  var fall: float = flight*(4.905*flight-lift)-0.14*bounce*(1.0-bounce)
-  var travel: float = (flight+0.055*bounce)/(hit+0.055)
+  var rebound: float = (9.81*hit-lift)*(0.105+0.025*seed)
+  var bounce: float = clampf((t-hit)*4.905/rebound,0.0,1.0)
+  var fall: float = flight*(4.905*flight-lift)-rebound*rebound/4.905*bounce*(1.0-bounce)
+  var travel: float = smoothstep(0.0,maxf(0.48,hit+0.08),t)
+  var angle: float = rotation*travel
   var center: Vector2 = origin+Vector2(spread*travel,fall)
-  var angle: float = (seed*(0.16+0.34*edge)+side*0.14)*travel
+  var depth: Vector2 = Vector2(0.014,0.022)*opening
+  var down: Vector2 = Vector2.DOWN.rotated(-angle)
+  var bottom: float = 0.0 if hull.is_empty() else -INF
+  for p: Vector2 in hull: bottom=maxf(bottom,p.dot(down))
+  center.y=minf(center.y,-bottom-depth.y)
   var turn: Transform2D = Transform2D(angle,center)
-  var bottom: float = 0.0
+  var cut: Color = Color(solid_edges[0],opening)
   for j: int in range(block_starts[i],block_starts[i+1]):
-   shard_vertices[j]=turn*((shards[j]-uv)*extent)
-   bottom=maxf(bottom,shard_vertices[j].y)
-  if bottom>0.0:
-   for j: int in range(block_starts[i],block_starts[i+1]):
-    shard_vertices[j].y-=bottom
+   var local: Vector2 = (shards[j]-uv)*extent
+   cut_vertices[j]=turn*local+depth
+   cut_colors[j]=cut
+   shard_vertices[j]=turn*(local*(1.0-0.045*opening))
 
 func fracture(s: Node2D, sheet: Texture2D, frame: int, ground: Vector2, age: float)->void:
- if age<ASH_DURATION: move_blocks(frame,age)
- var vertices: PackedVector2Array = shard_vertices if age<ASH_DURATION else resting_blocks[frame]
+ var moving: bool = age<ASH_DURATION
+ if moving: move_blocks(frame,age)
+ var faces: PackedVector2Array = shard_vertices if moving else settled_faces[frame]
+ var cuts: PackedVector2Array = cut_vertices if moving else settled_cuts[frame]
+ var edges: PackedColorArray = cut_colors if moving else solid_edges
  s.canvas.draw_set_transform(ground,0.0,Vector2.ONE*s.u)
- RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),shard_indices,vertices,shard_colors,shard_uv[frame],PackedInt32Array(),PackedFloat32Array(),sheet.get_rid())
+ RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),shard_indices,cuts,edges,shard_uv[frame],PackedInt32Array(),PackedFloat32Array(),sheet.get_rid())
+ RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),shard_indices,faces,shard_colors,shard_uv[frame],PackedInt32Array(),PackedFloat32Array(),sheet.get_rid())
  s.canvas.draw_set_transform(Vector2.ZERO)
 
 func impact_pebbles(s: Node2D, ground: Vector2, width: float, pattern: int, elapsed: float)->void:
@@ -472,7 +521,7 @@ func soul_entry(s: Node2D, foot: Vector2, height: float, age: float, width: floa
   if i%9==0: Motion.sparkle(s,at,3.2*r,ink)
 
 func assembly_phase(age: float, duration: float)->float:
- return 1.14*(1.0-smoothstep(0.0,duration,age))
+ return ASH_DURATION*(1.0-smoothstep(0.0,duration,age))
 
 func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->void:
  var realm: RefCounted = s.game.realm
@@ -483,7 +532,7 @@ func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->voi
  var shadow: Vector2 = Vector2(size*0.57,size*0.085)
  s.canvas.draw_texture_rect(s.glow,Rect2(ground-shadow,shadow*2.0),false,Color("080613d9"))
  var sheet: Texture2D = GARGOYLES if frame>=6 else ANGELS
- var age: float = realm.soul_clock-site.released_at if site.has("released_at") else ASH_DURATION
+ var age: float = realm.soul_clock-site.released_at-s.game.SoulFlight.BREAK if site.has("released_at") else ASH_DURATION
  var intact: bool = realm.active(site)
  if intact:
   var forming: float = realm.assembly_age(site)
@@ -494,13 +543,23 @@ func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->voi
   soul_entry(s,ground,size,minf(forming,realm.soul_clock-realm.world_entry),0.66)
  else:
   var interrupted: float = site.get("assembly_at_pickup",realm.FORM_SECONDS)
-  fracture(s,sheet,frame,ground,age+assembly_phase(interrupted,realm.FORM_SECONDS))
+  fracture(s,sheet,frame,ground,maxf(0.,age)+assembly_phase(interrupted,realm.FORM_SECONDS))
  if realm.stone_scatter.has(site.key):
   var batches: PackedInt32Array = realm.stone_scatter[site.key]
   for i: int in batches.size():
    var fresh: bool = i==batches.size()-1 and site.get("scatter_now",false)
    impact_pebbles(s,ground,size,batches[i],age-0.42 if fresh else ASH_DURATION)
- if intact or age>=ASH_DURATION: return
+ if intact or age<0. or age>=ASH_DURATION: return
+ for i: int in range(14):
+  var lane: float = fposmod(i*0.618034+frame*0.17,1.0)
+  var phase: float = (age-0.36-0.42*lane)/0.76
+  if phase<=0.0 or phase>=1.0: continue
+  var side: float = -1.0 if i%2==0 else 1.0
+  var drift: float = phase*(2.0-phase)
+  var center: Vector2 = ground+s.u*Vector2(side*(0.05+lane*0.31+drift*0.53),-0.055-phase*(0.13+0.22*lane))
+  var cloud: Vector2 = s.u*Vector2(0.39,0.22)*(0.24+drift)
+  var dust: Color = Color("ada198",0.42*smoothstep(0.0,0.13,phase)*(1.0-phase))
+  s.canvas.draw_texture_rect(s.glow,Rect2(center-cloud,cloud*2.0),false,dust)
  var core: Vector2 = ground+Vector2.UP*s.game.LOST_SOUL_HEIGHT*s.u
  var flash: float = smoothstep(0.0,0.09,age)*(1.0-smoothstep(0.1,0.5,age))
  Motion.sparkle(s,core,s.u*0.14*flash,Color(Color.WHITE,flash))
@@ -513,11 +572,13 @@ func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->voi
   drift.x+=0.12*t*sin(6.0*t+TAU*grain.w)
   drift.y-=t*t*(0.34+0.48*grain.w)
   var pos: Vector2 = dst.position+(uv+drift)*extent
-  var radius: float = s.u*(0.008+0.022*grain.w)*fade
+  var radius: float = s.u*(0.005+0.014*grain.w)*fade
   if grain.w>0.94:
    Motion.sparkle(s,pos,radius*1.6,Color(Color.WHITE,fade))
   else:
-   s.canvas.draw_line(pos,pos+Vector2(0.0,radius*(1.0+2.0*t)),Color(Color.WHITE,fade),radius,true)
+   var trail: Vector2 = Vector2(drift.x,-0.18-t).normalized()*radius*(1.3+2.4*t)
+   var tint: Color = SOUL_MIST.lerp(SOUL_PEARL,grain.w)
+   s.canvas.draw_line(pos,pos+trail,Color(tint,fade*(0.46+0.52*grain.w)),radius,true)
 
 func refuge_shrine(s: Node2D)->void:
  var realm: RefCounted = s.game.realm
@@ -527,33 +588,37 @@ func refuge_shrine(s: Node2D)->void:
   fallen_angel(s,point,ground,REFUGE_FRAMES[point.value-10])
   if realm.active(point): lost_soul(s,ground,point.x,realm.assembly_age(point))
 
-func lost_soul(s: Node2D, ground: Vector2, seed_x: float, forming: float = INF)->void:
+func lost_soul(s: Node2D, ground: Vector2, seed_x: float, forming: float = INF, tint: Color = Color.TRANSPARENT, scale_factor: float = 1.0)->void:
  var realm: RefCounted = s.game.realm
  var reveal: float = smoothstep(0.0,0.42,minf(forming,realm.soul_clock-realm.world_entry))
+ if tint.a>0.0: reveal=scale_factor
  if reveal<=0.0: return
  var u: float = s.u*reveal
  var t: float = s.clock+fposmod(seed_x,TAU)
  var pulse: float = 0.5+0.5*sin(t*2.7)
  var near: float = 1.0-smoothstep(1.68,3.8,absf(s.game.x-seed_x))
  var core: Vector2 = ground+Vector2(0.035*sin(t*1.7),-s.game.LOST_SOUL_HEIGHT-0.065*sin(t*2.1))*u
+ var sun: Color = tint if tint.a>0.0 else SUN
+ var mist: Color = tint if tint.a>0.0 else SOUL_MIST
+ var pearl: Color = tint.lerp(Color.WHITE,0.42) if tint.a>0.0 else SOUL_PEARL
  var pool: Vector2 = Vector2(0.75,0.135)*u
- s.canvas.draw_texture_rect(s.glow,Rect2(ground-pool,pool*2.0),false,Color(SUN,0.35+0.16*pulse))
- s.shine(core,u*0.94,Color(SOUL_MIST,0.28+0.12*near))
- s.shine(core,u*(0.5+0.08*pulse),Color(SUN,0.68))
+ s.canvas.draw_texture_rect(s.glow,Rect2(ground-pool,pool*2.0),false,Color(sun,0.35+0.16*pulse))
+ s.shine(core,u*0.94,Color(mist,0.28+0.12*near))
+ s.shine(core,u*(0.5+0.08*pulse),Color(sun,0.68))
  var height: float = u*(0.79+0.11*pulse+0.15*near)
- soul_veil(s,core,height,u*0.32,t*2.2,Color(SOUL_MIST,0.55))
- soul_veil(s,core,height*0.92,u*0.13,t*2.2,Color(SOUL_PEARL,0.86))
- soul_veil(s,core,height*0.67,u*0.09,t*2.7+PI,Color(SUN,0.87))
+ soul_veil(s,core,height,u*0.32,t*2.2,Color(mist,0.55))
+ soul_veil(s,core,height*0.92,u*0.13,t*2.2,Color(pearl,0.86))
+ soul_veil(s,core,height*0.67,u*0.09,t*2.7+PI,Color(sun,0.87))
  for i: int in range(10):
   var age: float = fposmod(t*(0.33+0.04*(i%3))+i*0.618,1.0)
   var angle: float = i*2.4+t*2.1
   var mote: Vector2 = core+Vector2(cos(angle)*(0.18+age*0.26),0.34-age*1.32+0.07*sin(angle))*u
   var fade: float = sin(age*PI)
-  s.shine(mote,u*0.075,Color(SUN,fade*0.45))
-  s.canvas.draw_circle(mote,u*0.015*fade,Color(SOUL_PEARL,fade),true,-1.0,true)
- s.shine(core,u*0.27,SOUL_PEARL)
- s.canvas.draw_circle(core,u*(0.087+0.013*pulse),SOUL_PEARL,true,-1.0,true)
- Motion.sparkle(s,core,u*(0.115+0.04*near),SOUL_PEARL)
+  s.shine(mote,u*0.075,Color(sun,fade*0.45))
+  s.canvas.draw_circle(mote,u*0.015*fade,Color(pearl,fade),true,-1.0,true)
+ s.shine(core,u*0.27,pearl)
+ s.canvas.draw_circle(core,u*(0.087+0.013*pulse),pearl,true,-1.0,true)
+ Motion.sparkle(s,core,u*(0.115+0.04*near),pearl)
 
 func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
  var pos:Vector2=s.pos(p.x,0)

@@ -183,6 +183,13 @@ func responses()->void:
  assert(g.side==1 and g.duel.cut==Duel.Cut.ECLIPSE and foe.hp==27)
 
 func defenses()->void:
+ for available:float in [74.,75.,100.]:
+  duel()
+  g.stamina=available
+  g.dodge_roll()
+  assert((g.remaining("dash")>0.)==(available>=75.))
+  assert(g.stamina==(available-75. if available>=75. else available))
+  assert(g.exhausted==(available==75.))
  duel()
  foe.clock=.12
  g.attack(false)

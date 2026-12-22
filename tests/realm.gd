@@ -241,6 +241,10 @@ func run()->void:
     g.interact()
     assert(g.earned_souls()==before+400+id*10)
    g.x=r.origin+r.data[2]-1.5
+   if g.statue_flight()!=null:
+    g.interact()
+    assert(g.tile==id)
+    g.advance_soul_flights(G.SoulFlight.DURATION)
    g.interact()
    assert(g.tile==A.VAULTS[id-A.FIRST_VAULT][2])
   await process_frame

@@ -40,6 +40,8 @@ var last_panel:=""
 var cursor:=Vector4i.ZERO
 var menu_delay:=0.
 var storm_cycle:=-1
+const PANT:=preload("res://audio/mfu_pant.res")
+var pant_id:int=AudioStreamPlaybackPolyphonic.INVALID_ID
 
 func _ready()->void:
  if DisplayServer.get_name()=="headless" and Engine.get_write_movie_path().is_empty():
@@ -185,7 +187,16 @@ func blend(key:StringName,level:float,dt:float)->void:
  layer.volume_linear=volume
  if not layer.playing: layer.play()
 
+func update_pant()->void:
+ if game.mfu_wounded() and game.world_running():
+  if pant_id==AudioStreamPlaybackPolyphonic.INVALID_ID:
+   pant_id=mixer.play_stream(PANT,fposmod(stage.clock,4.),-7.)
+ elif pant_id!=AudioStreamPlaybackPolyphonic.INVALID_ID:
+  mixer.stop_stream(pant_id)
+  pant_id=AudioStreamPlaybackPolyphonic.INVALID_ID
+
 func _process(dt:float)->void:
+ update_pant()
  menu(dt)
  dip=maxf(0.,dip-dt*2.35)
  var gain:float=(1.-dip*.85)*(1. if game.world_running() or game.seated else .53)

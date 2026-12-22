@@ -95,6 +95,18 @@ func actions()->void:
 func _init()->void:
  g.female=true
  g.grounded=true
+ g.life=25
+ solve()
+ assert(model.wound>0. and model.pitch>.1)
+ model.solve(g,look,true,-1.,true,0.,Vector2.ZERO,.35,Stage.TRAVEL_SOLE)
+ assert(model.inhale>20.)
+ g.life=1
+ solve()
+ assert(model.wound>.95)
+ for hp:int in [0,26,100]:
+  g.life=hp
+  solve()
+  assert(model.wound==0.)
  locomotion()
  actions()
  assert(worst_shoulder<42.)

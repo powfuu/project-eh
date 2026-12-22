@@ -143,12 +143,17 @@ func draw_jump(canvas: Node2D, sheet: Texture2D, frame: int, src: Rect2, pivot: 
  body.append_array(PackedVector2Array([Vector2(0,src.size.y),src.size,Vector2(src.size.x,0)]))
  canvas.draw_colored_polygon(Transform2D(0.0,-pivot)*body,tint,uv*body,sheet)
 
-func draw(canvas: Node2D, sheet: Texture2D, sprint: bool, frame: int, src: Rect2, pivot: Vector2, tint: Color, tag: Vector2, lean:Vector2)->void:
- var positions: PackedVector2Array = Transform2D(0.0,-pivot)*vertices(sprint,frame)
+func draw(canvas: Node2D, sheet: Texture2D, sprint: bool, frame: int, src: Rect2, pivot: Vector2, tint: Color, tag: Vector2, lean:Vector2,bend:Transform2D=Transform2D.IDENTITY,idle:bool=false)->void:
+ var positions: PackedVector2Array = Transform2D(0.0,-pivot)*(grid if idle else vertices(sprint,frame))
  if not lean.is_zero_approx():
   # Desplazar la cabeza entera y amortiguar la inclinación hasta la cadera.
   for i:int in range(positions.size()):
    positions[i]+=lean*(1.0-smoothstep(114.0,240.0,grid[i].y))
+ if bend!=Transform2D.IDENTITY:
+  for i:int in range(positions.size()):
+   if grid[i].y>=270.: break
+   var point:Vector2=positions[i]+pivot
+   positions[i]+=(bend*point-point)*(1.-smoothstep(145.,270.,grid[i].y))
  var scale_uv: Vector2 = Vector2.ONE/sheet.get_size()
  var offset: Vector2 = src.position*scale_uv+tag
  var uv: PackedVector2Array = Transform2D(0.0,scale_uv,0.0,offset)*grid

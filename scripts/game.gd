@@ -112,6 +112,19 @@ var souls:int=START_SOULS
 var soul_flights:Array[SoulFlight]=[]
 
 class SoulFlight:
+ const TURN:float=0.36
+ const TAKE:float=1.30
+ const BREAK:float=1.36
+ const DURATION:float=2.0
+ var statue:bool=false
+ var original_side:int=1
+ const RANGE:=1.15
+ const LAND:=.32
+ const WAIT:=.55
+ var drop_tile:int=-1
+ var grade:int=-1
+ var resting:bool=false
+ var elapsed:float=0.
  const ARRIVAL:=1.24
  const AFTERGLOW:=.58
  var origin:Vector2
@@ -128,8 +141,8 @@ var ranks:=PackedInt32Array([0,0,0,0,0])
 var bag_page:int=0
 const BLESSING_ACTION := Rect2(1089,731,446,58)
 var blessing_cursor:int=0
-enum Blessing { DASH, DOUBLE_JUMP }
-const UNLOCKED_BLESSINGS: Array[int] = [Blessing.DASH, Blessing.DOUBLE_JUMP]
+enum Blessing { DASH, DOUBLE_JUMP, SOUL_CALL }
+const UNLOCKED_BLESSINGS: Array[int] = [Blessing.DASH, Blessing.DOUBLE_JUMP, Blessing.SOUL_CALL]
 var selected_blessing:int=Blessing.DASH
 var equipped_blessings:=PackedInt32Array([-1,-1,-1])
 var dash_slot:int:
@@ -295,25 +308,76 @@ const LOST_SOUL_HEIGHT: float = 0.62
 
 func collect_lost_soul(at: float, amount: int)->void:
  var source: Vector2 = Vector2(at,LOST_SOUL_HEIGHT)
- soul_flights.append(SoulFlight.new(source,1.0 if x>=at else -1.0,amount))
+ var flight: SoulFlight = SoulFlight.new(source,1.0 if x>=at else -1.0,amount)
+ flight.statue=true
+ flight.original_side=side
+ soul_flights.append(flight)
+ moving=0
+ settle()
+ rest_time=0.
+ timers.buffer=0.
+ timers.parry_buffer=0.
+ timers.erase("mfu_brake")
+ timers.erase("mfu_turn")
+
+func statue_flight()->SoulFlight:
+ for flight:SoulFlight in soul_flights:
+  if flight.statue: return flight
+ return null
+
+func soul_reach()->float:
+ if not is_mfu() or not grounded or remaining("dash")>0.: return 0.
+ var reach:float=0.
+ for flight:SoulFlight in soul_flights:
+  if flight.drop_tile!=-1: continue
+  var extend:float=smoothstep(0.,.14,flight.age)
+  var release:float=smoothstep(SoulFlight.ARRIVAL,SoulFlight.ARRIVAL+.26,flight.age)
+  reach=maxf(reach,extend*(1.-release))
+ return reach
 
 func earned_souls()->int:
  var total:int=souls
  for flight:SoulFlight in soul_flights:
-  if flight.age<SoulFlight.ARRIVAL: total+=flight.reward
+  if not flight.resting and flight.age<SoulFlight.ARRIVAL: total+=flight.reward
  return total
 
-func advance_soul_flights(dt:float)->void:
+func advance_soul_flights(dt:float,world_dt:float=-1.)->void:
  var absorbed:int=0
+ var collected:bool=false
  for i:int in range(soul_flights.size()-1,-1,-1):
   var flight:SoulFlight=soul_flights[i]
+  if flight.statue:
+   var before:float=flight.elapsed
+   flight.elapsed+=dt if world_dt<0. else world_dt
+   if absf(flight.elapsed-SoulFlight.TAKE)<0.000001: flight.elapsed=SoulFlight.TAKE
+   var progress:float=clampf((flight.elapsed-SoulFlight.TURN)/(SoulFlight.TAKE-SoulFlight.TURN),0.,1.)
+   flight.age=SoulFlight.ARRIVAL*progress+maxf(0.,flight.elapsed-SoulFlight.TAKE)
+   if before<SoulFlight.TAKE and flight.elapsed>=SoulFlight.TAKE:
+    absorbed+=flight.reward
+    notify(tr("+%d almas")%flight.reward)
+   if flight.elapsed>=SoulFlight.DURATION-0.000001:
+    side=flight.original_side
+    soul_flights.remove_at(i)
+   continue
+  var step:float=dt
+  if flight.resting:
+   flight.elapsed+=dt
+   if flight.elapsed<SoulFlight.WAIT or flight.drop_tile!=tile: continue
+   if not equipped_blessings.has(Blessing.SOUL_CALL):
+    if Vector2(x-flight.origin.x,y).length_squared()>SoulFlight.RANGE**2+.00001: continue
+   flight.resting=false
+   flight.direction=1. if x>=flight.origin.x else -1.
+   step=minf(dt,flight.elapsed-SoulFlight.WAIT)
+   collected=true
   var flying:bool=flight.age<SoulFlight.ARRIVAL
-  flight.age+=dt
+  flight.age+=step
   if flying and flight.age>=SoulFlight.ARRIVAL: absorbed+=flight.reward
   if flight.age>=SoulFlight.ARRIVAL+SoulFlight.AFTERGLOW: soul_flights.remove_at(i)
  if absorbed>0:
   souls+=absorbed
   combat_sound.emit(&"soul",1.)
+ if collected and is_inside_tree() and save_progress()!=OK:
+  push_warning("No se pudo guardar la recompensa de almas.")
 
 func pay(price:int)->bool:
  if price<0 or souls<price: return false
@@ -361,7 +425,7 @@ const SPRINT_SPEED:=8.6
 const MFU_SPRINT_SPEED_RATE: float = 0.85
 const MFU_SPRINT_ANIMATION_RATE: float = 0.60
 const STAMINA_MAX:=100.
-const ROLL_COST: float = STAMINA_MAX*0.49
+const ROLL_COST: float = STAMINA_MAX*0.75
 const EVA_DASH_COST: float = STAMINA_MAX*0.15
 const MFU_AIR_DASH_COST: float = STAMINA_MAX*0.30
 var stamina:float=STAMINA_MAX
@@ -451,6 +515,9 @@ func parrying()->bool:
 func is_mfu()->bool:
  return hero==0 and female
 
+func mfu_wounded()->bool:
+ return is_mfu() and life>0 and life*4<=max_life
+
 static func beta_model(data: Dictionary)->bool:
  if not data.has("mfu_base"): return false
  var base: Array = data.mfu_base
@@ -464,6 +531,7 @@ func playing_beta()->bool:
  return is_mfu() and beta_model(profile)
 
 func action_ready(for_attack:bool=false,for_air_move:bool=false)->bool:
+ if statue_flight()!=null: return false
  var can_jump_attack:=for_attack and is_mfu()
  if not grounded and not can_jump_attack and not (for_air_move and (playing_beta() or jump_slot>=0)): return false
  if remaining("land")>0. and not (can_jump_attack and duel.aerial and remaining("chain")>0.): return false
@@ -1393,6 +1461,7 @@ func interrupt_rest()->void:
  rest_time=0.0
 
 func perform_action(action: StringName)->void:
+ if statue_flight()!=null: return
  if remaining("stand")>0.0:
   if after_stand==&"": after_stand=action
   return
@@ -1417,6 +1486,7 @@ func perform_action(action: StringName)->void:
   &"dash": dodge_roll(true)
 
 func _unhandled_input(event:InputEvent)->void:
+ if panel.is_empty() and statue_flight()!=null and not event.is_action_pressed(&"pause_game"): return
  if panel.is_empty():
   if rest_time>0.0 and playing_beta():
    for action: StringName in [&"move_left",&"move_right",TOGGLE_GAIT,&"interact",&"target_lock",&"target_next"]:
@@ -1661,6 +1731,7 @@ func _input(event:InputEvent)->void:
    get_viewport().set_input_as_handled()
   if not (event is InputEventKey and event.keycode==KEY_F11): return
  if (panel.is_empty() or panel=="inventory") and event.is_action_pressed(&"bag_toggle"):
+  if statue_flight()!=null: return
   if panel.is_empty(): shop(slot,true)
   else: close_pause_panel()
   get_viewport().set_input_as_handled()
@@ -1739,12 +1810,15 @@ func _input(event:InputEvent)->void:
    var first:int=focus-focus%SHOP_ROWS if panel=="shop" else 0
    choose(first+key-KEY_1)
   return
+ if key in [KEY_P,KEY_ESCAPE]:
+  pause_game()
+  return
+ if statue_flight()!=null: return
  if key in [KEY_H,KEY_E] and not action_ready(): return
  match key:
   KEY_F6: vitals.toggle_preview()
   KEY_M:
    realm.open_map(self,false)
-  KEY_P,KEY_ESCAPE: pause_game()
   KEY_V: open_weather()
   KEY_C:
    if accept_combat_press(): toggle_axe()
@@ -1809,6 +1883,7 @@ func dodge_roll(eva_dash: bool = false)->void:
   combat_sound.emit(&"roll",1.)
 
 func direction()->int:
+ if statue_flight()!=null: return 0
  if panel=="inventory": return 0
  if test_mode: return auto_move
  return int(Input.is_action_pressed(&"move_right"))-int(Input.is_action_pressed(&"move_left"))
@@ -1976,7 +2051,11 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
   if tile: realm.defeated(self,e)
   timers.slow=.14
   var source:=Vector2(e.x,e.lift+height*.56)
-  soul_flights.append(SoulFlight.new(source,1. if x>=e.x else -1.,SOUL_REWARDS[e.kind]))
+  var drop:=SoulFlight.new(source,1. if x>=e.x else -1.,SOUL_REWARDS[e.kind])
+  drop.drop_tile=e.tile
+  drop.grade=GRADE[e.kind]
+  drop.resting=true
+  soul_flights.append(drop)
   if is_inside_tree() and save_progress()!=OK:
    push_warning("No se pudo guardar la recompensa de almas.")
 
@@ -2019,7 +2098,7 @@ func separate_foe(e:Dictionary,start_x:float,dt:float)->void:
  var west:float=e.arena.x if e.has("arena") else PRACTICE_WEST
  var east:float=e.arena.y if e.has("arena") else PRACTICE_EAST
  e.x=clampf(x-direction_x*spacing,west,east)
- if (x-e.x)*direction_x<spacing:
+ if (x-e.x)*direction_x<spacing and statue_flight()==null:
   x=clampf(e.x+direction_x*spacing,realm.limits.x,realm.limits.y)
 
 func aim_shot()->Dictionary:
@@ -2444,8 +2523,11 @@ func _physics_process(dt:float)->void:
   if magnify!=0. or shift!=0.: move_preview(exp(magnify*dt*1.35),380.,shift*dt*760.)
  if not world_running(): return
  if realm.advance(self,dt): return
+ var world_dt:float=dt
+ var absorbing:bool=statue_flight()!=null
  running=panel.is_empty() and Input.is_action_pressed(TOGGLE_GAIT)
  if remaining("freeze")>0:
+  if absorbing: advance_soul_flights(0.,world_dt)
   # Luz, partículas y cámara decaen mientras las poses siguen detenidas.
   for event:Dictionary in fx:
    if event.has("kick"): event.age+=dt
@@ -2484,7 +2566,7 @@ func _physics_process(dt:float)->void:
   timers.erase("stand")
  for o:Dictionary in fx: o.age+=dt
  collect()
- if not soul_flights.is_empty(): advance_soul_flights(dt)
+ if not soul_flights.is_empty(): advance_soul_flights(dt,world_dt)
  if sipping and remaining("sip")==0:
   var healed:=mini(max_life-life,effect(3))
   life+=healed
@@ -2519,7 +2601,8 @@ func _physics_process(dt:float)->void:
  moving=0 if charge_held or parrying() or remaining("broken")+remaining("heal")>0 else direction()
  if moving and rest_time>=MFU_REST_DELAY and playing_beta(): interrupt_rest()
  if remaining("stand")>0.0 or after_stand!=&"": moving=0
- target_lock(dt)
+ if not absorbing: target_lock(dt)
+ else: moving=0
  if playing_beta() and grounded and focus_enemy.is_empty() and action_ready() and not charge_held:
   if moving==0 and not test_mode and panel!="inventory" and (stride_visible() or remaining("mfu_turn")>0.0):
    if Input.is_action_pressed(&"move_left") and Input.is_action_pressed(&"move_right"):
@@ -2577,7 +2660,7 @@ func _physics_process(dt:float)->void:
   pace=float(moving)
   stride=0.0
  var old_stride:=stride
- var dx:float=travel_step(dt)
+ var dx:float=0. if absorbing else travel_step(dt)
  if remaining("mfu_dash_pose")>0.0 and remaining("dash")==0.0:
   if side!=previous_side or not action_ready(false,true) or charge_held or guarding or remaining("mfu_brake")>0.0:
    timers.erase("mfu_dash_pose")
@@ -2637,7 +2720,7 @@ func _physics_process(dt:float)->void:
  atlas.update_arrival(x,dt)
  var idle_now:=grounded and not moving and gait==0 and not guarding and focus_enemy.is_empty()
  if playing_beta():
-  if moving or x!=previous_x or not action_ready() or guarding or charge_held or remaining("stand")>0.0:
+  if mfu_wounded() or moving or x!=previous_x or not action_ready() or guarding or charge_held or remaining("stand")>0.0:
    rest_time=0.0
   elif panel.is_empty():
    rest_time+=dt
@@ -3468,9 +3551,9 @@ func verify()->void:
    if dodge_event is InputEventKey: dodge_event.pressed=true
    elif dodge_event is InputEventJoypadButton: dodge_event.pressed=true
    _unhandled_input(dodge_event)
-   assert(side==facing and energy==50. and stamina==51. and remaining("inv")>=ROLL_INVULNERABILITY)
+   assert(side==facing and energy==50. and stamina==25. and remaining("inv")>=ROLL_INVULNERABILITY)
    _unhandled_input(dodge_event)
-   assert(energy==50. and stamina==51. and roll_progress()==0.)
+   assert(energy==50. and stamina==25. and roll_progress()==0.)
    for progress:float in [.08,.32,.5,.75,.93]:
     timers.dash=ROLL_SECONDS*(1.-progress)
     await get_tree().process_frame
