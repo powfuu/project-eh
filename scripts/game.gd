@@ -1701,8 +1701,8 @@ func _input(event:InputEvent)->void:
 
 const ROLL_SECONDS:=0.44
 const MFU_ROLL_SECONDS:float=0.40
-const MFU_DASH_SECONDS:float=0.14
-const MFU_DASH_ANIMATION_SECONDS:float=0.24
+const MFU_DASH_SECONDS:float=0.17
+const MFU_DASH_ANIMATION_SECONDS:float=0.30
 const ROLL_INVULNERABILITY:=.20
 const PERFECT_ROLL_WINDOW:=.11
 const ROLL_DISTANCE:=3.2

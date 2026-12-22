@@ -1274,19 +1274,48 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
 var dash_echoes: Array[Vector4] = []
 var dash_last_age: float = -1.0
 
+const DASH_THREAD_POINTS: int = 20
+var dash_thread: PackedVector2Array = PackedVector2Array()
+var dash_colors: PackedColorArray = PackedColorArray()
+
+func draw_dash_threads(at: Vector2, height: float, progress: float)->void:
+ var first: Vector4 = dash_echoes[0]
+ var start: Vector2 = pos(first.x,first.y)
+ var strength: float = smoothstep(0.0,0.55*height,start.distance_to(at))*(1.0-smoothstep(0.78,1.36,progress))
+ if strength<0.01: return
+ if dash_thread.is_empty():
+  dash_thread.resize(DASH_THREAD_POINTS)
+  dash_colors.resize(DASH_THREAD_POINTS)
+ var gather: float = smoothstep(0.55,1.36,progress)
+ for strand: int in range(2):
+  var direction: float = 1.0-2.0*strand
+  for i: int in range(DASH_THREAD_POINTS):
+   var t: float = float(i)/(DASH_THREAD_POINTS-1)
+   var taper: float = sin(PI*t)
+   var point: Vector2 = start.lerp(at,lerpf(gather,1.0,t))
+   var curl: float = sin(t*TAU-progress*4.0+strand*0.8)
+   point.y-=height*(0.43+(1.0-t)*(0.09+0.12*direction)+direction*0.085*taper*curl)
+   dash_thread[i]=point
+   dash_colors[i]=Color(0.72+0.26*t,0.86+0.12*t,1.0,strength*taper*taper*0.32)
+  canvas.draw_polyline_colors(dash_thread,dash_colors,height*0.006,true)
+
 func draw_soul_dash(at: Vector2, height: float, face: int, phase: float)->void:
  var age: float = Game.MFU_DASH_ANIMATION_SECONDS-game.remaining("mfu_dash_pose")
  if age<dash_last_age or dash_last_age<0.0:
   dash_echoes.clear()
  dash_last_age=age
- if age<0.10 and (dash_echoes.is_empty() or age-dash_echoes.back().z>=0.03):
+ var progress: float = age/Game.MFU_DASH_SECONDS
+ # Tres ecos espaciados dentro del impulso, incluso con refresco variable.
+ if progress<0.72 and dash_echoes.size()<3 and progress>=dash_echoes.size()*0.24:
   dash_echoes.append(Vector4(game.x,game.y,age,phase))
+ if not dash_echoes.is_empty():
+  draw_dash_threads(at,height,progress)
  var tint: Color = lighting(at)
  for sample: Vector4 in dash_echoes:
-  var life: float = (age-sample.z)/0.14
+  var life: float = (age-sample.z)/(Game.MFU_DASH_ANIMATION_SECONDS-Game.MFU_DASH_SECONDS*0.72)
   if life<=0.0 or life>=1.0: continue
   var foot: Vector2 = pos(sample.x,sample.y)
-  var fade: float = (1.0-life)*smoothstep(0.0,height*0.22,foot.distance_to(at))
+  var fade: float = (1.0-smoothstep(0.0,1.0,life))*smoothstep(0.0,height*0.22,foot.distance_to(at))
   if fade<0.01: continue
   var drift: float = height*life*life
   foot.y-=drift*0.08
@@ -1297,7 +1326,9 @@ func draw_soul_dash(at: Vector2, height: float, face: int, phase: float)->void:
    mote.y-=drift*(0.17+0.12*cos(seed_angle))
    shine(mote,height*0.049,Color(0.70,0.85,1.0,fade*0.47))
    canvas.draw_circle(mote,height*0.006,Color(1.0,0.98,0.91,fade),true,-1.0,true)
- var veil: float = smoothstep(0.0,0.033,age)*(1.0-smoothstep(0.095,Game.MFU_DASH_SECONDS,age))
+ var veil: float = smoothstep(0.0,0.24,progress)*(1.0-smoothstep(0.65,1.02,progress))
+ var pulse: float = smoothstep(0.68,0.94,progress)*(1.0-smoothstep(0.94,1.30,progress))
+ shine(at+Vector2(face*0.12,-0.43)*height,height*(0.18+0.16*pulse),Color(1.0,0.98,0.91,pulse*0.30))
  shine(at+Vector2(face*0.12,-0.43)*height,height*0.55,Color(0.67,0.83,1.0,veil*0.24))
  # Tinta reserva la mitad superior del alfa para el cuerpo y la inferior para ecos.
  draw_mfu(at,height,face,Color(tint,1.0-0.48*veil),MfuPose.DASH,phase)
