@@ -15,16 +15,23 @@ const HEAD: Array = [
   Vector3(194,53,0),Vector3(195,53,0),Vector3(195,53,0),Vector3(196,54,0),
   Vector3(196,54,0),Vector3(197,54,0),Vector3(197,55,0),Vector3(197,55,0)],
  # Trote
- [Vector3(208,64,3),Vector3(208,72,3),Vector3(208,77,3),Vector3(208,76,3),
-  Vector3(208,70,3),Vector3(208,62,3),Vector3(208,57,3),Vector3(208,57,3)],
+ [Vector3(233,82,6),Vector3(233,86,6),Vector3(234,90,6),Vector3(234,91,6),
+  Vector3(235,91,6),Vector3(235,89,6),Vector3(235,85,6),Vector3(234,80,6),
+  Vector3(233,76,6),Vector3(232,73,6),Vector3(232,73,6),Vector3(232,76,6)],
  # Sprint
  [Vector3(233,65,7),Vector3(233,72,7),Vector3(233,70,7),Vector3(233,68,7),
   Vector3(233,59,7),Vector3(233,52,7),Vector3(233,50,7),Vector3(233,55,7)],
  # Salto
- [Vector3(149,183,0),Vector3(162,204,4),Vector3(178,224,7),Vector3(178,173,2),
-  Vector3(183,102,-2),Vector3(192,58,0),Vector3(208,41,4),Vector3(227,53,7),
-  Vector3(248,95,9),Vector3(272,169,10),Vector3(281,244,10),Vector3(274,295,10),
-  Vector3(269,278,9),Vector3(265,234,4),Vector3(254,195,2),Vector3(245,183,0)],
+ [Vector3(242,533,7),Vector3(251,550,10),Vector3(261,572,14),Vector3(255,558,12),
+  Vector3(234,516,6),Vector3(222,460,3),Vector3(212,409,1),Vector3(205,362,0),
+  Vector3(200,319,0),Vector3(198,280,-1),Vector3(197,243,-1),Vector3(196,210,-2),
+  Vector3(197,181,-2),Vector3(198,155,-2),Vector3(200,133,-1),Vector3(202,114,-1),
+  Vector3(206,99,0),Vector3(210,88,0),Vector3(214,81,1),Vector3(218,79,2),
+  Vector3(223,80,3),Vector3(229,85,4),Vector3(233,94,5),Vector3(237,105,6),
+  Vector3(241,120,7),Vector3(243,138,8),Vector3(245,160,9),Vector3(246,185,10),
+  Vector3(247,213,10),Vector3(247,244,11),Vector3(248,279,11),Vector3(248,317,11),
+  Vector3(248,358,11),Vector3(248,404,11),Vector3(249,453,11),Vector3(250,506,11),
+  Vector3(266,555,14),Vector3(254,565,12),Vector3(243,551,10),Vector3(235,539,7)],
  # Voltereta
  [Vector3(466,68,0),Vector3(481,67,2),Vector3(517,78,9),Vector3(557,115,15),
   Vector3(589,166,20),Vector3(601,193,22),Vector3(606,195,22),Vector3(618,203,23),
@@ -39,16 +46,12 @@ const HEAD: Array = [
   Vector3(608,255,18),Vector3(613,234,16),Vector3(610,213,14),Vector3(599,186,12),
   Vector3(571,137,8),Vector3(527,87,5),Vector3(485,69,2),Vector3(466,68,0)],
  # Dash
- [Vector3(371,160,16),Vector3(382,201,18),Vector3(385,216,18),Vector3(387,218,18),
-  Vector3(387,217,18),Vector3(387,220,18),Vector3(386,224,18),Vector3(385,230,18),
-  Vector3(382,219,18),Vector3(375,195,16),Vector3(363,163,12),Vector3(346,129,11),
-  Vector3(327,101,8),Vector3(313,84,7),Vector3(303,74,7),Vector3(298,68,4),
-  Vector3(297,59,7),Vector3(297,52,7),Vector3(297,50,7),Vector3(297,55,7),
-  Vector3(297,65,7),Vector3(297,72,7),Vector3(297,70,7),Vector3(297,68,7),
-  Vector3(297,59,7),Vector3(297,52,7),Vector3(297,50,7),Vector3(297,55,7),
-  Vector3(297,65,7),Vector3(297,72,7),Vector3(297,70,7),Vector3(297,68,7),
-  Vector3(384,233,18),Vector3(379,228,17),Vector3(370,208,15),Vector3(351,173,13),
-  Vector3(326,129,9),Vector3(298,92,6),Vector3(274,64,2),Vector3(261,55,0)],
+ [Vector3(299,85,6),Vector3(314,86,7),Vector3(336,104,9),Vector3(355,130,12),
+  Vector3(365,155,14),Vector3(370,171,15),Vector3(371,179,16),Vector3(372,184,16),
+  Vector3(372,186,16),Vector3(371,186,16),Vector3(370,185,16),Vector3(369,183,16),
+  Vector3(369,181,16),Vector3(368,178,16),Vector3(366,174,16),Vector3(364,168,15),
+  Vector3(361,159,14),Vector3(356,148,13),Vector3(349,133,12),Vector3(338,117,10),
+  Vector3(327,101,9),Vector3(314,89,7),Vector3(303,81,6),Vector3(297,82,6)],
  # Descanso
  [Vector3(311,55,0),Vector3(316,58,3),Vector3(325,68,8),Vector3(334,87,13),
   Vector3(336,113,16),Vector3(332,142,19),Vector3(319,171,19),Vector3(299,198,19),
@@ -75,7 +78,12 @@ const HEAD: Array = [
  [Vector3(209,64,0),Vector3(207,69,0),Vector3(202,75,0),Vector3(197,80,0),
   Vector3(192,86,0),Vector3(183,91,0),Vector3(177,95,0),Vector3(170,97,0),
   Vector3(166,97,0),Vector3(162,94,0),Vector3(162,89,0),Vector3(164,82,0),
-  Vector3(167,75,0),Vector3(170,68,0),Vector3(173,62,0),Vector3(174,57,0)]
+  Vector3(167,75,0),Vector3(170,68,0),Vector3(173,62,0),Vector3(174,57,0)],
+ # Frenada
+ [Vector3(233,51,7),Vector3(218,59,4),Vector3(198,77,2),Vector3(183,98,0),
+  Vector3(179,111,-2),Vector3(190,112,-2),Vector3(205,104,0),Vector3(217,95,2),
+  Vector3(223,84,3),Vector3(222,74,3),Vector3(214,65,2),Vector3(207,60,1),
+  Vector3(200,57,0),Vector3(196,56,0),Vector3(196,56,0),Vector3(197,56,0)]
 ]
 
 var style: int = -1
@@ -117,7 +125,7 @@ func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool
     half.append_array(PackedVector2Array([Vector2(-33,13),Vector2(-35,3),Vector2(-34,-9),Vector2(-30,-20),Vector2(-23,-31),Vector2(-15,-40),Vector2(-12,-52)]))
    else:
     half.append_array(PackedVector2Array([Vector2(-31,34),Vector2(-31,136),Vector2(-94,136),Vector2(-94,-52)]))
-   var mirror:=Transform2D(0.0,Vector2(side*1.38,1.42),0.0,at)
+   var mirror:=Transform2D(0.0,Vector2(side*1.62,1.64),0.0,at-Vector2(0,5))
    if pose==9:
     mirror=Transform2D(0.0,Vector2(side*0.94,1.0),0.0,at)
    var vertices:PackedVector2Array=mirror*half
@@ -127,8 +135,15 @@ func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool
     vertices[-2].x=at.x-100.0
    canvas.draw_colored_polygon(vertices,color,uv*half,sheet)
   return
- var scale_factor: float = 1.67 if pose==5 else 1.0
- var transform:=Transform2D(deg_to_rad(head.z),Vector2.ONE*scale_factor,0.0,at)
+ var angle:float=deg_to_rad(head.z)
+ if pose in [2,6]:
+  # La última pose del dash coincide con la primera del trote.
+  angle-=deg_to_rad(6.0)
+  at-=Vector2(0,6).rotated(angle)
+ elif pose==4:
+  at-=Vector2(0,2).rotated(angle)
+ var scale_factor: float = 1.75 if pose==5 else 1.0
+ var transform:=Transform2D(angle,Vector2.ONE*scale_factor,0.0,at)
  if pose==9 and frame>=7: transform.x=-transform.x
  var top: float = 25.0 if behind else -52.0
  var bottom: float = 25.0 if pose==5 and not behind else 140.0

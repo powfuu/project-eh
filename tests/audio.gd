@@ -33,6 +33,18 @@ func run()->void:
     assert(next!=last)
     last=next
  for key:StringName in Audio.LEVELS: assert(sound.samples.has(key))
+ var saved_female:bool=game.female
+ var saved_hero:int=game.hero
+ game.female=true
+ for hero_id:int in [0,1]:
+  game.hero=hero_id
+  for cue:StringName in [&"step",&"jump",&"land",&"roll"]:
+   sound.previous.clear()
+   game.combat_sound.emit(cue,1.)
+   var expected:StringName=StringName("bare"+String(cue)) if hero_id==0 else cue
+   assert(sound.previous.size()==1 and sound.previous.has(expected))
+ game.hero=saved_hero
+ game.female=saved_female
  var motions:Array[StringName]=[]
  var contacts:Array[StringName]=[]
  for arm:int in range(Audio.WEAPONS.size()):

@@ -3,14 +3,18 @@ extends RefCounted
 # Codo y centro del puño de cada antebrazo en celdas de 384 × 512.
 # La segunda fila invierte qué brazo pasa por delante del torso.
 const TROT: Array[Vector4] = [
- Vector4(145,161,157,236), Vector4(220,183,292,159),
- Vector4(147,173,161,246), Vector4(222,194,292,173),
- Vector4(153,185,175,255), Vector4(225,202,286,198),
- Vector4(165,194,205,256), Vector4(225,204,283,211),
- Vector4(180,195,240,240), Vector4(180,195,240,240),
- Vector4(169,184,184,207), Vector4(196,187,269,210),
- Vector4(153,164,168,230), Vector4(208,181,285,179),
- Vector4(146,157,157,231), Vector4(217,180,293,158)
+ Vector4(159,169,181,240), Vector4(229,190,309,158),
+ Vector4(170,177,192,246), Vector4(236,198,311,172),
+ Vector4(178,182,203,250), Vector4(238,202,305,195),
+ Vector4(189,190,235,250), Vector4(234,201,294,216),
+ Vector4(204,198,269,246), Vector4(204,198,269,246),
+ Vector4(214,201,285,236), Vector4(199,192,240,231),
+ Vector4(219,208,292,210), Vector4(177,175,182,208),
+ Vector4(213,197,288,191), Vector4(162,165,164,215),
+ Vector4(210,190,292,167), Vector4(157,161,162,222),
+ Vector4(207,180,286,148), Vector4(151,154,166,224),
+ Vector4(204,171,282,149), Vector4(150,157,169,230),
+ Vector4(195,166,283,150), Vector4(150,160,169,232)
 ]
 const SPRINT: Array[Vector4] = [
  Vector4(161,157,194,224), Vector4(256,169,303,110),
@@ -77,16 +81,17 @@ func _init()->void:
     triangles.append_array(PackedInt32Array([n-width-1,n-width,n-1,n-1,n-width,n]))
 
 func vertices(sprint: bool, frame: int)->PackedVector2Array:
- var key: int = frame + (16 if sprint else 0)
+ var half:int=8 if sprint else 12
+ var key: int = frame + (24 if sprint else 0)
  if points.has(key): return points[key]
  var joints: Array[Vector4] = SPRINT if sprint else TROT
  var shorten: float = SPRINT_SHORTEN if sprint else TROT_SHORTEN
  var result: PackedVector2Array = grid.duplicate()
  for arm: int in range(2):
-  var front: bool = (frame<8)==(arm==0)
+  var front: bool = (frame<half)==(arm==0)
   # En la pose central del trote los antebrazos se superponen por completo.
-  if not sprint and frame%8==4 and not front: continue
-  var joint: Vector4 = joints[2*(frame%8)+arm]
+  if not sprint and frame%half==4 and not front: continue
+  var joint: Vector4 = joints[2*(frame%half)+arm]
   var elbow: Vector2 = Vector2(joint.x,joint.y)
   var hand: Vector2 = Vector2(joint.z,joint.w)
   var length: float = elbow.distance_to(hand)
@@ -138,8 +143,12 @@ func draw_jump(canvas: Node2D, sheet: Texture2D, frame: int, src: Rect2, pivot: 
  body.append_array(PackedVector2Array([Vector2(0,src.size.y),src.size,Vector2(src.size.x,0)]))
  canvas.draw_colored_polygon(Transform2D(0.0,-pivot)*body,tint,uv*body,sheet)
 
-func draw(canvas: Node2D, sheet: Texture2D, sprint: bool, frame: int, src: Rect2, pivot: Vector2, tint: Color, tag: Vector2)->void:
+func draw(canvas: Node2D, sheet: Texture2D, sprint: bool, frame: int, src: Rect2, pivot: Vector2, tint: Color, tag: Vector2, lean:Vector2)->void:
  var positions: PackedVector2Array = Transform2D(0.0,-pivot)*vertices(sprint,frame)
+ if not lean.is_zero_approx():
+  # Desplazar la cabeza entera y amortiguar la inclinación hasta la cadera.
+  for i:int in range(positions.size()):
+   positions[i]+=lean*(1.0-smoothstep(114.0,240.0,grid[i].y))
  var scale_uv: Vector2 = Vector2.ONE/sheet.get_size()
  var offset: Vector2 = src.position*scale_uv+tag
  var uv: PackedVector2Array = Transform2D(0.0,scale_uv,0.0,offset)*grid

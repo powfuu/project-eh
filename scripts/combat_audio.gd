@@ -103,6 +103,20 @@ func contact(arm:int,ranged:bool)->StringName:
 
 func play_cue(cue:StringName,pitch:float)->void:
  if not mixer: return
+ if game.is_mfu():
+  match cue:
+   &"step":
+    voice(&"barestep",lerpf(-24.,-20.,game.run_blend),pitch)
+    return
+   &"jump":
+    voice(&"barejump",-22.,pitch)
+    return
+   &"land":
+    voice(&"bareland",-17.,pitch)
+    return
+   &"roll":
+    voice(&"bareroll",-19.,pitch)
+    return
  var arm:int=equipped()
  var resonance:float=WEAPONS[arm][DEFLECT]
  match cue:

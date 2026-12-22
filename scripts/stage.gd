@@ -1057,14 +1057,15 @@ const EVA_RUN: Texture2D = preload("res://art/Eva_Sprint_48.png")
 const EVA_JUMP: Texture2D = preload("res://art/Eva_Salto_48.png")
 const EVA_ROLL: Texture2D = preload("res://art/Eva_Voltereta_48.png")
 const EVA_DASH: Texture2D = preload("res://art/Eva_Dash_20.png")
-enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND, TURN }
+enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND, TURN, BRAKE }
 const MfuProportions=preload("res://scripts/mfu_proportions.gd")
 const MFU_SHEETS: Array[Texture2D] = [
  preload("res://art/MFU_Idle_Frontal.png"), preload("res://art/MFU_Idle.png"),
  preload("res://art/MFU_Trote.png"), preload("res://art/MFU_Sprint.png"),
  preload("res://art/MFU_Salto.png"), preload("res://art/MFU_Voltereta.png"),
  preload("res://art/MFU_Dash.png"), preload("res://art/MFU_Descanso.png"),
- preload("res://art/MFU_Levantarse.png"), preload("res://art/MFU_Giro.png")]
+ preload("res://art/MFU_Levantarse.png"), preload("res://art/MFU_Giro.png"),
+ preload("res://art/MFU_Frenada.png")]
 const EVA_ICON := preload("res://art/EVA_FULL_BODY (2).png")
 const EVA_REFUGE:Texture2D=preload("res://art/Eva_Frontal_Cel_24_12fps.png")
 const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
@@ -1120,21 +1121,70 @@ var mfu_hair := preload("res://scripts/mfu_hair.gd").new()
 
 # Compensa la trayectoria dibujada en la hoja para que el salto siga la física.
 const MFU_JUMP_PIVOTS: Array[Vector2] = [
- Vector2(144,620), Vector2(144,620), Vector2(144,620), Vector2(157,620),
- Vector2(172,550), Vector2(187,506), Vector2(202,489), Vector2(218,501),
- Vector2(233,543), Vector2(252,620), Vector2(240,620), Vector2(240,620),
- Vector2(240,620), Vector2(240,620), Vector2(240,620), Vector2(240,620)]
+ Vector2(192,940),Vector2(192,940),Vector2(192,940),Vector2(192,940),
+ Vector2(192,940),Vector2(190,890),Vector2(188,841),Vector2(186,795),
+ Vector2(184,752),Vector2(183,713),Vector2(182,676),Vector2(182,643),
+ Vector2(183,614),Vector2(184,588),Vector2(185,566),Vector2(186,547),
+ Vector2(188,532),Vector2(190,521),Vector2(192,514),Vector2(194,512),
+ Vector2(196,513),Vector2(198,518),Vector2(200,527),Vector2(201,538),
+ Vector2(201,553),Vector2(200,571),Vector2(199,593),Vector2(198,618),
+ Vector2(197,646),Vector2(196,677),Vector2(195,712),Vector2(194,750),
+ Vector2(193,791),Vector2(192,837),Vector2(192,886),Vector2(192,940),
+ Vector2(192,940),Vector2(192,940),Vector2(192,940),Vector2(192,940)]
+
+# Sincronizar la extensión de la pierna en los ciclos de 24 y 16 poses.
+func mfu_stride_frames(phase:float, blend:float)->Vector2i:
+ var half:int=int(phase*2.0)
+ var step:float=phase*2.0-half
+ var extension:float=lerpf(9.0/12.0,4.0/8.0,blend)
+ var frames:Vector2
+ if step<extension:
+  frames=Vector2(9,4)*(step/extension)
+ else:
+  frames=Vector2(9,4).lerp(Vector2(12,8),(step-extension)/(1.0-extension))
+ return Vector2i(12*half+mini(11,floori(frames.x)),8*half+mini(7,floori(frames.y)))
+
+
+# Insertar un paso a mitad de las celdas indicadas, sin alterar la duración.
+const MFU_INBETWEENS: Array = [
+ [1,3,9,13,16,21], [1,3,5,8,10,12],
+ [8,10,20,22], [3,4,11,12], [],
+ [1,2,3,4,42,43,44,45], [],
+ [1,2,6,8,10,12,23,30,46,50,53,59], [2,3,5,7,10,11], [2,4,6,11], []
+]
+
+func mfu_half_step(pose:MfuPose, index:int, pivot:Vector2)->Transform2D:
+ var heads:Array=mfu_hair.HEAD[pose]
+ var a:Vector3=heads[index%heads.size()]
+ var b:Vector3=heads[(index+1)%heads.size()]
+ var from_head:=Vector2(a.x,a.y)-pivot
+ var to_head:=Vector2(b.x,b.y)-pivot
+ if pose in [MfuPose.TROT,MfuPose.SPRINT]:
+  # En suspensión ambas suelas están libres.
+  return Transform2D(0.0,Vector2(0,(b.y-a.y)*0.5))
+ # Girar el dibujo completo sobre el apoyo sin estirar la silueta.
+ var angle:float=clampf(from_head.angle_to(to_head)*0.5,-0.025,0.025)
+ return Transform2D(angle,Vector2.ZERO)
 
 func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose, phase: float)->void:
  var sheet: Texture2D = MFU_SHEETS[pose]
  var idle: bool = pose==MfuPose.FRONT or pose==MfuPose.IDLE
- var cols: int = 8
+ var cols: int = 6 if pose==MfuPose.DASH else 8
  var rows: int = 3 if idle else 6
- var compact_sheet: bool = pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.JUMP,MfuPose.DASH,MfuPose.REST,MfuPose.STAND,MfuPose.TURN]
+ var compact_sheet: bool = pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.JUMP,MfuPose.DASH,MfuPose.REST,MfuPose.STAND,MfuPose.TURN,MfuPose.BRAKE]
  if compact_sheet:
-  rows=8 if pose==MfuPose.REST else (5 if pose==MfuPose.DASH else 2)
+  rows=8 if pose==MfuPose.REST else (5 if pose==MfuPose.JUMP else (3 if pose==MfuPose.TROT else 2))
+  if pose==MfuPose.DASH: rows=4
  var cell: Vector2 = sheet.get_size()/Vector2(cols,rows)
- var index: int = int(clock*12.0)%(cols*rows) if idle else clampi(int(phase*cols*rows),0,cols*rows-1)
+ var cursor:float=fposmod(clock*12.0,cols*rows) if idle else phase*cols*rows
+ var index:int=clampi(floori(cursor),0,cols*rows-1)
+ var lean:=Vector2.ZERO
+ if pose in [MfuPose.TROT,MfuPose.SPRINT] and not creator_view and game.run_blend>0.0 and game.run_blend<1.0:
+  var frames:Vector2i=mfu_stride_frames(phase,game.run_blend)
+  index=frames.x if pose==MfuPose.TROT else frames.y
+  var trot:Vector3=mfu_hair.HEAD[MfuPose.TROT][frames.x%12]
+  var sprint:Vector3=mfu_hair.HEAD[MfuPose.SPRINT][frames.y%8]
+  lean=Vector2(sprint.x-trot.x,sprint.y-trot.y)*(game.run_blend-(1.0 if pose==MfuPose.SPRINT else 0.0))
  var src: Rect2 = Rect2(Vector2(index%cols,floori(float(index)/cols))*cell,cell)
  var pivot: Vector2 = Vector2(cell.x*0.5,867 if idle else 842)
  var unit: float = height/(839.0 if idle else 822.0)
@@ -1143,13 +1193,17 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   if pose in [MfuPose.REST,MfuPose.STAND]:
    pivot.x=306.0
   unit=height/469.0
- pose_transform(Transform2D(0.0,Vector2(-1 if face<0 else 1,1)*unit,0.0,at))
+ var body:=Transform2D(0.0,Vector2(-1 if face<0 else 1,1)*unit,0.0,at)
+ if cursor-index>=0.5 and cursor-index<1.0 and index in MFU_INBETWEENS[pose] and lean.is_zero_approx():
+  body=body*mfu_half_step(pose,index,pivot)
+ pose_transform(body)
  var data: Dictionary = game.draft if creator_view else game.profile
+ stage_ink.set_shader_parameter(&"mfu_world_shape" if world_actors else &"mfu_preview_shape",MfuProportions.shape(data.look))
  var hair_index: int = int(data.get("mfu_hair",0))
  var head:Vector2=MfuProportions.pivot(pose,index)
- var hair_mount:Transform2D=mount(piece_transform,head,head-pivot,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
+ var hair_mount:Transform2D=mount(piece_transform,head,head-pivot+lean,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
  # Etiquetar la celda para aplicar las mismas proporciones a todas sus capas.
- var tag:=Vector2(40+2*pose+(20 if world_actors else 0),2*index)
+ var tag:=Vector2(40+2*pose+(22 if world_actors else 0),2*index)
  var dye: Color = Color.WHITE
  if hair_index>0:
   dye=Color(CreatorPortrait.hair_color(Game.HAIR,data.look[5]),tint.a)
@@ -1157,10 +1211,8 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
    canvas.draw_set_transform_matrix(hair_mount)
    mfu_hair.draw(canvas,hair_index,dye,pose,index,world_actors,true)
    canvas.draw_set_transform_matrix(piece_transform)
- if pose==MfuPose.JUMP and index>=4 and index<=13 and cell==Vector2(384,640):
-  mfu_arms.draw_jump(canvas,sheet,index,src,pivot,tint,tag)
- elif pose in [MfuPose.TROT,MfuPose.SPRINT] and cell==Vector2(384,512):
-  mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,tag)
+ if pose in [MfuPose.TROT,MfuPose.SPRINT] and cell==Vector2(384,512):
+  mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,tag,lean)
  else:
   var corners:=PackedVector2Array([Vector2.ZERO,Vector2(cell.x,0),cell,Vector2(0,cell.y)])
   var uv:=Transform2D(0.0,Vector2.ONE/sheet.get_size(),0.0,tag+src.position/sheet.get_size())
@@ -1183,35 +1235,35 @@ func draw_beta_player(at: Vector2)->void:
  elif g.remaining("dash")>0.0:
   pose=MfuPose.DASH if g.remaining("eva_dash")>0.0 else MfuPose.ROLL
   phase=g.roll_progress()
-  if pose==MfuPose.DASH:
-   # Impulso en la primera fila, salida en carrera en la segunda o frenado en la quinta.
-   # Dar más tiempo a la última zancada para acercarla a la cadencia del trote.
-   var dash_phase: float = phase+0.38*phase*(1.0-phase)
-   var dash_frame: int = mini(int(dash_phase*16.0),15)
-   if dash_frame>=8 and g.moving==0: dash_frame+=24
-   phase=dash_frame/40.0
  elif g.jump_pending and g.grounded:
   pose=MfuPose.JUMP
   var progress: float = 1.0-g.remaining("mfu_crouch")/Game.MFU_CROUCH_SECONDS
-  var step: int = clampi(ceili(progress*Game.MFU_CROUCH_FRAMES.size()-0.000001)-1,0,Game.MFU_CROUCH_FRAMES.size()-1)
-  phase=Game.MFU_CROUCH_FRAMES[step]/16.0
+  var step:int=clampi(ceili(progress*Game.MFU_CROUCH_FRAMES)-1,0,Game.MFU_CROUCH_FRAMES-1)
+  phase=step/40.0
  elif not g.grounded or g.remaining("land")>0.0:
   pose=MfuPose.JUMP
   if g.grounded:
-   phase=(9.0+7.0*(1.0-g.remaining("land")/Game.MFU_LAND_SECONDS))/16.0
+   phase=(35.0+5.0*(1.0-g.remaining("land")/Game.MFU_LAND_SECONDS))/40.0
   elif g.vy>=0.0:
-   phase=(6.0-roundf(3.0*g.vy/Game.MFU_JUMP_SPEED))/16.0
+   phase=(19.5-15.5*g.vy/Game.MFU_JUMP_SPEED)/40.0
   else:
-   var impact_speed: float = sqrt(g.vy*g.vy+2.0*Game.FALL_GRAVITY*g.y)
-   phase=(6.0+roundf(-3.0*g.vy/impact_speed))/16.0
+   var impact_speed:float=sqrt(g.vy*g.vy+2.0*Game.FALL_GRAVITY*g.y)
+   phase=(19.5+15.5*absf(g.vy)/impact_speed)/40.0
  elif g.rest_time>=Game.MFU_REST_DELAY:
   pose=MfuPose.REST
-  var frame: int = floori((g.rest_time-Game.MFU_REST_DELAY)*24.0)
-  phase=float(frame if frame<16 else 16+(frame-16)%48)/64.0
+  var frame:float=(g.rest_time-Game.MFU_REST_DELAY)*24.0
+  phase=(frame if frame<16.0 else 16.0+fposmod(frame-16.0,48.0))/64.0
  elif g.remaining("mfu_turn")>0.0:
   pose=MfuPose.TURN
   # Entrar directamente en la segunda pose al invertir la marcha.
   phase=1.0-(15.0/16.0)*g.remaining("mfu_turn")/Game.MFU_TURN_SECONDS
+ elif g.remaining("mfu_brake")>0.000001:
+  pose=MfuPose.BRAKE
+  var duration:float=Game.MFU_SPRINT_BRAKE_SECONDS if g.mfu_brake_sprint else Game.MFU_TROT_BRAKE_SECONDS
+  var t:float=clampf(1.0-g.remaining("mfu_brake")/duration,0.0,1.0)
+  var start:float=0.0 if g.mfu_brake_sprint else 2.0/Game.MFU_BRAKE_FRAMES
+  # Dar tiempo al apoyo y acortar las poses casi idénticas del final.
+  phase=lerpf(start,1.0,t-0.18*t*(1.0-t))+0.000001
  elif g.stride_visible():
   pose=MfuPose.SPRINT if g.run_blend>=0.5 else MfuPose.TROT
   phase=g.stride
@@ -4596,7 +4648,7 @@ func fitting(id:int)->void:
  var factor:float=bag_scale()
  var anchor:Vector2=BAG_FOOT
  if id==0 and game.playing_beta():
-  draw_mfu(anchor,626.0*factor,0,Color.WHITE,MfuPose.FRONT,0.0)
+  draw_mfu(anchor,626.0*factor*appearance()[13]/175.0,0,Color.WHITE,MfuPose.FRONT,0.0)
   return
  if id==0 and fitting_front.visible:
   if display_arm()!=0:

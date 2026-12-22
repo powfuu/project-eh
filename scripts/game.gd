@@ -300,8 +300,9 @@ const SPRINT_SPEED:=8.6
 const MFU_SPRINT_SPEED_RATE: float = 0.85
 const MFU_SPRINT_ANIMATION_RATE: float = 0.60
 const STAMINA_MAX:=100.
-const ROLL_COST:=STAMINA_MAX*.70
+const ROLL_COST: float = STAMINA_MAX*0.49
 const EVA_DASH_COST: float = STAMINA_MAX*0.15
+const MFU_AIR_DASH_COST: float = STAMINA_MAX*0.30
 var stamina:float=STAMINA_MAX
 var stamina_trail:float=STAMINA_MAX
 var stamina_alpha:float=0.
@@ -358,15 +359,25 @@ var eva_air_speed: float = 0.0
 const JUMP_SPEED: float = 9.9
 const FALL_GRAVITY: float = 29.0
 const MFU_RISE_RATE: float = 1.20
-const MFU_CROUCH_FRAMES: Array[int] = [0,14,1,2,13,12,11,10]
+const MFU_CROUCH_FRAMES: int = 4
 const MFU_CROUCH_SECONDS: float = 8.0/60.0/0.8
 const MFU_LAND_SECONDS: float = 0.18/0.8
 const MFU_REST_DELAY: float = 60.0
 const MFU_STAND_SECONDS: float = 16.0/48.0
 const MFU_TURN_SECONDS: float = 0.14
+const MFU_BRAKE_FRAMES: int = 16
+const MFU_SPRINT_BRAKE_SECONDS: float = 0.40
+const MFU_TROT_BRAKE_SECONDS: float = 0.46
+var mfu_brake_sprint: bool = false
 var after_stand: StringName = &""
 const MFU_JUMP_SPEED: float = JUMP_SPEED*sqrt(0.90)
+const MFU_SECOND_JUMP_WINDOW:float=0.32
 const MFU_AIR_SPEED_RATE: float = 0.80
+const MFU_TROT_JUMP_RATE: float = 1.10
+const MFU_SPRINT_JUMP_RATE: float = 1.30
+var mfu_jump_rate: float = 1.0
+var mfu_rise_gravity: float = 1.0
+var mfu_second_jump_active:bool=false
 const MFU_FALL_RATE: float = 1.10*1.15
 var contact_arc:=1.0
 var stride := 0.0
@@ -386,15 +397,15 @@ static func beta_model(data: Dictionary)->bool:
  var look: Array = data.look
  if base.size()!=look.size() or look[0]!=1: return false
  for i: int in range(look.size()):
-  if i!=INITIAL_WEAPON_INDEX and i!=5 and base[i]!=look[i]: return false
+  if i!=INITIAL_WEAPON_INDEX and i!=5 and i not in MFU_BODY_FIELDS and base[i]!=look[i]: return false
  return true
 
 func playing_beta()->bool:
  return is_mfu() and beta_model(profile)
 
-func action_ready(for_attack:bool=false)->bool:
+func action_ready(for_attack:bool=false,for_air_move:bool=false)->bool:
  var can_jump_attack:=for_attack and is_mfu()
- if not grounded and not can_jump_attack: return false
+ if not grounded and not can_jump_attack and not (for_air_move and playing_beta()): return false
  if remaining("land")>0. and not (can_jump_attack and duel.aerial and remaining("chain")>0.): return false
  return not jump_pending and not parrying() and remaining("dash")+remaining("attack")+remaining("draw")+remaining("heal")+remaining("flinch")+remaining("broken")==0.
 
@@ -581,6 +592,9 @@ func travel_step(dt:float)->float:
   var progress:float=roll_progress()
   var eva_dash: bool = remaining("eva_dash")>0.0
   var advance:float=roll_curve(progress)-roll_curve(progress-dt/roll_duration(eva_dash))
+  if playing_beta() and remaining("dash")<=dt+0.000001:
+   # Completar el recorrido antes de que el siguiente paso devuelva el control al trote.
+   advance+=1.0-roll_curve(progress)
   var distance: float = ROLL_DISTANCE*1.30 if not eva_dash and playing_beta() else ROLL_DISTANCE
   return travel_factor()*side*distance*advance
  var busy:=guarding or remaining("attack")+remaining("heal")+remaining("broken")+remaining("flinch")>0
@@ -595,7 +609,7 @@ func travel_step(dt:float)->float:
   pace=move_toward(pace,float(moving),dt*(9.0 if moving else 12.0))
   if air_time>0.135: gait=move_toward(gait,absf(pace),dt*6.6)
   var air_speed: float = lerpf(RUN_SPEED,4.85,smoothstep(0.06,0.42,air_time))
-  if playing_beta(): air_speed*=MFU_AIR_SPEED_RATE
+  if playing_beta(): air_speed*=MFU_AIR_SPEED_RATE*mfu_jump_rate
   return travel_factor()*pace*dt*air_speed
  if busy:
   push_time=0
@@ -1014,6 +1028,9 @@ func next_rival(change_form:bool=false)->void:
  notify("%s  ·  %s"%[tr(CREATURES[creature_id(foes[0])][0]),RANKS[GRADE[kind]]])
 
 func spawn()->void:
+ mfu_jump_rate=1.0
+ mfu_rise_gravity=1.0
+ mfu_second_jump_active=false
  after_stand=&""
  impacts.clear()
  souls=earned_souls()
@@ -1314,7 +1331,13 @@ func perform_action(action: StringName)->void:
   &"jump":
    if action_ready():
     jump_pending=true
-    if playing_beta(): timers.mfu_crouch=MFU_CROUCH_SECONDS
+    if playing_beta():
+     timers.mfu_crouch=MFU_CROUCH_SECONDS
+     timers.second_jump_window=MFU_CROUCH_SECONDS+MFU_SECOND_JUMP_WINDOW
+     timers.erase("second_jump")
+   elif playing_beta() and remaining("second_jump_window")>0.0 and (jump_pending or (not grounded and action_ready(false,true))):
+    timers.erase("second_jump_window")
+    timers.second_jump=MFU_CROUCH_SECONDS+0.20
   &"light_attack": request_attack(false)
   &"heavy_attack": request_attack(true)
   &"parry": request_parry()
@@ -1324,6 +1347,11 @@ func perform_action(action: StringName)->void:
   &"dash": dodge_roll(true)
 
 func _unhandled_input(event:InputEvent)->void:
+ if (jump_pending or vy>0.0 or after_stand==&"jump") and playing_beta() and mfu_rise_gravity==1.0:
+  if event.is_action_released(&"jump") and not mfu_second_jump_active and not Input.is_action_pressed(&"jump"):
+   # Contar también el tiempo pulsado durante la flexión previa.
+   var crouch_left:float=1.0 if after_stand==&"jump" else remaining("mfu_crouch")/MFU_CROUCH_SECONDS
+   mfu_rise_gravity=lerpf(1.75,2.25,crouch_left)
  if panel.is_empty():
   if rest_time>0.0 and playing_beta():
    for action: StringName in [&"move_left",&"move_right",TOGGLE_GAIT,&"interact",&"target_lock",&"target_next"]:
@@ -1338,6 +1366,8 @@ func _unhandled_input(event:InputEvent)->void:
    interrupt_rest()
    get_viewport().set_input_as_handled()
    if not accept_combat_press(): return
+   if action==&"jump" and not jump_pending and grounded and after_stand==&"":
+    mfu_rise_gravity=1.0
    perform_action(action)
    return
  if not tile and panel.is_empty() and event.is_action_pressed(&"practice_kill"):
@@ -1433,7 +1463,7 @@ func _unhandled_input(event:InputEvent)->void:
   return
  if panel.is_empty() and event.is_action(TOGGLE_GAIT):
   running=event.is_pressed()
-  if grounded and (hero==1 or playing_beta()):
+  if (grounded and hero==1) or playing_beta():
    if event.is_action_released(TOGGLE_GAIT):
     timers.run_released=remaining("run_tap")
    elif event.is_action_pressed(TOGGLE_GAIT):
@@ -1643,6 +1673,8 @@ func _input(event:InputEvent)->void:
    transform_into((hero+1)%FORMS.size())
 
 const ROLL_SECONDS:=0.44
+const MFU_ROLL_SECONDS:float=0.40
+const MFU_DASH_SECONDS:float=0.14
 const ROLL_INVULNERABILITY:=.20
 const PERFECT_ROLL_WINDOW:=.11
 const ROLL_DISTANCE:=3.2
@@ -1651,32 +1683,37 @@ static func roll_curve(t:float)->float:
  return smoothstep(0.,.92,t)
 
 func roll_duration(eva_dash: bool)->float:
- return ROLL_SECONDS/0.80 if not eva_dash and playing_beta() else ROLL_SECONDS
+ if not playing_beta(): return ROLL_SECONDS
+ return MFU_DASH_SECONDS if eva_dash else MFU_ROLL_SECONDS
 
 func roll_progress()->float:
  return 1.-clampf(remaining("dash")/roll_duration(remaining("eva_dash")>0.0),0.,1.)
 
 func dash_gait_ready()->bool:
+ if not grounded: return playing_beta()
  return not playing_beta() or (stride_visible() and run_blend<0.5 and pace*direction()>0.0)
 
 func dodge_roll(eva_dash: bool = false)->void:
- if not grounded or (eva_dash and not dash_gait_ready()): return
+ if eva_dash and not dash_gait_ready(): return
+ if not grounded and not eva_dash: return
  var cost: float = EVA_DASH_COST if eva_dash else ROLL_COST
+ if not grounded: cost=MFU_AIR_DASH_COST
  if remaining("dash_cd")>0. or stamina<cost or exhausted: return
  cancel_light()
- if action_ready():
+ if action_ready(false,eva_dash):
   stamina-=cost
   exhausted=stamina<=0.
   var duration: float = roll_duration(eva_dash)
-  timers.stamina_delay=duration+.35
+  var recovery_base:float=0.55 if playing_beta() and not eva_dash else ROLL_SECONDS
+  timers.stamina_delay=recovery_base+.35
   timers.guard_raise=0
   timers.riposte=0
   timers.parry=0
   timers.dash=duration
-  timers.eva_dash=ROLL_SECONDS if eva_dash else 0.0
+  timers.eva_dash=duration if eva_dash else 0.0
   timers.armed=0
   timers.buffer=0
-  timers.dash_cd=duration+.12
+  timers.dash_cd=recovery_base+.12
   timers.attack=0
   timers.chain=0.
   timers.inv=maxf(remaining("inv"),ROLL_INVULNERABILITY)
@@ -2312,6 +2349,9 @@ func _physics_process(dt:float)->void:
   if held_step>0. and (k=="attack" or k=="attack_recovery" or k=="armed"):
    step_dt-=held_step
   timers[k]=maxf(0,timers[k]-step_dt)
+ if remaining("dash")>0.0 and remaining("dash")<0.000001 and playing_beta():
+  timers.dash=0.0
+  timers.eva_dash=0.0
  if timers.has("stand") and remaining("stand")<0.000001:
   timers.erase("stand")
  for o:Dictionary in fx: o.age+=dt
@@ -2359,9 +2399,15 @@ func _physics_process(dt:float)->void:
     if moving==0 and remaining("mfu_turn")>0.0: moving=side
   if moving==0:
    # Margen para cruzar la zona muerta del mando.
-   if stride_visible(): timers.turn_grace=0.075
+   if stride_visible() or ending_dash:
+    timers.turn_grace=0.075
+    if remaining("mfu_turn")==0.0 and panel.is_empty() and not jump_requested:
+     # Las dos poses en suspensión solo corresponden a la salida del sprint.
+     mfu_brake_sprint=run_blend>=0.5
+     timers.mfu_brake=MFU_SPRINT_BRAKE_SECONDS if mfu_brake_sprint else MFU_TROT_BRAKE_SECONDS
    timers.erase("mfu_turn")
   else:
+   timers.erase("mfu_brake")
    if moving!=side and (stride_visible() or remaining("turn_grace")>0.0 or remaining("mfu_turn")>0.0):
     timers.mfu_turn=MFU_TURN_SECONDS
    elif ending_turn and moving==side:
@@ -2369,6 +2415,7 @@ func _physics_process(dt:float)->void:
     stride=(11.0 if run_blend>=0.5 else 13.0)/16.0
    timers.erase("turn_grace")
  else:
+  timers.erase("mfu_brake")
   timers.erase("mfu_turn")
   timers.erase("turn_grace")
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
@@ -2377,19 +2424,31 @@ func _physics_process(dt:float)->void:
   timers.erase("run_tap")
   timers.erase("run_released")
   vy=MFU_JUMP_SPEED if playing_beta() else JUMP_SPEED
+  if playing_beta():
+   mfu_jump_rate=1.0
+   if stride_visible() and moving*pace>0.0:
+    mfu_jump_rate=lerpf(MFU_TROT_JUMP_RATE,MFU_SPRINT_JUMP_RATE,run_blend)
   if hero==1:
    eva_air_speed=pace*lerpf(WALK_SPEED,SPRINT_SPEED,run_blend) if stride_visible() else 0.0
   grounded=false
   if remaining("buffer")>0.:
    timers.buffer=0.
    attack(buffered_heavy)
+ # Separar los impulsos incluso si ambos toques llegaron durante la flexión.
+ if not grounded and remaining("second_jump")>0.0 and air_time>=0.13:
+  timers.erase("second_jump")
+  if playing_beta() and action_ready(false,true):
+   vy=MFU_JUMP_SPEED
+   mfu_rise_gravity=1.0
+   mfu_second_jump_active=true
+   combat_sound.emit(&"jump",1.)
  var space:float=free_distance(moving) if moving else INF
  if grounded and space<.012: moving=0
  if ending_dash and grounded and moving!=0 and moving==side and action_ready():
   # Continuar con la misma pierna adelantada en el primer paso tras el dash.
   gait=1.0
   pace=float(moving)
-  stride=(4.0 if run_blend>=0.5 else 6.0)/16.0
+  stride=0.0
  var old_stride:=stride
  var dx:float=travel_step(dt)
  if dx!=0. and remaining("dash")<=0.:
@@ -2410,7 +2469,10 @@ func _physics_process(dt:float)->void:
  var vertical_dt: float = dt
  if not grounded and playing_beta():
   vertical_dt*=MFU_FALL_RATE if vy<0.0 else MFU_RISE_RATE
- vy-=(FALL_GRAVITY if vy<0 else 23.0)*vertical_dt
+ var gravity:float=FALL_GRAVITY if vy<0 else 23.0
+ if vy>0.0 and playing_beta():
+  gravity*=mfu_rise_gravity
+ vy-=gravity*vertical_dt
  y+=vy*vertical_dt
  grounded=false
  grounded=y<=0
@@ -2420,6 +2482,10 @@ func _physics_process(dt:float)->void:
   y=0.0
   vy=0
   if not was:
+   timers.erase("second_jump_window")
+   timers.erase("second_jump")
+   mfu_second_jump_active=false
+   mfu_jump_rate=1.0
    combat_sound.emit(&"land",1.)
    timers.land=MFU_LAND_SECONDS if playing_beta() else 0.18
    stride=0.0
@@ -2558,13 +2624,13 @@ func verify_action_windows()->void:
   var flight: float = dt
   var peak: float = y
   var rise: float = dt
+  dodge_roll()
+  assert(remaining("dash")==0.0 and stamina==STAMINA_MAX)
+  for pressed: bool in [true,false,true,false]:
+   tap.pressed=pressed
+   _unhandled_input(tap)
+  assert(remaining("eva_dash")==MFU_DASH_SECONDS and stamina==STAMINA_MAX*0.70)
   while not grounded and flight<1.0:
-   if flight<2.0*dt or (vy<0.0 and vy>-2.0):
-    for pressed: bool in [true,false,true,false]:
-     tap.pressed=pressed
-     _unhandled_input(tap)
-    dodge_roll(true)
-    assert(remaining("dash")==0.0 and remaining("run_tap")==0.0 and stamina==STAMINA_MAX)
    _physics_process(dt)
    flight+=dt
    if y>peak:
@@ -2574,6 +2640,64 @@ func verify_action_windows()->void:
   assert(is_equal_approx(remaining("land"),0.225))
   assert(absf(peak-JUMP_SPEED*JUMP_SPEED*0.90/46.0)<MFU_JUMP_SPEED*dt)
   assert(absf(flight-rise-sqrt(2.0*peak/FALL_GRAVITY)/1.265)<2.0*dt)
+  spawn()
+  perform_action(&"jump")
+  while grounded or vy>0.0: _physics_process(dt)
+  stamina=MFU_AIR_DASH_COST-1.0
+  dodge_roll(true)
+  assert(remaining("dash")==0.0 and stamina==MFU_AIR_DASH_COST-1.0)
+  stamina=MFU_AIR_DASH_COST
+  dodge_roll(true)
+  assert(remaining("eva_dash")==MFU_DASH_SECONDS and exhausted and stamina==0.0)
+  var release:=InputEventAction.new()
+  release.action=&"jump"
+  for delay:float in [0.06,0.40,0.55]:
+   spawn()
+   _unhandled_input(jump_event)
+   if delay<0.5: _unhandled_input(release)
+   var impulses:int=0
+   var second_start:float=0.0
+   var second_height:float=0.0
+   for tick:int in range(2*hz):
+    if tick==ceili(delay*hz) or (delay<0.5 and tick==ceili(0.45*hz)):
+     if delay>0.5: _unhandled_input(release)
+     _unhandled_input(jump_event)
+     _unhandled_input(release)
+    var previous_vy:float=vy
+    var previous_y:float=y
+    _physics_process(dt)
+    if not grounded and vy>previous_vy:
+     impulses+=1
+     if impulses==2: second_start=previous_y
+    if impulses==2: second_height=maxf(second_height,y-second_start)
+    if grounded and not jump_pending: break
+   assert(grounded and impulses==(2 if delay<0.5 else 1))
+   if impulses==2: assert(is_equal_approx(second_height,peak))
+  var last_peak:float=0.0
+  for hold:float in [-MFU_CROUCH_SECONDS,0.0,0.12]:
+   spawn()
+   _unhandled_input(jump_event)
+   for tick:int in range(ceili((MFU_CROUCH_SECONDS+hold)*hz)):
+    _physics_process(dt)
+   _unhandled_input(release)
+   var short_peak:float=y
+   for tick:int in range(hz):
+    _physics_process(dt)
+    short_peak=maxf(short_peak,y)
+    if grounded and not jump_pending: break
+   assert(grounded and short_peak>last_peak and short_peak<peak)
+   last_peak=short_peak
+  for sprint:bool in [false,true]:
+   spawn()
+   auto_move=1
+   if sprint: Input.action_press(TOGGLE_GAIT)
+   for tick:int in range(hz/3): _physics_process(dt)
+   _unhandled_input(jump_event)
+   for tick:int in range(ceili(MFU_CROUCH_SECONDS*hz)+1): _physics_process(dt)
+   if sprint: Input.action_release(TOGGLE_GAIT)
+   assert(not grounded and is_equal_approx(mfu_jump_rate,1.30 if sprint else 1.10))
+  auto_move=0
+  spawn()
   for axis: int in [-1,0,1]:
    grounded=false
    moving=axis
@@ -2590,8 +2714,8 @@ func verify_action_windows()->void:
   assert(not grounded and duel.aerial and remaining("attack")>0.0)
   spawn()
   dodge_roll()
-  assert(is_equal_approx(remaining("dash"),0.55) and roll_progress()==0.0)
-  timers.dash=0.275
+  assert(remaining("dash")==MFU_ROLL_SECONDS and roll_progress()==0.0)
+  timers.dash=MFU_ROLL_SECONDS*0.5
   assert(is_equal_approx(roll_progress(),0.5))
   spawn()
   dodge_roll(true)
@@ -2604,7 +2728,8 @@ func verify_action_windows()->void:
   assert(remaining("dash")==0.0 and stamina==STAMINA_MAX)
   run_blend=0.0
   dodge_roll(true)
-  assert(remaining("dash")==ROLL_SECONDS and roll_progress()==0.0)
+  assert(remaining("dash")==MFU_DASH_SECONDS and remaining("eva_dash")==MFU_DASH_SECONDS and roll_progress()==0.0)
+  assert(is_equal_approx(remaining("dash_cd"),ROLL_SECONDS+.12) and stamina==STAMINA_MAX-EVA_DASH_COST)
   auto_move=0
   for dash: bool in [false,true]:
    var duration: float = roll_duration(dash)
@@ -2618,13 +2743,21 @@ func verify_action_windows()->void:
   var exit_x: float = x
   _physics_process(dt)
   assert(remaining("dash")==0.0 and stride_visible() and (x-exit_x)*side>0.0)
-  assert(int(stride*16.0)==6)
+  assert(stride<1.0/24.0)
   auto_move=-side
   _physics_process(dt)
   assert(side==auto_move and remaining("mfu_turn")==MFU_TURN_SECONDS)
   for tick:int in range(ceili(MFU_TURN_SECONDS*hz)): _physics_process(dt)
   assert(remaining("mfu_turn")==0.0 and stride_visible() and side==auto_move)
   auto_move=0
+  var stopped_x:float=x
+  _physics_process(dt)
+  assert(remaining("mfu_brake")==MFU_TROT_BRAKE_SECONDS and x==stopped_x and not stride_visible())
+  auto_move=side
+  _physics_process(dt)
+  assert(remaining("mfu_brake")==0.0)
+  auto_move=0
+  settle()
   profile=saved_profile
   female=saved_female
   hero=1
@@ -3154,9 +3287,9 @@ func verify()->void:
    if dodge_event is InputEventKey: dodge_event.pressed=true
    elif dodge_event is InputEventJoypadButton: dodge_event.pressed=true
    _unhandled_input(dodge_event)
-   assert(side==facing and energy==50. and stamina==30. and remaining("inv")>=ROLL_INVULNERABILITY)
+   assert(side==facing and energy==50. and stamina==51. and remaining("inv")>=ROLL_INVULNERABILITY)
    _unhandled_input(dodge_event)
-   assert(energy==50. and stamina==30. and roll_progress()==0.)
+   assert(energy==50. and stamina==51. and roll_progress()==0.)
    for progress:float in [.08,.32,.5,.75,.93]:
     timers.dash=ROLL_SECONDS*(1.-progress)
     await get_tree().process_frame
@@ -3574,12 +3707,22 @@ func verify()->void:
  assert(draft.mfu_hair==0)
  draft=previous_looks.pop_back()
  draft.look[5]=-1-0x277b51
+ select_page(1)
+ assert(creator_fields()==[1,13,14,15])
+ adjust_feature(1)
+ slide_value(15,959.)
+ slide_value(13,1373.)
+ slide_value(14,959.)
+ assert(beta_model(draft) and draft.look[13]==200 and draft.look[14]==0)
+ slide_value(14,1373.)
  var hair_save:=ConfigFile.new()
  hair_save.set_value("vigilia","profile",draft)
  var hair_load:=ConfigFile.new()
  assert(hair_load.parse(hair_save.encode_to_text())==OK)
  var restored_hair: Dictionary=hair_load.get_value("vigilia","profile")
  assert(beta_model(restored_hair) and restored_hair.mfu_hair==14 and restored_hair.look[5]==draft.look[5])
+ assert(restored_hair.look.slice(13,16)==[200,100,0] and restored_hair.look[1]==draft.look[1])
+ draft=previous_looks.pop_back()
  await get_tree().process_frame
  await get_tree().process_frame
  draft=previous_looks.pop_back()
@@ -4039,8 +4182,10 @@ const ARMS:=["Puños con guantes","Hacha a dos manos","Espadón gigante","Daga a
 const PAGES:=["Estilo inicial","Cuerpo","Cabello","Rostro","Barba","Piel","Linaje","Arma principal"]
 const CLOTHING:=36
 const CLOTH_FIELDS:=[0,CLOTHING,4]
+const MFU_BODY_FIELDS: Array[int] = [1,13,14,15]
 
 func creator_fields()->Array:
+ if page==1 and beta_model(draft): return MFU_BODY_FIELDS
  if page==2 and beta_model(draft): return [4,5]
  return CLOTH_FIELDS if page==0 and draft.look[0]==1 else FIELDS[page]
 

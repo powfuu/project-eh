@@ -4,6 +4,8 @@ varying vec4 paint_tint;
 varying flat float mfu_hair;
 uniform sampler2D mfu_anchors : filter_nearest, repeat_disable;
 uniform float mfu_foot_scale;
+uniform vec3 mfu_world_shape;
+uniform vec3 mfu_preview_shape;
 varying flat vec2 mfu_cell;
 varying flat float landscape_pass;
 uniform float land_scroll;
@@ -48,10 +50,10 @@ varying vec2 impact_point;
 
 void vertex() {
  mfu_cell=vec2(-1.);
- // Las capas de impacto ocupan hasta U=33. MFU usa 40–59 en menús y 60–79 en juego.
- if (UV.x>=39.9 && UV.x<79.1) {
-  float world=step(59.9,UV.x);
-  vec2 tag=vec2(40.+20.*world,0.);
+ // Las capas de impacto ocupan hasta U=33. MFU usa 40–61 en menús y 62–83 en juego.
+ if (UV.x>=39.9 && UV.x<83.1) {
+  float world=step(61.9,UV.x);
+  vec2 tag=vec2(40.+22.*world,0.);
   mfu_cell=floor((UV-tag+.1)*.5);
   UV-=tag+2.*mfu_cell;
   UV.x+=4.*world;
@@ -298,23 +300,51 @@ float masonry_detail(vec3 center, vec3 adjacent) {
 
 void fragment() {
  vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
+ vec2 edge_uv=UV;
  if (mfu_cell.x>=0.) {
   ivec2 key=ivec2(int(mfu_cell.y),3*int(mfu_cell.x));
   vec4 head=texelFetch(mfu_anchors,key,0);
   vec4 feet=texelFetch(mfu_anchors,key+ivec2(0,1),0);
   vec4 cell=texelFetch(mfu_anchors,key+ivec2(0,2),0);
   vec2 p=UV*size-cell.xy;
+  vec3 figure=actor>0.5 ? mfu_world_shape : mfu_preview_shape;
+  bool customized=any(notEqual(figure,vec3(0.)));
+  if (customized) {
+   vec4 torso=texelFetch(mfu_anchors,ivec2(key.x,textureSize(mfu_anchors,0).y*3/4+int(mfu_cell.x)),0);
+   mat2 basis=mat2(vec2(torso.w,-torso.z),torso.zw);
+   vec2 q=transpose(basis)*(p-torso.xy)/head.z;
+   float side=mfu_cell.x==0. ? 0. : 1.;
+   if (mfu_cell.x==9.) side=1.-2.*smoothstep(2.,8.,mfu_cell.y);
+   float front=1.-abs(side);
+   float width=q.x+side*25.;
+   float build=(1.-smoothstep(55.,126.,abs(width)))*smoothstep(-32.,35.,q.y)*(1.-smoothstep(130.,222.,q.y));
+   float waist=figure.z*(1.-smoothstep(8.,56.,abs(q.y-48.)));
+   float breadth=figure.x+waist;
+   vec2 shift=vec2(width*build*breadth/(1.+breadth),0.);
+   float bust=1.-smoothstep(.44,1.,length(q/vec2(80.,51.)));
+   float profile=smoothstep(-26.,12.,q.x*side);
+   float span=mix(profile,1.-smoothstep(28.,53.,abs(q.x)),front);
+   shift+=vec2(side*17.+q.x*(.15+.09*front),q.y*.27)*figure.y*bust*span;
+   p-=basis*shift*head.z;
+  }
   vec2 skull=p-head.xy;
   float radius=length(skull/head.z+vec2(0.,mfu_cell.x==5. ? 0. : 19.));
   float weight=1.-smoothstep(33.,55.,radius);
   vec2 a=p-feet.xy;
   vec2 b=p-feet.zw;
   // Sumar influencias locales sin duplicar la punta cuando se cruzan los pies.
-  vec2 reach=vec2(mfu_cell.x==1. ? .62 : .8,1.)/head.z;
+  vec2 reach=vec2(all(equal(feet.xy,feet.zw)) ? .62 : .8,1.)/head.z;
   vec2 support=1.-smoothstep(vec2(31.),vec2(66.),vec2(length(a*reach),length(b*reach)));
   vec2 foot=(a*support.x+b*support.y)/max(1.,support.x+support.y);
-  vec2 sample_pos=p+skull*(1./head.w-1.)*weight+foot*vec2(1./mfu_foot_scale-1.,.1);
+  // Trote, salto y voltereta ya tienen pies de 62 px y cráneo de 60 px a escala de perfil.
+  bool compact=mfu_cell.x==2. || mfu_cell.x==4. || mfu_cell.x==5. || mfu_cell.x==6.;
+  vec2 head_scale=compact ? vec2(.965,.92) : vec2(head.w);
+  if (mfu_cell.x==0.) head_scale=vec2(1.,.98);
+  vec2 foot_shift=compact || mfu_cell.x==0. ? vec2(0.) : foot*vec2(1./mfu_foot_scale-1.,.1);
+  // El idle lateral ya incorpora las proporciones de cabeza y pies en el PNG.
+  vec2 sample_pos=mfu_cell.x==1. ? p : p+skull*(1./head_scale-1.)*weight+foot_shift;
   vec2 coord=cell.xy+clamp(sample_pos,vec2(.5),cell.zw-.5);
+  if (customized) edge_uv=coord*TEXTURE_PIXEL_SIZE;
   COLOR=paint_tint*texture(TEXTURE,coord*TEXTURE_PIXEL_SIZE);
  }
  // Lower the black point of the masonry without dimming the windows.
@@ -430,8 +460,8 @@ void fragment() {
  if (floor_shadow < 0.5 && sprite && hearth<0.5 && eva<0.5 && travel_piece<0.5 && COLOR.a > 0.01) {
   vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);
   vec2 dy = vec2(0.0, TEXTURE_PIXEL_SIZE.y);
-  float edge = min(min(texture(TEXTURE,UV+dx).a,texture(TEXTURE,UV-dx).a),
-                   min(texture(TEXTURE,UV+dy).a,texture(TEXTURE,UV-dy).a));
+  float edge = min(min(texture(TEXTURE,edge_uv+dx).a,texture(TEXTURE,edge_uv-dx).a),
+                   min(texture(TEXTURE,edge_uv+dy).a,texture(TEXTURE,edge_uv-dy).a));
   float lum = dot(COLOR.rgb,vec3(0.299,0.587,0.114));
   float light = smoothstep(0.36,0.44,lum);
   vec3 shade = mix(vec3(0.99,0.94,1.01),vec3(1.05,1.02,0.99),light);
