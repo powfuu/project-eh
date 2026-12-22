@@ -957,7 +957,7 @@ func add_minion(kind:int,loc:int,start:float)->void:
  var hp:int=ENEMY_HP[kind]
  foes.append({"x":start,"base":start,"tile":loc,"kind":kind,"form":0,"move":Tactics.PRIMARY[kind*3],
   "wind":.65,"active":.2,"recovery":.6,"mark":start,"missed":false,"evaded":false,"hp":hp,"max":hp,
-  "side":-1,"cool":0.65,"clock":0.0,"stun":0.0,"guard":0.0,"break_flash":0.,"opened":0.0,"last":-1,"flash":0.0,
+  "side":-1,"cool":0.16,"clock":0.0,"stun":0.0,"guard":0.0,"break_flash":0.,"opened":0.0,"last":-1,"flash":0.0,
   "fade":0.0,"arrival":ARRIVAL_SECONDS,"spent":false,"lunge":0.0,"lift":0.0,"step":0,"stride":0.0,
   "motion":0.0,"drive":0.,"lag":float(hp),"dazed":0.,"rest":0.,"brace":0.,"recoil":0.,
   "echo":0.,"retort":false,"history":{},"read":Tactics.Read.new(),"fence":0.,"fence_cd":0.,"bait":0.,"origin":start,
@@ -1192,14 +1192,28 @@ func interact()->void:
 func sound_action_label()->String:
  return tr("Activar sonido") if AudioServer.is_bus_mute(0) else tr("Silenciar sonido")
 
+const WeatherWheel=preload("res://scripts/weather_wheel.gd")
+var weather_from_pause:=false
+var weather_stick:=Vector2.ZERO
+
+func open_weather()->void:
+ weather_from_pause=panel=="pause"
+ weather_stick=Vector2.ZERO
+ menu("weather",realm.data[0] if tile else tr("Refugio"),"",CLIMATES.duplicate())
+ focus=weather
+
 func pause_game()->void:
  after_stand=&""
  if jump_pending and playing_beta():
   timers.buffer=0.0
  jump_pending=false
- menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas"),sound_action_label()])
+ menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas"),sound_action_label(),tr("Clima")])
 
 func close_pause_panel()->void:
+ if panel=="weather" and weather_from_pause:
+  pause_game()
+  focus=4
+  return
  if panel=="bestiary":
   pause_game()
   focus=2
@@ -1288,6 +1302,7 @@ func choose(n:int)->void:
    elif n==3:
     AudioServer.set_bus_mute(0,not AudioServer.is_bus_mute(0))
     options[n]=sound_action_label()
+   elif n==4: open_weather()
   "day_phase":
    day_offset=PHASE_HOURS[n]*60.0-DAY_START-elapsed
    if seated: close_pause_panel()
@@ -1551,6 +1566,12 @@ static func creature_slot(id:int)->Rect2:
  return Rect2(71+150*(id%BOOK_COLUMNS),191+200*int((id%BOOK_PAGE)/BOOK_COLUMNS),134,134)
 
 func _input(event:InputEvent)->void:
+ if panel in ["pause","weather"]:
+  if event is InputEventKey or event is InputEventMouseButton: using_pad=false
+  elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.65): using_pad=true
+ if panel=="weather" and WeatherWheel.handle(self,event):
+  get_viewport().set_input_as_handled()
+  return
  if panel=="shop" and event.is_pressed():
   if event is InputEventKey or event is InputEventMouseButton: using_pad=false
   elif event is InputEventJoypadButton: using_pad=true
@@ -1664,9 +1685,7 @@ func _input(event:InputEvent)->void:
   KEY_M:
    realm.open_map(self,false)
   KEY_P,KEY_ESCAPE: pause_game()
-  KEY_V:
-   menu("weather",realm.data[0] if tile else "El cielo del refugio","",CLIMATES.duplicate())
-   focus=weather
+  KEY_V: open_weather()
   KEY_C:
    if accept_combat_press(): toggle_axe()
   KEY_H:
@@ -1804,7 +1823,14 @@ func collect(all:bool=false)->void:
   if all or o.age>=o.duration:
    fx.remove_at(i)
 
-func hurt(amount:int)->void:
+# Eje en coordenadas de pantalla. Se conserva aunque el atacante se gire.
+func contact_feedback(axis:Vector2,heavy:bool,peak:float)->void:
+ var event:Dictionary=fx.back()
+ event.axis=axis.normalized()
+ event.heavy=heavy
+ event.kick=peak
+
+func hurt(amount:int,axis:Vector2=Vector2.ZERO,heavy:bool=false)->void:
  if life<=0 or (not tile and absf(x-CAMP_X)<1.25): return
  interrupt_rest()
  after_stand=&""
@@ -1830,11 +1856,13 @@ func hurt(amount:int)->void:
  timers.attack=0
  charge_held=false
  charge_ratio=0.
- timers.shake=0.19
  hits=0
  if damage>0:
-  combat_sound.emit(&"hurt",1.)
+  if heavy: timers.freeze=maxf(remaining("freeze"),.068)
+  combat_sound.emit(&"hurt",.84 if heavy else 1.)
   pulse(x,y+1,Color.SALMON,Feedback.HURT,damage)
+  if axis==Vector2.ZERO: axis=Vector2(-side,.35)
+  contact_feedback(axis,heavy,5.6 if heavy else 2.2)
 
 func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
  if e.hp<=0: return
@@ -1845,8 +1873,8 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
  var slam:bool=heavy or critical or final_hit or (duel.aerial and not duel.ranged)
  if e.lift<.45:
   impacts.add(ImpactField.STRIKE,-1,e.x,side,.88 if slam else .46,.79 if slam else .24,slam)
- timers.freeze=.096 if critical or final_hit else (.063 if heavy else .034)
- timers.shake=.24 if critical or final_hit else (.17 if heavy else .088)
+ var decisive:bool=critical or final_hit
+ timers.freeze=maxf(remaining("freeze"),.096 if decisive else (.063 if heavy else .034))
  e.hp=maxi(0,e.hp-damage)
  e.flash=0.16
  e.hit_side=side
@@ -1861,7 +1889,11 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
    contact.y=clampf(y+.69,contact.y,e.lift+height*.94)
    contact.x-=side*.18*smoothstep(0.,1.4,y)
  pulse(contact.x,contact.y,Color.GOLD if heavy else Color.WHITE,Feedback.HIT,damage)
- fx.back().critical=critical or final_hit
+ var slope:float=-.88 if combo==2 or duel.cut==Duel.Cut.ECLIPSE else .68
+ if duel.ranged or duel.cut in [Duel.Cut.LUNGE,Duel.Cut.REPLY]: slope=0.
+ elif duel.aerial: slope=1.6
+ contact_feedback(Vector2(side,slope),heavy or decisive,5.2 if decisive else (4. if heavy else 1.65))
+ fx.back().critical=decisive
  fx.back().timed=duel.on_beat or echo
  fx.back().echo=echo
  var cue:StringName=&"crush" if critical or final_hit else (&"heavy" if heavy else &"hit")
@@ -2050,7 +2082,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.foot_lock=Vector2.ZERO
    e.erase("footfalls")
    e.erase("_flow")
-   e.cool=0.72
+   e.cool=0.16
    e.stun=0.0
    e.dazed=0.0
    e.opened=0.0
@@ -2136,7 +2168,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
      e.retort=false
    else:
     var gap:float=maxf(approach,Tactics.spacing(id,e))
-    if e.cool<=0. or healing:
+    if e.cool<=0. or healing or read.away>.25:
      # Si no hay acción viable, avanzar hasta poder golpear. Esto también
      # saca a los hechiceros de su posición tras agotar la salva.
      travel=maxf(0.,far-minf(gap,1.8))
@@ -2216,7 +2248,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
    expired=not e.spent
    # Fallar el golpe deja al rival expuesto más tiempo y corta la serie.
-   e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w)+.17
+   e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w*.8)+.12
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
   if Tactics.charged(e.move): launch=.54
   var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
@@ -2234,7 +2266,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.clock=0.
    read.release(id,e)
    e.cool=read.duration
-   if Tactics.casting_distance(id,e) and not read.crossed: e.cool=.68
+   if Tactics.casting_distance(id,e) and not read.crossed: e.cool=.28
  e.x=clampf(e.x,west,east)
  var leap:float=clampf((e.clock-.22)/.54,0.,1.)
  Gait.fly(e,id,absf(e.x-start_x),speed,dt,e.move==Tactics.Move.DIVE and e.clock>0.)
@@ -2301,7 +2333,15 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
   var power:int=ENEMY_POWER[e.kind]
   if Tactics.charged(e.move): power+=ceili(power*.4)
   var before_hit:int=fx.size()
-  hurt(power)
+  var origin:float=e.mark if Tactics.marked(e.move) else e.x
+  var facing:float=signf(x-origin) if x!=origin else e.side
+  var axis:=Vector2(facing,.22)
+  match e.move:
+   Tactics.Move.SLAM,Tactics.Move.CRUSH,Tactics.Move.DIVE: axis.y=1.65
+   Tactics.Move.QUAKE,Tactics.Move.ERUPTION,Tactics.Move.SIGIL: axis.y=-2.4
+   Tactics.Move.RISE: axis.y=-1.
+   Tactics.Move.BOLT,Tactics.Move.WAVE: axis=Vector2(Tactics.shot_direction(e),0.)
+  hurt(power,axis,Tactics.heavy_contact(id,e.move))
   if Tactics.projectile(e.move) and fx.size()>before_hit:
    fx.back().projectile=id
    fx.back().contact=Vector2(x-Tactics.shot_direction(e)*Tactics.SHOT_RADIUS,.22 if e.move==Tactics.Move.WAVE else 1.08)
@@ -2322,6 +2362,9 @@ func _physics_process(dt:float)->void:
  if realm.advance(self,dt): return
  running=panel.is_empty() and Input.is_action_pressed(TOGGLE_GAIT)
  if remaining("freeze")>0:
+  # Luz, partículas y cámara decaen mientras las poses siguen detenidas.
+  for event:Dictionary in fx:
+   if event.has("kick"): event.age+=dt
   timers.freeze=maxf(0.,timers.freeze-dt)
   return
  if remaining("slow")>0: dt*=0.5
@@ -3492,7 +3535,7 @@ func verify()->void:
  pause_game()
  await get_tree().process_frame
  await get_tree().process_frame
- assert(boxes.size()==4 and line.is_empty())
+ assert(boxes.size()==5 and line.is_empty())
  assert(not boxes[0].intersects(boxes[1]))
  choose(2)
  assert(panel=="bestiary")
@@ -3516,7 +3559,7 @@ func verify()->void:
  assert(folio==0)
  nav.action=&"ui_cancel"
  _unhandled_input(nav)
- assert(panel=="pause" and options.size()==4)
+ assert(panel=="pause" and options.size()==5)
  var muted_before:bool=AudioServer.is_bus_mute(0)
  assert(not muted_before and options[3]==tr("Silenciar sonido"))
  var sound_label:String=options[3]

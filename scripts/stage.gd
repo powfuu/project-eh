@@ -436,7 +436,8 @@ func _process(dt:float)->void:
  clock+=dt
  if game.world_running() or soul_target<0: advance_souls(dt)
  update_sun(dt)
- advance_weather(dt)
+ # Shorten only the menu preview. World weather retains its normal pace.
+ advance_weather(dt*5. if game.panel=="weather" else dt)
  advance_menu(dt)
  if hud_keys_dirty or hud_pad!=game.using_pad: refresh_hud_keys()
  var fading_out:bool=game.panel.is_empty() and menu_layer.visible
@@ -709,11 +710,27 @@ func draw_impacts(front:bool)->void:
   if front: ImpactArt.foreground(self,p,u,tr,impact_color(tr))
   else: ImpactArt.ground(self,p,u,tr,impact_color(tr))
 
+# Un solo impulso para un barrido que conecta con varios cuerpos.
+static func impact_offset(events:Array[Dictionary])->Vector2:
+ var strongest:float=0.
+ var offset:=Vector2.ZERO
+ for event:Dictionary in events:
+  if not event.has("kick"): continue
+  var t:float=event.age/(.19 if event.heavy else .105)
+  if t>=1.: continue
+  var strength:float=event.kick*(1.-t)*(1.-t)
+  if strength<=strongest: continue
+  strongest=strength
+  var axis:Vector2=event.axis
+  offset=strength*(axis*cos(t*TAU*1.65)+axis.orthogonal()*.22*sin(t*TAU*2.))
+ return offset
+
 func _draw()->void:
  if not is_node_ready(): return
  u=game.unit
  var shake:=game.remaining("shake")*21
  center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
+ if shake<=0.: center+=impact_offset(game.fx)
  # The chapel shader also matches the atlas texture dimensions.
  var mapping:bool=game.panel=="map"
  var entry:bool=game.tile==1 and game.cam.x<Game.Realm.THRESHOLD+17.
@@ -1918,6 +1935,12 @@ func draw_hero()->void:
  var accent:Color=ENAMEL[g.item(g.hero,0)] if g.item(g.hero,0)>0 else ACCENTS[g.hero]
  var root:=p
  var lean:=0.0
+ if g.remaining("flinch")>0.:
+  for event:Dictionary in g.fx:
+   if event.kind!=Game.Feedback.HURT or not event.get("heavy",false): continue
+   var recoil:float=smoothstep(.03,.105,event.age)*(1.-smoothstep(.105,.29,event.age))
+   root.x+=event.axis.x*u*.14*recoil
+   lean=g.side*event.axis.x*.105*recoil
  if sit_weight>0. and absf(fire_x-g.x)<4.:
   p=p.lerp(pos(fire_x-g.side*2.0,0),smoothstep(0.,1.,sit_weight))
   root=p
@@ -2455,18 +2478,20 @@ func effects()->void:
   var hurt:bool=o.kind==Game.Feedback.HURT
   if hurt and o.has("projectile") and q<.62:
    var point:Vector2=pos(o.contact.x,o.contact.y)
-   CombatFX.splinters(self,point,u,q/.62,-o.side,RivalArt.MARK[o.projectile],16)
-  var heavy:bool=not heal and not hurt and (o.value>=5 or o.get("critical",false))
-  var direction:float=-o.side if heal or hurt else o.side
+   CombatFX.splinters(self,point,u,q/.62,signf(o.axis.x),RivalArt.MARK[o.projectile],16)
+  var heavy:bool=o.get("heavy",false)
+  var axis:Vector2=o.get("axis",Vector2(-o.side,.48))
+  var direction:float=signf(axis.x)
   if heal:
    p=pos(game.x,game.y+1.)
    healing_light(p,q)
   elif o.get("echo",false):
    if q<.53: CombatFX.echo(self,p,u,q/.53,direction)
-  elif q<.55:
-   impact_light(p,q/.55,direction,hurt,heavy)
-   var tint:Color=o.color if hurt else (CombatFX.ICE if o.timed else CombatFX.SUN)
-   CombatFX.burst(self,p,u,q/.55,direction,tint,heavy)
+  else:
+   var duration:float=.245 if heavy else .155
+   if o.age<duration:
+    var tint:Color=o.color if hurt else (CombatFX.ICE if o.timed else CombatFX.SUN)
+    impact_light(p,o.age/duration,axis,tint,heavy)
   if not heal: continue
   var ease:float=1.-pow(1.-q,3.)
   var fade:float=1.-smoothstep(.59,1.,q)
@@ -2493,24 +2518,27 @@ func healing_light(p:Vector2,q:float)->void:
   shine(tip,14.*alpha,Color(AQUA,.62*alpha))
   diamond(tip,(3.+i%3)*alpha,Color(PEARL,alpha))
 
-func impact_light(p:Vector2,t:float,direction:float,hurt:bool,heavy:bool)->void:
- var tint:Color=BLOOD if hurt else (GOLD if heavy else PEARL)
- var alpha:float=(1.-t)*(1.-t)
- var reach:float=u*(1.12 if heavy else .78)
- shine(p,reach,Color(tint,.72*alpha))
- var axis:=Vector2(direction,-.72 if not hurt else .48).normalized()
- var normal:=axis.orthogonal()
- var mid:=p+axis*reach*(t-.24)
- var span:=axis*reach*(.45+.53*t)
- var edge:=normal*(6. if heavy else 4.)*(1.-t)
- draw_colored_polygon(PackedVector2Array([mid-span,mid-edge,mid+span,mid+edge]),Color(tint,alpha))
- draw_line(mid-span*.7,mid+span,Color(PEARL,alpha),1.6,true)
- for i:int in range(11 if heavy else 7):
-  var ray:=axis.rotated(1.15*sin(i*4.3))
-  var distance_px:float=reach*(.55+.43*cos(i*2.8))
-  var tip:=p+ray*distance_px*(.23+1.-alpha)+Vector2.DOWN*reach*t*t*.42
-  draw_line(tip-ray*distance_px*.32*(1.-t),tip,Color(tint,1.-t),2.2 if hurt else 1.5,true)
-  diamond(tip,3.*(1.-t),Color(tint,1.-t))
+func impact_light(p:Vector2,t:float,axis:Vector2,tint:Color,heavy:bool)->void:
+ var reach:float=u*(1.34 if heavy else .79)
+ var flash:float=1.-smoothstep(0.,.28,t)
+ if flash>0.:
+  shine(p,reach,Color(tint,.78*flash))
+  CombatFX.star(self,p,axis.angle(),reach*.74*flash,6.*flash,Color(PEARL,flash))
+ # La marca viaja con la hoja y se afina por ambos extremos.
+ var fade:float=1.-smoothstep(.12,.77,t)
+ if fade>0.:
+  var mid:Vector2=p+axis*reach*(t-.11)
+  var span:Vector2=axis*reach*(.54+.71*t)
+  var edge:Vector2=axis.orthogonal()*(7. if heavy else 3.5)*fade
+  draw_colored_polygon(PackedVector2Array([mid-span,mid-edge,mid+span,mid+edge]),Color(tint,fade))
+  draw_line(mid-span*.7,mid+span,Color(PEARL,fade),1.6,true)
+ for i:int in range(12 if heavy else 6):
+  var ray:Vector2=axis.rotated(1.24*sin(i*4.3))
+  if i%4==0: ray=-ray
+  var distance_px:float=reach*(.95+.56*cos(i*2.8))
+  var tip:Vector2=p+ray*distance_px*(.09+1.-(1.-t)**3)+Vector2.DOWN*reach*t*t*.62
+  draw_line(tip-ray*distance_px*.28*(1.-t),tip,Color(tint,1.-t),2. if heavy else 1.4,true)
+  diamond(tip,3.*(1.-t),Color(PEARL,1.-t))
 
 const BRASS:=Color("ffffff48")
 const BLOOD:=Color("af3942")
@@ -2988,7 +3016,9 @@ func phase_icon(p:Vector2,phase:int)->void:
  var ink:Color=SKY_LIGHTS[phase]
  var pulse:float=0.5+0.5*sin(clock*2.4)
  if selected: shine(p,37,Color(ink,0.19+0.09*pulse))
- canvas.draw_circle(p,21,SKY_TONES[phase],true,-1,true)
+ var disc:=PackedVector2Array()
+ for i:int in 40: disc.append(p+Vector2.from_angle(i*TAU/40.)*21.)
+ sky_art(p,phase,disc,21.)
  for side:int in [0,1]:
   canvas.draw_arc(p,21,PI*side+0.14,PI*(side+1)-0.14,32,Color(ink,0.87 if selected else 0.48),1.2,true)
   diamond(p+Vector2(21-42*side,0),2.6 if selected else 1.6,ink)
@@ -3040,11 +3070,20 @@ func phase_symbol(p:Vector2,phase:int,ink:Color)->void:
 const SKY_TONES: Array[Color] = [Color("604037bf"),Color("354553bf"),Color("655136bf"),Color("512c32bf"),Color("151d36bf")]
 const SKY_LIGHTS: Array[Color] = [Color("ffcd92"),Color("ffe2aa"),Color("fff1c8"),Color("ed996a"),Color("c9e7ff")]
 
+const SKY_ART=preload("res://art/Cielos.png")
+
+func sky_art(p:Vector2,phase:int,points:PackedVector2Array,radius:float)->void:
+ var uv:=PackedVector2Array()
+ var cell:=Vector2(phase%3,phase/3)+Vector2(.5,.5)
+ for point:Vector2 in points:
+  uv.append((cell+(point-p)*(.48/radius))/Vector2(3,2))
+ canvas.draw_colored_polygon(points,Color("abb2c5"),uv,SKY_ART)
+
 func sky_background(p:Vector2,phase:int,normal:Vector2,cut:float,points:PackedVector2Array)->void:
  var half_angle:float=acos(cut/44.)
  for index:int in range(65):
   points[index]=p+normal.rotated(half_angle*(index/32.-1.))*44.
- draw_colored_polygon(points,SKY_TONES[phase])
+ sky_art(p,phase,points,44.)
 
 func celestial_sky(p:Vector2,phase:int,normal:Vector2,cut:float)->void:
  var tangent:Vector2=normal.orthogonal()
@@ -3104,7 +3143,7 @@ func day_medallion(p:Vector2)->void:
  draw_line(midpoint-diagonal,midpoint+diagonal,Color(SILVER,.52),1,true)
  diamond(midpoint,2.4,IVORY)
  draw_arc(p,44,0,TAU,96,Color(PATINA,.83),1,true)
- draw_arc(p,53,0,TAU,96,Color(SILVER,.66),1.2,true)
+ draw_arc(p,53,0,TAU,96,Color(Game.WeatherWheel.GOLD,.91),1.6,true)
  for i:int in range(24):
   var axis_tick:=Vector2.RIGHT.rotated(TAU*i/24.)
   if i%6==0:
@@ -3293,7 +3332,7 @@ func popup()->void:
  var detail:String=g.line
  if detail.is_empty() and g.panel=="pause":
   var sound:String=tr("Sonido desactivado") if AudioServer.is_bus_mute(0) else tr("Sonido activado")
-  detail=[tr("Reanudar la partida."),tr("Personaliza tu rostro, linaje y equipo inicial."),tr("Examina las criaturas del patio."),sound][g.focus]
+  detail=[tr("Reanudar la partida."),tr("Personaliza tu rostro, linaje y equipo inicial."),tr("Examina las criaturas del patio."),sound,tr("Previsualiza y cambia el clima.")][g.focus]
  elif detail.is_empty() and g.panel=="camp":
   detail=[tr("Recupera vida, energía y frascos."),tr("Usa almas para mejorar tus atributos."),tr("Elige en qué momento del día levantarte."),tr("Abandona la hoguera.")][g.focus]
  if not detail.is_empty():
@@ -5252,12 +5291,7 @@ func shop_panel()->void:
  var g:=game
  g.boxes.clear()
  if g.panel=="weather":
-  menu_wash(426,.04)
-  veil(Rect2(865,103,536,693),0.67,116)
-
-  inscription(tr("Clima del refugio"),Vector2(941,168),384,29)
-  for i:int in range(g.options.size()): choice(i,Rect2(941,211+i*64,384,55))
-  direction_hint(tr("↑ ↓   Vista previa      E   Aplicar      Esc   Cancelar"),Vector2(1133,755),17,UI_ACCENT)
+  Game.WeatherWheel.draw(self)
   return
  var id:int=g.shop_hero()
  var inventory:=g.panel=="inventory"

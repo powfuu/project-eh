@@ -4,24 +4,24 @@ enum Move { CUT, LOW, THRUST, POUNCE, SWEEP, SLAM, SIGIL, FROST, DIVE, ERUPTION,
  RISE, FEINT, CRUSH, QUAKE, BOLT, WAVE }
 # Orden del bestiario. Velocidad, anticipación, contacto y recuperación en segundos.
 const TEMPO:Array[Vector4]=[
- Vector4(2.4,.39,.14,.67), Vector4(2.12,.52,.17,.81), Vector4(1.43,.68,.15,.57),
- Vector4(1.72,.61,.22,.59), Vector4(2.95,.47,.16,.68), Vector4(2.65,.55,.13,.48),
- Vector4(1.51,.79,.19,.54), Vector4(1.93,.74,.24,.71), Vector4(1.34,.93,.21,.65),
- Vector4(1.42,.88,.19,.76), Vector4(1.85,.81,.26,.88), Vector4(1.62,.97,.18,.84),
- Vector4(2.28,.53,.2,.55), Vector4(1.19,1.08,.24,.91), Vector4(2.79,.66,.17,.69),
- Vector4(2.04,.58,.16,.49), Vector4(2.63,.69,.15,.62), Vector4(1.68,.84,.27,.68),
- Vector4(2.51,.63,.21,.51), Vector4(2.82,.57,.17,.53), Vector4(1.56,1.02,.2,.61),
- Vector4(2.19,.71,.18,.46), Vector4(1.79,1.14,.28,.74), Vector4(2.36,.77,.15,.44),
- Vector4(1.94,0.55,0.15,0.68), Vector4(1.53,0.73,0.22,0.82), Vector4(1.86,0.62,0.16,0.54),
- Vector4(2.83,0.42,0.13,0.55), Vector4(1.6,0.86,0.23,0.85), Vector4(1.74,0.78,0.19,0.63),
- Vector4(1.98,0.69,0.18,0.73), Vector4(2.77,0.49,0.15,0.51), Vector4(1.92,0.64,0.16,0.58),
- Vector4(1.64,0.82,0.21,0.78), Vector4(2.66,0.48,0.14,0.49), Vector4(1.55,0.87,0.2,0.65),
- Vector4(1.49,0.96,0.24,0.83), Vector4(2.15,0.67,0.22,0.69), Vector4(1.39,0.98,0.23,0.94),
- Vector4(1.69,0.79,0.21,0.6), Vector4(2.68,0.54,0.16,0.56), Vector4(1.92,0.75,0.18,0.72),
- Vector4(2.07,0.82,0.25,0.86), Vector4(2.91,0.44,0.14,0.51), Vector4(1.36,1.05,0.27,0.88),
- Vector4(2.73,0.45,0.13,0.47), Vector4(2.46,0.59,0.19,0.54), Vector4(1.83,0.84,0.23,0.65),
- Vector4(2.14,0.79,0.21,0.74), Vector4(2.27,0.68,0.19,0.53), Vector4(1.58,1.02,0.26,0.81),
- Vector4(1.76,0.91,0.2,0.59), Vector4(2.59,0.52,0.15,0.48), Vector4(2.18,0.72,0.21,0.58)]
+ Vector4(3.168,.39,.14,.67), Vector4(3.15,.52,.17,.81), Vector4(2.36,.68,.15,.57),
+ Vector4(2.84,.61,.22,.59), Vector4(3.896,.47,.16,.68), Vector4(4.37,.55,.13,.48),
+ Vector4(2.49,.79,.19,.54), Vector4(3.18,.74,.24,.71), Vector4(2.21,.93,.21,.65),
+ Vector4(2.34,.88,.19,.76), Vector4(3.05,.81,.26,.88), Vector4(2.67,.97,.18,.84),
+ Vector4(3.76,.53,.2,.55), Vector4(1.96,1.08,.24,.91), Vector4(4.14,.66,.17,.69),
+ Vector4(3.37,.58,.16,.49), Vector4(3.906,.69,.15,.62), Vector4(2.77,.84,.27,.68),
+ Vector4(4.14,.63,.21,.51), Vector4(4.65,.57,.17,.53), Vector4(2.57,1.02,.2,.61),
+ Vector4(3.61,.71,.18,.46), Vector4(2.95,1.14,.28,.74), Vector4(3.89,.77,.15,.44),
+ Vector4(2.88,0.55,0.15,0.68), Vector4(2.52,0.73,0.22,0.82), Vector4(3.07,0.62,0.16,0.54),
+ Vector4(3.269,0.42,0.13,0.55), Vector4(2.64,0.86,0.23,0.85), Vector4(2.87,0.78,0.19,0.63),
+ Vector4(3.27,0.69,0.18,0.73), Vector4(3.656,0.49,0.15,0.51), Vector4(3.17,0.64,0.16,0.58),
+ Vector4(2.71,0.82,0.21,0.78), Vector4(3.512,0.48,0.14,0.49), Vector4(2.56,0.87,0.2,0.65),
+ Vector4(2.46,0.96,0.24,0.83), Vector4(3.55,0.67,0.22,0.69), Vector4(2.29,0.98,0.23,0.94),
+ Vector4(2.79,0.79,0.21,0.6), Vector4(3.536,0.54,0.16,0.56), Vector4(3.17,0.75,0.18,0.72),
+ Vector4(3.078,0.82,0.25,0.86), Vector4(3.84,0.44,0.14,0.51), Vector4(2.24,1.05,0.27,0.88),
+ Vector4(4.5,0.45,0.13,0.47), Vector4(4.06,0.59,0.19,0.54), Vector4(3.02,0.84,0.23,0.65),
+ Vector4(3.53,0.79,0.21,0.74), Vector4(3.375,0.68,0.19,0.53), Vector4(2.61,1.02,0.26,0.81),
+ Vector4(2.9,0.91,0.2,0.59), Vector4(4.27,0.52,0.15,0.48), Vector4(3.6,0.72,0.21,0.58)]
 const PRIMARY:=[Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.POUNCE,Move.DIVE,
  Move.SIGIL,Move.REAP,Move.SIGIL,Move.SLAM,Move.RUSH,Move.SWEEP,
  Move.POUNCE,Move.FROST,Move.RUSH,Move.THRUST,Move.DIVE,Move.REAP,
@@ -223,7 +223,7 @@ class Read:
 
  func lead()->float:
   # Solo extrapolar una retirada que sigue en curso al iniciar el gesto.
-  return clampf((retreats-.4)*2.5,0.,1.)*clampf(away,0.,1.)*.62
+  return clampf(.55+retreats,0.,1.)*clampf(away,0.,1.)*.62
 
  func missed(player:float,heading:float,move:int)->void:
   if jumped: learn(Outcome.JUMP,move)
@@ -257,7 +257,7 @@ class Read:
     turn_cd=.28
    side=current
   var rate:float=clampf(player_dx*side/(maxf(dt,.00001)*3.2),-1.,1.)
-  away=lerpf(away,rate,1.-exp(-dt*5.2))
+  away=lerpf(away,rate,1.-exp(-dt*11.))
   aim=lerpf(aim,clampf(height/maxf(1.2,absf(delta)),0.,1.),1.-exp(-dt*12.))
 
  func release(id:int,e:Dictionary)->void:
@@ -267,11 +267,11 @@ class Read:
   if STYLE[id]==Style.CAST: follow=.46 if e.volley>=2 else -.65
   if missed: follow=.8 if retreats>.4 else -.86
   if crossed or rear>0.: follow=.64
-  duration=.24+.075*TEMPO[id].y
-  if missed: duration+=.12
+  duration=.075+.045*TEMPO[id].y
+  if missed: duration+=.065
   if e.move in CHARGED or STYLE[id]==Style.HEAVY: duration+=.07
   if press: duration*=.66
-  if crossed: duration=.13+.067*TEMPO[id].y
+  if crossed: duration=.065+.05*TEMPO[id].y
   settle=duration
 
  func response(move:int,distance:float)->float:
@@ -335,6 +335,11 @@ static func marked(move:int)->bool:
 static func projectile(move:int)->bool:
  return move==Move.BOLT or move==Move.WAVE
 
+# El peso depende del gesto. Una finta o un disparo siguen siendo ligeros.
+static func heavy_contact(id:int,move:int)->bool:
+ if charged(move) or move in [Move.SLAM,Move.ERUPTION]: return true
+ return STYLE[id]==Style.HEAVY and move in [Move.SWEEP,Move.REAP,Move.RUSH,Move.DIVE]
+
 static func charged(move:int)->bool:
  return move in CHARGED
 
@@ -381,7 +386,8 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
  if e.retort: return Move.THRUST if e.kind==5 else preferred
  # El Draco repite la primera erupción fallida si aún le dejan espacio.
  if not healing and not airborne:
-  if e.step==0 and not blocked:
+  # Ante una retirada, buscar desde la apertura una técnica que cierre distancia.
+  if e.step==0 and not blocked and drift<=.4 and not (projectile(preferred) and distance<2.25):
    return preferred if distance<=minf(OPENING[id],reach(preferred,id)) else -1
   if id==22 and e.step==1 and e.missed and distance<=reach(preferred,id): return preferred
  var best:int=-1
@@ -398,7 +404,7 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
   if ranged(move):
    if not spells: continue
    if STYLE[id] not in [Style.CAST,Style.HYBRID] and distance<2.65: continue
-  elif chase and not healing and not airborne:
+  elif chase and not healing and not airborne and drift<=.4:
    if not closing(move) or distance>OPENING[id]: continue
    if closing(e.move) and e.step>0: continue
    if STYLE[id]==Style.CAST and e.volley>=2: continue
@@ -409,6 +415,9 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
   if e.step>0 and move==e.move: score-=5.
   if airborne:
    score+=6. if move==Move.RISE else (2. if SHAPE[move].y>=1.65 else -3.)
+  if drift>.4 and not ranged(move):
+   # Penalizar golpes que agotarían su avance antes de alcanzar al objetivo.
+   score-=4.*clampf(distance+1.1-reach(move,id),0.,1.)
   if healing or drift>.4:
    if move==Move.THRUST or closing(move): score+=3.5
    if marked(move) or projectile(move): score+=4. if distance>2.6 else 1.
@@ -442,9 +451,9 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  else:
   e.volley=0
  e.bait=0.
- e.wind=timing.y*(.82 if alternate else 1.)*(1.16 if e.missed and id>=9 else 1.)
+ e.wind=timing.y*(.82 if alternate else 1.)
  e.active=timing.z
- e.recovery=timing.w*(.76 if enraged else 1.)
+ e.recovery=timing.w*.62*(.76 if enraged else 1.)
  if id in CHAINS and e.step%2==1: e.recovery*=.64
  match move:
   Move.RISE:
@@ -461,6 +470,8 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
   Move.BOLT,Move.WAVE:
    e.wind=clampf(timing.y,.53,.85)
    e.active=(SHAPE[move].x-SHOT_START)/(7.8 if move==Move.BOLT else 5.65)
+ # Acortar la espera de los gestos largos sin comprimir los golpes rápidos.
+ if not charged(move): e.wind=minf(e.wind,maxf(.61,e.wind*.76))
  e.evaded=false
  # Un giro anticipado desemboca en una respuesta legible. Conservar
  # siempre el aviso, el alcance y las ventanas activas del golpe.

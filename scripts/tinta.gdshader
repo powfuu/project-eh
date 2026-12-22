@@ -30,13 +30,9 @@ uniform sampler2D air_noise : filter_linear, repeat_enable;
 uniform sampler2D masonry : source_color, filter_linear, repeat_disable;
 uniform sampler2D sky_art : source_color, filter_linear, repeat_disable;
 uniform vec2 sources[5];
-varying float actor;
-varying float dialogue;
-varying float travel_piece;
-varying float eva;
-varying float rival;
-varying float hearth;
-varying float flask;
+// Agrupar las marcas de UV para respetar el límite de 16 varyings de GLES3.
+varying vec3 actor_flags;
+varying vec4 layer_flags;
 varying flat float air_pass;
 varying float ash_age;
 varying vec2 ash_uv;
@@ -85,19 +81,21 @@ void vertex() {
  }
  air_pass = step(13.9,UV.y);
  UV.y -= air_pass*14.0;
- flask = step(11.9,UV.y);
+ float flask = step(11.9,UV.y);
  UV.y -= flask*12.0;
- hearth = step(7.9,UV.y);
+ float hearth = step(7.9,UV.y);
  UV.y -= hearth*8.0;
- travel_piece = step(3.9,UV.y);
+ float travel_piece = step(3.9,UV.y);
  UV.y -= travel_piece*4.0;
- dialogue = step(1.9,UV.y);
+ float dialogue = step(1.9,UV.y);
  UV.y -= dialogue*2.0;
- actor = step(1.9,UV.x);
- rival = step(5.9,UV.x);
+ float actor = step(1.9,UV.x);
+ float rival = step(5.9,UV.x);
  UV.x -= rival*4.0;
- eva = step(3.9,UV.x);
+ float eva = step(3.9,UV.x);
  UV.x -= (actor+eva)*2.0;
+ actor_flags = vec3(actor, eva, rival);
+ layer_flags = vec4(dialogue, travel_piece, hearth, flask);
  paint_tint = COLOR;
 }
 
@@ -299,6 +297,13 @@ float masonry_detail(vec3 center, vec3 adjacent) {
 }
 
 void fragment() {
+ float dialogue = layer_flags.x;
+ float travel_piece = layer_flags.y;
+ float hearth = layer_flags.z;
+ float flask = layer_flags.w;
+ float actor = actor_flags.x;
+ float eva = actor_flags.y;
+ float rival = actor_flags.z;
  vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
  vec2 edge_uv=UV;
  if (mfu_cell.x>=0.) {

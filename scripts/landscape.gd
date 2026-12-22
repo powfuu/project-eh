@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Valley=preload("res://scripts/bell_valley.gd")
 const Motion=preload("res://scripts/world_motion.gd")
 const Atlas=preload("res://scripts/territories.gd")
 const TREES=preload("res://art/mundo/Arboles.png")
@@ -42,6 +43,9 @@ const SUN:=Color("ffe5a7")
 const ICE:=Color("86f7ff")
 
 static func panorama(s:Node2D,index:int,scroll:float,y:float,tone:Color,joining:bool=false,west:bool=false)->void:
+ if index==0 and y<=0.:
+  Valley.draw(s,y,tone,joining)
+  return
  var sheet:Texture2D=VIEWS[index/2]
  var half:=sheet.get_height()*.5
  var src:=Rect2(0,half*(index%2)+6,sheet.get_width(),half-12.)
@@ -118,12 +122,14 @@ func draw(s:Node2D)->void:
   panorama(s,rooms[room],scroll,top,tint)
  else:
   panorama(s,view,scroll,top,tone)
- s.wash(Rect2(0,0,1600,360),Color(Color("040813"),.51*reveal),Color("05051300"))
- s.wash(Rect2(0,floor_y-310,1600,400),Color(MIST,0),Color(MIST,.66*reveal))
+ var valley:float=reveal*(1.-smoothstep(-12.,12.,x-r.world[1].origin-r.world[1].data[2])) if area==1 or (joining and left==1) else 0.
+ s.wash(Rect2(0,0,1600,360),Color(Color("040813"),.51*reveal-.36*valley),Color("05051300"))
+ s.wash(Rect2(0,floor_y-310,1600,400),Color(MIST,0),Color(MIST,.66*reveal-.45*valley))
  if joining:
   Motion.nature(s,view_at(r,left,x),floor_y,1.-weight)
   Motion.nature(s,view_at(r,right,x),floor_y,weight)
  else: Motion.nature(s,view,floor_y,reveal)
+ if valley>0.: Valley.air(s,floor_y,valley)
  if not entry: s.atmosphere.layer(s,false)
  var first:int=maxi(1,r.area_at(x-50.))
  var region:int=first
@@ -136,7 +142,7 @@ func draw(s:Node2D)->void:
   region=district.east
  trail(s,tone)
  if not entry: s.draw_tracks()
- s.wash(Rect2(0,680,1600,220),Color("03050b00"),Color(Color("03050b"),.92*reveal))
+ s.wash(Rect2(0,680,1600,220),Color("03050b00"),Color(Color("03050b"),.92*reveal-.52*valley))
  region=first
  while region>0:
   var district:RefCounted=r.world[region]
@@ -149,6 +155,9 @@ func vegetation(s:Node2D,id:int,shift:float,tone:Color,level:float)->void:
  if id>=Atlas.FIRST_VAULT: return
  var tree:int=Atlas.LAND[id][5]
  if tree<0: return
+ if id==1:
+  grove(s,tree,tone,.72,35.,5.2,level-27,id,shift)
+  return
  var thick:bool=id in [2,7,10,21]
  grove(s,tree,tone,.49,9.3 if thick else 20.1,3.8,level-61,id,shift)
  grove(s,tree,tone,.84,13.3 if thick else 29.6,7.6 if thick else 5.85,level-27,id,shift)
@@ -207,8 +216,8 @@ func trail(s:Node2D,tone:Color)->void:
   b.x+=.35
   var west:int=maxi(1,r.area_at(x-4.))
   var east:int=maxi(1,r.area_at(x+4.))
-  var left:int=r.world[west].data[4]
-  var right:int=r.world[east].data[4]
+  var left:int=-1 if west==1 else r.world[west].data[4]
+  var right:int=-1 if east==1 else r.world[east].data[4]
   var boundary:float=r.world[east].origin-r.THRESHOLD
   var n:int=i
   var u0:float=absf(posmod(n,36)/18.-1.)
@@ -220,19 +229,23 @@ func trail(s:Node2D,tone:Color)->void:
   elif mix_a<1.: pavement(s,a,b,u0,u1,left,tint,tint)
   if mix_b>0.: pavement(s,a,b,u0,u1,right,Color(tint,mix_a),Color(tint,mix_b))
 
+const VALLEY_LEVELS:=[-118.,-62.,116.,465.]
+const VALLEY_BANDS:=[.001,.25,.71,.999]
 const LEVELS:=[-79.,-31.,185.,465.]
 const BANDS:=[.006,.046,.244,.006]
 
 func pavement(s:Node2D,a:Vector2,b:Vector2,u0:float,u1:float,ground:int,ca:Color,cb:Color)->void:
+ var levels:Array=VALLEY_LEVELS if ground==-1 else LEVELS
+ var texture:Texture2D=Valley.ROAD if ground==-1 else GROUND
  for row:int in 3:
-  var top:=Vector2(0,LEVELS[row])
-  var bottom:=Vector2(0,LEVELS[row+1]+.4)
-  var v0:float=ground*.25+BANDS[row]
-  var v1:float=ground*.25+BANDS[row+1]
+  var top:=Vector2(0,levels[row])
+  var bottom:=Vector2(0,levels[row+1]+.4)
+  var v0:float=VALLEY_BANDS[row] if ground==-1 else ground*.25+BANDS[row]
+  var v1:float=VALLEY_BANDS[row+1] if ground==-1 else ground*.25+BANDS[row+1]
   var vertices:=PackedVector2Array([a+top,b+top,b+bottom,a+bottom])
   var colors:=PackedColorArray([Color(ca,0.) if row==0 else ca,Color(cb,0.) if row==0 else cb,cb,ca])
   var uv:=PackedVector2Array([Vector2(u0,v0),Vector2(u1,v0),Vector2(u1,v1),Vector2(u0,v1)])
-  s.draw_polygon(vertices,colors,uv,GROUND)
+  s.draw_polygon(vertices,colors,uv,texture)
 
 static func site(s:Node2D,i:int,p:Vector2,h:float,col:Color)->void:
  var src:Rect2=CUT[i]

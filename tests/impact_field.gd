@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Game=preload("res://scripts/game.gd")
+const Stage=preload("res://scripts/stage.gd")
 const Field=Game.ImpactField
 const T=Game.Tactics
 const M=T.Move
@@ -29,6 +30,11 @@ func attack(id:int,move:int,side:int,dt:float)->void:
  assert(e.spent)
  var feedback:Dictionary=game.fx.back()
  assert(feedback.kind==Game.Feedback.HURT and feedback.text.is_empty())
+ assert(feedback.heavy==T.heavy_contact(id,move))
+ assert((game.remaining("freeze")>0.)==feedback.heavy)
+ assert(feedback.axis.is_normalized())
+ if move==M.SLAM: assert(feedback.axis.y>.8)
+ if move==M.QUAKE: assert(feedback.axis.y<-.8)
  var count:=2 if move==M.WAVE else 1
  assert(field.traces.size()==count)
  var hit:Field.Trace=field.traces.back()
@@ -44,8 +50,38 @@ func attack(id:int,move:int,side:int,dt:float)->void:
  for i:int in range(ceili(.29/dt)): game.update_enemy(e,dt)
  assert(hit.x==original and field.traces.size()==count)
 
+func impact_weight()->void:
+ assert(T.heavy_contact(9,M.SWEEP) and not T.heavy_contact(9,M.FEINT))
+ assert(T.heavy_contact(0,M.CRUSH) and not T.heavy_contact(0,M.CUT))
+ assert(not T.heavy_contact(9,M.BOLT))
+ var e:=start(9,M.SLAM,1)
+ e.hp=100
+ game.strong=true
+ game.strike(e,2)
+ var heavy:Dictionary=game.fx.back()
+ assert(heavy.heavy and heavy.axis.x<0.)
+ var peak:Vector2=Stage.impact_offset(game.fx)
+ game.strong=false
+ game.side=1
+ game.strike(e,9)
+ assert(not game.fx.back().heavy and game.fx.back().kick<heavy.kick)
+ assert(Stage.impact_offset(game.fx)==peak and game.remaining("freeze")==.063)
+ game.panel="pause"
+ game._physics_process(.02)
+ assert(heavy.age==0.)
+ game.panel=""
+ game._physics_process(.02)
+ assert(heavy.age>0. and Stage.impact_offset(game.fx).length()<peak.length())
+ for event:Dictionary in game.fx: event.age=.2
+ assert(Stage.impact_offset(game.fx)==Vector2.ZERO)
+ game.spawn()
+ game.x=-13.
+ game.hurt(0,Vector2.LEFT,true)
+ assert(game.fx.is_empty() and game.remaining("freeze")==0.)
+
 func _init()->void:
  game.test_mode=true
+ impact_weight()
  var total:=0
  for hz:int in [30,60,120]:
   for side:int in [-1,1]:
@@ -66,6 +102,7 @@ func _init()->void:
   game.update_enemy(e,1./120.)
   if e.clock>=Game.CLAW_END: break
  assert(not e.spent and field.traces.size()==1)
+ assert(Stage.impact_offset(game.fx)==Vector2.ZERO)
  assert(is_equal_approx(field.traces[0].x,T.shot_x(e,1.)))
  for i:int in range(6): game.update_enemy(e,1./120.)
  assert(field.traces.size()==1)
@@ -75,6 +112,7 @@ func _init()->void:
   game.update_enemy(e,1./120.)
   if e.spent: break
  assert(e.spent and field.traces.size()==3)
+ assert(Stage.impact_offset(game.fx)==Vector2.ZERO)
  assert(field.traces[1].move==Field.PARRY)
  assert(is_equal_approx(field.traces.back().x,game.x+T.SHOT_RADIUS))
  var hit:Field.Trace=field.traces.back()

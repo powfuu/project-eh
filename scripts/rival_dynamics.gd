@@ -130,6 +130,7 @@ var flick:float
 var armed:bool
 var turn_shoulder:float=.56
 var hem_start:int
+var hem_drop:float=.047
 
 func _init(id:int,mesh:Layer,points:PackedVector2Array)->void:
  var skull:Vector4=NECK[id]
@@ -164,10 +165,11 @@ func _init(id:int,mesh:Layer,points:PackedVector2Array)->void:
  var radius:float=.13 if id in [25,28,36,38,44,48,53] else .092
  armed=id>=Motion.CryptMotion.Atlas.FIRST
  if id==25: turn_shoulder=.73
- elif id==41: turn_shoulder=-.64
+ elif id==41: turn_shoulder=.32
  elif id==52: turn_shoulder=-.06
  elif id==53: turn_shoulder=.18
  var ground:bool=armed or id in [6,7,8,20,22]
+ if id==22: hem_drop=.092
  var joint:Vector2
  if armed:
   var cuts:Array=Motion.CryptMotion.Atlas.ARMS[id-Motion.CryptMotion.Atlas.FIRST]
@@ -228,9 +230,11 @@ func pose(mesh:Layer,base:PackedVector2Array,m:Motion)->void:
  var at:Vector2=mesh.anchor(base,neck)
  head=Transform2D(pitch*gaze,at+torso-at.rotated(pitch*gaze))
  var arm:float=-swing*walk+.053*lag*calm-.19*m.body.z
- arm+=.15*m.effort.w-.18*m.effort.z+.11*m.effort.y+.14*m.pivot
+ arm+=.25*m.balance.x if armed else .15*m.effort.w
+ arm+=-.18*m.effort.z+.11*m.effort.y+.14*m.pivot
  arm=.144*tanh(arm/.144)
- var elbow:float=.063*drag+.027*(breath-lag)-.13*m.effort.z+.068*m.effort.w
+ var elbow:float=.063*drag+.027*(breath-lag)-.13*m.effort.z
+ elbow+=.12*m.balance.y if armed else .068*m.effort.w
  elbow=.083*tanh(elbow/.083)
  var root:Vector2=mesh.anchor(base,shoulder)
  var upper:=Transform2D(arm,root-root.rotated(arm))
@@ -285,5 +289,5 @@ func pose(mesh:Layer,base:PackedVector2Array,m:Motion)->void:
  # El borde de la tela se recoge al rozar el suelo. La pendiente
  # conserva su signo y el pie, en otra capa, sigue clavado al apoyo.
  for i:int in range(hem_start,base.size()):
-  var gap:float=skin[i].y+.047
-  if gap>0.: skin[i].y-=.79*(gap-.047*tanh(gap/.047))
+  var gap:float=skin[i].y+hem_drop
+  if gap>0.: skin[i].y-=.79*(gap-hem_drop*tanh(gap/hem_drop))

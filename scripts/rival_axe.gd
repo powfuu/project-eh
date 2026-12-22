@@ -82,7 +82,7 @@ func build(mesh:Layer,raised:Rect2)->void:
  plate=piece(mesh,[77,96, 20,98,41,71,41,53,95,36,134,62,138,111,113,118,97,115,91,100,77,93,55,96,39,112])
  shaft=piece(mesh,[135,228, 0,212,29,212,36,222,55,222,61,213,76,205,88,205,100,219,171,218,180,211,198,206,210,212,222,219,231,207,221,186,197,176,197,154,310,149,310,300,178,300,185,253,211,245,219,232,211,232,205,245,180,248,169,237,103,239,96,247,64,249,55,240,32,241,26,252,0,254])
 
-func pose(mesh:Layer,skin:PackedVector2Array,stroke:Vector4,angles:Vector4)->void:
+func pose(mesh:Layer,skin:PackedVector2Array,stroke:Vector4,angles:Vector4,tuck:float)->void:
  var near:Vector2=mesh.anchor(skin,front.upper.pivot)
  var far:Vector2=mesh.anchor(skin,back.upper.pivot)
  var slope:float=(back.upper.pivot-front.upper.pivot).angle_to(far-near)
@@ -93,14 +93,18 @@ func pose(mesh:Layer,skin:PackedVector2Array,stroke:Vector4,angles:Vector4)->voi
  var rotation:float=shaft.pose.get_rotation()+stroke.dot(Vector4(-.61,.02,-.18,.31))-deg_to_rad(angles.z)
  var center:Vector2=origin+lever.rotated(direction)*(1.-.14*stroke.x)
  # El extremo inferior del filo nunca debe atravesar la línea de apoyo.
- var tip:Vector2=point(mesh,256,290)-shaft.pivot
+ # Al cruzar de perfil el mango se orienta hacia el espectador y
+ # deja espacio entre el puño del fondo y su propio hombro.
+ var view:Transform2D=Transform2D.IDENTITY
+ if tuck>0.: view=Layer.shaft_view(back.grip-front.grip,.35*tuck)
+ var tip:Vector2=view*(point(mesh,256,290)-shaft.pivot)
  center.y=minf(center.y,-tip.rotated(rotation).y)
- var first:Vector2=(front.grip-shaft.pivot).rotated(rotation)
- var second:Vector2=(back.grip-shaft.pivot).rotated(rotation)
+ var first:Vector2=(view*(front.grip-shaft.pivot)).rotated(rotation)
+ var second:Vector2=(view*(back.grip-shaft.pivot)).rotated(rotation)
  for i:int in range(3):
   center=front.fit(near,center,first)
   center=back.fit(far,center,second)
- mesh.pin(shaft,center,rotation)
+ mesh.pin_shaft(shaft,center,rotation,view)
  back.bend(mesh,far,center+second)
  front.bend(mesh,near,center+first)
  mesh.pin(plate,mesh.anchor(skin,plate.pivot),slope+.19*front.upper.pose.get_rotation())

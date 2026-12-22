@@ -1,6 +1,7 @@
 extends "res://scripts/rival_mesh.gd"
 
 const Motion=preload("res://scripts/rival_motion.gd")
+const Sleeve=preload("res://scripts/rival_sleeve.gd")
 
 # Hombro y silueta del ala. La raíz queda debajo del cabello y la coraza.
 const PROFILES:={
@@ -9,7 +10,7 @@ const PROFILES:={
  19:[49,27, 0,0,54,0,54,11,48,19,49,26,42,33,37,44,32,51,29,69,23,78,21,96,0,96]}
 const TALONS:={
  5:[[41.8,71.9,16.3,100,20.6,89.5,24.5,86.1,26.8,82,31.4,80.1,34.6,73.8,38.2,71.2,40.2,67.4,44.4,68.5,47.7,71.5,48.4,73.8,47.1,76.8,41.5,79.8,36.3,82,33.7,84.3,33.7,88.4,43.1,89.9,44.4,100]],
- 19:[[62,69, 54,100,58,87,58,72,62,65,67,68,67,82,75,96,75,100]]}
+ 19:[[62,69, 54,100,58,87,58,72,62,65,67,68,66.6,81.7,66.8,87.4,75,96,75,100]]}
 # Muñeca y dirección del pliegue hacia el hueco entre rémiges.
 const FOLD:={5:Vector4(43,20,33,50),19:Vector4(36,24,30,55),23:Vector4(33,59,39,81)}
 const BACK:={
@@ -42,11 +43,13 @@ const SKULL:=[70.6,37.5,64.1,32.2,69.6,24,76.1,24.3,80.7,25.5,84.3,27.3,90.2,28.
 const JAW:=[77.1,38.6,75.2,39,76.8,37.8,79.1,39,79.7,40.4,81,40.8,82.4,41.9,84.6,43.4,87.3,44.2,87.3,49.8,81.7,50.2,79.4,44.9,76.1,41.6]
 const THROAT:=[77.1,38.6,77.1,38.6,83,40.4,84,44.6,79.1,41.2]
 const BLADE:=[85,43, 82,43,90,43,91,50,100,50,100,100,77,100,77,58,75,57,75,54,81,50]
-const GRIP:=[77,100,77,58,75.5,56,75.5,52,80,50,81,45,90,45,91,50,100,50]
+const GRIP:=[77,100,77,58,75.5,56,75.5,52,79.7,43,79.3,39.4,81,37,93,37,100,50]
 # El asta pasa por detrás de los dedos. La contera y la punta comparten
 # una sola rotación para que no se doble el arma al apuntar.
 const SPEAR:=[84,48, 77,28,88,28,89,51,99,68,99,100,83,100,76,77,76,68,82,57,82,45]
-const FIST:=[76,100,76,67,81,55,82,51,88,51,88,45,81,45,76,39,76,28,100,28]
+const FIST:=[76,100,76,67,77,55,75.4,48.5,74,46.6,73.6,43.6,73.3,40.5,76,39,76,28,100,28]
+const BRACER:=[74.1,43.9, 72.7,40.6,73.5,39.7,77.2,42.8,81.7,45.6,82.8,47,82.4,50,78,48.5,74,47]
+const FINGERS:=[79.2,39, 77.3,39,79.2,37.3,86.9,39.6,89.8,41.1,88.6,45,84,45.5,78.8,41.4]
 var tips:Array[Part]=[]
 var tail:Part
 var claw:Part
@@ -60,6 +63,8 @@ var throat:Part
 var ear:Part
 var far_ear:Part
 var blade:Part
+var guard_arm:Part
+var lining:Part
 var legs_start:int
 var cloak:=false
 var pivot:Vector2
@@ -107,6 +112,7 @@ func _init(id:int,src:Rect2,foot:Vector2,height:float,tex:Texture2D,cols:int,row
  indices=indices.slice(behind)+indices.slice(0,behind)
  if cloak: blade=part(BLADE)
  elif id==19: blade=part(SPEAR)
+ if blade!=null: guard_arm=part(FINGERS if cloak else BRACER)
  legs_start=points.size()
  var back:Array=BACK[id]
  path.clear()
@@ -146,6 +152,12 @@ func _init(id:int,src:Rect2,foot:Vector2,height:float,tex:Texture2D,cols:int,row
  cut_body(path,Rect2(0,0,100,100))
  if id==5:
   indices=indices.slice(0,face_start)+indices.slice(torso_start)+indices.slice(face_start,torso_start)
+ else:
+  var arm:Array=Sleeve.CUTS[id]
+  lining=Sleeve.lining(self,id)
+  forearm=part(arm.slice(0,2)+arm[4])
+  hand=part(arm.slice(2,4)+arm[5])
+  posed.resize(points.size())
  ink.resize(points.size())
 
 func section(path:PackedVector2Array,center:Vector2,edge:Vector2,side:float)->void:
@@ -154,7 +166,7 @@ func section(path:PackedVector2Array,center:Vector2,edge:Vector2,side:float)->vo
   center+edge*150.-normal*8.,center-normal*6.,center-edge*150.-normal*8.])
  for piece:PackedVector2Array in Geometry2D.intersect_polygons(path,clip): polygon(piece)
 
-func update(skin:PackedVector2Array,m:Motion)->void:
+func update(skin:PackedVector2Array,cloth:PackedVector2Array,m:Motion)->void:
  active=true
  var beat:float=m.wing
  var lag:float=m.wing_lag
@@ -207,7 +219,18 @@ func update(skin:PackedVector2Array,m:Motion)->void:
   aim-=2.17*brace+1.26*hit+.37*thrust-.35*low
   aim-=deg_to_rad(m.articulation.z)+.037*m.vital.y+.14*m.effort.z
   aim+=m.tuck*(.52 if cloak else .59)
-  pin(blade,anchor(skin,blade.pivot),aim)
+  # El codo conduce el arma. En la otra manga manda la inercia
+  # de la batida, con la palma un poco por detrás del antebrazo.
+  var drive:float=.36*brace+.24*hit+.42*thrust-.39*low+deg_to_rad(m.articulation.y)
+  drive*=.64 if cloak else 1.
+  pin(guard_arm,anchor(cloth,guard_arm.pivot),base-drive+.084*lag-.041*weight+.17*m.tuck)
+  pin(blade,guard_arm.pose*blade.pivot,aim)
+  for j:int in range(lining.start,lining.end): posed[j]=anchor(cloth,points[j])
+  var lift:float=base+.25*weight-.32*m.effort.z+.11*m.effort.y-.31*m.tuck
+  var lead:float=lift+.11*lag-.07*beat-.06*m.vital.y+m.balance.x
+  var trail:float=lift+.16*lag-.17*beat-.09*m.vital.x+m.balance.y
+  pin(forearm,anchor(cloth,forearm.pivot),lead)
+  pin(hand,forearm.pose*hand.pivot,trail)
  if tail!=null:
   bat_head(skin,m)
   var tuck:float=.105+base*.32-.37*weight-.21*hit+.12*lag
