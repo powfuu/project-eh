@@ -1694,6 +1694,7 @@ func _input(event:InputEvent)->void:
 const ROLL_SECONDS:=0.44
 const MFU_ROLL_SECONDS:float=0.40
 const MFU_DASH_SECONDS:float=0.14
+const MFU_DASH_ANIMATION_SECONDS:float=0.24
 const ROLL_INVULNERABILITY:=.20
 const PERFECT_ROLL_WINDOW:=.11
 const ROLL_DISTANCE:=3.2
@@ -1730,6 +1731,7 @@ func dodge_roll(eva_dash: bool = false)->void:
   timers.parry=0
   timers.dash=duration
   timers.eva_dash=duration if eva_dash else 0.0
+  if eva_dash and playing_beta(): timers.mfu_dash_pose=MFU_DASH_ANIMATION_SECONDS
   timers.armed=0
   timers.buffer=0
   timers.dash_cd=recovery_base+.12
@@ -2384,6 +2386,7 @@ func _physics_process(dt:float)->void:
  var parry_delay:float=remaining("parry_buffer")
  var sipping:=remaining("sip")>0
  var ending_dash: bool = remaining("eva_dash")>0.0 and remaining("eva_dash")<=dt and playing_beta()
+ var previous_side:int=side
  var ending_turn: bool = remaining("mfu_turn")>0.0 and remaining("mfu_turn")<=dt+0.000001
  held_step=advance_charge(dt)
  for k:String in timers.keys():
@@ -2494,6 +2497,9 @@ func _physics_process(dt:float)->void:
   stride=0.0
  var old_stride:=stride
  var dx:float=travel_step(dt)
+ if remaining("mfu_dash_pose")>0.0 and remaining("dash")==0.0:
+  if side!=previous_side or not action_ready(false,true) or charge_held or guarding or remaining("mfu_brake")>0.0:
+   timers.erase("mfu_dash_pose")
  if dx!=0. and remaining("dash")<=0.:
   if dx*moving<=0.: space=free_distance(signf(dx))
   if is_finite(space):
@@ -2525,6 +2531,7 @@ func _physics_process(dt:float)->void:
   y=0.0
   vy=0
   if not was:
+   if remaining("dash")==0.0: timers.erase("mfu_dash_pose")
    timers.erase("second_jump_window")
    timers.erase("second_jump")
    mfu_second_jump_active=false
@@ -2786,10 +2793,12 @@ func verify_action_windows()->void:
   var exit_x: float = x
   _physics_process(dt)
   assert(remaining("dash")==0.0 and stride_visible() and (x-exit_x)*side>0.0)
+  assert(remaining("mfu_dash_pose")>0.0 and action_ready())
   assert(stride<1.0/24.0)
   auto_move=-side
   _physics_process(dt)
   assert(side==auto_move and remaining("mfu_turn")==MFU_TURN_SECONDS)
+  assert(remaining("mfu_dash_pose")==0.0)
   for tick:int in range(ceili(MFU_TURN_SECONDS*hz)): _physics_process(dt)
   assert(remaining("mfu_turn")==0.0 and stride_visible() and side==auto_move)
   auto_move=0

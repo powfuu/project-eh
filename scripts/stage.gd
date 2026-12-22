@@ -1249,8 +1249,13 @@ func draw_beta_player(at: Vector2)->void:
  if g.remaining("stand")>0.0:
   pose=MfuPose.STAND
   phase=1.0-g.remaining("stand")/Game.MFU_STAND_SECONDS
+ elif g.remaining("mfu_dash_pose")>0.0:
+  pose=MfuPose.DASH
+  # Entrar rápido en la extensión y dar más tiempo al regreso al trote.
+  var t:float=1.0-g.remaining("mfu_dash_pose")/Game.MFU_DASH_ANIMATION_SECONDS
+  phase=t+0.20*t*(1.0-t)
  elif g.remaining("dash")>0.0:
-  pose=MfuPose.DASH if g.remaining("eva_dash")>0.0 else MfuPose.ROLL
+  pose=MfuPose.ROLL
   phase=g.roll_progress()
  elif g.jump_pending and g.grounded:
   pose=MfuPose.JUMP
