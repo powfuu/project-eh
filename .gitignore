@@ -10,3 +10,6 @@ export_credentials.cfg
 *.pem
 *.p12
 *.keystore
+
+# Puente interno de Lemon Studio
+addons/lemon_bridge/lemon_bridge.gd
