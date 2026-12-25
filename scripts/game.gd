@@ -1069,6 +1069,7 @@ static func ash_progress(foe:Dictionary)->float:
 const FOE_REACH:=1.85
 const FOE_APPROACH_MARGIN: float = 0.22
 const Tactics=preload("res://scripts/rival_tactics.gd")
+const HomunculusMind=preload("res://scripts/homunculus_mind.gd")
 const Gait=preload("res://scripts/rival_gait.gd")
 const CLAW_START:=.655
 const CLAW_END:=.9
@@ -2228,6 +2229,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.step=0
    e.history.clear()
    e.read=Tactics.Read.new()
+   e.erase("mind")
    e.volley=0
    e.last_cast=0
    e.velocity=0.
@@ -2287,11 +2289,16 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   read.observe(dist,y,x-previous_x if is_finite(previous_x) else 0.,dt)
  else:
   read.reset_contact(dt,e.stun>0.)
+ var mind:HomunculusMind=homunculus_mind(e,id)
+ if mind!=null:
+  if ready: watch_player(mind,e,far,dt)
+  else: mind.disrupt(e)
  var start_x:float=e.x
  var released:=false
  var expired:=false
  var approach:float=body_gap(e.kind)+FOE_APPROACH_MARGIN
  var travel:=0.
+ var stalk:=1.
  e.fence_cd=maxf(0.,e.fence_cd-dt)
  if e.stun>0:
   e.clock=0.
@@ -2310,6 +2317,15 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   var retreat_limit:float=west if e.side>0 else east
   if ready and e.brace>0.:
    travel=maxf(far-approach,0.)
+  elif ready and mind!=null:
+   var cornered:bool=e.x<=west+.001 if e.side>0 else e.x>=east-.001
+   var move:int=mind.decide(e,far,cornered)
+   if move>=0:
+    Tactics.begin(e,id,move,x,approach)
+    mind.hesitate(e)
+   else:
+    travel=mind.spacing(e,far,approach,elapsed,cornered)
+    stalk=mind.pace(travel)
   elif ready and charging and far<2.72 and e.x!=retreat_limit and GRADE[e.kind]>0 and Tactics.skirmisher(id) and not e.retort:
    # Reaccionan al arma ya alzada. El paso atrás no concede invulnerabilidad.
    travel=far-2.72
@@ -2351,7 +2367,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  if e.clock<=0. and e.stun<=0.:
   var top:float=Tactics.pursuit_speed(id) if ready else speed
   if e.brace>0.: top=speed*.36
-  e.x+=Gait.travel(e,id,travel,speed,top,dt)
+  e.x+=Gait.travel(e,id,travel,speed*stalk,top*stalk,dt)
  else:
   e.velocity=0.
  var contact_lag:float=0.
@@ -2393,6 +2409,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   if old<CLAW_START: e.clock+=dt*CLAW_START/e.wind
   elif old<CLAW_END: e.clock+=dt*(CLAW_END-CLAW_START)/e.active
   else:
+   if mind!=null: mind.judge(e)
    var recovery:float=e.recovery
    if read.crossed: recovery=minf(recovery,read.turn_time(id,e.move))
    e.clock+=dt*.26/recovery
@@ -2417,6 +2434,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w*.8)+.12
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
   if Tactics.charged(e.move): launch=.54
+  if mind!=null and old<launch and not read.crossed: mind.track(e,far,approach,dt)
   var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
   # Tactics.begin arranca en .001. Incluir el apoyo entero incluso
   # cuando el rival entra justo en el límite del alcance.
@@ -2431,7 +2449,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.missed=not e.spent or e.evaded
    e.clock=0.
    read.release(id,e)
-   e.cool=read.duration
+   e.cool=read.duration if mind==null else mind.pause(read.duration)
    if Tactics.casting_distance(id,e) and not read.crossed: e.cool=.28
  e.x=clampf(e.x,west,east)
  var leap:float=clampf((e.clock-.22)/.54,0.,1.)
@@ -2455,6 +2473,18 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  # El último tramo del proyectil aún puede conectar al caducar.
  resolve_enemy_contact(e,id,dt,previous_x,queued_age,contact_lag,expired)
  if expired and ready and not e.spent: read.missed(x,e.side,e.move)
+
+func homunculus_mind(e:Dictionary,id:int)->HomunculusMind:
+ if id!=Tactics.HOMUNCULUS: return null
+ if not e.has("mind"): e.mind=HomunculusMind.new()
+ return e.mind
+
+# Traduce la postura visible del jugador. Nunca consulta los botones.
+func watch_player(mind:HomunculusMind,e:Dictionary,far:float,dt:float)->void:
+ var swinging:bool=remaining("attack")>0. and not charge_held
+ var exposed:bool=swinging and (duel.ranged or (not duel.connected and (far>duel.reach+.1 or phase()>=.65)))
+ var charging:bool=strong and charge_ratio>.18 and phase()<Duel.impact(true)
+ mind.perceive(e,far,remaining("sip")>0.,charging,not grounded,serial,exposed,dt)
 
 func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_age:float,contact_lag:float,expired:bool)->void:
  var read:Tactics.Read=e.read

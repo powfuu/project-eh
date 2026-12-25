@@ -76,6 +76,8 @@ Cada rival elige la distancia a la que quiere pelear. El Toro del bronce acelera
 
 Si ruedas pronto hacia la espalda del toro, puede corregir la embestida y golpearte al salir de la rodada. Si esquivas justo al contacto, girará para responder con otro ataque. Mira hacia él y espera el segundo aviso para desviarlo. Cada rival recuerda los cruces recientes y puede anticiparse con barridos o fintas de su repertorio. Los proyectiles que ya están en vuelo mantienen su trayectoria y las áreas marcadas permanecen donde se anunciaron.
 
+El Homúnculo tiene mente propia en `scripts/homunculus_mind.gd`. Acecha en el borde de tu alcance y espera un error. Castiga las curas y los tajos al aire, aunque tarda 170 ms en reaccionar a lo que ve y a veces deja pasar la ocasión. Enlaza hasta dos golpes, o tres cuando le queda la mitad de la vida, y elige el siguiente según hayas rodado, saltado o retrocedido. Reserva la embestida y el salto para la distancia. Tras el último golpe de la serie baja la guardia: ese es tu turno. Contra la pared no puede ceder terreno y responde antes. Los tiempos de sus golpes están en `HOMUNCULUS_TEMPO` y sus pruebas en `tests/homunculus_mind.gd`.
+
 El lobo encadena carreras y saltos. El murciélago bate las alas para entrar en picado. La Viuda, el Oráculo y el Pontífice buscan espacio para lanzar hasta dos hechizos seguidos antes de entrar en corto. El Draco alterna erupciones y ataques físicos, y puede repetir su primera erupción si falla.
 
 En el patio, aléjate del enemigo con el personaje aún dentro de la zona de combate para ver cómo te persigue. Con T cambias de familia y con Y de variante. Las pruebas de persecución y elección de ataques están en `tests/rival_ai.gd`.

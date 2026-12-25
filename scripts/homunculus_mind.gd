@@ -1,0 +1,265 @@
+extends RefCounted
+
+# Mente del Homúnculo. Mide la distancia, espera un error y enlaza golpes
+# según lo que acaba de ver. Sólo conoce posiciones y gestos visibles del
+# jugador, y siempre con un retraso de reacción humano.
+const Tactics=preload("res://scripts/rival_tactics.gd")
+const Move=Tactics.Move
+
+const KIT:Array[int]=[Move.SWEEP,Move.POUNCE,Move.LOW,Move.RISE,Move.SLAM,Move.RUSH]
+const CLOSE:Array[int]=[Move.LOW,Move.SWEEP,Move.RISE]
+const REACTION:=.17
+# Fuera del alcance de los cortes ligeros, pero dentro del salto.
+const MEASURE:=2.65
+const WARY_MEASURE:=3.15
+const CROWDED:=1.95
+const DWELL:=.30
+const LINK_RECOVERY:=.24
+const LINK_PAUSE:=.09
+const POINT_BLANK:=2.05
+const PAIN_MEMORY:=1.6
+const STALK_PACE:=.62
+const PLAN_SECONDS:=1.5
+const NONE:=-1
+
+enum Outcome { HIT, ROLL, JUMP, MISS }
+
+static var births:int=0
+
+var rng:=RandomNumberGenerator.new()
+var patience:float=0.
+var plan:int=NONE
+var plan_age:float=0.
+var chain:int=0
+var linking:bool=false
+var outcome:Outcome=Outcome.MISS
+var hesitated:bool=false
+
+var last_step:int=0
+var judged:bool=false
+var last_hp:int=-1
+var pain:int=0
+var pain_left:float=0.
+
+# Tiempo que lleva a la vista cada gesto del jugador.
+var heal_seen:float=0.
+var charge_seen:float=0.
+var air_seen:float=0.
+var swing_seen:float=0.
+var near_seen:float=0.
+var answered_swing:int=-1
+var answered_heal:bool=false
+var swing:int=-1
+var open_swing:bool=false
+
+func _init()->void:
+ # Cada aparición pelea distinto y las pruebas siguen siendo reproducibles.
+ births+=1
+ rng.seed=births*7919
+
+static func wounded(e:Dictionary)->bool:
+ return e.hp*2<=e.max
+
+# La abertura de guardia dura mientras un tajo no puede alcanzarle o ya pasó.
+func perceive(e:Dictionary,far:float,healing:bool,charging:bool,airborne:bool,swing_id:int,exposed:bool,dt:float)->void:
+ if e.step!=last_step:
+  last_step=e.step
+  judged=false
+ if last_hp>e.hp:
+  pain+=1
+  pain_left=PAIN_MEMORY
+ last_hp=e.hp
+ pain_left=maxf(0.,pain_left-dt)
+ if pain_left<=0.: pain=0
+ heal_seen=heal_seen+dt if healing else 0.
+ if not healing: answered_heal=false
+ charge_seen=charge_seen+dt if charging else 0.
+ air_seen=air_seen+dt if airborne else 0.
+ near_seen=near_seen+dt if far<CROWDED else 0.
+ open_swing=exposed
+ if swing_id!=swing:
+  swing=swing_id
+  swing_seen=0.
+ swing_seen=swing_seen+dt if exposed else 0.
+ if e.clock<=0.:
+  patience=maxf(0.,patience-dt)
+  plan_age+=dt
+
+# Un desvío o una rotura de postura cortan la serie y lo vuelven cauto.
+func disrupt(e:Dictionary)->void:
+ linking=false
+ chain=0
+ plan=NONE
+ if e.dazed>0.: patience=.42
+
+# Se decide una sola vez, al soltar cada golpe. Una serie recoge pronto el
+# brazo. El último golpe deja la recuperación completa para castigarla.
+func judge(e:Dictionary)->void:
+ if judged: return
+ judged=true
+ var read:Tactics.Read=e.read
+ if e.evaded: outcome=Outcome.ROLL
+ elif e.spent: outcome=Outcome.HIT
+ elif read.jumped: outcome=Outcome.JUMP
+ else: outcome=Outcome.MISS
+ chain+=1
+ var odds:float=.55
+ match outcome:
+  Outcome.HIT: odds=.34
+  Outcome.ROLL: odds=.8
+  Outcome.JUMP: odds=.72
+ if wounded(e): odds+=.14
+ linking=e.move!=Move.SLAM and chain<(3 if wounded(e) else 2) and rng.randf()<odds
+ if linking: e.recovery=LINK_RECOVERY
+ else: rest(e)
+
+func rest(e:Dictionary)->void:
+ linking=false
+ chain=0
+ plan=NONE
+ patience=rng.randf_range(.45,.95)*(.6 if wounded(e) else 1.)
+
+func pause(cooldown:float)->float:
+ return minf(cooldown,LINK_PAUSE) if linking else cooldown
+
+func decide(e:Dictionary,far:float,cornered:bool)->int:
+ if e.cool>0.: return NONE
+ if linking:
+  linking=false
+  var next:int=follow_up(e,far)
+  if next!=NONE: return next
+  rest(e)
+ var answer:int=opportunity(e,far,cornered)
+ if answer!=NONE: return answer
+ if patience>0.: return NONE
+ if plan==NONE or plan_age>PLAN_SECONDS or (closing(plan) and far<POINT_BLANK): choose_plan(e,far)
+ # El primer ataque nace a la vista, salvo que el jugador ya esté huyendo.
+ var limit:float=trigger(plan)
+ if e.step==0 and e.read.away<=.4: limit=minf(limit,Tactics.OPENING[Tactics.HOMUNCULUS])
+ return plan if far<=limit else NONE
+
+# Cada continuación responde a la defensa que acaba de ver.
+func follow_up(e:Dictionary,far:float)->int:
+ var read:Tactics.Read=e.read
+ if air_seen>=REACTION and far<=trigger(Move.RISE): return Move.RISE
+ # Quien rueda a la espalda recibe el revés. Quien se aleja, el salto.
+ if read.rear>0. and far<=trigger(Move.LOW): return close_cut(e,far,Move.SWEEP)
+ if far>trigger(Move.SWEEP):
+  if closing(e.move): return NONE
+  return Move.POUNCE if far<=trigger(Move.POUNCE) else NONE
+ match outcome:
+  # El mazazo tarda más que la protección que deja una herida.
+  Outcome.HIT: return Move.SLAM
+  Outcome.JUMP: return close_cut(e,far,Move.RISE)
+  Outcome.ROLL: return Move.SLAM if read.rolls>.6 and chain>1 else close_cut(e,far,Move.LOW)
+ match e.move:
+  Move.SWEEP: return close_cut(e,far,Move.LOW)
+  Move.LOW: return close_cut(e,far,Move.RISE)
+ return close_cut(e,far,Move.SWEEP)
+
+# Golpes de corto recorrido. La memoria del duelo puede vencer a la inercia del gesto.
+func close_cut(e:Dictionary,far:float,favored:int=NONE)->int:
+ var best:int=Move.LOW
+ var highest:float=-INF
+ for move:int in CLOSE:
+  if far>trigger(move): continue
+  var score:float=minf(e.step-e.history.get(move,0),5)*.5+rng.randf()
+  score+=clampf(e.read.adaptation(move),-4.,4.)
+  if move==favored: score+=1.5
+  if move==e.move: score-=3.
+  if score>highest:
+   highest=score
+   best=move
+ return best
+
+func opportunity(e:Dictionary,far:float,cornered:bool)->int:
+ if heal_seen>=REACTION and not answered_heal:
+  answered_heal=true
+  pounce_on_error(far)
+ # Un tajo al aire se castiga una vez y no siempre.
+ if open_swing and swing_seen>=REACTION and answered_swing!=swing:
+  answered_swing=swing
+  if rng.randf()<(.9 if wounded(e) else .74): pounce_on_error(far)
+ if air_seen>=REACTION and far<=trigger(Move.RISE) and patience>0. and e.move!=Move.RISE:
+  return Move.RISE
+ if charge_seen>=REACTION and cornered and far<=trigger(Move.LOW): return Move.LOW
+ # Si invaden su espacio, cede terreno un instante y luego muerde.
+ if patience>0. and near_seen>(.12 if cornered else DWELL) and (charge_seen<=0. or cornered):
+  near_seen=0.
+  if rng.randf()<(.85 if cornered else .6): return close_cut(e,far)
+ return NONE
+
+func pounce_on_error(far:float)->void:
+ plan=reaching(far)
+ plan_age=0.
+ patience=0.
+
+static func closing(move:int)->bool:
+ return move==Move.POUNCE or move==Move.RUSH
+
+# El golpe más corto que cubre la distancia.
+static func reaching(far:float)->int:
+ if far<=trigger(Move.LOW): return Move.LOW
+ return Move.POUNCE if far<=trigger(Move.POUNCE) else Move.RUSH
+
+# Distancia de compromiso. Deja margen para que el blanco dé un paso atrás.
+static func trigger(move:int)->float:
+ var limit:float=Tactics.reach(move,Tactics.HOMUNCULUS)
+ match move:
+  Move.POUNCE,Move.RUSH: limit-=.3
+  Move.SLAM: limit-=.55
+  _: limit-=.2
+ return limit
+
+func choose_plan(e:Dictionary,far:float)->void:
+ var read:Tactics.Read=e.read
+ var guarded:float=maxf(0.,read.parries+read.rolls-.4)
+ var highest:float=-INF
+ plan_age=0.
+ for move:int in KIT:
+  var score:float=minf(e.step-e.history.get(move,0),7)*.42+rng.randf()*1.5
+  score+=clampf(read.adaptation(move),-4.,4.)
+  if move==e.move and e.step>0: score-=3.
+  if closing(move):
+   # Saltar o embestir a quemarropa no tiene sentido.
+   if far<POINT_BLANK: continue
+   score+=1.3+2.4*clampf(read.away,0.,1.)
+   if move==Move.RUSH: score+=1.2 if far>3. else -1.
+  else:
+   score-=.9*maxf(0.,far-trigger(move))
+   match move:
+    Move.SLAM: score+=guarded*6.-(1.2 if pain>0 else 0.)
+    Move.LOW: score+=1. if pain>0 else 0.
+    Move.RISE: score-=2.4 if read.jumps<=.4 else 0.
+  if score>highest:
+   highest=score
+   plan=move
+
+# Positivo hacia el jugador. Acecha en el borde de su alcance sin quedarse quieto.
+func spacing(e:Dictionary,far:float,approach:float,time:float,cornered:bool)->float:
+ if patience<=0.: return maxf(0.,far-approach)
+ var hold:float=WARY_MEASURE if charge_seen>=REACTION or pain>=2 else MEASURE
+ var sway:float=.21*sin(time*2.3+e.base)
+ var travel:float=far-hold-sway
+ return maxf(0.,travel) if cornered else travel
+
+# Al replegarse usa el paso completo. Al medir, camina despacio.
+func pace(travel:float)->float:
+ return STALK_PACE if patience>0. and absf(travel)<.6 else 1.
+
+# Tras varios desvíos o rodadas retiene el brazo en alto para romper el ritmo.
+# El destello y el sonido siguen avisando con la misma antelación.
+func hesitate(e:Dictionary)->void:
+ var read:Tactics.Read=e.read
+ if read.delayed or hesitated or read.rear>0.:
+  hesitated=false
+  return
+ var habit:float=read.parries+read.rolls
+ hesitated=habit>.35 and rng.randf()<habit
+ if hesitated: e.wind+=rng.randf_range(.14,.30)
+
+# Corrige el impulso durante la carga. Al despegar, la distancia queda fijada.
+func track(e:Dictionary,far:float,approach:float,dt:float)->void:
+ var advanced:float=(e.x-e.origin)*e.side
+ var goal:float=clampf(advanced+far+e.read.lead()-approach,0.,Tactics.SHAPE[e.move].w)
+ e.lunge=move_toward(e.lunge,maxf(goal,e.plant),dt*3.2)

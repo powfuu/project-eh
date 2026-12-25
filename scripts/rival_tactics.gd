@@ -104,6 +104,12 @@ const SHAPE:Array[Vector4]=[
  Vector4(.96,2.1,0,0),Vector4(2.22,1.06,0,.18),Vector4(1.87,1.42,0,2.02),
  Vector4(1.72,2.36,.27,.54),Vector4(1.94,.72,0,1.13),Vector4(2.13,1.84,0,.61),
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
+const HOMUNCULUS:=3
+# Compás propio de cada golpe del Homúnculo. Anticipación, contacto y recuperación.
+const HOMUNCULUS_TEMPO:={
+ Move.LOW:Vector3(.46,.16,.42),Move.SWEEP:Vector3(.57,.19,.5),
+ Move.RISE:Vector3(.43,.18,.56),Move.POUNCE:Vector3(.6,.22,.58),
+ Move.RUSH:Vector3(.67,.23,.64),Move.SLAM:Vector3(.86,.2,.92)}
 const WOLF:=4
 const CLAW_EXTENSION:=.50
 const OPENING:=[2.19,2.35,2.94,2.45,3.32+CLAW_EXTENSION,3.44,3.05,2.35,3.9,3.18,3.15,2.5,3.04,2.8,3.38,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06,
@@ -475,6 +481,11 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
    e.active=(SHAPE[move].x-SHOT_START)/(7.8 if move==Move.BOLT else 5.65)
  # Acortar la espera de los gestos largos sin comprimir los golpes rápidos.
  if not charged(move): e.wind=minf(e.wind,maxf(.61,e.wind*.76))
+ if id==HOMUNCULUS:
+  var tempo:Vector3=HOMUNCULUS_TEMPO[move]
+  e.wind=tempo.x
+  e.active=tempo.y
+  e.recovery=tempo.z
  e.evaded=false
  # Un giro anticipado desemboca en una respuesta legible. Conservar
  # siempre el aviso, el alcance y las ventanas activas del golpe.
