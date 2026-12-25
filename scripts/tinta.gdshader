@@ -1070,15 +1070,20 @@ void fragment() {
   else if (ash_rank<5.5) wave = 0.08+0.8*min(abs(d.x),abs(d.y));
   else if (ash_rank<6.5) wave = 0.1+0.78*max(abs(d.x),abs(d.y));
   vec2 local = UV*size;
-  float breakup = (grain(local*0.075)-0.5)*0.09+(seed(floor(local*0.34))-0.5)*0.07;
-  float edge_time = wave+breakup-ash_age;
+  // Octavas giradas entre sí para que el borde no revele la cuadrícula del ruido.
+  float powder = 0.44*grain(local*0.055)
+               + 0.33*grain(mat2(vec2(0.105,0.078),vec2(-0.078,0.105))*local+17.0)
+               + 0.23*grain(mat2(vec2(0.125,0.285),vec2(-0.285,0.125))*local+43.0);
+  float edge_time = wave+(powder-0.5)*0.27-ash_age;
+  float soft = clamp(fwidth(edge_time),0.006,0.03);
   float rim = 1.0-smoothstep(0.0,0.105,abs(edge_time));
   float charge = smoothstep(0.0,0.1,ash_age);
   float relief = clamp(dot(COLOR.rgb,vec3(0.3,0.59,0.11))*1.6,0.0,1.0);
   vec3 imprint = ash_color*(0.30+0.65*relief);
   COLOR.rgb = mix(COLOR.rgb,imprint,charge*0.86);
   COLOR.rgb = mix(COLOR.rgb,ash_color,rim);
-  COLOR.a *= smoothstep(-0.02,0.015,edge_time);
+  COLOR.rgb = mix(COLOR.rgb,mix(ash_color,vec3(1.0),0.5),charge*0.7*(1.0-smoothstep(0.0,0.03,edge_time)));
+  COLOR.a *= smoothstep(-soft,soft,edge_time);
  }
  // El cuerpo conserva el contorno incluso en el punto de máxima transparencia.
  if ((mfu_cell.x==6. || mfu_hair>1.5) && actor>.5 && paint_tint.a<.999) {

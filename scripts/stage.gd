@@ -5,6 +5,8 @@ const Game=preload("res://scripts/game.gd")
 const CombatFX=preload("res://scripts/combat_fx.gd")
 const SoulFX=preload("res://scripts/soul_fx.gd")
 var soul_fx:=SoulFX.new()
+const AshDust=preload("res://scripts/ash_dust.gd")
+var ash_dust:=AshDust.new()
 var soul_heart:Vector2
 var soul_turn:=preload("res://scripts/soul_turn.gd").new()
 const Duel=Game.Duel
@@ -315,7 +317,10 @@ func _ready()->void:
  gradient.gradient=Gradient.new()
  gradient.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,0)])
  gradient.gradient.add_point(0.46,Color(1,1,1,0.24))
- glow=gradient
+ # Sin mipmaps, las motas de pocos píxeles parpadean al reducir la textura.
+ var glow_image:Image=gradient.get_image()
+ glow_image.generate_mipmaps()
+ glow=ImageTexture.create_from_image(glow_image)
  var shade:Gradient=Gradient.new()
  shade.offsets=PackedFloat32Array([0.0,0.34,0.50,0.707,1.0])
  shade.colors=PackedColorArray([Color.TRANSPARENT,Color.TRANSPARENT,Color(0,0,0,0.035),Color(0,0,0,0.16),Color(0,0,0,0.36)])
@@ -2360,8 +2365,12 @@ func pulverize(id:int,foot:Vector2,facing:int,age:float,forming:bool,portrait_si
    fade*=smoothstep(100.,140.,point.y+foot.y)*(1.-smoothstep(256.,298.,absf(point.x)))
    if fade<=.01: continue
    var radius:float=(.85+1.85*grain.w)*(.6+.4*fade)
-   if i%13==0: shine(point,radius*6.,Color(ink,.52*fade))
-   diamond(point,radius,Color(ink,.92*fade))
+   if i%13==0: ash_dust.halo(point,radius*6.,Color(ink,.52*fade))
+   var tone:Color=ink.lerp(WHITE,.38*grain.w*fade)
+   ash_dust.dot(point,radius*1.7,Color(tone,.95*fade))
+   var trail:=Vector2(sin(phase*3.),cos(phase*5.))*(3.+7.*grain.w)
+   ash_dust.dot(point+trail,radius*.95,Color(ink,.6*fade))
+  ash_dust.flush(canvas)
   canvas.draw_set_transform(Vector2.ZERO)
   return
  for i:int in range(points.size()):
@@ -2391,10 +2400,16 @@ func pulverize(id:int,foot:Vector2,facing:int,age:float,forming:bool,portrait_si
   var radius:float=(1.1+2.1*seed_value)*(1.-.73*t)
   var axis:Vector2=drift.normalized() if kind!=7 or age<.66 else ray
   if i%12==0:
-   shine(point,radius*(4.+.55*kind),Color(ink,.66*alpha))
+   ash_dust.halo(point,radius*(4.+.55*kind),Color(ink,.66*alpha))
    if kind>=3:
-    canvas.draw_line(point-axis*radius*(2.+kind),point,Color(ink,.42*alpha),radius*.72,true)
-  canvas.draw_line(point,point+axis*radius*(1.2+.22*kind),Color(ink,alpha),radius,true)
+    var streak:Vector2=axis*radius*(1.+.5*kind)
+    ash_dust.add(point-streak,streak,radius*.7,Color(ink,.42*alpha),AshDust.Shape.FLAKE)
+  var tone:Color=ink.lerp(WHITE,.38*seed_value*(1.-t))
+  ash_dust.add(point,axis*radius*(1.45+.11*kind),radius*1.25,Color(tone,alpha))
+  # Polvo fino que se rezaga tras cada grano.
+  var lag:Vector2=axis.rotated(1.9*sin(i*2.4))*radius*(2.2+3.*t)
+  ash_dust.dot(point-lag,radius*.8,Color(ink,.6*alpha))
+ ash_dust.flush(canvas)
  canvas.draw_set_transform(Vector2.ZERO)
 
 const FINISH_ANGLES:=[-.57,.72,-1.36]
@@ -2409,15 +2424,15 @@ func ash_burst(core:Vector2,kind:int,age:float,ink:Color,origin:Vector2,extent:V
   var end:Vector2=core+axis*reach*lerpf(-1.,1.,smoothstep(0.,.24,cut))
   var weight:float=1.-smoothstep(.24,1.,cut)
   if weight<.02 or start.distance_squared_to(end)<1.: continue
-  var edge:Vector2=axis.orthogonal()*u*.065*weight
+  var breadth:float=u*.083*weight
   var mid:Vector2=(start+end)*.5
-  var shadow_edge:Vector2=edge*1.7
-  draw_colored_polygon(PackedVector2Array([start,mid+shadow_edge,end,mid-shadow_edge]),Color(INK,.66*weight))
-  draw_colored_polygon(PackedVector2Array([start,mid+edge,end,mid-edge]),Color(ink,.88*weight))
-  draw_line(start,end,Color(WHITE,weight),1.8,true)
-  shine(mid,u*.62,Color(ink,.65*weight))
+  var half:Vector2=(end-start)*.54
+  ash_dust.add(mid,half,breadth*1.7,Color(INK,.66*weight),AshDust.Shape.FLAKE)
+  ash_dust.add(mid,half,breadth,Color(ink,.88*weight),AshDust.Shape.FLAKE)
+  ash_dust.add(mid,half,maxf(1.8,breadth*.3),Color(WHITE,weight),AshDust.Shape.FLAKE)
+  ash_dust.halo(mid,u*.62,Color(ink,.65*weight))
  var points:PackedVector4Array=ash_samples[id]
- for i:int in range(0,points.size(),9):
+ for i:int in range(0,points.size(),3):
   var grain:Vector4=points[i]
   var t:float=(age-grain.z)/(1.5-grain.z)
   if t<=0. or t>=1.: continue
@@ -2426,14 +2441,19 @@ func ash_burst(core:Vector2,kind:int,age:float,ink:Color,origin:Vector2,extent:V
   point+=u*Vector2(sin(i+5.*t)*t*.55+(seed_value-.5)*t,-t*(.65+1.55*seed_value))
   var strength:float=sin(PI*t)
   if strength<.04: continue
-  var tip:Vector2=Vector2.UP.rotated(.65*sin(i+6.*t))*u*(.04+.095*seed_value)*strength
-  var wing:Vector2=tip.orthogonal()*.32
   var ember:Color=ink.lerp(WHITE,.45*seed_value)
   var cooling:float=smoothstep(.42+.24*seed_value,.96,t)
+  if i%9!=0:
+   # Polvo fino entre las lascas.
+   ash_dust.dot(point,u*(.012+.018*seed_value)*(.5+.5*strength),Color(ember.lerp(INK,.6*cooling),.9*strength))
+   continue
+  var tip:Vector2=Vector2.UP.rotated(.65*sin(i+6.*t))*u*(.04+.095*seed_value)*strength
   if i%27==0 and cooling>0.:
    var cinder:Vector2=point+u*Vector2((seed_value-.5)*cooling,.42*cooling*cooling)
-   draw_line(cinder,cinder+tip*.65,Color(ember,strength*cooling),1.4,true)
-  draw_colored_polygon(PackedVector2Array([point+tip,point+wing,point-tip*.6,point-wing]),Color(ember.lerp(INK,cooling),strength))
+   ash_dust.add(cinder+tip*.32,tip*.4,1.5,Color(ember,strength*cooling),AshDust.Shape.FLAKE)
+  ash_dust.halo(point,tip.length()*1.9,Color(ink,.3*strength*(1.-cooling)))
+  ash_dust.add(point+tip*.2,tip*.86,tip.length()*.4,Color(ember.lerp(INK,cooling),strength),AshDust.Shape.FLAKE)
+ ash_dust.flush(self)
 
 const RANK_COLORS:={
  "F":Color("b5b5b7"), "C":Color("a5c9a6"), "B":Color("98c5ed"),
@@ -3347,6 +3367,11 @@ const PHASE_METALS: Array[Color] = [
  Color("e6ad7c"), GOLD, UI_ACCENT, Color("db8566"), Color("c2cedf")
 ]
 
+# El medallón del HUD comparte el dorado sólido del círculo de aguante.
+const MEDALLION_METALS: Array[Color] = [
+ PHASE_METALS[0], STAMINA_GOLD, STAMINA_GOLD, PHASE_METALS[3], PHASE_METALS[4]
+]
+
 func phase_enamel(phase: int)->Color:
  return OBSIDIAN.lerp(Color(SKY_TONES[phase],1.0),0.29)
 
@@ -3438,7 +3463,7 @@ func clock_engraving(mounting: Transform2D, phase: int, normal: Vector2, cut: fl
  var center_point: Vector2 = normal*(44.0-room)
  const PADDING: float = 4.0
  var factor: float = minf(1.25,(room-PADDING)/18.5)
- var ink: Color = PHASE_METALS[phase]
+ var ink: Color = MEDALLION_METALS[phase]
  canvas.draw_set_transform_matrix(mounting.translated_local(center_point).scaled_local(Vector2.ONE*factor))
  shine(Vector2.ZERO,19.0,Color(ink,0.16))
  phase_engraving(Vector2.ZERO,phase,ink,phase_enamel(phase))
@@ -3451,7 +3476,7 @@ func day_medallion(at: Vector2)->void:
  var phase:int=game.day_phase()
  var upcoming:int=(phase+1)%Game.DAY_PHASES.size()
  var progress:float=game.phase_progress(phase)
- var light:Color=PHASE_METALS[phase].lerp(PHASE_METALS[upcoming],progress)
+ var light:Color=MEDALLION_METALS[phase].lerp(MEDALLION_METALS[upcoming],progress)
  draw_circle(p,54,Color(OBSIDIAN,.83),true,-1,true)
  var cut:float=lerpf(12.,-12.,progress)
  var turn:float=PI*smoothstep(.90,1.,progress)
@@ -3466,18 +3491,18 @@ func day_medallion(at: Vector2)->void:
  clock_engraving(mounting,upcoming,axis,cut)
  var midpoint:Vector2=p+axis*cut
  var diagonal:Vector2=axis.orthogonal()*sqrt(44.*44.-cut*cut)
- draw_line(midpoint-diagonal,midpoint+diagonal,Color(GOLD,.65),1.4,true)
+ draw_line(midpoint-diagonal,midpoint+diagonal,STAMINA_GOLD,1.4,true)
  diamond(midpoint,2.4,IVORY)
- draw_arc(p,44,0,TAU,96,Color(GOLD,.48),1.2,true)
- draw_arc(p,53,0,TAU,96,GOLD,1.6,true)
+ draw_arc(p,44,0,TAU,96,STAMINA_GOLD,1.2,true)
+ draw_arc(p,53,0,TAU,96,STAMINA_GOLD,1.6,true)
  for i:int in range(24):
   var axis_tick:=Vector2.RIGHT.rotated(TAU*i/24.)
   if i%6==0:
    diamond(p+axis_tick*53.,4.6,OBSIDIAN)
-   diamond(p+axis_tick*53.,3.2,UI_ACCENT)
+   diamond(p+axis_tick*53.,3.2,STAMINA_GOLD)
   else:
-   draw_line(p+axis_tick*51.,p+axis_tick*53.,Color(GOLD,.55),1.,true)
- draw_arc(p,48.5,0,TAU,96,Color(UI_ACCENT,0.12),2,true)
+   draw_line(p+axis_tick*51.,p+axis_tick*53.,STAMINA_GOLD,1.,true)
+ draw_arc(p,48.5,0,TAU,96,Color(STAMINA_GOLD,0.12),2,true)
  var origin:float=-PI/2
  var remaining:float=1.0-progress
  var end_angle:float=origin+TAU*remaining

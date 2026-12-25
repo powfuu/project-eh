@@ -569,8 +569,9 @@ func soul_entry(s: Node2D, foot: Vector2, height: float, age: float, width: floa
   var fade: float = sin(PI*t)
   var ink: Color = Color(SOUL_PEARL,fade)
   var r: float = s.u*(0.011+0.014*lane)*fade
-  s.canvas.draw_line(at,at+Vector2(sin(angle),2.6)*r,ink,r,true)
-  if i%9==0: Motion.sparkle(s,at,3.2*r,ink)
+  s.ash_dust.add(at,Vector2(sin(angle),2.6)*r*.8,r*1.2,ink)
+  if i%9==0: s.ash_dust.halo(at,8.*r,Color(ink,.7*fade))
+ s.ash_dust.flush(s.canvas)
 
 func assembly_phase(age: float, duration: float)->float:
  return ASH_DURATION*(1.0-smoothstep(0.0,duration,age))
@@ -665,7 +666,8 @@ func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->voi
   else:
    var trail: Vector2 = Vector2(drift.x,-0.18-t).normalized()*radius*(1.3+2.4*t)
    var tint: Color = SOUL_MIST.lerp(SOUL_PEARL,grain.w)
-   s.canvas.draw_line(pos,pos+trail,Color(tint,fade*(0.46+0.52*grain.w)),radius,true)
+   s.ash_dust.add(pos,trail*0.5+trail.normalized()*radius,radius*1.25,Color(tint,fade*(0.46+0.52*grain.w)))
+ s.ash_dust.flush(s.canvas)
 
 func refuge_shrine(s: Node2D)->void:
  var realm: RefCounted = s.game.realm

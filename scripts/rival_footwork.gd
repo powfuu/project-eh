@@ -205,6 +205,11 @@ func mirror_pair(pair:Array[Vector2])->void:
  pair[0]=Vector2(-pair[1].x,pair[1].y)
  pair[1]=Vector2(-near.x,near.y)
 
+# El pie ha cedido porque la pierna no daba más de sí. Recordar dónde queda.
+func yield_to(i:int,drag:Vector2)->void:
+ soles[i]+=drag
+ offset[i]+=drag
+
 func strike_step(i:int,home:float)->Vector2:
  var at:Vector2=Vector2(support_step.x,support_step.y) if i==0 else Vector2(support_step.z,support_step.w)
  at.x+=home

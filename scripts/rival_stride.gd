@@ -674,12 +674,27 @@ func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vec
   var shoe:=Transform2D(pitch,boot.contact-boot.sole.rotated(pitch))
   boot.hinge=shoe*boot.ankle
   boot.hip=anchor(skin,boot.root)
-  for j:int in range(boot.start,boot.start+boot.count): posed[j]=shoe*points[j]
   # El giro de la pelvis acompaña al pie que adelanta. El anclaje se
   # desplaza bajo el cinturón y conserva ambos largos al agotar el paso.
-  boot.hip.x+=.057*tanh((boot.hinge.x-boot.hip.x)*4.2)
+  var socket:Vector2=boot.hip
+  boot.hip.x+=.057*tanh((boot.hinge.x-socket.x)*4.2)
   var distance:float=boot.hip.distance_to(boot.hinge)
   var limit:float=boot.calf+boot.thigh-.004
+  var give:float=.065 if rival==Motion.Tactics.WOLF else GIVE
+  if distance>limit+give:
+   # Un empujón puede llevarse el cuerpo más deprisa que el paso. Con la
+   # pierna estirada cede la planta: la cadera nunca sale del tronco.
+   # La cadera gira con el tobillo: ajustar los dos a la vez.
+   var ankle:Vector2=boot.hinge
+   for pass_index:int in range(4):
+    boot.hinge+=yielding(boot.hip,boot.hinge,limit+give)
+    boot.hip.x=socket.x+.057*tanh((boot.hinge.x-socket.x)*4.2)
+   var drag:Vector2=boot.hinge-ankle
+   boot.contact+=drag
+   shoe.origin+=drag
+   if footwork!=null: footwork.yield_to(i,drag)
+   distance=boot.hip.distance_to(boot.hinge)
+  for j:int in range(boot.start,boot.start+boot.count): posed[j]=shoe*points[j]
   if distance>limit-.03:
    var ease:float=.03*tanh((distance-limit+.03)/.03)
    boot.hip=boot.hinge+boot.hinge.direction_to(boot.hip)*(limit-.03+ease)
@@ -695,6 +710,17 @@ func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vec
   var thigh_pose:=Transform2D(swing,boot.joint-boot.knee.rotated(swing))
   for j:int in range(boot.thigh_start,boot.shin_start): posed[j]=thigh_pose*points[j]
   for j:int in range(boot.shin_start,boot.shin_end): posed[j]=calf*points[j]
+
+# Holgura de la cadera bajo la ropa, en alturas, antes de arrastrar el pie.
+# El Lobo lleva los muslos a la vista y tolera menos.
+const GIVE:=.16
+
+# Desplazamiento que devuelve el tobillo al alcance de la cadera. Arrastra la
+# suela por la losa y sólo la levanta si el cuerpo está demasiado alto.
+static func yielding(hip:Vector2,ankle:Vector2,length:float)->Vector2:
+ var drop:float=minf(ankle.y-hip.y,length)
+ var across:float=sqrt(maxf(0.,length*length-drop*drop))
+ return Vector2(hip.x+clampf(ankle.x-hip.x,-across,across),hip.y+drop)-ankle
 
 # Límite suave del descenso de un brazo que apunta hacia delante. A media
 # altura no interviene. Cerca de la losa frena antes de que la toque.

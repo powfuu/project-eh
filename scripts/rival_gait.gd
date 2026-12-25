@@ -58,7 +58,7 @@ const WINGED:=[5,19]
 const HOVER:={5:2.24,19:1.27,23:.82}
 const SHORT_STEP:=[6,7,8,19,20,23]
 # Largo del ciclo al andar y al correr de los cazadores de la cripta.
-const PACE:={0:Vector2(.6,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.68,1.06)}
+const PACE:={0:Vector2(.6,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.7,1.14)}
 # Parte de su paso normal que conservan al acechar de cerca o retirarse.
 const STALK:={0:.66,1:.72,2:.74,4:.62,5:.68}
 

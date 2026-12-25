@@ -24,10 +24,10 @@ const GUARD:={
 # corrección del cuello.
 const CROUCH:={
  THIEF:Vector4(.07,.0,.022,-.05),RODENT:Vector4(.05,.0,.028,-.04),WATCHMAN:Vector4(-.022,.0,.008,.018),
- WOLF:Vector4(.055,.0,.02,-.045),BAT:Vector4(.03,.0,.0,-.03)}
+ WOLF:Vector4(.085,.0,.034,-.075),BAT:Vector4(.03,.0,.0,-.03)}
 
 # Duración de la descarga en segundos. Una daga vuela, una cuchilla pesa.
-const SNAP:={THIEF:.13,RODENT:.17,WATCHMAN:.15,WOLF:.16,BAT:.16}
+const SNAP:={THIEF:.13,RODENT:.17,WATCHMAN:.15,WOLF:.145,BAT:.16}
 const COILED:=14.2
 
 # Claves en el reloj del ataque: 13 es la carga completa, 23 el contacto y
@@ -147,46 +147,46 @@ const KEYS:={
  WOLF:{
   # Se aplasta, se abre en el aire y cae con las dos zarpas al cuello.
   Move.POUNCE:[
-   [3.,Vector4(6,29,25,0),Vector4(.18,-.05,.09,-.2)],
-   [13.5,Vector4(110,146,142,84),Vector4(-.2,.0,-.03,.18)],
-   [23.,Vector4(70,102,84,58),Vector4(.08,-.05,.01,-.12)],
-   [28.,Vector4(44,79,51,46),Vector4(.2,-.007,.07,-.27)],
-   [35.,Vector4(16,50,26,30),Vector4(.17,.02,.07,-.23)],[46.]],
+   [3.,Vector4(2,26,20,2),Vector4(.22,-.06,.11,-.24)],
+   [13.5,Vector4(112,148,146,100),Vector4(-.22,.0,-.035,.19)],
+   [23.,Vector4(70,102,84,72),Vector4(.08,-.05,.01,-.12)],
+   [28.,Vector4(40,74,42,30),Vector4(.24,.0,.085,-.31)],
+   [36.,Vector4(8,38,10,10),Vector4(.21,.02,.09,-.27)],[46.]],
   # Prueba las patas: el hombro toca casi el suelo antes de arañar.
   Move.LOW:[
-   [6.,Vector4(-14,20,24,14),Vector4(.1,-.04,.04,-.1)],
-   [13.,Vector4(30,92,100,26),Vector4(.1,-.09,.07,-.1)],
-   [23.,Vector4(66,82,74,56),Vector4(.2,-.028,.085,-.24)],
-   [28.,Vector4(74,76,62,62),Vector4(.21,.027,.09,-.25)],
-   [34.,Vector4(34,50,40,32),Vector4(.14,.04,.06,-.16)],[45.]],
+   [6.,Vector4(-16,18,20,6),Vector4(.14,-.06,.06,-.14)],
+   [13.,Vector4(26,96,108,14),Vector4(.12,-.11,.09,-.12)],
+   [23.,Vector4(66,82,74,84),Vector4(.2,-.028,.085,-.24)],
+   [28.,Vector4(76,72,54,34),Vector4(.24,.035,.095,-.29)],
+   [35.,Vector4(34,46,30,8),Vector4(.17,.04,.07,-.2)],[45.]],
   # Zarpazo desde la cresta, con todo el lomo detrás.
   Move.CUT:[
-   [3.,Vector4(6,34,27,14),Vector4(.13,-.02,.05,-.13)],
-   [13.,Vector4(118,146,143,20),Vector4(-.17,-.055,-.01,.15)],
-   [23.,Vector4(64,110,90,42),Vector4(.1,-.052,.03,-.15)],
-   [28.,Vector4(28,88,54,50),Vector4(.19,.006,.06,-.24)],
-   [35.,Vector4(4,54,26,34),Vector4(.14,.03,.05,-.17)],[46.]],
+   [3.,Vector4(6,34,28,12),Vector4(.145,-.03,.06,-.145)],
+   [13.,Vector4(117,146,144,34),Vector4(-.175,-.065,-.012,.155)],
+   [23.,Vector4(64,110,90,88),Vector4(.1,-.052,.03,-.15)],
+   [28.,Vector4(22,80,40,36),Vector4(.24,.02,.08,-.3)],
+   [36.,Vector4(-2,42,12,8),Vector4(.18,.03,.07,-.22)],[46.]],
   # Galopa con el hocico bajo y engancha al alcanzar a la presa.
   Move.RUSH:[
-   [6.,Vector4(-16,10,0,-10),Vector4(.17,-.03,.06,-.19)],
-   [13.,Vector4(20,80,90,-14),Vector4(.2,-.05,.07,-.25)],
-   [23.,Vector4(66,94,84,56),Vector4(.17,-.029,.04,-.23)],
-   [28.,Vector4(72,87,60,60),Vector4(.19,.021,.05,-.25)],
+   [6.,Vector4(-20,8,-6,34),Vector4(.22,-.05,.085,-.24)],
+   [13.,Vector4(30,96,112,-8),Vector4(.2,-.05,.08,-.25)],
+   [23.,Vector4(66,94,84,86),Vector4(.17,-.029,.04,-.23)],
+   [28.,Vector4(72,82,50,36),Vector4(.23,.03,.06,-.29)],
    [35.,Vector4(46,70,50,30),Vector4(.13,.04,.045,-.17)],[46.]],
   # Las uñas salen de la losa y el lobo se alza sobre las patas.
   Move.RISE:[
-   [6.,Vector4(-16,10,0,30),Vector4(.17,-.03,.07,-.2)],
-   [13.,Vector4(-22,18,8,52),Vector4(.24,-.06,.1,-.3)],
-   [23.,Vector4(90,92,94,22),Vector4(.0,-.011,.0,-.06)],
-   [29.,Vector4(126,116,122,4),Vector4(-.22,.007,-.04,.17)],
-   [34.,Vector4(118,112,116,8),Vector4(-.19,.04,-.03,.15)],
+   [6.,Vector4(-18,6,-6,22),Vector4(.2,-.04,.09,-.24)],
+   [13.,Vector4(-26,12,-4,40),Vector4(.27,-.08,.12,-.34)],
+   [23.,Vector4(90,92,94,46),Vector4(.0,-.011,.0,-.06)],
+   [29.,Vector4(126,118,126,74),Vector4(-.24,.01,-.044,.185)],
+   [34.,Vector4(122,116,124,70),Vector4(-.23,.04,-.04,.18)],
    [40.,Vector4(50,70,64,16),Vector4(-.04,.02,.0,.02)],[46.]],
   # Amaga con una zarpa y entra con la otra.
   Move.FEINT:[
-   [6.,Vector4(40,80,80,10),Vector4(-.03,-.03,.02,.02)],
-   [13.,Vector4(20,70,90,60),Vector4(.1,-.08,.06,-.1)],
-   [23.,Vector4(68,84,78,70),Vector4(.18,-.018,.075,-.22)],
-   [28.,Vector4(76,78,60,80),Vector4(.19,.032,.085,-.23)],
+   [6.,Vector4(42,84,88,6),Vector4(-.1,-.05,.0,.08)],
+   [13.,Vector4(18,74,96,40),Vector4(.15,-.1,.08,-.15)],
+   [23.,Vector4(68,84,78,78),Vector4(.18,-.018,.075,-.22)],
+   [28.,Vector4(78,74,52,40),Vector4(.23,.04,.09,-.28)],
    [34.,Vector4(38,52,40,42),Vector4(.12,.04,.055,-.15)],[45.]]},
  # El Murciélago no blande nada: su primera columna reparte la intención
  # entre mordisco, chillido, batida ascendente y pasada rasante. El cuerpo
@@ -242,7 +242,9 @@ const KEYS:={
 # Golpe que promete el amago. El Vigía enseña el tajo y el Lobo el zarpazo.
 const PROMISE:=Move.CUT
 # El amago no llega a armar el golpe entero: así vuelve a tiempo a la guardia.
-const SHAM:=.74
+# El Lobo sólo insinúa la zarpa: su brazo es largo y amaga muy deprisa.
+static func sham(id:int)->float:
+ return .62 if id==WOLF else .74
 
 static var tracks:Dictionary[int,Homunculus.Track]={}
 
@@ -287,30 +289,51 @@ static func follow_frame(t:float)->float:
 static func strain(id:int,frame:float,seconds:float)->Vector4:
  if id==BAT: return Vector4.ZERO
  var held:float=smoothstep(7.,12.,frame)*(1.-smoothstep(13.5,16.,frame))
- return held*Vector4(.4,.7,1.5,.9)*sin((43. if id!=WATCHMAN else 61.)*seconds)
+ return held*Vector4(.4,.7,1.5,.9)*(1.4 if id==WOLF else 1.)*sin((43. if id!=WATCHMAN else 61.)*seconds)
 
 # Cuánto cae el cuerpo al soltar el aire después de una serie.
 static func sigh(id:int,t:float)->Vector4:
  return Vector4(.045,-.004,.018,-.03)*(1.25 if id==RODENT or id==WOLF else .8)*Homunculus.exhale(t)
 
 # Parte de la animación común que conservan en reposo y en marcha.
-const ECHO:={THIEF:Vector2(.2,.2),RODENT:Vector2(1.,.45),WOLF:Vector2(1.,.35)}
+const ECHO:={THIEF:Vector2(.2,.2),RODENT:Vector2(1.,.45),WOLF:Vector2(.35,.2)}
 # Aliento, vaivén, ritmo del vaivén y periodo de sus manías.
 const HABIT:={
  THIEF:Vector4(.022,.012,.9,7.4),RODENT:Vector4(.030,.010,1.1,4.3),WATCHMAN:Vector4(.008,.018,.7,6.7),
- WOLF:Vector4(.036,.014,.8,6.1),BAT:Vector4(.024,.012,1.3,4.7)}
+ WOLF:Vector4(.040,.020,1.05,5.2),BAT:Vector4(.024,.012,1.3,4.7)}
 # Al andar: inclinación, caída en cada apoyo, contoneo y flexión.
 const STEP:={
  THIEF:Vector4(.09,.008,.016,.034),RODENT:Vector4(.07,.034,.020,.030),WATCHMAN:Vector4(.012,.012,.032,.012),
- WOLF:Vector4(.055,.026,.016,.030),BAT:Vector4(.05,.0,.0,.0)}
+ WOLF:Vector4(.085,.014,.08,.045),BAT:Vector4(.05,.0,.0,.0)}
 # Al correr, inclinación añadida, y brazos: hombro, codo, arma y mano libre.
-const SPRINT:={THIEF:.12,RODENT:.14,WATCHMAN:.07,WOLF:.13,BAT:.16}
+const SPRINT:={THIEF:.12,RODENT:.14,WATCHMAN:.07,WOLF:.15,BAT:.16}
 const CHASE:={
  THIEF:Vector4(-4,-8,-14,-8),RODENT:Vector4(-14,-14,-16,-10),WATCHMAN:Vector4(-4,8,14,6),
- WOLF:Vector4(-8,-10,-12,-8),BAT:Vector4.ZERO}
+ WOLF:Vector4.ZERO,BAT:Vector4.ZERO}
 const RETREAT:={
  THIEF:Vector4(8,30,34,20),RODENT:Vector4(8,22,26,14),WATCHMAN:Vector4(6,26,30,14),
  WOLF:Vector4(10,20,16,14),BAT:Vector4.ZERO}
+
+# Amenaza del Lobo mientras te mide: gruñido largo y dentellada seca.
+static func growl(seconds:float)->float:
+ return Homunculus.pulse(seconds,HABIT[WOLF].w,.12,.46)
+
+static func snap(seconds:float)->float:
+ return Homunculus.pulse(seconds,HABIT[WOLF].w,.62,.12)
+
+# El Lobo trota sobre las cuatro patas: cada zarpa pisa a la vez que la pata
+# trasera del lado contrario, tira de la losa hacia atrás y vuelve recogida.
+# Hombro, antebrazo y uñas de la cercana; la del fondo va en una pieza.
+static func paws(gait:float,run:float)->Vector4:
+ var near:Vector2=reach(gait-.35)
+ var far:Vector2=reach(gait+PI-.35)
+ var drive:float=.72+.28*run
+ return Vector4(-6.+36.*near.x+12.*near.y,8.+20.*near.x+52.*near.y,4.+36.*near.x+8.*near.y,9.+30.*far.x+44.*far.y)*drive
+
+# Avance de la zarpa y altura al recogerla. Sólo se levanta cuando va hacia delante.
+static func reach(phase:float)->Vector2:
+ var lift:float=maxf(0.,-sin(phase))
+ return Vector2(cos(phase),lift*lift)
 
 static func still(weight:float)->float:
  return 1.-.75*weight
@@ -335,9 +358,12 @@ static func poise(id:int,alert:float,vital:Vector4,seconds:float,weight:float,ru
    # Se cuadra: la hoja vuelve a la vertical y baja a la línea.
    pose+=Vector4(1,15,26,-9)*Homunculus.pulse(seconds,every*1.2,.3,.2)*alert*calm
   WOLF:
-   # Araña la losa con una zarpa y luego con la otra.
-   pose+=Vector4(5,10,-14,0)*Homunculus.pulse(seconds,every*.8,.1,.16)*calm
-   pose.w+=13.*Homunculus.pulse(seconds,every*.8,.52,.17)*calm
+   # Escarba la losa con una zarpa y luego con la otra. Al gruñir se le
+   # crispan las uñas y en la dentellada las abre las dos.
+   pose+=Vector4(-13,6,-20,0)*Homunculus.pulse(seconds,every*.8,.08,.2)*calm
+   pose.w+=22.*Homunculus.pulse(seconds,every*.8,.5,.18)*calm
+   pose+=Vector4(0,2.+.8*sin(29.*seconds),8.+2.*sin(29.*seconds-.8),6.)*growl(seconds)*alert*calm
+   pose+=Vector4(8,15,19,17)*snap(seconds)*alert*calm
  pose+=Vector4(.6*vital.x,1.1*vital.y,2.*vital.y,3.*vital.y)*calm*HABIT[id].x/.03
  return pose
 
@@ -362,9 +388,12 @@ static func carriage(id:int,alert:float,vital:Vector4,seconds:float,gait:float,w
    var nod:float=smoothstep(.5,.72,fposmod(seconds/every,1.))*(1.-smoothstep(.74,.77,fposmod(seconds/every,1.)))
    pose+=Vector4(.02,.0,.006,.13)*nod*calm
   WOLF:
-   # Baja la cabeza, sigue un rastro y vuelve a clavar la mirada.
-   var scent:float=Homunculus.pulse(seconds,every,.25,.32)
+   # Gruñe pegado al suelo, con el lomo temblando, y de pronto tira una
+   # dentellada al aire. Tranquilo, sólo sigue un rastro.
+   var scent:float=Homunculus.pulse(seconds,every,.25,.32)*(1.-alert)
    pose+=Vector4(.05,.01,.02,.09+.02*sin(13.*seconds))*scent*calm
+   pose+=Vector4(.055,-.018,.026,-.03+.010*sin(29.*seconds))*growl(seconds)*alert*calm
+   pose+=Vector4(.10,.055,.012,-.16)*snap(seconds)*alert*calm
   BAT:
    # Sacude el lomo y estira el cuello hacia el ruido.
    var ruffle:float=Homunculus.pulse(seconds,every,.4,.2)

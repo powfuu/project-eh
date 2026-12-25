@@ -124,6 +124,34 @@ func check_strikes(g:Game,stage:Stage)->void:
       assert(edge.x>.1,"El arma no apunta al blanco %d / %d: %.2f"%[id,move,edge.x])
     assert(contact)
 
+# Un empujón se lleva el cuerpo mientras los pies siguen clavados. El muslo no
+# puede quedarse atrás: la cadera del Lobo sigue siempre dentro del tronco.
+func check_hips(g:Game,stage:Stage)->void:
+ var id:int=Repertoire.WOLF
+ for move:int in kit(id):
+  for push:float in [-8.,8.]:
+   g.foes.clear()
+   g.add_creature(id,g.tile,-12.)
+   var e:Dictionary=g.foes[0]
+   e.arrival=0.
+   e.side=1.
+   g.x=-10.
+   var motion:=Motion.new()
+   for tick:int in range(6): motion.present(e,id,tick*DT)
+   Tactics.begin(e,id,move,g.x,g.body_gap(e.kind))
+   for tick:int in range(6,110):
+    g.life=g.max_life
+    g.timers.inv=9.
+    g.update_enemy(e,DT)
+    if tick<40: e.x+=push*DT
+    g.x=e.x+2.
+    motion.present(e,id,tick*DT)
+    var rig:Rig=stage.posed_rival(id,motion)
+    for boot:Rig.Stride.Boot in rig.stride.boots:
+     var socket:Vector2=rig.stride.anchor(rig.dynamics.skin,boot.root)
+     socket.x+=.057*tanh((boot.hinge.x-socket.x)*4.2)
+     assert(socket.distance_to(boot.hip)<.07,"Pierna suelta en %d, instante %d: %.3f"%[move,tick,socket.distance_to(boot.hip)])
+
 # Ninguno patalea: al perseguir se cuentan los pasos y se sigue la cabeza que
 # se dibuja. De cerca acechan más despacio que en la carrera.
 func check_pace(g:Game,stage:Stage)->void:
@@ -211,6 +239,7 @@ func run()->void:
  var stage:Stage=g.get_node("Stage")
  check_rest()
  check_strikes(g,stage)
+ check_hips(g,stage)
  check_pace(g,stage)
  check_ease(g,stage)
  print("RIVAL REPERTOIRE PASS")

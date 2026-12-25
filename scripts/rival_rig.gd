@@ -191,7 +191,7 @@ func support_pose(m:Motion,face:Vector2)->Transform2D:
  # enderezan sobre la cadera para que el hocico pase cerca del centro.
  angle-=clampf(upper.x-.174,0.,.26)*m.tuck*(.48 if flying else .85)
  if stride!=null and stride.rival==Motion.Tactics.WOLF:
-  angle+=.061*m.weight*sin(2.*m.gait-.59)
+  angle+=.018*m.weight*sin(2.*m.gait-.59)
  var axis:float=feet.y if angle>0. else feet.x
  if tip!=Vector2.ZERO and tip.x>axis and angle>0.:
   angle=minf(angle,atan2(-tip.y,tip.x-axis))
@@ -345,7 +345,7 @@ func articulate_stride(m:Motion)->void:
    Motion.Repertoire.THIEF: balance=Vector2.ZERO
    Motion.Tactics.WOLF:
     # La pelvis absorbe el apoyo antes de que baje el pecho.
-    balance=Vector2(.024*sin(2.*m.gait-.7),(.032+.008*m.run)*compression-.013)*m.weight
+    balance=Vector2(.012*sin(2.*m.gait-.7),.013*compression-.004)*m.weight
    9: balance.y=(.022*landing*landing-.009)*m.weight
    13: balance.y=(.032*landing*landing-.012)*m.weight
    15,21: balance.y=(.007*compression-.003)*m.weight
@@ -557,11 +557,7 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
    var carry:Vector4=Motion.Gesture.carry(stride.rival,m.gait,m.weight,m.run,m.vital,m.effort,m.pivot)
    rake+=carry*(1.-smoothstep(.0,.85,m.stroke.x+m.stroke.y))
   if stride.rival==Motion.Tactics.WOLF and m.weight>0.:
-   # Cada hombro acompaña a la pata contraria. La muñeca llega la última.
-   var lead:float=cos(m.gait-.54)
-   var lag:float=cos(m.gait-1.09)
-   var swing:float=m.weight*(1.-smoothstep(0.,.78,m.stroke.x+m.stroke.y))
-   rake+=Vector4(3.+23.*lead,27.+13.*lead,21.+12.*lag,32.-24.*lead+9.*m.run)*swing*(1.+.17*m.run)
+   rake+=Motion.Repertoire.paws(m.gait,m.run)*m.weight*(1.-smoothstep(0.,.78,m.stroke.x+m.stroke.y))
   if m.tuck>0.:
    # La guadaña aún se está desplegando al cerrar el conjuro.
    # Apoyar el peso en la cadera antes de recoger el mango.

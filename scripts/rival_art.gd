@@ -172,8 +172,8 @@ static func wolf_slash(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,ink:Color
   if cut<=.01: continue
   var radius:=Vector2(side*(1.16+.1*i),-1.22 if rise else (.63 if low else 1.18))*unit
   var center:Vector2=tip-Vector2.from_angle(angle)*radius
-  var start:float=angle-cut*(1.24-.1*absf(i-1))
-  var width:float=unit*cut*(.084 if i==1 else .061)
+  var start:float=angle-cut*(1.46-.12*absf(i-1))
+  var width:float=unit*cut*(.118 if i==1 else .086)
   FX.crescent(canvas,center,radius,start,angle,width*1.52,Color(CHARCOAL,.63*cut))
   FX.crescent(canvas,center,radius,start,angle,width,Color(ink,cut))
   FX.crescent(canvas,center,radius,start+.07,angle,width*.37,Color(FX.PEARL,cut))

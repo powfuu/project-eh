@@ -571,8 +571,8 @@ func solve(e:Dictionary,id:int,time:float)->void:
   elif id>=CryptMotion.Atlas.FIRST: articulation=CryptMotion.feint(id,frame)
   elif Repertoire.has(id):
    var at:float=Homunculus.feint_frame(frame)
-   articulation=Repertoire.GUARD[id].lerp(Repertoire.arms(id,Repertoire.PROMISE,at),Repertoire.SHAM)
-   lean(Repertoire.CROUCH[id].lerp(Repertoire.trunk(id,Repertoire.PROMISE,at),Repertoire.SHAM))
+   articulation=Repertoire.GUARD[id].lerp(Repertoire.arms(id,Repertoire.PROMISE,at),Repertoire.sham(id))
+   lean(Repertoire.CROUCH[id].lerp(Repertoire.trunk(id,Repertoire.PROMISE,at),Repertoire.sham(id)))
   elif id==Tactics.HOMUNCULUS:
    var shown:Homunculus.Track=Homunculus.track(move)
    var at:float=Homunculus.feint_frame(frame)
