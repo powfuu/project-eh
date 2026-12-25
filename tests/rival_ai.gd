@@ -73,7 +73,7 @@ func pursuit(id:int,facing:int)->void:
   game.update_enemy(foe,dt)
   if foe.step>0: break
   assert((foe.x-at)*facing>=0. and absf(foe.x-at)<=dt*limit+.0001)
-  assert(foe.run<.15)
+  assert(foe.run<.15 or Game.Gait.PACE.has(id))
   crossed=crossed or absf(game.x-foe.x)<5.2
   peak=maxf(peak,absf(foe.velocity))
   lift=maxf(lift,foe.lift)

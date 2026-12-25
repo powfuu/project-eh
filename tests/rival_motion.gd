@@ -693,7 +693,8 @@ func check_patrol(g:Game,stage:Stage,id:int)->void:
   var part:Rig=stage.rival_parts(id,motion.drawing)[0]
   part.pose(motion,flow)
   var speed:float=60.*(e.x-prev)
-  assert(absf(speed)<=top+.001 and e.run<.15,"Carrera inesperada %d"%id)
+  # Los cazadores de la cripta alargan la zancada al perseguir; los demás trotan.
+  assert(absf(speed)<=top+.001 and (e.run<.15 or Game.Gait.PACE.has(id)),"Carrera inesperada %d"%id)
   if tick<42: assert(speed-before<top*.04,"Arranque brusco %d"%id)
   if speed<-.32*walk: phases["return"]=true
   if absf(speed)<.65*walk: continue

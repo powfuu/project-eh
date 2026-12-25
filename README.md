@@ -98,7 +98,7 @@ Cada secuencia usa 48 poses articuladas sobre las ilustraciones del bestiario. E
 
 El ataque y la recuperación comparten la postura final del golpe. Una secuencia de 48 poses devuelve el peso al apoyo, recoge la muñeca y deja oscilar la ropa mientras el rival recupera la guardia. Para ver el giro de apoyo, rueda al otro lado del lobo durante su salto.
 
-Al perseguirte, los 54 rivales aumentan su velocidad habitual entre un 8 % y un 15 % según la criatura. Vuelven a su ritmo normal al acercarse. Las embestidas, los saltos y los picados conservan su propio impulso.
+Al perseguirte, los 54 rivales aumentan su velocidad habitual entre un 8 % y un 15 % según la criatura. Vuelven a su ritmo normal al acercarse. El Ratero, el Roedor, el Vigía, el Lobo y el Murciélago van más allá: corren de lejos y, a pocos pasos, bajan a entre el 62 % y el 74 % de su paso normal para acechar (`STALK` en `scripts/rival_gait.gd`). Las embestidas, los saltos y los picados conservan su propio impulso.
 
 Los 51 rivales terrestres enlazan ciclos de marcha, trote y carrera de 48 poses. Conservan las mismas piernas en reposo y durante la marcha. La distancia recorrida determina la fase del paso. El pie de apoyo se queda en el suelo y la rodilla se flexiona sobre el tobillo. El Verdugo carga el peso del hacha sobre el talón. El Coloso alterna los puños de cristal y la maza del Custodio oscila al final de la cadena. El Caballero avanza en guardia, el Rey alarga el paso y el Cuervo adelanta el pico al cambiar de apoyo.
 

@@ -341,6 +341,8 @@ func articulate_stride(m:Motion)->void:
   # la cadera bajo la coraza manteniendo la mirada a la misma altura.
   var landing:float=.5+.5*cos(2.*m.gait-.86)
   match stride.rival:
+   # El rebote del Ratero va entero en su coreografía.
+   Motion.Repertoire.THIEF: balance=Vector2.ZERO
    Motion.Tactics.WOLF:
     # La pelvis absorbe el apoyo antes de que baje el pecho.
     balance=Vector2(.024*sin(2.*m.gait-.7),(.032+.008*m.run)*compression-.013)*m.weight

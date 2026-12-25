@@ -162,6 +162,7 @@ static func carry(id:int,phase:float,weight:float,run:float,vital:Vector4,effort
  var strength:float=weight*(1.+.27*run)
  var mass:float=1.
  match id:
+  0: mass=1.+.8*run # corre con los brazos sueltos
   1,11,17,20: mass=.49
   9,10,13,15,16,21: mass=.63
   12,14,18,22: mass=.78

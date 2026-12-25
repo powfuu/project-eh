@@ -728,6 +728,11 @@ func solve(e:Dictionary,id:int,time:float)->void:
    detail+=cloth*.37
    body=rest.lerp(body,weight)
    detail=cloth.lerp(detail,weight)
+  if Repertoire.ECHO.has(id):
+   # Un solo cuerpo, un solo ritmo: la animación común apenas acompaña.
+   var echo:float=lerpf(Repertoire.ECHO[id].x,Repertoire.ECHO[id].y,weight)
+   body*=echo
+   detail=Vector4(detail.x*echo,detail.y,detail.z,detail.w)
   if id==19: float_height+=.033+.02*sin(TAU*rhythm)
   if e.step>0 and e.stun<=0.:
    var guard:float=1.-smoothstep(.0,1.3,-e.cool)

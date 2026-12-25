@@ -44,7 +44,7 @@ const SWAY:Array[Vector4]=[
  Vector4(0.0506,0.0201,0.1519,0.015), Vector4(0.0493,0.0226,0.1409,0.02), Vector4(0.045,0.0271,0.115,0.025),
  Vector4(0.0483,0.0262,0.1277,0.03), Vector4(0.0502,0.0242,0.1331,0.01), Vector4(0.0454,0.0304,0.1048,0.015),
  Vector4(0.0477,0.0284,0.1122,0.02), Vector4(0.0551,0.0214,0.1462,0.025), Vector4(0.0526,0.025,0.1294,0.03)]
-const BREATH:=[.68,.58,.39,.61,.46,.49,.28,.34,.31,.37,.48,.42,
+const BREATH:=[.44,.58,.39,.61,.46,.49,.28,.34,.31,.37,.48,.42,
  .52,.285,.59,.35,.39,.29,.43,.32,.36,.30,.51,.26,
  0.3743, 0.3374, 0.3707, 0.4649, 0.35, 0.3653,
  0.3901, 0.4672, 0.3884, 0.3638, 0.4627, 0.3593,
@@ -57,6 +57,10 @@ const WINGED:=[5,19]
 # Frecuencia de la batida o del vaivén del manto. No depende de la marcha.
 const HOVER:={5:2.24,19:1.27,23:.82}
 const SHORT_STEP:=[6,7,8,19,20,23]
+# Largo del ciclo al andar y al correr de los cazadores de la cripta.
+const PACE:={0:Vector2(.6,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.68,1.06)}
+# Parte de su paso normal que conservan al acechar de cerca o retirarse.
+const STALK:={0:.66,1:.72,2:.74,4:.62,5:.68}
 
 static func hips(id:int,a:float)->Vector4:
  var step:Vector4=STEP[id]
@@ -226,6 +230,8 @@ static func gesture(id:int,phase:float)->Vector4:
 static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float)->float:
  var approach:float=smoothstep(.46,2.8,space)
  var speed:float=lerpf(minf(walk,top),top,approach)
+ # De lejos corren; a pocos pasos bajan el ritmo y acechan.
+ if STALK.has(id): speed=lerpf(STALK[id]*minf(walk,top),top,smoothstep(.6,4.2,space))
  var target:float=signf(space)*e.side*minf(speed,absf(space)*7.)
  # El primer apoyo carga el peso. En corto y al retirarse se vuelve
  # a la marcha normal. El impulso de los ataques se calcula aparte.
@@ -256,6 +262,11 @@ static func fly(e:Dictionary,id:int,distance:float,speed:float,dt:float,diving:b
   e.climb=move_toward(e.climb,cruise,dt/(.43 if cruise>e.climb else .32))
  e.flight=FLIGHT[id]*smoothstep(0.,1.,e.climb)
 
+# Cuánto se ha soltado a correr. Los cazadores de la cripta alargan la
+# zancada en cuanto cogen velocidad, o acabarían pataleando en el sitio.
+static func haste(id:int,ratio:float)->float:
+ return smoothstep(.45,1.12,ratio) if PACE.has(id) else smoothstep(1.,1.68,ratio)
+
 static func stride(id:int,run:float)->Vector4:
  var step:Vector4=STEP[id]
  if id in GLIDE:
@@ -264,7 +275,7 @@ static func stride(id:int,run:float)->Vector4:
   # Dos apoyos por ciclo. En carrera se alarga primero la zancada,
   # evitando compensar toda la velocidad con la frecuencia de los pies.
   step.x=maxf(.52,step.x)+.31*run
-  if id in [0,1,4]: step.x+=.073+.115*run
+  if PACE.has(id): step.x=lerpf(PACE[id].x,PACE[id].y,run)
   elif id==3:
    # Paso de depredador: zancada larga y rodilla alta antes de posar la garra.
    step.x+=.17+.1*run
@@ -276,7 +287,7 @@ static func stride(id:int,run:float)->Vector4:
 static func advance(e:Dictionary,id:int,walking:float,speed:float,height:float,dt:float)->void:
  var ratio:float=absf(walking)/(maxf(dt,.00001)*speed)
  var previous:=stride(id,e.run)
- e.run=move_toward(e.run,smoothstep(1.,1.68,ratio),dt*5.2)
+ e.run=move_toward(e.run,haste(id,ratio),dt*5.2)
  var stride_speed:float=clampf(walking/(maxf(dt,.00001)*speed),-1.,1.)
  var drive:float=smoothstep(.01,.37,absf(stride_speed))
  var step:Vector4=stride(id,e.run)

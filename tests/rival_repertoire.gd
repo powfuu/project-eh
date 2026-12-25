@@ -124,6 +124,81 @@ func check_strikes(g:Game,stage:Stage)->void:
       assert(edge.x>.1,"El arma no apunta al blanco %d / %d: %.2f"%[id,move,edge.x])
     assert(contact)
 
+# Ninguno patalea: al perseguir se cuentan los pasos y se sigue la cabeza que
+# se dibuja. De cerca acechan más despacio que en la carrera.
+func check_pace(g:Game,stage:Stage)->void:
+ for id:int in Repertoire.KEYS:
+  g.foes.clear()
+  g.add_creature(id,g.tile,-15.6)
+  g.x=-9.
+  var e:Dictionary=g.foes[0]
+  e.arrival=0.
+  e.side=1.
+  var motion:=Motion.new()
+  var heads:PackedVector2Array=[]
+  var cycles:float=0.
+  var phase:float=0.
+  var top:float=0.
+  for tick:int in range(78):
+   e.cool=9.
+   g.update_enemy(e,DT)
+   motion.present(e,id,tick*DT)
+   var rig:Rig=stage.posed_rival(id,motion)
+   heads.append(rig.head_pose*Vector2(rig.upper.x,rig.upper.y))
+   if tick>=18: cycles+=fposmod(motion.gait-phase,TAU)/TAU
+   phase=motion.gait
+   top=maxf(top,absf(e.velocity))
+  assert(top<3.7 and top>.9*Tactics.TEMPO[id].x,"Velocidad de %d: %.2f"%[id,top])
+  if Game.Gait.PACE.has(id):
+   var pace:float=2.*cycles
+   assert(pace>1.8 and pace<3.4,"Pataleo de %d: %.1f pasos/s"%[id,pace])
+   for tick:int in range(18,78):
+    var jerk:float=(heads[tick]-2.*heads[tick-1]+heads[tick-2]).length()
+    assert(jerk<.009,"Cabezazo de %d, instante %d: %.4f"%[id,tick,jerk])
+  # El último tramo se recorre al acecho.
+  e.velocity=0.
+  var close:float=0.
+  for tick:int in range(60): close=maxf(close,absf(Game.Gait.travel(e,id,1.,Tactics.TEMPO[id].x,Tactics.pursuit_speed(id),DT))/DT)
+  assert(close<.85*Tactics.TEMPO[id].x,"Sin acecho en %d: %.2f"%[id,close])
+
+# El Ratero persigue con zancada larga y reposa sin sacudidas: se siguen
+# la cabeza y la daga que se dibujan, y se cuentan los pasos.
+func check_ease(g:Game,stage:Stage)->void:
+ var id:int=Repertoire.THIEF
+ g.foes.clear()
+ g.add_creature(id,g.tile,-15.6)
+ g.x=-10.5
+ var e:Dictionary=g.foes[0]
+ e.arrival=0.
+ e.side=1.
+ var motion:=Motion.new()
+ var heads:PackedVector2Array=[]
+ var tips:PackedVector2Array=[]
+ var cycles:float=0.
+ var phase:float=0.
+ for tick:int in range(640):
+  e.cool=9.
+  g.update_enemy(e,DT)
+  motion.present(e,id,tick*DT)
+  var rig:Rig=stage.posed_rival(id,motion)
+  heads.append(rig.head_pose*Vector2(rig.upper.x,rig.upper.y))
+  tips.append(e._flow.edge)
+  if tick>=18 and tick<72: cycles+=fposmod(motion.gait-phase,TAU)/TAU
+  phase=motion.gait
+ # Dos pasos por ciclo: menos de cuatro y medio por segundo.
+ var pace:float=2.*cycles*60./54.
+ assert(pace>2. and pace<4.5,"Pataleo del Ratero: %.1f pasos/s"%pace)
+ var low:float=INF
+ var high:float=-INF
+ for tick:int in range(18,640):
+  var jerk:float=(heads[tick]-2.*heads[tick-1]+heads[tick-2]).length()
+  if tick<72: assert(jerk<.009,"Cabezazo al correr, instante %d: %.4f"%[tick,jerk])
+  elif tick>=200:
+   assert(jerk<.0004,"Sacudida en reposo, instante %d: %.5f"%[tick,jerk])
+   low=minf(low,tips[tick].y)
+   high=maxf(high,tips[tick].y)
+ assert(high-low>.03 and high-low<.2,"Daga en reposo: %.3f"%(high-low))
+
 func run()->void:
  check_tracks()
  check_clock()
@@ -136,6 +211,8 @@ func run()->void:
  var stage:Stage=g.get_node("Stage")
  check_rest()
  check_strikes(g,stage)
+ check_pace(g,stage)
+ check_ease(g,stage)
  print("RIVAL REPERTOIRE PASS")
  g.free()
  quit()

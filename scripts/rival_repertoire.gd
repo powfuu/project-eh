@@ -293,18 +293,20 @@ static func strain(id:int,frame:float,seconds:float)->Vector4:
 static func sigh(id:int,t:float)->Vector4:
  return Vector4(.045,-.004,.018,-.03)*(1.25 if id==RODENT or id==WOLF else .8)*Homunculus.exhale(t)
 
+# Parte de la animación común que conservan en reposo y en marcha.
+const ECHO:={THIEF:Vector2(.2,.2),RODENT:Vector2(1.,.45),WOLF:Vector2(1.,.35)}
 # Aliento, vaivén, ritmo del vaivén y periodo de sus manías.
 const HABIT:={
- THIEF:Vector4(.028,.016,1.7,5.1),RODENT:Vector4(.030,.010,1.1,4.3),WATCHMAN:Vector4(.008,.018,.7,6.7),
+ THIEF:Vector4(.022,.012,.9,7.4),RODENT:Vector4(.030,.010,1.1,4.3),WATCHMAN:Vector4(.008,.018,.7,6.7),
  WOLF:Vector4(.036,.014,.8,6.1),BAT:Vector4(.024,.012,1.3,4.7)}
 # Al andar: inclinación, caída en cada apoyo, contoneo y flexión.
 const STEP:={
- THIEF:Vector4(.10,.030,.030,.034),RODENT:Vector4(.07,.034,.020,.030),WATCHMAN:Vector4(.012,.012,.032,.012),
- WOLF:Vector4(.055,.042,.016,.030),BAT:Vector4(.05,.0,.0,.0)}
+ THIEF:Vector4(.09,.008,.016,.034),RODENT:Vector4(.07,.034,.020,.030),WATCHMAN:Vector4(.012,.012,.032,.012),
+ WOLF:Vector4(.055,.026,.016,.030),BAT:Vector4(.05,.0,.0,.0)}
 # Al correr, inclinación añadida, y brazos: hombro, codo, arma y mano libre.
-const SPRINT:={THIEF:.15,RODENT:.14,WATCHMAN:.07,WOLF:.13,BAT:.16}
+const SPRINT:={THIEF:.12,RODENT:.14,WATCHMAN:.07,WOLF:.13,BAT:.16}
 const CHASE:={
- THIEF:Vector4(-14,-18,-30,-16),RODENT:Vector4(-14,-14,-16,-10),WATCHMAN:Vector4(-4,8,14,6),
+ THIEF:Vector4(-4,-8,-14,-8),RODENT:Vector4(-14,-14,-16,-10),WATCHMAN:Vector4(-4,8,14,6),
  WOLF:Vector4(-8,-10,-12,-8),BAT:Vector4.ZERO}
 const RETREAT:={
  THIEF:Vector4(8,30,34,20),RODENT:Vector4(8,22,26,14),WATCHMAN:Vector4(6,26,30,14),
@@ -323,8 +325,8 @@ static func poise(id:int,alert:float,vital:Vector4,seconds:float,weight:float,ru
  match id:
   THIEF:
    # Hace girar la daga entre los dedos y se frota la mano libre.
-   var flip:float=Homunculus.pulse(seconds,every,.18,.13)
-   pose+=(Vector4(1,6,34,0)*flip+Vector4(0,0,0,14)*Homunculus.pulse(seconds,every*1.3,.55,.2))*calm
+   var flip:float=Homunculus.pulse(seconds,every,.18,.27)
+   pose+=(Vector4(1,4,14,0)*flip+Vector4(0,0,0,14)*Homunculus.pulse(seconds,every*1.3,.55,.2))*calm
   RODENT:
    # Sopesa la cuchilla: la levanta un poco y la deja caer.
    pose+=Vector4(2,9,16,0)*Homunculus.pulse(seconds,every*1.4,.4,.22)*calm
@@ -370,9 +372,10 @@ static func carriage(id:int,alert:float,vital:Vector4,seconds:float,gait:float,w
  # El cuerpo cae al pisar y se eleva al pasar sobre el pie. El cuello
  # compensa y la mirada avanza siempre a la misma altura.
  var step:Vector4=STEP[id]
- var fall:float=cos(2.*gait-.75)
+ # Al correr, el Ratero se hunde a mitad del apoyo y flota entre pisadas.
+ var fall:float=cos(2.*gait-(lerpf(.75,2.3,run) if id==THIEF else .75))
  var twist:float=sin(gait-.35)
  pose+=Vector4(step.x+step.y*fall+step.z*twist,.010*sin(2.*gait-.2)*signf(step.y),step.w*(.6+.4*fall),-.75*step.x-.85*(step.y*fall+step.z*twist))*weight
  var rush:float=SPRINT[id]
- pose+=Vector4(rush+.2*rush*fall*signf(step.y),.018,.022,-.85*rush)*run*weight
+ pose+=Vector4(rush+.06*rush*fall*signf(step.y),.018,.022,-.85*rush)*run*weight
  return pose+Vector4(-.11,-.018,.008,.08)*retreat*weight

@@ -4,8 +4,8 @@ enum Move { CUT, LOW, THRUST, POUNCE, SWEEP, SLAM, SIGIL, FROST, DIVE, ERUPTION,
  RISE, FEINT, CRUSH, QUAKE, BOLT, WAVE }
 # Orden del bestiario. Velocidad, anticipación, contacto y recuperación en segundos.
 const TEMPO:Array[Vector4]=[
- Vector4(3.168,.39,.14,.67), Vector4(3.15,.52,.17,.81), Vector4(2.36,.68,.15,.57),
- Vector4(2.84,.61,.22,.59), Vector4(3.896,.47,.16,.68), Vector4(4.37,.55,.13,.48),
+ Vector4(2.36,.39,.14,.67), Vector4(2.08,.52,.17,.81), Vector4(1.66,.68,.15,.57),
+ Vector4(2.84,.61,.22,.59), Vector4(2.92,.47,.16,.68), Vector4(3.12,.55,.13,.48),
  Vector4(2.49,.79,.19,.54), Vector4(3.18,.74,.24,.71), Vector4(2.21,.93,.21,.65),
  Vector4(2.34,.88,.19,.76), Vector4(3.05,.81,.26,.88), Vector4(2.67,.97,.18,.84),
  Vector4(3.76,.53,.2,.55), Vector4(1.96,1.08,.24,.91), Vector4(4.14,.66,.17,.69),
