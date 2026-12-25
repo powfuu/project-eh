@@ -3,6 +3,7 @@ extends SceneTree
 const Game=preload("res://scripts/game.gd")
 const Tactics=Game.Tactics
 const Mind=Game.RivalMind
+const Motion=preload("res://scripts/rival_motion.gd")
 const Move=Tactics.Move
 const DT:=1./60.
 var game:Game=Game.new()
@@ -13,7 +14,9 @@ func _init()->void:
  game.test_mode=true
  game.combat_sound.connect(func(cue:StringName,_pitch:float)->void:
   if cue==&"warn": warnings+=1)
- assert(Mind.TEMPER.size()==Tactics.Style.size() and Mind.AFTER.size()==Mind.Outcome.size())
+ assert(Mind.Concept.TABLE.size()==Game.CREATURES.size()-1 and Mind.AFTER.size()==Mind.Outcome.size())
+ assert(Tactics.COMPASS.size()==Tactics.SHAPE.size())
+ characters()
  var opened:=Vector2i.ZERO
  var rivals:=Vector2i.ZERO
  for id:int in range(Game.CREATURES.size()):
@@ -30,6 +33,7 @@ func _init()->void:
    rivals.y+=1
   duel(id)
  assert(1.5*opened.x/rivals.x<float(opened.y)/rivals.y)
+ signals()
  print("PASS Mente, respuestas, avisos y ritmo de 53 rivales")
  print("PASS Un señor castiga más errores que un peón")
  game.free()
@@ -58,7 +62,53 @@ func identity(id:int)->void:
  foe.form=(foe.form+1)%3
  game.update_enemy(foe,0.)
  var other:int=Game.creature_id(foe)
- if other!=Tactics.HOMUNCULUS: assert(foe.mind.id==other)
+ if other==Tactics.HOMUNCULUS:
+  assert(not foe.mind is Mind)
+  foe.form=id%3
+  game.update_enemy(foe,0.)
+  other=id
+ assert(foe.mind.id==other)
+
+# No hay dos criaturas con el mismo carácter, la misma guardia o el mismo
+# golpe, y ninguna serie pide un ataque que la criatura no conoce.
+func characters()->void:
+ var seen:Dictionary={}
+ for id:int in range(Game.CREATURES.size()):
+  if id==Tactics.HOMUNCULUS: continue
+  var concept:Mind.Concept=Mind.Concept.of(id)
+  var kit:Array=[Tactics.PRIMARY[id],Tactics.SECONDARY[id]]+Tactics.EXTRA[id]
+  for trait_key:Array in [[&"temper",concept.temper],[&"stance",concept.stance],[&"manner",concept.manner]]:
+   assert(not seen.has(trait_key),"%s repetido en %d"%[trait_key[0],id])
+   seen[trait_key]=id
+  assert(concept.temper.x<=concept.temper.y and concept.temper.z<=4. and concept.next.size()>=2)
+  for from:int in concept.next:
+   var to:int=concept.next[from]
+   assert(from in kit and to in kit and from!=to and not Tactics.ranged(to),"Serie imposible en %d"%id)
+
+# El arma avisa siempre con la misma antelación, y el amago nunca brilla.
+# La guardia de cada criatura pesa poco, es finita y no cambia sin moverse.
+func signals()->void:
+ for id:int in range(Game.CREATURES.size()):
+  if id==Tactics.HOMUNCULUS: continue
+  reset(id,2.2)
+  for move:int in [Tactics.PRIMARY[id],Tactics.SECONDARY[id]]:
+   Tactics.begin(foe,id,move,game.x,1.)
+   foe.bait=0.
+   var cue:=Vector2.ZERO
+   for step:int in range(1,200):
+    foe.clock=Game.CLAW_START*step/200.
+    var flare:float=Motion.warning(foe)
+    if flare>cue.x: cue=Vector2(flare,foe.wind*(1.-step/200.))
+   assert(cue.x>.95 and absf(cue.y-Motion.Smear.CUE)<.03,"Aviso a destiempo %d: %s"%[id,cue])
+   foe.bait=.2
+   foe.clock=Game.CLAW_START*(1.-Motion.Smear.CUE/foe.wind)
+   assert(Motion.warning(foe)==0.,"El amago brilla %d"%id)
+  var concept:Mind.Concept=Mind.Concept.of(id)
+  for step:int in range(200):
+   var pose:Vector4=concept.guard(1.,Vector4(sin(step*.3),0.,0.,0.),step*.1,step*.2,step/200.,1.)
+   assert(pose.is_finite() and pose.length()<.22,"Guardia exagerada %d: %s"%[id,pose])
+   assert(concept.strike(Move.CUT,47.*step/199.,step*.1).length()<.16)
+  assert(concept.strike(Move.CUT,0.,0.).is_zero_approx() and concept.sigh(0.).is_zero_approx())
 
 # Ninguna continuación sale de su repertorio, repite golpe ni queda corta.
 func answers(id:int)->void:

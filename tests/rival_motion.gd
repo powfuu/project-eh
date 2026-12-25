@@ -133,7 +133,11 @@ func visible_mesh(stage:Stage,id:int)->MeshLayer:
 # admite un recorrido largo por fotograma, que la estela cubre por completo.
 func stride_limit(id:int,usual:float)->float:
  var bursting:bool=motion.state==State.ATTACK and motion.frame>Homunculus.COILED and motion.frame<=Homunculus.RELEASE
- return .42 if id==T.HOMUNCULUS and bursting else usual
+ if id==T.HOMUNCULUS and bursting: return .42
+ # Los cazadores de la cripta arman y descargan de verdad: la punta del
+ # arma recorre como mucho un cuarto de su altura por fotograma.
+ if Motion.Repertoire.has(id) and motion.state==Motion.State.ATTACK: return maxf(usual,.27)
+ return usual
 
 func check_attack_entry(g:Game,stage:Stage,id:int,move:int,cross_after_hit:bool=false)->void:
  g.foes.clear()

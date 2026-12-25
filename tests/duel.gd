@@ -88,9 +88,11 @@ func locked_movement(facing:int)->void:
  g.auto_move=0
 
 func parry_at(seconds:float)->void:
+ # Con menos margen que un paso de física, el contacto podría caer entre dos lecturas.
+ var margin:float=maxf(seconds,dt)+.0001
  for i:int in range(200):
   tick()
-  if foe.clock>0. and foe.wind*(1.-foe.clock/Game.CLAW_START)<=seconds+.0001: break
+  if foe.clock>0. and foe.wind*(1.-foe.clock/Game.CLAW_START)<=margin: break
  g.start_parry()
  for i:int in range(30):
   tick()

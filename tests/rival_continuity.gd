@@ -231,7 +231,11 @@ func check_release(g:Game,id:int,move:int)->void:
 # admite un recorrido largo por fotograma, que la estela cubre por completo.
 func stride_limit(id:int,usual:float)->float:
  var bursting:bool=motion.state==Motion.State.ATTACK and motion.frame>Homunculus.COILED and motion.frame<=Homunculus.RELEASE
- return .42 if id==Tactics.HOMUNCULUS and bursting else usual
+ if id==Tactics.HOMUNCULUS and bursting: return .42
+ # Los cazadores de la cripta arman y descargan de verdad: la punta del
+ # arma recorre como mucho un cuarto de su altura por fotograma.
+ if Motion.Repertoire.has(id) and motion.state==Motion.State.ATTACK: return maxf(usual,.27)
+ return usual
 
 func check_transition(g:Game,rig:Rig,id:int,move:int,transition:Transition)->void:
  var layer:Rig.MeshLayer=rig.stride if rig.stride!=null else rig.wing

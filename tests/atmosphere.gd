@@ -78,6 +78,15 @@ func _init()->void:
  assert(settled.distance_to(hit)<12.)
  assert(contacts[0].y<settled.y-20.)
  assert(settled.is_equal_approx(contacts[2]))
+ # Con la silueta medida, el copo se posa sobre ella y no en un punto fijo.
+ var figure:=Air.RainContact.new()
+ for i:int in 3: figure.surface.append(Vector2(300.+i*40.,500.))
+ var first_flake:int=snow.vertices.size()
+ snow.actor_precipitation(hit,200.,0,figure)
+ assert(snow.vertices.size()>first_flake)
+ var resting:Vector2=(snow.vertices[first_flake]+snow.vertices[first_flake+2])*.5
+ assert(resting.is_equal_approx(figure.surface[0]))
+ total=snow.vertices.size()
  snow.update(1.,Air.ICE,1.,Vector2.ZERO,hit,0.)
  snow.actor_precipitation(hit,200.,0)
  assert(snow.vertices.size()==total)

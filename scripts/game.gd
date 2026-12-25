@@ -1083,6 +1083,7 @@ const FOE_REACH:=1.85
 const FOE_APPROACH_MARGIN: float = 0.22
 const Tactics=preload("res://scripts/rival_tactics.gd")
 const HomunculusMind=preload("res://scripts/homunculus_mind.gd")
+const Repertoire=preload("res://scripts/rival_repertoire.gd")
 const RivalMind=preload("res://scripts/rival_mind.gd")
 const Gait=preload("res://scripts/rival_gait.gd")
 const CLAW_START:=.655
@@ -2497,7 +2498,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
   if Tactics.charged(e.move): launch=.54
   if old<launch and not read.crossed: mind.track(e,far,approach,dt)
-  if id==Tactics.HOMUNCULUS: launch=Tactics.lunge_start(e,launch,CLAW_START)
+  if id==Tactics.HOMUNCULUS or Repertoire.has(id): launch=Tactics.lunge_start(e,launch,CLAW_START)
   var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
   # Tactics.begin arranca en .001. Incluir el apoyo entero incluso
   # cuando el rival entra justo en el límite del alcance.
@@ -2538,10 +2539,13 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  if expired and ready and not e.spent: read.missed(x,e.side,e.move)
 
 func rival_mind(e:Dictionary,id:int)->HomunculusMind:
- if not e.has("mind"):
-  e.mind=HomunculusMind.new() if id==Tactics.HOMUNCULUS else RivalMind.new(id,GRADE[e.kind]/7.)
- elif e.mind is RivalMind and e.mind.id!=id: e.mind=RivalMind.new(id,GRADE[e.kind]/7.)
- return e.mind
+ var mind:HomunculusMind=e.get("mind")
+ var own:RivalMind=mind as RivalMind
+ # Otra variante de la misma familia trae su propia mente.
+ if mind==null or (own.id if own!=null else Tactics.HOMUNCULUS)!=id:
+  mind=HomunculusMind.new() if id==Tactics.HOMUNCULUS else RivalMind.new(id,GRADE[e.kind]/7.)
+  e.mind=mind
+ return mind
 
 # Traduce la postura visible del jugador. Nunca consulta los botones.
 func watch_player(mind:HomunculusMind,e:Dictionary,far:float,dt:float)->void:

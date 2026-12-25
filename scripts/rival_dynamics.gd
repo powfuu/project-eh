@@ -141,7 +141,7 @@ func _init(id:int,mesh:Layer,points:PackedVector2Array)->void:
  if EARS.has(id): ear=Hinge.new(mesh,points,EARS[id])
  tongue=id==20
  # El Homúnculo dobla mucho más el tronco. Su cuello tiene que compensarlo.
- if id==Motion.Tactics.HOMUNCULUS: reach=.36
+ if id==Motion.Tactics.HOMUNCULUS or Motion.Repertoire.has(id): reach=.36
  flick=Motion.Gait.BREATH[id]*TAU
  neck=mesh.local(Vector2(skull.x,skull.y))
  shoulder=mesh.local(Vector2(arm.x,arm.y))

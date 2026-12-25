@@ -110,6 +110,12 @@ const HOMUNCULUS_TEMPO:={
  Move.LOW:Vector3(.46,.16,.42),Move.SWEEP:Vector3(.57,.19,.5),
  Move.RISE:Vector3(.43,.18,.56),Move.POUNCE:Vector3(.6,.22,.58),
  Move.RUSH:Vector3(.67,.23,.64),Move.SLAM:Vector3(.86,.2,.92)}
+# Compás del resto. Multiplica anticipación y recuperación según el gesto:
+# un corte corto se recoge pronto y un golpe a plomo deja castigarlo.
+const COMPASS:Array[Vector2]=[
+ Vector2(1.05,.9),Vector2(1.1,.86),Vector2(1.,.95),Vector2(1.04,1.1),Vector2(1.04,1.),Vector2(1.16,1.3),
+ Vector2(1.,1.),Vector2(1.08,1.15),Vector2(1.04,1.1),Vector2(1.,1.),Vector2(1.08,1.08),Vector2(1.08,1.),
+ Vector2(1.,1.05),Vector2(1.,.9),Vector2(1.,1.15),Vector2(1.,1.1),Vector2(1.,1.),Vector2(1.,1.)]
 const WOLF:=4
 const CLAW_EXTENSION:=.50
 const OPENING:=[2.19,2.35,2.94,2.45,3.32+CLAW_EXTENSION,3.44,3.05,2.35,3.9,3.18,3.15,2.5,3.04,2.8,3.38,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06,
@@ -444,9 +450,11 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
 # Los cortes del Homúnculo avanzan de una sola zancada, a la vez que el
 # brazo. El salto y la embestida conservan su propio recorrido.
 const HOMUNCULUS_LUNGE:=.15
+const HUNTER_LUNGE:=.21
 static func lunge_start(e:Dictionary,usual:float,impact:float)->float:
  if closing(e.move): return usual
- return impact*(1.-HOMUNCULUS_LUNGE/e.wind)
+ var span:float=HOMUNCULUS_LUNGE if e.kind*3+e.form==HOMUNCULUS else HUNTER_LUNGE
+ return maxf(usual,impact*(1.-span/e.wind))
 
 static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  var read:Read=e.read
@@ -488,6 +496,8 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
    e.active=(SHAPE[move].x-SHOT_START)/(7.8 if move==Move.BOLT else 5.65)
  # Acortar la espera de los gestos largos sin comprimir los golpes rápidos.
  if not charged(move): e.wind=minf(e.wind,maxf(.61,e.wind*.76))
+ e.wind*=COMPASS[move].x
+ e.recovery*=COMPASS[move].y
  if id==HOMUNCULUS:
   var tempo:Vector3=HOMUNCULUS_TEMPO[move]
   e.wind=tempo.x

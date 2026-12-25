@@ -1,5 +1,6 @@
 extends Node2D
 
+const WorldWeather := preload("res://scripts/world_weather.gd")
 const WALL := preload("res://art/mundo/tinta/Muro.png")
 const EAST_PILLAR: float = 1670.0 + 269.0
 const GROVE := preload("res://art/mundo/tinta/Bosque.png")
@@ -72,7 +73,7 @@ func build(source: Texture2D, ink: Material) -> void:
  ribbon.offset = Vector2(-102,-38)
  ribbon.scale = Vector2(0.68,0.55)
  ribbon.self_modulate = Color(0.82,0.84,0.86)
- section("NearPier",WALL,Rect2(0,295,108,257),Vector2(0,295)).material = ink
+ dress_weather(ink)
  var original: Image = source.get_image()
  if original.is_compressed(): original.decompress()
  original.convert(Image.FORMAT_RGBA8)
@@ -98,16 +99,34 @@ func build(source: Texture2D, ink: Material) -> void:
   flame.offset = Vector2(-4,-15)
   flames.append(flame)
 
-const FORCE := [1.0,1.55,1.35,3.8,0.72,1.18,0.52,0.38]
+# El bronce, la cinta y los árboles comparten el ruido del clima con los muros y las estatuas.
+func dress_weather(ink: ShaderMaterial) -> void:
+ var bronze := ShaderMaterial.new()
+ bronze.shader = preload("res://scripts/frost_bronze.gdshader")
+ bronze.set_shader_parameter("air_noise",ink.get_shader_parameter("air_noise"))
+ bell.material = bronze
+ ribbon.material = bronze
+ wind.set_shader_parameter("air_noise",ink.get_shader_parameter("air_noise"))
+
+func _lemon_hot_reload() -> void:
+ dress_weather(get_node("Facade").material)
 
 func animate(t: float, travel: float, mode: int, pressure: float, strength: float) -> void:
+ var give: Vector4 = WorldWeather.all_bodies(mode,strength)
  wind.set_shader_parameter("pressure",pressure)
- wind.set_shader_parameter("force",lerpf(FORCE[0],FORCE[mode],strength))
+ wind.set_shader_parameter("force",give.y)
+ wind.set_shader_parameter("weather",mode)
+ wind.set_shader_parameter("weather_strength",strength)
  far_trees.position.x = travel*0.54
  near_trees.position.x = travel*0.33
  wind.set_shader_parameter("wind_time",t)
- bell.rotation = 0.085+0.033*sin(t*1.52)-0.055*pressure
- ribbon.rotation = -bell.rotation+0.078*sin(t*1.52-0.8)+0.04*sin(t*2.7)-0.32*pressure
+ var bronze := bell.material as ShaderMaterial
+ if bronze:
+  bronze.set_shader_parameter("weather",mode)
+  bronze.set_shader_parameter("weather_strength",strength)
+  bronze.set_shader_parameter("weather_time",t)
+ bell.rotation = 0.085+0.033*give.w*(sin(t*1.52)+0.22*sin(t*2.31+0.7))-0.055*pressure
+ ribbon.rotation = -bell.rotation+give.z*(0.078*sin(t*1.52-0.8)+0.04*sin(t*2.7))-0.32*pressure*minf(1.0,give.z)
  for i: int in range(flames.size()):
   var phase: float = t*5.2+WICKS[i].x
   flames[i].rotation = 0.14*sin(phase*0.73)+0.055*sin(phase*2.1)+0.23*pressure

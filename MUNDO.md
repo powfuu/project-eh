@@ -63,5 +63,6 @@ Los recorridos suman 13 992 metros de juego fuera del Refugio, contando los inte
 - [Exploración](scripts/realm.gd) gestiona viajes, comercios, patrullas, clima y persistencia.
 - [Paisajes](scripts/landscape.gd) dibuja los planos del escenario, la vegetación y los elementos interactivos. Los [recursos](art/mundo) reúnen los fondos de dos en dos.
 - [Animación ambiental](scripts/world_motion.gd) mueve campanas, faroles, telas, ruedas, flores, aves y partículas con el reloj de la escena y el viento.
+- [Reacción al clima](scripts/world_weather.gd) reúne cómo responde cada material. Las [normas del mundo vivo](NORMAS_MUNDO.md) son obligatorias para todo arte nuevo.
 - [Atlas](scripts/realm_map.gd) dibuja el mapa de zona, el continente y la brújula.
 - Ejecuta `godot --headless --path . --script tests/realm.gd` después de importar los recursos. La prueba comprueba la navegación por teclado desde cada región, recorre el grafo, comprueba los atajos y valida la serialización en memoria.

@@ -30,6 +30,8 @@ uniform float weather_strength;
 uniform float weather_time;
 uniform float wind_pressure;
 uniform float airflow;
+// Amplitud de hoja, rama, tela y metal. La fija world_weather.gd.
+uniform vec4 give = vec4(1.);
 uniform float sheet_light;
 uniform float fire_x;
 uniform float twilight;
@@ -89,7 +91,7 @@ void vertex() {
  }
  // The creator already displays the painted travel palette directly.
  // Banda de piedra de Landscape, común a figuras y fragmentos.
- statue = float(UV.x < -2.5)+float(UV.x < -4.5)+float(UV.x < -6.5);
+ statue = float(UV.x < -2.5)+float(UV.x < -4.5)+float(UV.x < -6.5)+float(UV.x < -8.5);
  UV.x += statue>0.5 ? 2.+2.*statue : 0.;
  floor_shadow = float(UV.x < -0.5);
  UV.x += 2.0 * floor_shadow;
@@ -212,13 +214,14 @@ vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
  } else if (weather==4) {
   float heat = 1.0-smoothstep(42.0,167.0,length(vec2(screen_x-fire_x,(p.y-51.0)*1.8)));
   float bank = texture(air_noise,plane*vec2(0.54,0.49)).r;
-  float drift = 0.55*bank+0.45*patchiness+0.36*exp(-p.y*0.035)-0.51*heat;
+  float drift = 0.7*bank+0.3*patchiness+0.36*exp(-p.y*0.035)-0.51*heat;
   drift -= 0.097*exp(-abs(p.y-51.0)*0.024);
-  float snow = smoothstep(0.449,0.486,drift);
-  float crest = smoothstep(0.484,0.511,drift);
-  vec3 powder = mix(vec3(0.41,0.53,0.64),vec3(0.76,0.83,0.92),smoothstep(0.45,0.68,drift));
-  powder += 0.091*crest+0.04*fleck+0.11*light;
-  stone = mix(stone,powder,snow*(0.6+0.2*crest));
+  // Manto de borde limpio con dos planos: el canto en sombra y la nieve iluminada.
+  float snow = smoothstep(0.461,0.469,drift);
+  float crest = smoothstep(0.486,0.494,drift);
+  vec3 powder = mix(vec3(0.36,0.46,0.61),vec3(0.57,0.68,0.85),crest);
+  powder += vec3(0.05,0.055,0.06)*smoothstep(0.56,0.568,drift)+0.09*light;
+  stone = mix(stone,powder,snow*0.93);
  } else if (weather==5) {
   stone += vec3(1.0,0.31,0.08)*smoothstep(0.55,0.83,patchiness)*(0.09+0.17*ridge)*(0.86+0.14*sin(t*3.0+p.x*0.025));
  } else if (weather==7) {
@@ -364,6 +367,157 @@ vec3 winter_surface(vec3 base, vec2 p, float top, float relief, float stone) {
  float glimmer=smoothstep(.89,1.,sin(weather_time*1.7+p.x*.055+p.y*.032));
  float ice=.31*exposed+frost*(.045+stone*.19+seam*.14);
  return mix(base,vec3(.54,.77,.93),ice)+vec3(.65,.89,1.)*glimmer*exposed*.13;
+}
+
+// La nieve recoge el azul del cielo aunque el sol tiña el resto del dibujo.
+vec3 snow_light() {
+ float value=dot(paint_tint.rgb,vec3(.299,.587,.114));
+ return mix(paint_tint.rgb,value*vec3(.95,1.,1.10),.68);
+}
+
+// Nieve asentada en cabeza, hombros, alas y pliegues. Deja libre la piedra vertical.
+vec3 statue_snow(vec3 base, float value, float over, float sky, float bank, float fine) {
+ float cap=1.-smoothstep(.25,.65,sky);
+ float fold=smoothstep(.05,.13,value-over)*smoothstep(.40,.50,.6*bank+.4*fine);
+ float cover=max(.90*cap,.72*fold);
+ vec3 powder=mix(vec3(.50,.61,.77),vec3(.90,.94,1.),smoothstep(.12,.42,value+.16*cap));
+ return mix(base,powder*snow_light(),cover);
+}
+
+// Lo vivo de los fondos pintados: verdes y telas o follajes rojos.
+float living(vec3 c) {
+ float leaf=smoothstep(.015,.09,c.g-max(c.r*.97,c.b));
+ return max(leaf,.7*smoothstep(.16,.30,c.r-max(c.g,c.b)));
+}
+
+// Desplazamiento en píxeles del arte. La ráfaga recorre el paisaje, no late en bloque.
+vec2 sway(vec2 p, float amount) {
+ float front=.55+.45*sin(p.x*.006-weather_time*1.15);
+ float wave=sin(weather_time*2.1-p.x*.033+p.y*.021)+.42*sin(weather_time*4.7-p.x*.087+p.y*.05);
+ return vec2(wave*(.45+front)+1.5*wind_pressure,.28*wave)*amount;
+}
+
+// Hoja a medio helar: conserva la nervadura y deja asomar su color.
+vec3 frozen_leaf(vec3 c, vec2 p, float light) {
+ if (weather!=4 && weather!=6) return c;
+ float value=dot(c,vec3(.299,.587,.114));
+ float bank=texture(air_noise,p*.0135).r;
+ vec3 ice=mix(vec3(.17,.27,.37),vec3(.72,.86,.96),smoothstep(.10,.58,value));
+ if (weather==4) ice=mix(ice,vec3(.87,.92,.98),light*.7);
+ float cover=smoothstep(.30,.62,bank+.30*light);
+ return mix(c,ice,weather_strength*cover*(weather==6 ? .72 : .62));
+}
+
+float ivy_leaf(vec2 p) {
+ vec3 c=texture(masonry,p/vec2(1672.,941.)).rgb;
+ return smoothstep(.10,.17,min(c.r,c.g)-c.b);
+}
+
+float ivy(vec2 p) {
+ float m=max(ivy_leaf(p),max(ivy_leaf(p+vec2(3.,0.)),ivy_leaf(p-vec2(3.,0.))));
+ return max(m,max(ivy_leaf(p+vec2(0.,3.)),ivy_leaf(p-vec2(0.,3.))));
+}
+
+// La hiedra está pintada en Muro.png. Mover solo sus hojas y rehacer la piedra que descubren.
+vec3 hanging_ivy(vec3 wall, vec2 p) {
+ bool west=p.x>522. && p.x<618. && p.y>318. && p.y<468.;
+ bool east=p.x>1298. && p.x<1372. && p.y>186. && p.y<364.;
+ if (!west && !east) return wall;
+ float hang=west ? (p.y-318.)/150. : (p.y-186.)/178.;
+ float wave=sin(weather_time*1.9+p.y*.05)+.45*sin(weather_time*4.3+p.y*.11+p.x*.07);
+ vec2 offset=vec2(wave*1.35+wind_pressure*1.6,.4*sin(weather_time*2.7+p.x*.13))*give.x*(.22+.78*hang);
+ vec2 q=p-clamp(offset,vec2(-9.),vec2(9.));
+ float home=ivy(p);
+ float leaf=ivy(q);
+ if (home+leaf<=0.) return wall;
+ vec3 stone=vec3(.17,.16,.18)*.6;
+ float weight=.6;
+ for (int i=0;i<4;i++) {
+  vec2 tap=p+vec2[](vec2(-15.,3.),vec2(15.,-3.),vec2(4.,19.),vec2(-4.,-19.))[i];
+  float clear=1.-ivy(tap);
+  stone+=min(texture(masonry,tap/vec2(1672.,941.)).rgb,vec3(.34))*clear;
+  weight+=clear;
+ }
+ vec3 art=texture(masonry,q/vec2(1672.,941.)).rgb;
+ float light=smoothstep(.02,.14,art.g-texture(masonry,(q-vec2(1.,4.))/vec2(1672.,941.)).g);
+ if (weather==1) art=mix(art,art*vec3(.74,.84,.86)+vec3(.30,.38,.42)*light,weather_strength);
+ art=frozen_leaf(art,q*3.,light);
+ return mix(mix(wall,stone/weight,home),art,leaf);
+}
+
+// Horizontes: el agua apaga el color, la nieve cuaja y el hielo vela sin tapar el dibujo.
+vec3 horizon_weather(vec3 color, vec3 art, vec2 p, float crest, float leaf) {
+ if (weather==1) {
+  float value=dot(color,vec3(.299,.587,.114));
+  float curtain=texture(air_noise,vec2(impact_point.x*.0011-airflow*.05,.3+impact_point.y*.0002)).r;
+  vec3 wet=mix(color,vec3(value)*vec3(.82,.92,1.04),.36)*(.80+.16*curtain);
+  return mix(color,wet,weather_strength);
+ }
+ if (weather!=4 && weather!=6) return color;
+ float value=dot(art,vec3(.299,.587,.114));
+ float bank=.64*texture(air_noise,p*vec2(.0013,.0024)).r+.36*texture(air_noise,p*vec2(.0067,.0098)).r;
+ float water=smoothstep(.03,.12,art.b-art.r)*(1.-leaf);
+ float lamp=smoothstep(.24,.40,art.r-art.b)*smoothstep(.80,.93,art.r)*(1.-leaf);
+ float drift=bank+.20*leaf+.26*crest-.34*water-.5*lamp-.9*(1.-weather_strength);
+ // Los huecos en sombra quedan a cubierto.
+ drift-=.16*(1.-smoothstep(.07,.17,value));
+ // Tres planos de nieve sobre el volumen pintado, sin degradado de niebla.
+ float plane=.55*smoothstep(.13,.17,value)+.45*smoothstep(.33,.39,value);
+ vec3 powder=mix(vec3(.31,.41,.57),vec3(.90,.94,1.),mix(plane,smoothstep(.08,.56,value),.45));
+ if (weather==4) {
+  float cover=.34*smoothstep(.36,.42,drift)+.48*smoothstep(.45,.49,drift);
+  return mix(color,powder*snow_light(),cover);
+ }
+ float cover=.24*smoothstep(.36,.44,drift)+.24*smoothstep(.50,.55,drift);
+ vec3 glaze=powder*vec3(.74,.92,1.04)*snow_light();
+ float glint=smoothstep(.93,1.,sin(weather_time*1.35+p.x*.021+p.y*.013))*crest;
+ return mix(color,glaze,cover)+vec3(.30,.42,.50)*glint*weather_strength;
+}
+
+// Caminos exteriores. p sigue el dibujo de la calzada y p.y crece hacia la cámara.
+vec3 road_weather(vec3 stone, vec2 p, float ridge) {
+ if (weather==0) return stone;
+ vec2 plane=p/vec2(1340.,398.);
+ float patchiness=.73*texture(air_noise,plane).r+.27*texture(air_noise,plane*3.71).r;
+ if (weather==1 || weather==6) {
+  bool rain=weather==1;
+  float pool=(rain ? smoothstep(.49,.54,patchiness) : .72)*smoothstep(4.,46.,p.y);
+  float wave=texture(air_noise,plane*vec2(2.,12.)-vec2(airflow*.12,weather_time*.18)).r;
+  float wobble=rain ? (wave-.5)*.05 : (patchiness-.5)*.03;
+  vec3 sky=texture(sky_art,vec2(impact_point.x/1600.+wobble,.52-p.y*.00062+wobble)).rgb;
+  vec3 wet=mix(stone*(rain ? .74 : .96),sky*vec3(.70,.84,1.),pool*(rain ? .46 : .30));
+  wet+=vec3(.55,.79,1.)*(pool*(1.-pool)*.30+pool*(.10*ridge+sheet_light*.29));
+  if (rain) wet+=vec3(.43,.72,1.)*pool*.24*smoothstep(.69,.81,wave);
+  else {
+   vec2 cut=abs(fract(plane*mat2(vec2(8.7,4.1),vec2(3.1,-6.8))+patchiness*.28)-.5);
+   float crack=(1.-smoothstep(0.,.017,min(cut.x,cut.y)))*smoothstep(.56,.71,patchiness);
+   wet+=vec3(.44,.70,.92)*(.07+.22*smoothstep(.45,.70,patchiness)+.34*crack+.12*ridge);
+  }
+  return mix(stone,wet,weather_strength);
+ }
+ if (weather==2 || weather==3) {
+  // Rachas de polvo a ras de suelo.
+  float dust=texture(air_noise,vec2(p.x/1340.-airflow*(weather==3 ? .55 : .16),p.y*.011)).r;
+  return stone+vec3(.62,.55,.44)*smoothstep(.60,.78,dust)*(weather==3 ? .30 : .10)*weather_strength;
+ }
+ if (weather==4) return stone;
+ return surface(stone,p,impact_point.x,0.,ridge);
+}
+
+// Manto del camino: canto en sombra, cara clara y las losas asomando bajo la capa fina.
+vec3 road_snow(vec3 color, vec3 stone, vec2 p, float ridge) {
+ vec2 plane=p/vec2(1340.,398.);
+ float fine=texture(air_noise,plane*3.71).r;
+ float drift=.52*texture(air_noise,plane*vec2(.54,.49)).r+.36*texture(air_noise,plane).r+.12*fine;
+ drift+=.20*exp(-p.y*.030)+.05*ridge-.6*(1.-weather_strength);
+ float value=dot(stone,vec3(.299,.587,.114));
+ float thin=smoothstep(.43,.47,drift);
+ float deep=smoothstep(.475,.487,drift);
+ float bright=smoothstep(.505,.52,drift);
+ vec3 powder=mix(vec3(.47,.58,.74),vec3(.80,.87,.97),.55*deep+.45*bright);
+ powder+=(value-.32)*.26*(1.-.6*bright)+.05*smoothstep(.52,.60,fine);
+ float glint=step(.9965,seed(floor(p*.6)))*(.5+.5*sin(weather_time*1.7+p.x*.3));
+ return mix(color,(powder+.22*glint*bright)*snow_light(),.36*thin+.57*deep);
 }
 
 vec3 weather_light(vec3 result, vec2 pos, float top, vec3 paint, vec2 surface, float glint) {
@@ -573,6 +727,13 @@ void fragment() {
    if (ridge>0.) COLOR.a*=smoothstep(-haze,haze,height-ridge+haze*(.65-light));
    sun*=1.-twilight;
   }
+  vec3 art=texture(TEXTURE,UV).rgb;
+  float alive=living(art);
+  if (alive>0.) {
+   vec2 breeze_uv=sway(UV*size,give.x*size.y*.00085*alive)*TEXTURE_PIXEL_SIZE;
+   art=texture(TEXTURE,UV+breeze_uv).rgb;
+   COLOR.rgb=paint_tint.rgb*art;
+  }
   vec3 base=COLOR.rgb;
   float luma=dot(base,vec3(0.299,0.587,0.114));
   vec3 hue=mix(vec3(1.,0.83,0.55),vec3(0.47,0.66,1.),twilight);
@@ -589,6 +750,7 @@ void fragment() {
    float crest=smoothstep(.04,.14,edge.g)*smoothstep(.36,.66,veil);
    COLOR.rgb+=vec3(.12,.16,.19)*crest*weather_strength*(weather==4 ? 1. : .45);
   }
+  if (weather==1 || weather==4 || weather==6) COLOR.rgb=horizon_weather(COLOR.rgb,art,UV*size*(724./min(size.y,1312.)),smoothstep(.02,.13,edge.g),alive);
  } else if (mfu_hair>0.5) {
   vec2 hair_coord=UV;
   if (mfu_cell.x<=-3.) {
@@ -650,6 +812,9 @@ void fragment() {
    COLOR = paint_tint*vec4(paving(pixel),1.0);
   } else {
    vec3 facade = texture(TEXTURE,UV).rgb;
+   vec3 grown = hanging_ivy(facade,pixel);
+   COLOR.rgb += paint_tint.rgb*(grown-facade);
+   facade = grown;
    float green = max(0.0,facade.g-max(facade.r,facade.b));
    COLOR.a *= 1.0-smoothstep(0.025,0.85,green);
    COLOR.g = min(COLOR.g,max(COLOR.r,COLOR.b)+0.012);
@@ -728,8 +893,19 @@ void fragment() {
   }
   COLOR.rgb = mix(paint,vec3(0.105,0.05,0.08),0.64*(1.0-smoothstep(0.0,0.65,edge)));
  }
+ if (statue>3.5) {
+  bool valley=size.x>3000.;
+  vec3 stone=texture(TEXTURE,UV).rgb;
+  float alive=living(stone);
+  if (alive>0.) stone=texture(TEXTURE,UV+sway(UV*size,give.x*size.y*.0007*alive)*TEXTURE_PIXEL_SIZE).rgb;
+  float ridge=smoothstep(.03,.14,stone.g-texture(TEXTURE,UV-vec2(0.,3.)*TEXTURE_PIXEL_SIZE).g);
+  // La calzada se repite en espejo. El clima sigue el terreno para no delatar la unión.
+  vec2 ground=vec2(mod(impact_point.x+floor_scroll,134000.),valley ? UV.y*583. : fract(UV.y*4.)*544.);
+  COLOR.rgb=paint_tint.rgb*road_weather(stone,ground,ridge);
+  if (weather==4) COLOR.rgb=road_snow(COLOR.rgb,stone,ground,ridge);
+ }
  bool rubble=statue>2.5;
- if (statue>.5 && (weather==1 || weather==4 || weather==6 || (rubble && weather!=0))) {
+ if (statue>.5 && statue<3.5 && (weather==1 || weather==4 || weather==6 || (rubble && weather!=0))) {
   vec2 stone_pos=UV*size*.48;
   // La gravedad sigue el eje vertical aunque cada cascote gire al caer.
   if (statue>1.5) {
@@ -777,7 +953,35 @@ void fragment() {
    COLOR.rgb=mix(COLOR.rgb,frozen_statue(COLOR.rgb,UV*size,lip,rim),weather_strength);
   } else if (weather!=1) {
    vec3 cold=winter_surface(COLOR.rgb,stone_pos,1.-above.a,ridge,statue>1.5 ? 1. : .42);
-   COLOR.rgb=mix(COLOR.rgb,cold,weather_strength);
+   // Follaje de árboles, flores y ruinas: la nieve cuaja en los planos que miran arriba.
+   vec3 raw=texture(TEXTURE,UV).rgb;
+   float leaf=statue<1.5 ? living(raw) : 0.;
+   if (statue<1.5 && (weather==4 || weather==6)) {
+    float value=dot(raw,vec3(.299,.587,.114));
+    // Un muestreo más alto encuentra los planos y cantos que miran al cielo.
+    vec4 over=texture(TEXTURE,UV-vec2(2.,9.)*TEXTURE_PIXEL_SIZE);
+    float crown=max(smoothstep(.02,.15,value-dot(over.rgb,vec3(.299,.587,.114))),1.-over.a);
+    float perch=max(leaf,.88*crown);
+    float bank=texture(air_noise,stone_pos*.0062).r;
+    float pile=bank+.55*smoothstep(.10,.42,value)-.30+.24*crown*(1.-leaf);
+    vec3 rime=mix(vec3(.30,.41,.55),vec3(.88,.93,1.),smoothstep(.07,.45,value))*snow_light();
+    if (weather==6) rime*=vec3(.76,.93,1.04);
+    float cover=weather==4 ? .30*smoothstep(.26,.34,pile)+.52*smoothstep(.42,.47,pile) : .30*smoothstep(.26,.36,pile)+.28*smoothstep(.45,.51,pile);
+    cold=mix(cold,rime,cover*perch);
+   }
+   if (statue>1.5 && weather==4) {
+    vec3 luma=vec3(.299,.587,.114);
+    float bank=texture(air_noise,stone_pos*.0045).r;
+    float fine=texture(air_noise,stone_pos*.021+vec2(.37,.11)).r;
+    // Cada figura ocupa una celda de 512 px: no leer la de encima.
+    float room=mod(UV.y*size.y,512.);
+    float depth=6.+30.*smoothstep(.30,.68,.65*bank+.35*fine);
+    float sky=room>depth ? texture(TEXTURE,UV-vec2(2.,depth)*TEXTURE_PIXEL_SIZE).a : 0.;
+    float over=dot(texture(TEXTURE,UV-vec2(3.,min(12.,room))*TEXTURE_PIXEL_SIZE).rgb,luma);
+    cold=statue_snow(cold,dot(raw,luma),over,sky,bank,fine);
+   }
+   // El borde semitransparente no acumula nieve, así no aparece un halo.
+   COLOR.rgb=mix(COLOR.rgb,cold,weather_strength*smoothstep(.45,.95,texture(TEXTURE,UV).a));
   } else {
   float film=texture(air_noise,stone_pos*vec2(.013,.003)-vec2(0.,weather_time*.017)).r;
   float shine=smoothstep(.38,.72,film);

@@ -3,7 +3,7 @@ extends RefCounted
 const Art:=preload("res://scripts/weather_art.gd")
 const RainContact:=preload("res://scripts/rain_contact.gd")
 enum { CLEAR, RAIN, BREEZE, GALE, SNOW, EMBERS, ICE, GALAXY }
-const COUNT:=[0,315,54,76,151,92,65,58]
+const COUNT:=[0,315,54,76,290,92,65,58]
 const LIFETIME:=[1.,.98,12.,3.45,9.,5.4,11.,12.]
 const AIR:=[0.,.72,.53,1.58,.38,.44,.24,.14]
 const BANK_SIZE:=1024
@@ -210,9 +210,10 @@ func layer(canvas:Node2D,near:bool)->void:
   match mode:
    BREEZE,GALE: foliage(p,d,r,wave,a,b,opacity)
    SNOW:
-    var cell:=Art.FLAKE if b.y>.86 and d>1. else Art.SNOW
-    var size:=r*(13. if cell==Art.FLAKE else 7.)
-    stamp(cell,p,size,size,wave*.43,Color("effaff",opacity*.89))
+    # Los copos lejanos son menores, más fríos y tenues que los cercanos.
+    var size:=r*(5.4+3.2*a.w if near else 6.)
+    var frost:=Color("cfdff0").lerp(Color("f6fbff"),minf(1.,d))
+    stamp(Art.SNOW,p,size,size,0.,Color(frost,opacity*(.94 if near else .42+.5*d)))
    EMBERS:
     if a.w<.16:
      stamp(Art.ASH,p,14.*r,10.*r,wave,Color(Color.WHITE,opacity*.82))
@@ -306,16 +307,18 @@ func actor_precipitation(crown:Vector2,height:float,key:int,contact:RainContact=
    var offset:=Vector2(x,x*x*7.+.006)
    if lane>0:
     offset=Vector2((.067+.034*flake.x)*(-1. if lane==1 else 1.),.163+.021*flake.x)
-   settle_snow(crown+offset*height,cycle-floorf(cycle),flake)
+   var rest:=crown+offset*height
+   if contact!=null and not contact.surface.is_empty():
+    rest=contact.surface[mini(contact.surface.size()-1,int((lane+flake.x)*contact.surface.size()/3.))]
+   settle_snow(rest,cycle-floorf(cycle),flake)
 
 func settle_snow(contact:Vector2,t:float,flake:Vector4)->void:
  var fall:=maxf(0.,1.-t/.55)
  var drift_x:=fall*(7.*sin(time*3.+flake.z*TAU)-pressure*12.)
  var at:=contact+Vector2(drift_x,-fall*(51.+25.*flake.w))
  var alpha:=strength*smoothstep(0.,.16,t)*(1.-smoothstep(.68,1.,t))
- var size:=5.+4.*flake.y
- var shape:int=Art.FLAKE if flake.y>.82 else Art.SNOW
- stamp(shape,at,size,size*(.58+.42*smoothstep(0.,.09,fall)),fall*2.,Color("effaff",alpha*.87))
+ var size:=4.5+3.*flake.y
+ stamp(Art.SNOW,at,size,size*(.58+.42*smoothstep(0.,.09,fall)),0.,Color("effaff",alpha*.87))
 
 # Sin contorno medido, repartir los impactos entre la coronilla y los hombros.
 func plain_contact(crown:Vector2,height:float)->void:

@@ -11,6 +11,8 @@ const Footwork=preload("res://scripts/rival_footwork.gd")
 const Homunculus=preload("res://scripts/homunculus_motion.gd")
 const Smear=preload("res://scripts/homunculus_smear.gd")
 const Grip=preload("res://scripts/homunculus_grip.gd")
+const Concept=preload("res://scripts/rival_concept.gd")
+const Repertoire=preload("res://scripts/rival_repertoire.gd")
 const Move=Tactics.Move
 const FRAMES:=48
 # Los fotogramas 23 y 32 son los dos bordes de la ventana activa.
@@ -90,38 +92,6 @@ const ARC:Array[Vector4]=[
  Vector4(.24,.95,.32,-.57), Vector4(.68,1.,.41,.84), Vector4(1.,1.,0.,.58),
  Vector4(1.,.98,0.,1.), Vector4(.74,1.,1.,.03), Vector4(.86,.95,.45,.86)]
 
-# Elevación en grados del brazo, antebrazo, uñas y garra del fondo.
-# Cada fila marca la carga, el final del arañazo y el repliegue del codo.
-# El lobo se recoge sobre el hombro antes de extender las uñas.
-# La finta pasa baja y el ataque ascendente se arma bajo el hocico.
-const WOLF_GUARD:=Vector4(0.,11.,7.,8.)
-const WOLF_SCRATCHES:={
- Move.POUNCE:[Vector4(110,146,142,67),Vector4(44,79,51,48),Vector4(14,49,23,28)],
- Move.LOW:[Vector4(56,102,108,33),Vector4(72,77,65,64),Vector4(28,48,38,28)],
- Move.CUT:[Vector4(118,146,143,35),Vector4(29,91,56,48),Vector4(1,54,24,33)],
- Move.RUSH:[Vector4(63,98,118,66),Vector4(71,86,59,44),Vector4(45,76,53,27)],
- Move.RISE:[Vector4(-13,31,24,46),Vector4(124,113,120,34),Vector4(64,106,78,40)],
- Move.FEINT:[Vector4(80,113,127,45),Vector4(75,77,55,78),Vector4(35,51,39,42)]}
-
-static func scratch(move:int,at:float)->Vector4:
- var keys:Array=WOLF_SCRATCHES.get(move,WOLF_SCRATCHES[Move.CUT])
- var raised:Vector4=keys[0]
- var cut:Vector4=keys[1]
- var back:Vector4=keys[2]
- var lift:float=smoothstep(0.,14.,at)
- var start:float=14.
- if move==Move.RISE: start=10.5
- elif move==Move.CUT or move==Move.POUNCE: start=12.
- var strike:float=smoothstep(start,28.,at)
- var pose:Vector4=(raised*lift).lerp(cut,strike)
- # Primero tira el hombro. Las uñas siguen abiertas hasta el contacto
- # y se enganchan al cerrar el arco, antes de recoger el brazo.
- pose.x-=18.*sin(PI*lift)
- pose.z=lerpf(raised.z*lift,cut.z,smoothstep(start+1.,29.,at))
- pose.w=lerpf(raised.w*lift,cut.w,smoothstep(13.,25.,at))
- pose=pose.lerp(back,smoothstep(27.,36.,at))
- return pose.lerp(WOLF_GUARD,smoothstep(35.,47.,at))
-
 class Clip:
  var core:=PackedVector4Array()
  var detail:=PackedVector4Array()
@@ -189,7 +159,13 @@ var balance:Vector3=Vector3.ZERO
 var grips:Array[Grip]=[]
 var passage:=1.
 var intensity:=0.
+# Destello del arma que anuncia el contacto, de 0 a 1.
+var flare:float=0.
 var float_height:=0.
+# Aire libre bajo los pies, en alturas de la criatura.
+var clearance:float=0.
+# Recorrido vivo que se está dibujando. Las poses sueltas no tienen ninguno.
+var live:Flow
 var step:=Vector4.ZERO
 var run:=0.
 var wing:=0.
@@ -214,6 +190,10 @@ static func attack_frame(clock:float,wind:float=0.,id:int=-1)->float:
  if id==Tactics.HOMUNCULUS:
   if clock<Game.CLAW_START: return Homunculus.windup_frame(wind*(1.-clock/Game.CLAW_START),wind)
   if clock<Game.CLAW_END: return Homunculus.follow_frame(inverse_lerp(Game.CLAW_START,Game.CLAW_END,clock))
+  return Homunculus.return_frame(clampf((clock-Game.CLAW_END)/.26,0.,1.))
+ if Repertoire.has(id):
+  if clock<Game.CLAW_START: return Repertoire.windup_frame(id,wind*(1.-clock/Game.CLAW_START),wind)
+  if clock<Game.CLAW_END: return Repertoire.follow_frame(inverse_lerp(Game.CLAW_START,Game.CLAW_END,clock))
   return Homunculus.return_frame(clampf((clock-Game.CLAW_END)/.26,0.,1.))
  if clock<Game.CLAW_START:
   # En los avisos largos, armar rápido y conservar la tensión arriba.
@@ -430,6 +410,7 @@ func bake(id:int,action:State,move:int)->Clip:
  return result
 
 func sample(id:int,action:State,move:int,at:float)->void:
+ live=null
  var key:int=(id*16+action)*32+(move if action in [State.ATTACK,State.RECOVER] else 0)
  if not clips.has(key): clips[key]=bake(id,action,move)
  var clip:Clip=clips[key]
@@ -453,6 +434,11 @@ func cover(amount:float)->void:
  articulation=Homunculus.GUARD.lerp(Homunculus.BLOCK,amount)
  lean(Homunculus.CROUCH.lerp(Homunculus.HUDDLE,amount))
 
+# Cierra la guardia: el arma sube entre el cuerpo y la presa.
+func shield(id:int,amount:float)->void:
+ articulation=Repertoire.GUARD[id]+Repertoire.RETREAT[id]*amount
+ lean(Repertoire.CROUCH[id]+Vector4(-.05,-.016,.03,.05)*amount)
+
 func locomotion(id:int)->void:
  var at:float=fposmod(gait/TAU,1.)*FRAMES
  var fast:bool=run>.5
@@ -466,6 +452,13 @@ func locomotion(id:int)->void:
   detail=train.lerp(detail,fraction)
  # El cambio de ritmo conserva el apoyo y no reinicia la transición.
  state=State.WALK
+
+# Misma antelación para todo el bestiario: aprenderla sirve contra cualquiera.
+# El amago y la guardia no destellan, así que un arma apagada miente.
+static func warning(e:Dictionary)->float:
+ if e.clock<=0. or e.clock>=Game.CLAW_START or e.bait>0. or e.fence>0. or e.dazed>0.: return 0.
+ var left:float=e.wind*(1.-e.clock/Game.CLAW_START)
+ return smoothstep(-Smear.CUE-.04,-Smear.CUE,-left)*smoothstep(Smear.CUE-.13,Smear.CUE,left)
 
 func solve(e:Dictionary,id:int,time:float)->void:
  var move:int=e.move
@@ -482,6 +475,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
  balance=Vector3.ZERO
  if not grips.is_empty(): grips=[]
  intensity=0.
+ flare=warning(e)
  shock=0.
  gait=e.stride
  # El desfase es estable por lugar de aparición. Dos criaturas de la
@@ -514,7 +508,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
   opening=lerpf(rest_open,1.,.29*smoothstep(0.,1.,e.motion)+.71*glide)
   if e.dazed>0.: opening=0.
   elif e.clock>0. and e.bait<=0. and e.fence<=0.:
-   var beat_frame:float=attack_frame(e.clock,e.wind)
+   var beat_frame:float=attack_frame(e.clock,e.wind,id)
    var fold:float=smoothstep(0.,12.,beat_frame)*(1.-smoothstep(26.,47.,beat_frame))
    opening*=1.-.81*fold
   wing_cycle.x=detail.z
@@ -553,6 +547,10 @@ func solve(e:Dictionary,id:int,time:float)->void:
    var sway:float=sin(5.1*seconds)
    articulation=Homunculus.GUARD.lerp(Vector4(-7.+4.*sway,-2.+6.*sway,-16.+8.*sway,-4.-5.*sway),intensity)
    lean(Homunculus.CROUCH.lerp(Vector4(.13+.012*sway,-.012,.03,-.02),intensity))
+  elif Repertoire.has(id):
+   # Se le vencen las rodillas y el cuerpo cuelga hacia delante.
+   articulation=Repertoire.GUARD[id]*(1.-intensity)
+   lean(Repertoire.CROUCH[id].lerp(Vector4(.10+.014*sin(5.1*seconds),-.01,.024,.02),intensity))
   if t<.162: cel=Cel.RECOIL
   elif t<.85: cel=Cel.CROUCH
   elif t<.95: cel=Cel.RETURN
@@ -562,6 +560,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
   effort.z=stroke.x*2.9
   if id==7: articulation=Vector4(68,173,164,0)*stroke.x
   elif id==Tactics.HOMUNCULUS: cover(stroke.x/.34)
+  elif Repertoire.has(id): shield(id,stroke.x/.34)
   if frame>8. and frame<37.: cel=Cel.READY
  elif e.bait>0.:
   sample(id,State.BAIT,move,(1.-e.bait/Tactics.BAIT_TIME)*(FRAMES-1))
@@ -570,6 +569,10 @@ func solve(e:Dictionary,id:int,time:float)->void:
   effort.w=sin(TAU*frame/(FRAMES-1))
   if id==7: articulation=Vector4(28,158,109,0)*stroke.x
   elif id>=CryptMotion.Atlas.FIRST: articulation=CryptMotion.feint(id,frame)
+  elif Repertoire.has(id):
+   var at:float=Homunculus.feint_frame(frame)
+   articulation=Repertoire.GUARD[id].lerp(Repertoire.arms(id,Repertoire.PROMISE,at),Repertoire.SHAM)
+   lean(Repertoire.CROUCH[id].lerp(Repertoire.trunk(id,Repertoire.PROMISE,at),Repertoire.SHAM))
   elif id==Tactics.HOMUNCULUS:
    var shown:Homunculus.Track=Homunculus.track(move)
    var at:float=Homunculus.feint_frame(frame)
@@ -627,15 +630,9 @@ func solve(e:Dictionary,id:int,time:float)->void:
    lean(Homunculus.sample(strike.trunk,frame))
    # Las fauces se abren con la carga y muerden al descargar.
    effort.w=1.3*windup*(1.-swing)-.86*follow
-  elif id==Tactics.WOLF:
-   articulation=scratch(move,frame)
-  elif id==5:
-   var accent:float=smoothstep(0.,12.,frame)*(1.-smoothstep(29.,41.,frame))
-   match move:
-    Move.DIVE,Move.POUNCE: articulation.x=accent
-    Move.BOLT: articulation.y=accent
-    Move.RISE: articulation.z=accent
-    Move.LOW: articulation.w=accent
+  elif Repertoire.has(id):
+   articulation=Repertoire.arms(id,move,frame)+Repertoire.strain(id,frame,seconds)
+   lean(Repertoire.trunk(id,move,frame))
   elif id==7:
    articulation=Scythe.swing(move,frame)
    body.x+=articulation.w
@@ -650,7 +647,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
    detail.w*=.14
   elif id!=Oracle.ID:
    articulation=Gesture.attack(id,move,frame)
-   if id in [0,1,2,6,11,17,19,20,22,23]: balance=Gesture.off_hand(id,move,frame)
+   if id in [6,11,17,19,20,22,23]: balance=Gesture.off_hand(id,move,frame)
   # El reloj del golpe determina el recorrido, incluso durante el hitstop.
   # La mano arranca antes del cambio de dibujo y llega a tiempo al contacto.
   var withdraw:float=28. if cast else 32.
@@ -694,12 +691,15 @@ func solve(e:Dictionary,id:int,time:float)->void:
   sample(id,State.BRACE,move,(1.-e.brace/.66)*(FRAMES-1))
   effort.z=smoothstep(.0,12.,frame)*(1.-smoothstep(33.,47.,frame))
   if id==Tactics.HOMUNCULUS: cover(effort.z)
+  elif Repertoire.has(id): shield(id,effort.z)
   weight=e.motion
   if frame>8. and frame<38.: cel=Cel.READY
  elif read.settle>0. and e.stun<=0.:
   var t:float=1.-read.settle/read.duration
   sample(id,State.RECOVER,move,t*(FRAMES-1))
-  if id==Tactics.WOLF: articulation=WOLF_GUARD*(1.-smoothstep(.07,.87,t))
+  if Repertoire.has(id):
+   articulation=Repertoire.GUARD[id]*(1.-.45*Homunculus.exhale(t))
+   lean(Repertoire.CROUCH[id]+Repertoire.sigh(id,t))
   elif id==Tactics.HOMUNCULUS:
    var sigh:float=Homunculus.exhale(t)
    articulation=Homunculus.GUARD-Vector4(6.,11.,15.,9.)*sigh
@@ -813,6 +813,8 @@ class Flow:
  var fatigue:float=0.
  var smear:Smear
  var grips:Array[Grip]=[]
+ # Punta del arma en la pose dibujada, en alturas de la criatura.
+ var edge:=Vector2.ZERO
  var vital:Vector4=Vector4.ZERO
  var effort:Vector4=Vector4.ZERO
  var start_effort:Vector4=Vector4.ZERO
@@ -873,6 +875,44 @@ func prowl(flow:Flow,e:Dictionary,dt:float)->void:
  articulation+=Vector4(2.4,4.6,6.8,4.4)*puff
  lean(Vector4(-.026*puff,0.,-.006*puff,.027*puff))
  effort.w+=.34*flow.fatigue+.3*puff
+
+# El resto del bestiario pone el cuerpo según su concepto: guardia propia al
+# ver a la presa, golpe con todo el tronco, suspiro al acabar y jadeo cuando
+# la vida se le escapa. Se suma a los canales comunes antes de enlazar poses.
+func embody(flow:Flow,e:Dictionary,id:int,dt:float)->void:
+ var staged:bool=Repertoire.has(id)
+ var concept:Concept=Concept.of(id)
+ var threat:float=1. if e.read.side!=0. or e.step>0 else 0.
+ flow.alert=lerpf(flow.alert,threat,1.-exp(-dt*4.2))
+ var worn:float=.6 if e.hp<.35*e.max else 0.
+ flow.fatigue=lerpf(flow.fatigue,1. if state==State.RECOVER else worn,1.-exp(-dt*(2.2 if state==State.RECOVER else .8)))
+ var pose:=Vector4.ZERO
+ match state:
+  State.ATTACK,State.RECOVER:
+   # La coreografía propia ya reparte el golpe por todo el cuerpo.
+   if staged: return
+   pose=concept.strike(e.move,frame,seconds) if state==State.ATTACK else concept.sigh(frame/(FRAMES-1.))
+  State.IDLE,State.WALK,State.HIT:
+   var chase:float=maxf(run,.6*smoothstep(.72,1.1,e.velocity*e.side*flow.momentum/Tactics.TEMPO[id].x))
+   if staged:
+    var retreat:float=maxf(0.,-flow.momentum)
+    articulation+=Repertoire.poise(id,flow.alert,vital,seconds,weight,chase,retreat)
+    lean(Repertoire.carriage(id,flow.alert,vital,seconds,gait,weight,chase,retreat))
+    var gasp:float=Homunculus.pant(seconds)*flow.fatigue
+    lean(Vector4(balance.x-.022*gasp,balance.y,balance.z-.006*gasp,.02*gasp))
+    effort.w+=.26*flow.fatigue+.2*gasp
+    return
+   pose=concept.guard(flow.alert,vital,seconds,gait,weight,chase)
+   var puff:float=Homunculus.pant(seconds)*flow.fatigue
+   pose+=Vector4(-.014,-.004,-.018,0.)*puff
+   detail.x+=concept.gaze(flow.alert,pose.x,seconds,weight)
+   effort.z+=concept.stance.z*flow.alert*(1.-.5*weight)
+   effort.w+=.22*flow.fatigue+.18*puff
+   body+=pose
+   return
+  _: return
+ body+=pose
+ detail.x-=.55*pose.x
 
 # La mano elige un gesto y sus muelles lo alcanzan. Se resuelve al final,
 # con el brazo ya colocado, para que los dedos noten cada tirón.
@@ -974,6 +1014,7 @@ func present(e:Dictionary,id:int,time:float)->void:
   articulation+=Vector4(12.,21.,29.,24.)*jolt
   balance+=Vector3(-.05,-.012,.006)*jolt
  elif state in [State.ATTACK,State.RECOVER,State.BAIT]: flow.alert=1.
+ if id!=Tactics.HOMUNCULUS: embody(flow,e,id,dt)
  if id==Tactics.HOMUNCULUS and state==State.RECOVER: flow.fatigue=lerpf(flow.fatigue,1.,1.-exp(-dt*4.))
  # Si el jugador cruza detrás tras el impacto, el combate adelanta el
  # reloj a la recogida. Enlazar el brazo desde la postura que alcanzó.
@@ -1073,6 +1114,8 @@ func present(e:Dictionary,id:int,time:float)->void:
  flow.wing_lag=wing_lag
  flow.weight=weight
  flow.altitude=e.lift+fall+float_height
+ clearance=flow.altitude/Game.ENEMY_HEIGHT[id/3]
+ live=flow
  flow.gait=gait
  flow.foot_lock=foot_lock
  flow.stroke=stroke
@@ -1103,7 +1146,7 @@ func present(e:Dictionary,id:int,time:float)->void:
    var jump:bool=e.move in [Move.POUNCE,Move.DIVE] and id not in [20,22]
    var travel:float=0. if jump else maxf(0.,e.lunge-e.plant)/height
    var launch:float=.54 if Tactics.charged(e.move) else .4
-   if id==Tactics.HOMUNCULUS: launch=Tactics.lunge_start(e,launch,Game.CLAW_START)
+   if id==Tactics.HOMUNCULUS or Repertoire.has(id): launch=Tactics.lunge_start(e,launch,Game.CLAW_START)
    var reach:=Vector2(.136 if e.move==Move.THRUST else .114,.066)
    if e.move==Move.QUAKE: reach.y=.128
    elif e.move==Move.CRUSH: reach.y=.074

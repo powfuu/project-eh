@@ -143,7 +143,7 @@ func build(mesh:MeshLayer,id:int,flail:MeshLayer.Part=null)->void:
  wrist_turn=SWING[kind][1]
  mesh.posed.resize(mesh.points.size())
 
-func pose(mesh:MeshLayer,skin:PackedVector2Array,stroke:Vector4,upper:MeshLayer.Part,angles:Vector4,tuck:float)->void:
+func pose(mesh:MeshLayer,skin:PackedVector2Array,stroke:Vector4,upper:MeshLayer.Part,angles:Vector4,tuck:float,extended:float)->void:
  if chain!=null:
   var hinge:Vector2=mesh.anchor(skin,arm.pivot)
   var base_line:Vector2=chain.pivot-arm.pivot
@@ -172,7 +172,7 @@ func pose(mesh:MeshLayer,skin:PackedVector2Array,stroke:Vector4,upper:MeshLayer.
  # Limitar el giro en la muñeca antes de que el filo toque el suelo.
  var limit:float=asin(clampf(-grip.y/edge.length(),0.,1.))-edge.angle()
  var angle:float=base+stroke.dot(wrist_turn)-deg_to_rad(angles.z)
- var brake:float=.32*stroke.y
+ var brake:float=.32*extended
  if brake>0. and angle>limit-brake:
   angle=limit-brake+brake*tanh((angle-limit+brake)/brake)
  else:

@@ -6,11 +6,14 @@ const Stride=preload("res://scripts/rival_stride.gd")
 const Flight=preload("res://scripts/rival_flight.gd")
 const MeshLayer=preload("res://scripts/rival_mesh.gd")
 const Dynamics=preload("res://scripts/rival_dynamics.gd")
+const Art=preload("res://scripts/rival_art.gd")
 var dynamics:Dynamics
 var stride:Stride
 var paths:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
 var wing:Flight
 var long_robe:=false
+# Brillo que le toca al arma en esta pose.
+var flare:float=0.
 # Vértices locales en alturas del personaje. Origen entre las plantas.
 const ROWS:=21
 const COLS:=24
@@ -378,6 +381,7 @@ func articulate_stride(m:Motion)->void:
   posed[i]+=balance+residual[i]*gain
 
 func pose(m:Motion,flow:Motion.Flow=null)->void:
+ flare=m.flare
  var adjust:bool=flow!=null and flow.registered and flow.progress<1.
  var face:=Vector2.ZERO
  var grip:=Vector2.ZERO
@@ -494,7 +498,9 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
  constrain_skin(base,prop_pose)
  if m.weight>.0001: articulate_stride(m)
  if dynamics==null: return
- if stride!=null and stride.rival==Motion.Tactics.HOMUNCULUS: hinge_trunk(m.balance)
+ var rival:int=stride.rival if stride!=null else wing.rival
+ var staged:bool=Motion.Repertoire.has(rival)
+ if staged or rival==Motion.Tactics.HOMUNCULUS: hinge_trunk(m.balance)
  var layer:MeshLayer=stride if stride!=null else wing
  dynamics.pose(layer,posed,m)
  head_pose=dynamics.head*head_pose
@@ -527,6 +533,10 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   if stride.appendages!=null: stride.appendages.pose(stride,dynamics.skin,m,null)
   var rake:Vector4=m.articulation
   var arm_stroke:Vector4=m.stroke
+  if staged:
+   # Las claves miden contra el suelo, no contra el pecho.
+   arm_stroke=Vector4.ZERO
+   rake+=Vector4.ONE*rad_to_deg(m.balance.x)
   if stride.rival==3 or stride.rival==Motion.Tactics.WOLF or stride.oracle!=null:
    if rake!=Vector4.ZERO: arm_stroke=Vector4.ZERO
    if stride.oracle==null:
@@ -562,15 +572,17 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   stride.equipment(garment,m.gait,m.weight,m.run,m.detail.y,m.body.z,arm_stroke,rake,m.tuck)
   if stride.axe!=null: stride.axe.pose(stride,posed,m.stroke,rake,m.tuck)
   if stride.scythe!=null: stride.scythe.pose(stride,posed,rake)
-  if stride.weapons!=null: stride.weapons.pose(stride,posed,m.stroke,stride.upper_arm,rake,m.tuck)
+  if stride.weapons!=null: stride.weapons.pose(stride,posed,arm_stroke,stride.upper_arm,rake,m.tuck,m.stroke.y)
   var wind:float=flow.travel if adjust and flow.cel in [Cel.LOAD,Cel.READY] else 0.
   if stride.near_talons!=null:
    var ready:bool=not m.grips.is_empty()
    stride.near_talons.flex(stride,m.grips[0] if ready else null)
    stride.far_talons.flex(stride,m.grips[1] if ready else null)
-  stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind,arm_stroke,rake)
+  stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind,arm_stroke,rake,m.clearance)
  elif wing!=null:
   wing.update(posed,dynamics.skin,m)
+ # El tajo se dibuja desde la punta real del arma.
+ if staged and m.live!=null and POINTS.has(rival): m.live.edge=weapon_tip(layer,rival)
 
 # Girar la piel entera alrededor de la cadera conserva todas las distancias
 # del dibujo. Las piernas resuelven después su apoyo desde el nuevo anclaje.
@@ -579,14 +591,49 @@ func hinge_trunk(lean:Vector3)->void:
  for i:int in range(posed.size()): posed[i]=bend*posed[i]
  head_pose=bend*head_pose
 
+# Extremo de la pieza que golpea, en % de la celda de reposo.
+const POINTS:={
+ 0:Vector2(52.9,79.3),1:Vector2(80.3,97.5),2:Vector2(64.,84.),5:Vector2(94.1,93.7),6:Vector2(93.,65.),
+ 7:Vector2(87.7,93.2),8:Vector2(60.,72.),9:Vector2(97.3,57.2),10:Vector2(95.9,61.1),11:Vector2(92.2,87.8),
+ 12:Vector2(38.,85.),13:Vector2(81.,84.),14:Vector2(48.,93.9),15:Vector2(98.3,32.5),16:Vector2(96.8,68.7),
+ 17:Vector2(10.8,96.7),18:Vector2(38.,85.),19:Vector2(90.9,98.3),20:Vector2(95.,28.),21:Vector2(98.3,32.5),
+ 22:Vector2(87.5,81.3),23:Vector2(86.8,97.9)}
+
+func weapon_tip(mesh:MeshLayer,id:int)->Vector2:
+ var at:Vector2=mesh.local(POINTS[id])
+ var piece:MeshLayer.Part
+ if stride==null: piece=wing.blade if wing.blade!=null else wing.claw
+ elif stride.scythe!=null: piece=stride.scythe.shaft
+ elif stride.oracle!=null: piece=stride.oracle.palm
+ elif stride.axe!=null: piece=stride.axe.shaft
+ elif stride.casting!=null: piece=stride.casting
+ elif stride.weapons!=null: piece=stride.weapons.weapon if stride.weapons.weapon!=null else stride.weapons.ball
+ else:
+  for limb:MeshLayer.Part in stride.held:
+   if piece==null or limb.pivot.x>piece.pivot.x: piece=limb
+ if piece!=null: return piece.pose*at
+ # La zarpa no guarda su transformación, pero gira como un sólido.
+ var a:int=stride.claw_start
+ var b:int=a+1
+ var turn:float=(mesh.points[b]-mesh.points[a]).angle_to(mesh.posed[b]-mesh.posed[a])
+ return mesh.posed[a]+(at-mesh.points[a]).rotated(turn)
+
+func gleam(canvas:Node2D,mount:Transform2D,mesh:MeshLayer,id:int)->void:
+ # El Homúnculo, el lobo y la cripta ya encienden sus propias puntas.
+ if flare<=0. or not POINTS.has(id): return
+ canvas.draw_set_transform(Vector2.ZERO)
+ Art.glint(canvas,mount*weapon_tip(mesh,id),signf(mount.x.x),flare,.55*mount.y.y,Art.MARK[id])
+
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)
  if stride!=null and stride.active:
   stride.draw(canvas,tint,source.get_rid())
+  gleam(canvas,mount,stride,stride.rival)
   return
  if wing!=null and wing.active:
   RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),wing.indices,wing.posed,wing.palette(tint),
    wing.uv,PackedInt32Array(),PackedFloat32Array(),source.get_rid())
+  gleam(canvas,mount,wing,wing.rival)
   return
  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,posed,PackedColorArray([tint]),
   uv,PackedInt32Array(),PackedFloat32Array(),source.get_rid())

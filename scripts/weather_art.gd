@@ -12,7 +12,7 @@ const CELLS:=[
  '<path fill="#85412b" d="M4 94 Q20 73 38 68 Q49 12 124 25 C95 44 109 98 30 82 L8 99Z"/><path fill="#ec8842" d="M20 86 Q43 72 49 51 Q60 24 122 25 L64 65Z"/><path fill="#ffd974" d="M23 85 Q75 55 121 26 Q94 80 50 79Z"/><path fill="#fff2b0" d="M26 82 Q57 59 118 29 L63 63 82 62 57 68 41 75 M44 58 Q57 26 96 29 Q59 35 44 58"/>',
  '<path fill="url(#wind)" d="M2 91 C40 110 69 6 125 39 C65 9 48 119 2 91 M55 76 Q78 32 99 40 Q81 38 55 76 M19 80 Q33 81 49 65 Q32 84 19 80"/>',
  '<circle cx="64" cy="64" r="63" fill="url(#halo)"/>',
- '<circle cx="64" cy="64" r="61" fill="url(#soft)"/><path fill="#fff" d="M39 59 L54 35 78 39 91 62 76 86 48 84Z"/>',
+ '<circle cx="64" cy="64" r="46" fill="#fff" opacity=".28"/><circle cx="64" cy="64" r="37" fill="#fff"/>',
  '', # Six branching arms are generated below.
  '<path fill="#80c7fa" d="M2 66 L49 26 125 48 81 97Z"/><path fill="#cdfaff" d="M2 66 L49 26 70 58Z"/><path fill="#4a8cc7" d="M4 66 L70 58 81 97Z"/><path fill="#eaffff" d="M70 58 L125 48 81 97Z"/><path fill="#fff" d="M3 65 L49 25 125 48 51 35Z M40 71 L70 56 82 78 69 63Z"/>',
  '<circle cx="64" cy="64" r="61" fill="url(#glow)"/><path fill="#fff" d="M64 1 Q68 60 123 64 Q68 68 64 127 Q60 68 5 64 Q60 60 64 1"/>',

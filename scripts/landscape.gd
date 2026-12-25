@@ -2,6 +2,7 @@ extends RefCounted
 
 const Valley=preload("res://scripts/bell_valley.gd")
 const Motion=preload("res://scripts/world_motion.gd")
+const WorldWeather=preload("res://scripts/world_weather.gd")
 const Atlas=preload("res://scripts/territories.gd")
 const TREES=preload("res://art/mundo/Arboles.png")
 const GROUND=preload("res://art/mundo/Calzadas.png")
@@ -201,6 +202,7 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
  var u:float=s.u
  var index:=floori(x/pitch)
  var stamp:float=s.clock
+ var sway:float=WorldWeather.give(WorldWeather.Body.BRANCH,s.climate(),s.weather_strength)
  for k:int in range(index-2,index+4):
   var n:float=sin(k*82.71+rate*30+id)
   var at:float=k*pitch+n*pitch*.25+pitch*.27
@@ -211,7 +213,7 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
   var depth:float=s.game.realm.elevation(at/rate+shift)*rate
   var foot:float=level-depth*u+s.game.realm.elevation(s.game.cam.x)*rate*u
   var cell:=Vector2(tree%3,tree/3)
-  var wind:float=(sin(stamp*1.6+at)+.32*sin(stamp*3.+n))*(.012+.022*s.breeze())
+  var wind:float=(sin(stamp*1.6+at)+.32*sin(stamp*3.+n))*.012*sway+.02*s.breeze()*minf(1.,sway)
   var tint:Color=tone*Color("939da9" if rate<.6 else "b4b1b8")
   # Root stays fixed. The crown bends farther than the lower branches.
   var last:=Vector2(px,foot)
@@ -219,7 +221,7 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
   for step:int in range(1,9):
    var t:=step/8.
    var next:=Vector2(px+wind*size*t*t,foot-size*t)
-   var uv:=Vector2(cell.x/3.,(cell.y+1.-t)*.5)
+   var uv:=STONE_TAG+Vector2(cell.x/3.,(cell.y+1.-t)*.5)
    var du:=Vector2(1./3.,0)
    var dv:=Vector2(0,1./16.)
    s.draw_colored_polygon(PackedVector2Array([next-half,next+half,last+half,last-half]),tint,PackedVector2Array([uv,uv+du,uv+du+dv,uv+dv]),TREES)
@@ -264,7 +266,7 @@ func pavement(s:Node2D,a:Vector2,b:Vector2,u0:float,u1:float,ground:int,ca:Color
   var v1:float=VALLEY_BANDS[row+1] if ground==-1 else ground*.25+BANDS[row+1]
   var vertices:=PackedVector2Array([a+top,b+top,b+bottom,a+bottom])
   var colors:=PackedColorArray([Color(ca,0.) if row==0 else ca,Color(cb,0.) if row==0 else cb,cb,ca])
-  var uv:=PackedVector2Array([Vector2(u0,v0),Vector2(u1,v0),Vector2(u1,v1),Vector2(u0,v1)])
+  var uv:=PackedVector2Array([ROAD_TAG+Vector2(u0,v0),ROAD_TAG+Vector2(u1,v0),ROAD_TAG+Vector2(u1,v1),ROAD_TAG+Vector2(u0,v1)])
   s.draw_polygon(vertices,colors,uv,texture)
 
 static func outdoor(canvas:Node2D,tex:Texture2D,dst:Rect2,src:Rect2,tint:Color)->void:
@@ -319,6 +321,7 @@ func soul_veil(s: Node2D, core: Vector2, height: float, width: float, t: float, 
 
 var statue_cells: Array[Rect2] = []
 const STONE_TAG:=Vector2(-4.,0.)
+const ROAD_TAG:=Vector2(-10.,0.)
 const STATUE_TAG:=Vector2(-6.,0.)
 const RUBBLE_TAG:=Vector2(-8.,0.)
 var statue_faces:Array[PackedVector2Array]=[]

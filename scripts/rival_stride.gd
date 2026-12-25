@@ -134,6 +134,8 @@ const WOLF_TIPS:=[Vector2(62.5,97.),Vector2(68.5,99.3),Vector2(74.2,98.5)]
 const FAR_KNUCKLE:=Vector2(83.6,73.)
 const HOMUNCULUS_EYE:=Vector2(87.,20.3)
 const FLOOR_GAP:=.012
+# Uña más baja de la zarpa del fondo del lobo, en la misma celda.
+const WOLF_FAR_TIP:=Vector2(91.,97.)
 var claw_pose:Transform2D
 
 # Los mantos se dibujan detrás de ambas piernas. El hacha, las puntas de
@@ -521,8 +523,11 @@ func counterweight(base:PackedVector2Array,skin:PackedVector2Array,m:Motion)->vo
  var trail:float=pace*cos(m.gait-.95-.23*mass)
  var guard:float=-.54*m.effort.z+.19*m.effort.y-.21*m.tuck
  var aim:float=tilt+guard-.052*m.vital.y+.063*m.vital.w
- var forearm:float=aim-lead+m.balance.x-.19*m.effort.x
- var palm:float=aim-trail+m.balance.y-.32*m.effort.x+.071*(m.vital.x-m.vital.y)
+ # En la coreografía propia la mano libre viaja con los otros brazos.
+ var open:=Vector2(m.balance.x,m.balance.y)
+ if Motion.Repertoire.has(rival): open=Vector2(-1.,-1.35)*deg_to_rad(m.articulation.w)
+ var forearm:float=aim-lead+open.x-.19*m.effort.x
+ var palm:float=aim-trail+open.y-.32*m.effort.x+.071*(m.vital.x-m.vital.y)
  if short_sleeve!=null:
   # La culata manda sobre el nudillo, sin escalar las falanges.
   # El codo absorbe la diferencia de alcance bajo la hombrera.
@@ -545,6 +550,11 @@ func counterweight(base:PackedVector2Array,skin:PackedVector2Array,m:Motion)->vo
    palm=lerp_angle(palm,hand_at,m.balance.z)
   var turn:float=upper.angle_to(elbow_at-shoulder)
   pin(short_sleeve,elbow_at-upper.rotated(turn),turn)
+ if Motion.Repertoire.has(rival):
+  var room:float=m.clearance-FLOOR_GAP
+  forearm=clear_floor(forearm,free_hand.pivot-free_arm.pivot,room-elbow_at.y-.07)
+  var wrist_y:float=elbow_at.y+(free_hand.pivot-free_arm.pivot).rotated(forearm).y
+  palm=clear_floor(palm,Vector2(.13,.05),room-wrist_y)
  pin(free_arm,elbow_at,forearm)
  pin(free_hand,free_arm.pose*free_hand.pivot,palm)
  for i:int in range(fingers.size()):
@@ -693,7 +703,7 @@ static func clear_floor(angle:float,axis:Vector2,height:float)->float:
  var gap:float=angle-lowest
  return .5*(angle+lowest-sqrt(gap*gap+.0036))
 
-func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,gesture:float,wind:float,stroke:Vector4,rake:Vector4)->void:
+func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,gesture:float,wind:float,stroke:Vector4,rake:Vector4,clearance:float=0.)->void:
  if claw_swing==0.: return
  var rest:Vector2=anchor(skin,elbow)
  var base:float=(anchor(skin,elbow+Vector2(.065,0))-rest).angle()
@@ -708,7 +718,9 @@ func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,ges
    arc=clear_floor(arc,far_talons.back(local(FAR_KNUCKLE))-far_claw.pivot,-root.y-FLOOR_GAP)
    far_claw.pose=Transform2D(arc,root-far_claw.pivot.rotated(arc))
    far_talons.place(self,far_claw.pose)
-  else: pin(far_claw,root,arc)
+  else:
+   if rival==Motion.Tactics.WOLF: arc=clear_floor(arc,local(WOLF_FAR_TIP)-far_claw.pivot,clearance-root.y-FLOOR_GAP)
+   pin(far_claw,root,arc)
  var drive:float=weight*(.58+.42*speed)*claw_swing
  var turn:float=base+drive*cos(phase-.22)+.39*gesture+.33*wind*(claw_swing/.31)
  turn+=stroke.dot(Vector4(-2.36,-1.41,-.22,.23))-deg_to_rad(rake.y)
@@ -725,6 +737,14 @@ func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,ges
   for i:int in range(Talons.FINGERS): drop=maxf(drop,(near_talons.tip(i)-wrist).rotated(curl).y)
   bend=clear_floor(turn,wrist-elbow,-shoulder.y-drop-FLOOR_GAP)
   hinge=shoulder+(wrist-elbow).rotated(bend)
+ elif rival==Motion.Tactics.WOLF:
+  # Apoya las uñas sin hundirlas: primero cede el codo, después la muñeca.
+  var room:float=clearance-shoulder.y-FLOOR_GAP
+  var drop:float=0.
+  for tip:Vector2 in WOLF_TIPS: drop=maxf(drop,(local(tip)-wrist).rotated(curl).y)
+  bend=clear_floor(turn,wrist-elbow,room-drop)
+  hinge=shoulder+(wrist-elbow).rotated(bend)
+  for tip:Vector2 in WOLF_TIPS: curl=clear_floor(curl,local(tip)-wrist,clearance-hinge.y-FLOOR_GAP)
  if rival==4 or rival==Motion.Tactics.HOMUNCULUS: claw_pose=Transform2D(curl,hinge-wrist.rotated(curl))
  for j:int in range(arm_start,claw_start): posed[j]=shoulder+(points[j]-elbow).rotated(bend)
  if near_talons!=null:

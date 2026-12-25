@@ -2,6 +2,10 @@ extends "res://scripts/rival_mesh.gd"
 
 const Motion=preload("res://scripts/rival_motion.gd")
 const Sleeve=preload("res://scripts/rival_sleeve.gd")
+const Stride=preload("res://scripts/rival_stride.gd")
+# Uñas más bajas de cada mano en la celda de reposo.
+const PAW:=Vector2(90.,97.)
+const NAIL:=Vector2(70.,99.)
 
 # Hombro y silueta del ala. La raíz queda debajo del cabello y la coraza.
 const PROFILES:={
@@ -50,6 +54,7 @@ const SPEAR:=[84,48, 77,28,88,28,89,51,99,68,99,100,83,100,76,77,76,68,82,57,82,
 const FIST:=[76,100,76,67,77,55,75.4,48.5,74,46.6,73.6,43.6,73.3,40.5,76,39,76,28,100,28]
 const BRACER:=[74.1,43.9, 72.7,40.6,73.5,39.7,77.2,42.8,81.7,45.6,82.8,47,82.4,50,78,48.5,74,47]
 const FINGERS:=[79.2,39, 77.3,39,79.2,37.3,86.9,39.6,89.8,41.1,88.6,45,84,45.5,78.8,41.4]
+var rival:int
 var tips:Array[Part]=[]
 var tail:Part
 var claw:Part
@@ -80,6 +85,7 @@ var ink:=PackedColorArray()
 
 func _init(id:int,src:Rect2,foot:Vector2,height:float,tex:Texture2D,cols:int,rows:int)->void:
  super(src,foot,height,tex,cols,rows)
+ rival=id
  var row:Array=PROFILES[id]
  pivot=local(Vector2(row[0],row[1]))
  cloak=id==23
@@ -239,15 +245,24 @@ func update(skin:PackedVector2Array,cloth:PackedVector2Array,m:Motion)->void:
   pin(tail,anchor(skin,tail.pivot),base+.51*weight+.16*lag-.09*beat+.39*hit-.12*brace)
   var guard:float=1.14-bat.dot(Vector4(.38,.13,1.06,.52))
   var rake:float=.73+bat.dot(Vector4(-.08,.12,.43,-.25))
-  pin(claw,anchor(skin,claw.pivot),base-.17*weight+.16*lag-.065*beat-guard*brace-rake*hit-.18*thrust+.31*low)
+  # Las garras se posan en la losa, nunca la atraviesan.
+  var room:float=m.clearance-Stride.FLOOR_GAP
+  var shoulder:Vector2=anchor(skin,claw.pivot)
+  var paw:float=base-.17*weight+.16*lag-.065*beat-guard*brace-rake*hit-.18*thrust+.31*low
+  pin(claw,shoulder,Stride.clear_floor(paw,local(PAW)-claw.pivot,room-shoulder.y))
   # El zarpazo barre en diagonal. En la embestida las dos manos se
   # proyectan juntas, mientras en el picado la primera sirve de freno.
   var lead:float=-.54*brace-.74*hit+.14*low+.33*bat.x-.21*bat.z-.18*bat.y
   lead+=bat.x*(.97*low-1.09*thrust)+.31*bat.w*hit
   var reach:float=base+lead-.28*weight+.17*lag-.052*beat
   reach+=.36*m.tuck
-  pin(forearm,anchor(skin,forearm.pivot),reach)
-  pin(hand,forearm.pose*hand.pivot,reach+.17*weight-.18*beat+.29*brace-.21*hit+.42*m.tuck)
+  var elbow:Vector2=anchor(skin,forearm.pivot)
+  var palm:float=reach+.17*weight-.18*beat+.29*brace-.21*hit+.42*m.tuck
+  var drop:float=maxf(0.,(local(NAIL)-hand.pivot).rotated(palm).y)
+  reach=Stride.clear_floor(reach,hand.pivot-forearm.pivot,room-elbow.y-.6*drop)
+  pin(forearm,elbow,reach)
+  var joint_at:Vector2=forearm.pose*hand.pivot
+  pin(hand,joint_at,Stride.clear_floor(palm,local(NAIL)-hand.pivot,room-joint_at.y))
  var start:int=legs_start
  for i:int in range(knees.size()):
   var knee:Vector2=knees[i]

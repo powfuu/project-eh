@@ -28,6 +28,7 @@ const FACE:=[Rect2(135,12,156,156),Rect2(846,156,534,534),Rect2(477,39,154,154),
 const CHAPEL:=preload("res://art/Refugio.png")
 var world_sky := preload("res://scripts/world_sky.gd").new()
 var chapel_bounds: Control = Control.new()
+const WorldWeather:=preload("res://scripts/world_weather.gd")
 var chapel:=preload("res://scripts/chapel_layers.gd").new()
 const Crypt=preload("res://scripts/crypt_atlas.gd")
 const CRYPT_SHEETS:Array[Texture2D]=[
@@ -1077,6 +1078,7 @@ func world_light(origin:Vector2)->void:
  ink.set_shader_parameter("weather",climate())
  ink.set_shader_parameter("weather_strength",weather_strength)
  ink.set_shader_parameter("weather_time",clock)
+ ink.set_shader_parameter("give",WorldWeather.all_bodies(climate(),weather_strength))
  ink.set_shader_parameter("airflow",atmosphere.flow)
  ink.set_shader_parameter("wind_pressure",atmosphere.pressure)
  ink.set_shader_parameter("twilight",dusk)
@@ -1358,8 +1360,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   var anchors:Array=mfu_hair.HEAD[pose]
   var skull:Vector3=anchors[index%anchors.size()]
   rain_crown=hair_mount*Vector2(skull.x,skull.y)-Vector2.DOWN*height*.056
-  if atmosphere.mode==Air.RAIN:
-   rain_contact.figure(pose,index,cell,piece_transform*Transform2D(0.,-pivot),bend,lean,Vector2(skull.x,skull.y),hair_index>0)
+  rain_contact.figure(pose,index,cell,piece_transform*Transform2D(0.,-pivot),bend,lean,Vector2(skull.x,skull.y),hair_index>0)
  # Etiquetar la celda para aplicar las mismas proporciones a todas sus capas.
  var tag:=Vector2(40+2*pose+(22 if world_actors else 0),2*index)
  var dye: Color = Color.WHITE
@@ -2668,8 +2669,7 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
  if atmosphere.mode==Air.RAIN or atmosphere.mode==Air.SNOW:
   var skull:Vector2=rig.head_pose*Vector2(rig.upper.x,rig.upper.y-.085)
   var top:=p-Vector2.DOWN*lift*u+skull*Vector2(choreography.facing,1.)*height*u
-  if atmosphere.mode==Air.RAIN:
-   rain_contact.creature(rig,rival_masks[rig.source],Transform2D(0.,Vector2(choreography.facing,1.)*u*height,0.,p-Vector2(0.,lift*u)))
+  rain_contact.creature(rig,rival_masks[rig.source],Transform2D(0.,Vector2(choreography.facing,1.)*u*height,0.,p-Vector2(0.,lift*u)))
   atmosphere.actor_precipitation(top,height*u,16+foe_index,rain_contact)
  var stepping:bool=game.vaulting() and is_same(game.vault_foe,e)
  if stepping: vault_weight=smoothstep(0.,Game.VAULT_REACH_SECONDS,game.vault_elapsed())
@@ -3703,6 +3703,7 @@ const NATURAL_WEATHER:=[0,2,0,2,1]
 func advance_weather(delta:float)->void:
  var target:int=game.focus if game.panel=="weather" else game.weather
  if target==0: target=game.realm.climate(game.day_phase(),game.x) if game.tile else NATURAL_WEATHER[game.day_phase()]
+ target=WorldWeather.reaching(game.tile,target)
  if game.tile>=Game.Realm.Atlas.FIRST_VAULT:
   active_weather=0
   weather_progress=0.

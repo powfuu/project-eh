@@ -66,15 +66,6 @@ static func attack(id:int,move:int,frame:float)->Vector4:
    hit.z=54.
  var strength:float=1.
  match id:
-  0: # La daga corta con la muñeca, el hombro sale pronto del cruce.
-   raised.z*=1.24
-   out=Vector4(7,11,-18,6)
-  1:
-   strength=.67
-   if move==Move.LOW:
-    # El filo cruza bajo los ojos y no pierde de vista los tobillos.
-    raised=Vector4(-17,-31,-54,-9)
-  2: raised.y+=6.
   6: # La mano que invoca queda suspendida sobre la marca.
    if move==Move.SIGIL: hit.z=27.
   9: strength=.24 if move==Move.QUAKE else .29
@@ -132,17 +123,13 @@ static func attack(id:int,move:int,frame:float)->Vector4:
 
 static func off_hand(id:int,move:int,frame:float)->Vector3:
  # Abrir la mano al acechar, apartarla del filo al cruzar el pecho.
- # El Roedor busca apoyo al caer y el Custodio cierra la guardia.
  var key:=Vector4(-26,-38,29,44)
  if move==Move.POUNCE: key=Vector4(23,46,-22,-36)
  elif move==Move.RISE: key=Vector4(-31,-47,14,25)
  elif move in [Move.LOW,Move.FEINT]: key=Vector4(-37,-48,-18,-29)
  elif move in [Move.QUAKE,Move.SLAM]: key=Vector4(9,17,-49,-56)
  elif move in [Move.RUSH,Move.THRUST]: key=Vector4(-16,-24,38,56)
- if id==1:
-  key.z=minf(key.z,12.)
-  key.w=minf(key.w,11.)
- elif id==6:
+ if id==6:
   if move==Move.SIGIL: key=Vector4(-17,-31,-74,-95)
   elif move==Move.WAVE: key=Vector4(16,26,-67,-52)
   elif move==Move.BOLT: key=Vector4(-52,-61,-19,-41)

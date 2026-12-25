@@ -124,6 +124,14 @@ static func slash(c:Node2D,center:Vector2,radius:Vector2,phase:float,width:float
   var pos:Vector2=center+radial*(1.+(.2+.12*cos(42.*i))*phase)
   FX.spike(c,pos,-tangent*(.09+.13*(1.-z)),width*.151*fade,Color(ink if i%3 else FX.PEARL,fade))
 
+# Señal común de todo el bestiario: el arma destella con la misma antelación
+# que las garras del Homúnculo. Aprenderla sirve contra cualquier rival.
+static func glint(c:Node2D,at:Vector2,side:float,flare:float,u:float,ink:Color)->void:
+ # Una estrella de menos de un píxel no se puede triangular.
+ if flare<=.12: return
+ FX.star(c,at,-.62*side,u*.46*flare,u*.052*flare,Color(ink,flare))
+ FX.star(c,at,-.62*side,u*.27*flare,u*.026*flare,Color(FX.PEARL,flare))
+
 static func heavy_arc(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,wind:float,hit:float,ink:Color)->void:
  var rising:bool=e.move==Move.RISE
  var quake:bool=e.move==Move.QUAKE
@@ -145,7 +153,7 @@ static func heavy_arc(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,wind:float
 
 # La punta de cada creciente coincide con su uña en la pose visible.
 static func wolf_slash(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,ink:Color,stride:Stride)->void:
- var at:float=Motion.attack_frame(e.clock,e.wind)
+ var at:float=Motion.attack_frame(e.clock,e.wind,Tactics.WOLF)
  if at<12. or at>=Motion.RELEASE: return
  var side:float=-1. if e._flow.heading<0. else 1.
  var scale:Vector2=Vector2(side,1.)*Motion.Game.ENEMY_HEIGHT[e.kind]*unit
@@ -158,6 +166,7 @@ static func wolf_slash(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,ink:Color
  if low or e.move==Move.RUSH: angle-=.29
  for i:int in range(Stride.WOLF_TIPS.size()):
   var tip:Vector2=foot+scale*(stride.claw_pose*stride.local(Stride.WOLF_TIPS[i]))
+  if i==1: glint(canvas,tip,side,Motion.warning(e),unit,ink)
   if gleam>0.:
    FX.star(canvas,tip,-.62*side,unit*.127*gleam,unit*.022*gleam,Color(ink,gleam))
   if cut<=.01: continue
@@ -195,6 +204,7 @@ static func weapon_light(c:Node2D,rig:Stride,mount:Transform2D,id:int,e:Dictiona
  var angle:float=axis.angle()+wind*.55
  FX.star(c,tip,angle,width*1.4,width*.28,Color(ink,.86*light))
  FX.star(c,tip,angle,width,width*.12,Color(FX.PEARL,light))
+ glint(c,tip,signf(mount.x.x),Motion.warning(e),u,ink)
 
 # Las uñas del Homúnculo dibujan su propio tajo. La estela sigue el recorrido
 # real de cada punta, así que alcance, dirección y ritmo se leen en la garra.
@@ -220,6 +230,53 @@ static func talon_slash(canvas:Node2D,e:Dictionary,origin:Vector2,unit:float)->v
  if flow==null or flow.smear==null: return
  var side:float=-1. if flow.heading<0. else 1.
  flow.smear.present(canvas,Transform2D(0.,Vector2.ONE*unit,0.,origin),flow.time,side,MARK[Tactics.HOMUNCULUS].lerp(FX.RED,.62))
+
+# El tajo sale del arma. El borde exterior conserva el alcance del golpe y la
+# cabeza del arco sigue a la punta en cada pose, sin adelantarse ni flotar.
+static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,ink:Color)->void:
+ var at:float=Motion.attack_frame(e.clock,e.wind,id)
+ var cut:float=smoothstep(16.,Motion.CONTACT,at)*(1.-smoothstep(25.,Motion.RELEASE,at))
+ if cut<=.01: return
+ var flow:Motion.Flow=e._flow
+ var move:int=e.move
+ var side:float=-1. if flow.heading<0. else 1.
+ var tall:float=Motion.Game.ENEMY_HEIGHT[e.kind]*unit
+ var foot:Vector2=p+Vector2.UP*flow.altitude*unit
+ var tip:Vector2=foot+flow.edge*Vector2(side,1.)*tall
+ var radius:float=Tactics.SHAPE[move].x*unit
+ if move in [Move.THRUST,Move.RUSH]:
+  # La estocada se prolonga desde la punta hasta el alcance real.
+  var length:float=maxf(.25*unit,radius-absf(tip.x-foot.x))
+  var point:Vector2=tip+Vector2(side*length*cut,0.)
+  Impact.trail(canvas,point,Vector2(-side*(length+.7*tall)*cut,0.),unit*.27*cut,ink,1.-cut,Impact.Layer.BEAM,id)
+  FX.star(canvas,point,.13,unit*.3*cut,unit*.05*cut,Color(FX.PEARL,cut))
+  for i:int in range(9 if move==Move.RUSH else 5):
+   var t:float=fposmod(.618*i+.09*at,1.)
+   var spark:Vector2=point+Vector2(-side*radius*t,unit*sin(i*8.)*(.06+.3*t))
+   FX.spike(canvas,spark,Vector2(-side*radius*.3*cut,0.),unit*.022*cut,Color(ink,cut*(1.-t)))
+  return
+ var rise:float=-1. if move==Move.RISE else 1.
+ var low:bool=move in [Move.LOW,Move.FEINT]
+ var center:=Vector2(foot.x,foot.y-(.17 if low else .56)*tall)
+ # Nace junto a la hoja y se abre hasta donde alcanza el golpe.
+ var spread:float=lerpf(minf(absf(tip.x-foot.x),radius),radius,.6)
+ var span:=Vector2(side*spread,rise*tall*(.2 if low else (.46 if move==Move.SWEEP else .74)))
+ var ray:Vector2=(tip-center)/span
+ var head:float=clampf(ray.angle(),-1.5,1.35)
+ var claws:int=3 if id==5 or move in [Move.POUNCE,Move.DIVE] else 1
+ var width:float=unit*cut*(.075 if claws>1 else .15)
+ for i:int in range(claws):
+  var arc:Vector2=span*(1.-.085*i)
+  var lead:float=head-.1*i
+  var tail:float=lead-cut*(1.5-.12*i)
+  FX.crescent(canvas,center,arc*1.02,tail,lead,width*1.4,Color(CHARCOAL,.5*cut))
+  FX.crescent(canvas,center,arc,tail,lead,width,Color(ink,.95*cut))
+  FX.crescent(canvas,center,arc*.99,tail+.1,lead,width*.36,Color(FX.PEARL,cut))
+ for i:int in range(9):
+  var a:float=lerpf(head-1.4*cut,head,i/9.)
+  var spoke:=Vector2.from_angle(a)*span
+  var tangent:=Vector2(-sin(a),cos(a))*span
+  FX.spike(canvas,center+spoke*(1.03+.1*absf(sin(4.2*i))),-tangent*(.08+.1*(1.-i/9.)),width*.16,Color(ink if i%3 else FX.PEARL,cut))
 
 static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact:float,finish:float,stride:Stride,brow:=Transform2D.IDENTITY)->void:
  if e.fence>0.:
@@ -254,6 +311,9 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
   return
  if Tactics.projectile(move):
   projectile(canvas,e,p,unit,wind,travel,ink)
+  return
+ if Motion.Repertoire.has(id):
+  blade_slash(canvas,e,id,p,unit,ink)
   return
  var radius:float=shape.x*unit
  if Tactics.marked(move):
