@@ -730,12 +730,12 @@ func shadow(p:Vector2,opacity:float=1.,lift:float=0.,body_scale:float=1.)->void:
  floor_projection=Transform2D(Vector2.RIGHT,Vector2(-slope,-depth),Vector2(slope*p.y,p.y*(1.+depth)))
  shadow_floor=p.y-lift*u
  shadow_height=span*2.45
- shadow_opacity=.70*density
+ shadow_opacity=.84*density
  draw_set_transform(p,0,Vector2(1,.18+.09*airborne))
- shine(Vector2.ZERO,span*(.9+.16*airborne),Color("060916",.22*density))
+ shine(Vector2.ZERO,span*(.9+.16*airborne),Color("060916",.28*density))
  if airborne<1.:
   draw_set_transform(p,0,Vector2(1,.12))
-  shine(Vector2.ZERO,span*.52,Color("030309",.34*opacity*(1.-airborne)))
+  shine(Vector2.ZERO,span*.52,Color("030309",.44*opacity*(1.-airborne)))
  draw_set_transform(Vector2.ZERO)
 
 func impact_color(tr:Game.ImpactField.Trace)->Color:
@@ -805,7 +805,10 @@ func _draw()->void:
   for trace:Game.ImpactField.Trace in game.impacts.traces:
    atmosphere.impulse(pos(trace.x,.16),(2.25+trace.span)*u,trace.age,trace.power)
   if entry: environment()
-  else: world_light(Vector2(-3000.,0.))
+  else:
+   # Sin la capilla, wall_y debe seguir la línea de contacto local para que la
+   # fractura del suelo (shattered) mapee al espacio de losas en cualquier zona.
+   world_light(Vector2(-3000.,pos(game.cam.x,0.).y-51.0-728.0*1.14+1.0))
   landscape.draw(self)
  else:
   environment()
