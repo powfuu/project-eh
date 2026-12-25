@@ -81,18 +81,37 @@ func _init()->void:
  snow.update(1.,Air.ICE,1.,Vector2.ZERO,hit,0.)
  snow.actor_precipitation(hit,200.,0)
  assert(snow.vertices.size()==total)
- var contact:float=(1.44-replay.sample_at(0,0).w)/2.85
- replay.update(contact+.00001,Air.RAIN,1.,Vector2.ZERO,hit,0.)
- replay.actor_rain(hit,200.,0)
- assert(replay.vertices.size()>=12)
- var splash:Vector2=(replay.vertices[0]+replay.vertices[2])*.5
- assert(splash.distance_to(hit)<11.)
- air.vertices.clear()
- air.indices.clear()
- air.colors.clear()
- air.uv.clear()
- air.update(contact-.00001,Air.RAIN,1.,Vector2.ZERO,hit,0.)
- air.actor_rain(hit,200.,0)
- assert(((air.vertices[1]+air.vertices[2])*.5).distance_to(splash)<.1)
+ check_body_rain(hit)
  print("Atmosphere OK")
  quit()
+
+# Cada impacto nace sobre la figura, una sola vez, y sus gotas quedan en el mundo.
+func check_body_rain(crown:Vector2)->void:
+ var air:=Air.new(951)
+ var height:=200.
+ var center:=Vector2(800,crown.y+height)
+ var born:=0
+ for tick:int in 240:
+  air.update(5.+tick/60.,Air.RAIN,1.,center,Vector2.ZERO,0.)
+  var before:int=air.next_splash
+  air.actor_rain(crown,height,0)
+  if tick==0: assert(air.next_splash==before,"Una figura recién llegada no acumula impactos")
+  for i:int in range(before,air.next_splash):
+   var at:=Vector2(air.splash_at[i].x-air.scroll,air.splash_at[i].y+air.floor_y)
+   assert(absf(at.x-crown.x)<=height*.13 and at.y>=crown.y-1. and at.y<crown.y+height*.6)
+   if air.splash_data[i].w>=0.: born+=1
+ assert(born>4 and born<28,"La lluvia sobre una figura debe ser discreta")
+ # Repetir el mismo instante, como en pausa, no crea agua nueva.
+ var count:int=air.next_splash
+ air.actor_rain(crown,height,0)
+ assert(air.next_splash==count)
+ # Tras una ausencia no llegan de golpe los impactos perdidos.
+ air.update(60.,Air.RAIN,1.,center,Vector2.ZERO,0.)
+ air.actor_rain(crown,height,0)
+ assert(air.next_splash==count)
+ # La cámara no arrastra las salpicaduras ya nacidas.
+ var world:float=air.splash_at[count-1].x
+ air.update(60.01,Air.RAIN,1.,center+Vector2(90,0),Vector2.ZERO,0.)
+ assert(air.splash_at[count-1].x==world)
+ for surface:PackedVector2Array in [PackedVector2Array([Vector2(0,9),Vector2(5,0),Vector2(9,9)]),PackedVector2Array([Vector2(9,9),Vector2(5,0),Vector2(0,9)])]:
+  for n:int in 3: assert(Air.normal_at(surface,n).y<-.5)

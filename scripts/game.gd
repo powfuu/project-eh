@@ -230,7 +230,7 @@ func toggle_blessing()->void:
  timers.erase("run_tap")
  timers.erase("run_released")
  if jump_slot<0:
-  timers.erase("second_jump_window")
+  second_jump_ready=false
   timers.erase("second_jump")
 
 func restore_blessings(cfg:ConfigFile)->void:
@@ -497,12 +497,25 @@ const MFU_TROT_BRAKE_SECONDS: float = 0.46
 var mfu_brake_sprint: bool = false
 var after_stand: StringName = &""
 const MFU_JUMP_SPEED: float = JUMP_SPEED*sqrt(0.90)
-const MFU_SECOND_JUMP_WINDOW:float=0.32
+# Parte de la altura máxima que puede caer antes de perder el doble salto.
+const SECOND_JUMP_FALL_LIMIT:float=0.30
+var second_jump_ready:bool=false
+var jump_peak:float=0.0
 const MFU_AIR_SPEED_RATE: float = 0.80
 const MFU_TROT_JUMP_RATE: float = 1.10
 const MFU_SPRINT_JUMP_RATE: float = 1.30
 var mfu_jump_rate: float = 1.0
 var vault_flash_pending: bool = false
+# Apoyo sobre un rival: el pie baja a la cabeza, flexiona y desde ahí sale el impulso.
+const VAULT_REACH_SECONDS:float=0.070
+const VAULT_HOLD_SECONDS:float=0.085
+const VAULT_SECONDS:float=VAULT_REACH_SECONDS+VAULT_HOLD_SECONDS
+const VAULT_CROWN:float=0.92
+const VAULT_SHOULDER:float=0.19
+const VAULT_DROP:float=0.40
+var vault_foe:Dictionary={}
+var vault_start:Vector2=Vector2.ZERO
+var vault_landed:bool=false
 const MFU_FALL_RATE: float = 1.10*1.15
 var contact_arc:=1.0
 var stride := 0.0
@@ -1070,6 +1083,7 @@ const FOE_REACH:=1.85
 const FOE_APPROACH_MARGIN: float = 0.22
 const Tactics=preload("res://scripts/rival_tactics.gd")
 const HomunculusMind=preload("res://scripts/homunculus_mind.gd")
+const RivalMind=preload("res://scripts/rival_mind.gd")
 const Gait=preload("res://scripts/rival_gait.gd")
 const CLAW_START:=.655
 const CLAW_END:=.9
@@ -1152,6 +1166,7 @@ func spawn()->void:
  realm.hero_entry=realm.soul_clock
  mfu_jump_rate=1.0
  vault_flash_pending=false
+ cancel_vault()
  after_stand=&""
  impacts.clear()
  souls=earned_souls()
@@ -1184,6 +1199,7 @@ func spawn()->void:
  charge_held=false
  charge_ratio=0.
  jump_pending=false
+ second_jump_ready=false
  fx.clear()
  focus_enemy={}
  foes.clear()
@@ -1247,6 +1263,8 @@ func transform_into(id:int)->void:
  charge_held=false
  charge_ratio=0.
  jump_pending=false
+ second_jump_ready=false
+ cancel_vault()
  moving=0
  guarding=false
  focus_enemy={}
@@ -1464,6 +1482,9 @@ func interrupt_rest()->void:
   timers.stand=MFU_STAND_SECONDS*seated_fraction
  rest_time=0.0
 
+func second_jump_in_reach()->bool:
+ return vy>=0.0 or jump_peak-y<jump_peak*SECOND_JUMP_FALL_LIMIT
+
 func perform_action(action: StringName)->void:
  if statue_flight()!=null: return
  if remaining("stand")>0.0:
@@ -1475,11 +1496,10 @@ func perform_action(action: StringName)->void:
     jump_pending=true
     if playing_beta():
      timers.mfu_crouch=MFU_CROUCH_SECONDS
-    if jump_slot>=0:
-     timers.second_jump_window=remaining("mfu_crouch")+MFU_SECOND_JUMP_WINDOW
-     timers.erase("second_jump")
-   elif jump_slot>=0 and remaining("second_jump_window")>0.0 and (jump_pending or (not grounded and action_ready(false,true))):
-    timers.erase("second_jump_window")
+    second_jump_ready=jump_slot>=0
+    timers.erase("second_jump")
+   elif jump_slot>=0 and second_jump_ready and second_jump_in_reach() and (jump_pending or (not grounded and action_ready(false,true))):
+    second_jump_ready=false
     timers.second_jump=MFU_CROUCH_SECONDS+0.20
   &"light_attack": request_attack(false)
   &"heavy_attack": request_attack(true)
@@ -2070,15 +2090,53 @@ static func body_gap(kind:int)->float:
 func solid_foe(e:Dictionary)->bool:
  return e.tile==tile and e.hp>0 and e.arrival<=0. and remaining("dash")<=0. and y-e.lift<ENEMY_HEIGHT[e.kind]*.78
 
-func check_vault_flash(e: Dictionary)->void:
- if e.tile!=tile or e.hp<=0 or e.arrival>0.0: return
- if absf(x-e.x)>body_gap(e.kind)*0.55: return
- # El impulso puede empezar antes de superar la altura de colisión del rival.
- var clearance: float = y+realm.elevation(x)-e.lift-realm.elevation(e.x)
- if clearance<ENEMY_HEIGHT[e.kind]*0.78: return
+func vaulting()->bool:
+ return not vault_foe.is_empty()
+
+func vault_elapsed()->float:
+ return VAULT_SECONDS-remaining("vault")
+
+func cancel_vault()->void:
+ vault_foe={}
+ vault_landed=false
+ timers.erase("vault")
+
+func start_vault(e:Dictionary)->bool:
+ if e.tile!=tile or e.hp<=0 or e.arrival>0.0 or remaining("dash")>0.0 or statue_flight()!=null: return false
+ var height:float=ENEMY_HEIGHT[e.kind]
+ var distance:float=absf(x-e.x)/body_gap(e.kind)
+ # Desde el borde del cuerpo solo se busca el apoyo si el personaje avanza hacia el rival.
+ if distance>(1.04 if (e.x-x)*moving>0.0 else 0.55): return false
+ var clearance:float=y+realm.elevation(x)-e.lift-realm.elevation(e.x)
+ # Subiendo deprisa solo se apoya si el pie llega a la cabeza. Nunca se la succiona desde arriba.
+ var margin:float=VAULT_DROP if vy<MFU_JUMP_SPEED*0.5 else 0.12
+ if clearance<height*0.78 or clearance>height*VAULT_CROWN+margin: return false
  vault_flash_pending=false
- var support:float=minf(clearance,ENEMY_HEIGHT[e.kind]*.94)
- fx.append({"kind":Feedback.VAULT,"target":e,"takeoff_x":x,"p":Vector2(e.x,e.lift+support),"age":0.0,"duration":0.32})
+ vault_foe=e
+ vault_start=Vector2(x,y)
+ vault_landed=false
+ timers.vault=VAULT_SECONDS
+ return true
+
+func advance_vault()->void:
+ var e:Dictionary=vault_foe
+ var height:float=ENEMY_HEIGHT[e.kind]
+ if remaining("dash")>0.0 or absf(x-e.x)>body_gap(e.kind)*1.6:
+  cancel_vault()
+  return
+ var weight:float=smoothstep(0.0,VAULT_REACH_SECONDS,vault_elapsed())
+ var shoulder:float=clampf(vault_start.x-e.x,-VAULT_SHOULDER*height,VAULT_SHOULDER*height)
+ x=clampf(lerpf(vault_start.x,e.x+shoulder,weight),realm.limits.x,realm.limits.y)
+ var crown:float=e.lift+height*VAULT_CROWN+realm.elevation(e.x)-realm.elevation(x)
+ y=lerpf(vault_start.y,crown,weight)
+ vy=MFU_JUMP_SPEED if playing_beta() else JUMP_SPEED
+ if not vault_landed and vault_elapsed()>=VAULT_REACH_SECONDS:
+  vault_landed=true
+  combat_sound.emit(&"land",1.)
+  fx.append({"kind":Feedback.VAULT,"target":e,"takeoff_x":vault_start.x,"p":Vector2(e.x,e.lift+height*VAULT_CROWN),"age":0.0,"duration":0.32})
+ if remaining("vault")<=0.000001:
+  cancel_vault()
+  combat_sound.emit(&"jump",1.)
 
 func free_distance(axis:float)->float:
  var space:float=INF
@@ -2289,10 +2347,10 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   read.observe(dist,y,x-previous_x if is_finite(previous_x) else 0.,dt)
  else:
   read.reset_contact(dt,e.stun>0.)
- var mind:HomunculusMind=homunculus_mind(e,id)
- if mind!=null:
-  if ready: watch_player(mind,e,far,dt)
-  else: mind.disrupt(e)
+ var mind:HomunculusMind=rival_mind(e,id)
+ var brain:RivalMind=mind as RivalMind
+ if ready: watch_player(mind,e,far,dt)
+ else: mind.disrupt(e)
  var start_x:float=e.x
  var released:=false
  var expired:=false
@@ -2317,7 +2375,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   var retreat_limit:float=west if e.side>0 else east
   if ready and e.brace>0.:
    travel=maxf(far-approach,0.)
-  elif ready and mind!=null:
+  elif ready and brain==null:
    var cornered:bool=e.x<=west+.001 if e.side>0 else e.x>=east-.001
    var move:int=mind.decide(e,far,cornered)
    if move>=0:
@@ -2339,12 +2397,16 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    var move:int=-1
    if e.cool<=0.:
     var blocked:bool=e.x>=(east-.001) if e.side>0 else e.x<=(west+.001)
-    move=Tactics.choose(id,e,far,healing,not grounded,pace*e.side,blocked)
+    move=brain.select(e,far,healing,not grounded,pace*e.side,blocked)
    if move>=0 and far<=Tactics.reach(move,id):
     Tactics.begin(e,id,move,x,approach)
     if e.retort:
      e.wind=clampf(e.wind*.7,.42,.55)
      e.retort=false
+    else: brain.hesitate(e)
+   elif e.cool<=0. and brain.patience>0.:
+    travel=brain.prowl(e,far,approach,elapsed,e.x==retreat_limit)
+    stalk=brain.pace(travel)
    else:
     var gap:float=maxf(approach,Tactics.spacing(id,e))
     if e.cool<=0. or healing or read.away>.25:
@@ -2371,8 +2433,8 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  else:
   e.velocity=0.
  var contact_lag:float=0.
- # Al esquivar por detrás, el golpe anunciado conserva su dirección hasta la recuperación.
- if ready and e.clock>0. and e.clock<CLAW_END and e.fence<=0. and dist*e.side<0. and remaining("dash")>0.:
+ # Al esquivar por detrás o saltar por encima, el golpe anunciado conserva su dirección hasta la recuperación.
+ if ready and e.clock>0. and e.clock<CLAW_END and e.fence<=0. and dist*e.side<0. and (remaining("dash")>0. or not grounded):
   read.dodge_cross=true
   read.crossed=true
   e.plant=0.
@@ -2409,7 +2471,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   if old<CLAW_START: e.clock+=dt*CLAW_START/e.wind
   elif old<CLAW_END: e.clock+=dt*(CLAW_END-CLAW_START)/e.active
   else:
-   if mind!=null: mind.judge(e)
+   mind.judge(e)
    var recovery:float=e.recovery
    if read.crossed: recovery=minf(recovery,read.turn_time(id,e.move))
    e.clock+=dt*.26/recovery
@@ -2434,7 +2496,8 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w*.8)+.12
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
   if Tactics.charged(e.move): launch=.54
-  if mind!=null and old<launch and not read.crossed: mind.track(e,far,approach,dt)
+  if old<launch and not read.crossed: mind.track(e,far,approach,dt)
+  if id==Tactics.HOMUNCULUS: launch=Tactics.lunge_start(e,launch,CLAW_START)
   var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
   # Tactics.begin arranca en .001. Incluir el apoyo entero incluso
   # cuando el rival entra justo en el límite del alcance.
@@ -2449,7 +2512,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.missed=not e.spent or e.evaded
    e.clock=0.
    read.release(id,e)
-   e.cool=read.duration if mind==null else mind.pause(read.duration)
+   e.cool=mind.pause(read.duration)
    if Tactics.casting_distance(id,e) and not read.crossed: e.cool=.28
  e.x=clampf(e.x,west,east)
  var leap:float=clampf((e.clock-.22)/.54,0.,1.)
@@ -2474,9 +2537,10 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  resolve_enemy_contact(e,id,dt,previous_x,queued_age,contact_lag,expired)
  if expired and ready and not e.spent: read.missed(x,e.side,e.move)
 
-func homunculus_mind(e:Dictionary,id:int)->HomunculusMind:
- if id!=Tactics.HOMUNCULUS: return null
- if not e.has("mind"): e.mind=HomunculusMind.new()
+func rival_mind(e:Dictionary,id:int)->HomunculusMind:
+ if not e.has("mind"):
+  e.mind=HomunculusMind.new() if id==Tactics.HOMUNCULUS else RivalMind.new(id,GRADE[e.kind]/7.)
+ elif e.mind is RivalMind and e.mind.id!=id: e.mind=RivalMind.new(id,GRADE[e.kind]/7.)
  return e.mind
 
 # Traduce la postura visible del jugador. Nunca consulta los botones.
@@ -2675,6 +2739,7 @@ func _physics_process(dt:float)->void:
   if hero==1:
    eva_air_speed=pace*lerpf(WALK_SPEED,SPRINT_SPEED,run_blend) if stride_visible() else 0.0
   grounded=false
+  jump_peak=0.0
   if remaining("buffer")>0.:
    timers.buffer=0.
    attack(buffered_heavy)
@@ -2682,9 +2747,11 @@ func _physics_process(dt:float)->void:
  if not grounded and remaining("second_jump")>0.0 and air_time>=0.13:
   timers.erase("second_jump")
   if jump_slot>=0 and action_ready(false,true):
-   vy=MFU_JUMP_SPEED if playing_beta() else JUMP_SPEED
    vault_flash_pending=true
-   combat_sound.emit(&"jump",1.)
+   for e:Dictionary in foes:
+    if start_vault(e): break
+   vy=MFU_JUMP_SPEED if playing_beta() else JUMP_SPEED
+   if not vaulting(): combat_sound.emit(&"jump",1.)
  var space:float=free_distance(moving) if moving else INF
  if grounded and space<.012: moving=0
  if ending_dash and grounded and moving!=0 and moving==side and action_ready():
@@ -2694,6 +2761,7 @@ func _physics_process(dt:float)->void:
   stride=0.0
  var old_stride:=stride
  var dx:float=0. if absorbing else travel_step(dt)
+ if vaulting() and remaining("dash")<=0.0: dx=0.0
  if remaining("mfu_dash_pose")>0.0 and remaining("dash")==0.0:
   if side!=previous_side or not action_ready(false,true) or charge_held or guarding or remaining("mfu_brake")>0.0:
    timers.erase("mfu_dash_pose")
@@ -2715,9 +2783,11 @@ func _physics_process(dt:float)->void:
  var vertical_dt: float = dt
  if not grounded and playing_beta():
   vertical_dt*=MFU_FALL_RATE if vy<0.0 else MFU_RISE_RATE
- var gravity:float=FALL_GRAVITY if vy<0 else 23.0
- vy-=gravity*vertical_dt
- y+=vy*vertical_dt
+ if vaulting(): advance_vault()
+ else:
+  var gravity:float=FALL_GRAVITY if vy<0 else 23.0
+  vy-=gravity*vertical_dt
+  y+=vy*vertical_dt
  grounded=false
  grounded=y<=0
  if grounded:
@@ -2727,7 +2797,7 @@ func _physics_process(dt:float)->void:
   vy=0
   if not was:
    if remaining("dash")==0.0: timers.erase("mfu_dash_pose")
-   timers.erase("second_jump_window")
+   second_jump_ready=false
    timers.erase("second_jump")
    vault_flash_pending=false
    mfu_jump_rate=1.0
@@ -2737,6 +2807,7 @@ func _physics_process(dt:float)->void:
    gait=absf(pace)
  else:
   air_time+=dt
+  jump_peak=maxf(jump_peak,y)
  if duel.ranged and not duel.released and remaining("attack")>0.:
   if phase()>=Duel.impact(strong): release_shot()
   elif duel.aerial: aim_shot()
@@ -2746,7 +2817,7 @@ func _physics_process(dt:float)->void:
   if tile and e.hp>0 and absf(e.x-x)>18.: continue
   update_enemy(e,dt,queued_age,previous_x)
   if not world_running(): return
-  if vault_flash_pending: check_vault_flash(e)
+  if vault_flash_pending: start_vault(e)
   if e.hp>0:
    if absf(e.x-x)<3.3: close=true
  if queued_age>=0. and remaining("parry_cd")<=PARRY_EPSILON: start_parry(queued_age)
@@ -2925,8 +2996,22 @@ func verify_action_windows()->void:
      if impulses==2: second_start=previous_y
     if impulses==2: second_height=maxf(second_height,y-second_start)
     if grounded and not jump_pending: break
-   assert(grounded and impulses==(2 if jump_slot>=0 and delay<0.5 else 1))
+   assert(grounded and impulses==(2 if jump_slot>=0 else 1))
    if impulses==2: assert(is_equal_approx(second_height,peak))
+  # La caída admite el doble salto solo antes de perder el 30 % de la altura, y una única vez.
+  for late:bool in [false,true]:
+   spawn()
+   _unhandled_input(jump_event)
+   var drop_limit:float=SECOND_JUMP_FALL_LIMIT if late else SECOND_JUMP_FALL_LIMIT*0.5
+   while jump_pending or vy>0.0 or jump_peak-y<jump_peak*drop_limit: _physics_process(dt)
+   assert(not grounded and (jump_peak-y>=jump_peak*SECOND_JUMP_FALL_LIMIT)==late)
+   _unhandled_input(jump_event)
+   _physics_process(dt)
+   assert((vy>0.0)!=late)
+   while vy>0.0: _physics_process(dt)
+   _unhandled_input(jump_event)
+   _physics_process(dt)
+   assert(vy<=0.0)
   equipped_blessings[1]=-1
   # Soltar durante la flexión o la subida conserva la altura del salto completo.
   for hold:float in [-MFU_CROUCH_SECONDS,0.0,0.12]:

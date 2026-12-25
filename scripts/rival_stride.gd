@@ -16,6 +16,10 @@ const Motion=preload("res://scripts/rival_motion.gd")
 const Appendages=preload("res://scripts/rival_appendages.gd")
 const Sleeve=preload("res://scripts/rival_sleeve.gd")
 var appendages:Appendages
+const Talons=preload("res://scripts/homunculus_talons.gd")
+# Dedos articulados del Homúnculo, de la mano cercana y de la del fondo.
+var near_talons:Talons
+var far_talons:Talons
 var striking_arm:Part
 var gauntlet:Part
 var free_arm:Part
@@ -117,6 +121,8 @@ const FAR_CLAWS:={
 var far_claw:Part
 var casting:Part
 var lining:Part
+# Faldón del Homúnculo. Comparte la cintura con el forro, pero cuelga libre.
+var loincloth:Part
 var elbow:Vector2
 var wrist:Vector2
 var arm_start:int
@@ -124,6 +130,10 @@ var claw_start:int
 var claw_swing:=0.
 # Puntas de las tres uñas visibles en la celda de reposo del lobo (%).
 const WOLF_TIPS:=[Vector2(62.5,97.),Vector2(68.5,99.3),Vector2(74.2,98.5)]
+# Dorso de la mano del fondo del Homúnculo y su ojo, en la misma celda.
+const FAR_KNUCKLE:=Vector2(83.6,73.)
+const HOMUNCULUS_EYE:=Vector2(87.,20.3)
+const FLOOR_GAP:=.012
 var claw_pose:Transform2D
 
 # Los mantos se dibujan detrás de ambas piernas. El hacha, las puntas de
@@ -300,7 +310,16 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
   axe.build(self,limb)
   tabard=axe.belt
   held.append(axe.shaft)
- if FAR_CLAWS.has(kind): far_claw=part(FAR_CLAWS[kind])
+ if id==Motion.Tactics.HOMUNCULUS:
+  far_talons=Talons.new(Talons.Grip.Hand.FAR,self)
+  far_claw=Part.new()
+  far_claw.pivot=local(Vector2(FAR_CLAWS[kind][0],FAR_CLAWS[kind][1]))
+  far_claw.start=points.size()
+  var outline:=PackedVector2Array()
+  for i:int in range(2,FAR_CLAWS[kind].size(),2): outline.append(Vector2(FAR_CLAWS[kind][i],FAR_CLAWS[kind][i+1]))
+  far_talons.cut(self,[outline])
+  far_claw.end=points.size()
+ elif FAR_CLAWS.has(kind): far_claw=part(FAR_CLAWS[kind])
  if UNDERARM.has(kind):
   var cover:Array=UNDERARM[kind]
   var target:Vector2=local(Vector2(cover[0],cover[1]))
@@ -322,6 +341,9 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
    var belt:Part=part([39,45, 37,39,42,32,50,31,53,35,56,38,49,42,49,49,45,54,41,57,38,63,36,59,31,66,30,64,24,71,23,65,24,56,28,52,29,48,31,44,34,43,33,42])
    for i:int in range(belt.start,belt.end): points[i]=waist+points[i]-belt.pivot
    lining.end=belt.end
+   if id==Motion.Tactics.HOMUNCULUS:
+    belt.pivot=waist
+    loincloth=belt
    cell=src
    size=extent
  if id==7: scythe=Scythe.new(self)
@@ -385,7 +407,10 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
   arm_start=points.size()
   segment(cut,joint_cap(hinge,1.,.049))
   claw_start=points.size()
-  segment(cut,joint_cap(hinge,-1.,.041))
+  if id==Motion.Tactics.HOMUNCULUS:
+   near_talons=Talons.new(Talons.Grip.Hand.NEAR,self)
+   near_talons.cut(self,Geometry2D.intersect_polygons(cut,joint_cap(hinge,-1.,.041)))
+  else: segment(cut,joint_cap(hinge,-1.,.041))
   posed.resize(points.size())
  if n>=0:
   focus=local((Crypt.FOCUS[n]-src.position)/src.size*100.)
@@ -532,6 +557,11 @@ func equipment(skin:PackedVector2Array,a:float,weight:float,run:float,cloth:floa
   var root:Vector2=anchor(skin,upper_arm.pivot)
   var tilt:float=(anchor(skin,upper_arm.pivot+Vector2(.065,0))-root).angle()
   pin(lining,anchor(skin,lining.pivot),tilt)
+  if loincloth!=null:
+   # El paño cuelga de la cintura. Llega tarde a cada giro de la cadera
+   # y todavía se balancea cuando el cuerpo ya ha frenado.
+   var swing:float=.17*tanh(-5.2*cloth-.29*tilt+.35*weight*cos(a-1.3))
+   pin(loincloth,anchor(skin,loincloth.pivot),tilt+swing)
   # Respetar el punto del codo que ya sigue la zancada del torso.
   var joint:Vector2=weapons.arm.pivot if weapons!=null else elbow
   root=anchor(skin,joint)-(joint-upper_arm.pivot).rotated(tilt)
@@ -656,6 +686,13 @@ func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vec
   for j:int in range(boot.thigh_start,boot.shin_start): posed[j]=thigh_pose*points[j]
   for j:int in range(boot.shin_start,boot.shin_end): posed[j]=calf*points[j]
 
+# Límite suave del descenso de un brazo que apunta hacia delante. A media
+# altura no interviene. Cerca de la losa frena antes de que la toque.
+static func clear_floor(angle:float,axis:Vector2,height:float)->float:
+ var lowest:float=asin(clampf(height/axis.length(),-1.,1.))-axis.angle()
+ var gap:float=angle-lowest
+ return .5*(angle+lowest-sqrt(gap*gap+.0036))
+
 func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,gesture:float,wind:float,stroke:Vector4,rake:Vector4)->void:
  if claw_swing==0.: return
  var rest:Vector2=anchor(skin,elbow)
@@ -664,17 +701,35 @@ func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,ges
  if far_claw!=null:
   var offset:float=stroke.dot(Vector4(-1.12,-.87,-.08,-.14))
   var arc:float=base-.12*weight*cos(phase-.39)+offset-.44*gesture-deg_to_rad(rake.w)
-  pin(far_claw,anchor(skin,far_claw.pivot),arc)
+  var root:Vector2=anchor(skin,far_claw.pivot)
+  if rival==Motion.Tactics.HOMUNCULUS:
+   for i:int in range(Talons.FINGERS):
+    arc=clear_floor(arc,far_talons.tip(i)-far_claw.pivot,-root.y-FLOOR_GAP)
+   arc=clear_floor(arc,far_talons.back(local(FAR_KNUCKLE))-far_claw.pivot,-root.y-FLOOR_GAP)
+   far_claw.pose=Transform2D(arc,root-far_claw.pivot.rotated(arc))
+   far_talons.place(self,far_claw.pose)
+  else: pin(far_claw,root,arc)
  var drive:float=weight*(.58+.42*speed)*claw_swing
  var turn:float=base+drive*cos(phase-.22)+.39*gesture+.33*wind*(claw_swing/.31)
  turn+=stroke.dot(Vector4(-2.36,-1.41,-.22,.23))-deg_to_rad(rake.y)
  if rival==4: turn+=-.07+.25*stroke.x+.38*stroke.y-.12*stroke.w
  elif rival==14: turn+=.16*stroke.y+.14*stroke.z+.09*stroke.x
+ var bend:float=turn
  var hinge:Vector2=shoulder+(wrist-elbow).rotated(turn)
  var curl:float=turn+.6*drive*sin(phase-.25)+.27*gesture+.14*wind+stroke.dot(Vector4(-.35,-.18,-.05,.27))
  curl+=deg_to_rad(rake.y-rake.z)
- if rival==4: claw_pose=Transform2D(curl,hinge-wrist.rotated(curl))
- for j:int in range(arm_start,claw_start): posed[j]=shoulder+(points[j]-elbow).rotated(turn)
+ if rival==Motion.Tactics.HOMUNCULUS:
+  # Las uñas conservan su ángulo. Es el codo el que sube la muñeca lo
+  # justo para arañar la losa sin atravesarla.
+  var drop:float=0.
+  for i:int in range(Talons.FINGERS): drop=maxf(drop,(near_talons.tip(i)-wrist).rotated(curl).y)
+  bend=clear_floor(turn,wrist-elbow,-shoulder.y-drop-FLOOR_GAP)
+  hinge=shoulder+(wrist-elbow).rotated(bend)
+ if rival==4 or rival==Motion.Tactics.HOMUNCULUS: claw_pose=Transform2D(curl,hinge-wrist.rotated(curl))
+ for j:int in range(arm_start,claw_start): posed[j]=shoulder+(points[j]-elbow).rotated(bend)
+ if near_talons!=null:
+  near_talons.place(self,claw_pose)
+  return
  for j:int in range(claw_start,posed.size()): posed[j]=hinge+(points[j]-wrist).rotated(curl)
 
 func draw(canvas:Node2D,tint:Color,texture:RID)->void:

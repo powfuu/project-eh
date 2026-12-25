@@ -4,6 +4,7 @@ const Impact=preload("res://scripts/impact_art.gd")
 const Tactics=preload("res://scripts/rival_tactics.gd")
 const FX=preload("res://scripts/combat_fx.gd")
 const Stride=preload("res://scripts/rival_stride.gd")
+const Smear=preload("res://scripts/homunculus_smear.gd")
 const Move=Tactics.Move
 # Tintes de tinta por entrada del libro, en el mismo orden que las poses.
 const INK:Array[Color]=[
@@ -195,7 +196,32 @@ static func weapon_light(c:Node2D,rig:Stride,mount:Transform2D,id:int,e:Dictiona
  FX.star(c,tip,angle,width*1.4,width*.28,Color(ink,.86*light))
  FX.star(c,tip,angle,width,width*.12,Color(FX.PEARL,light))
 
-static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact:float,finish:float,stride:Stride)->void:
+# Las uñas del Homúnculo dibujan su propio tajo. La estela sigue el recorrido
+# real de cada punta, así que alcance, dirección y ritmo se leen en la garra.
+static func talon_track(e:Dictionary,stride:Stride,brow:Transform2D)->void:
+ var at:float=Motion.attack_frame(e.clock,e.wind,Tactics.HOMUNCULUS)
+ if at<Smear.FIRST_FRAME: return
+ var flow:Motion.Flow=e._flow
+ if flow.smear==null: flow.smear=Smear.new()
+ var smear:Smear=flow.smear
+ var side:float=-1. if flow.heading<0. else 1.
+ var mount:=Transform2D(0.,Vector2(side,1.)*Motion.Game.ENEMY_HEIGHT[e.kind],0.,Vector2(e.x,-e.lift))
+ smear.both=e.move in [Move.POUNCE,Move.SLAM,Move.RUSH]
+ smear.gleam=smoothstep(9.,13.,at)*(1.-smoothstep(17.,21.,at))
+ # Segundos que faltan para el contacto. El destello sube de golpe y se
+ # apaga antes de que llegue la garra: es la señal para esquivar.
+ var left:float=e.wind*(1.-e.clock/Motion.Game.CLAW_START)
+ smear.flare=smoothstep(-Smear.CUE-.04,-Smear.CUE,-left)*smoothstep(Smear.CUE-.13,Smear.CUE,left)
+ smear.record(flow.time,smoothstep(14.,18.,at)*(1.-smoothstep(25.5,29.5,at)),mount,stride,brow)
+
+# Se dibuja después de la heroína: el zarpazo cruza por delante de su cuerpo.
+static func talon_slash(canvas:Node2D,e:Dictionary,origin:Vector2,unit:float)->void:
+ var flow:Motion.Flow=e.get("_flow")
+ if flow==null or flow.smear==null: return
+ var side:float=-1. if flow.heading<0. else 1.
+ flow.smear.present(canvas,Transform2D(0.,Vector2.ONE*unit,0.,origin),flow.time,side,MARK[Tactics.HOMUNCULUS].lerp(FX.RED,.62))
+
+static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact:float,finish:float,stride:Stride,brow:=Transform2D.IDENTITY)->void:
  if e.fence>0.:
   fence(canvas,e,p,unit)
   return
@@ -206,8 +232,22 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
  var travel:float=clampf((e.clock-impact)/(finish-impact),0.,1.)
  var hit:float=Motion.phase_at(travel).z
  if e.bait>0.:
+  if id==Tactics.HOMUNCULUS:
+   # El amago brilla en la uña que promete el golpe, sin el núcleo claro
+   # ni los ojos encendidos del ataque de verdad.
+   var facing:float=-1. if e._flow.heading<0. else 1.
+   var claw:Vector2=stride.claw_pose*stride.near_talons.tip(1)*Motion.Game.ENEMY_HEIGHT[e.kind]
+   var show:float=sin(PI*clampf(1.-e.bait/Tactics.BAIT_TIME,0.,1.))
+   FX.star(canvas,p+Vector2(claw.x*facing,claw.y)*unit,-.62*facing,unit*.26*show,unit*.036*show,Color(ink,show))
+   return
   var fake:Vector2=p+Vector2(e.side*(.52+wind),-1.28+.47*wind)*unit
   FX.star(canvas,fake,-.64*e.side,wind*unit*.36,wind*unit*.065,ink)
+  return
+ if id==Tactics.HOMUNCULUS:
+  # El aplastamiento conserva su aviso en el suelo, que marca la zona de daño.
+  if move==Move.SLAM:
+   Impact.warning(canvas,p+Vector2.RIGHT*e.side*shape.x*unit*.5,shape.x*unit*.5,unit,ink,wind,id)
+  talon_track(e,stride,brow)
   return
  if id==Tactics.WOLF:
   wolf_slash(canvas,e,p,unit,ink,stride)

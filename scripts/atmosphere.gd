@@ -1,12 +1,32 @@
 extends RefCounted
 
 const Art:=preload("res://scripts/weather_art.gd")
+const RainContact:=preload("res://scripts/rain_contact.gd")
 enum { CLEAR, RAIN, BREEZE, GALE, SNOW, EMBERS, ICE, GALAXY }
 const COUNT:=[0,315,54,76,151,92,65,58]
 const LIFETIME:=[1.,.98,12.,3.45,9.,5.4,11.,12.]
 const AIR:=[0.,.72,.53,1.58,.38,.44,.24,.14]
 const BANK_SIZE:=1024
 const STORM_WINDOW:=12.
+const SPLASHES:=64
+const SPLASH_SECONDS:=.24
+const DRIP_SECONDS:=1.1
+const MAX_LANES:=5
+# Mitad de la aceleración, en píxeles del lienzo por segundo al cuadrado.
+const GRAVITY:=560.
+
+# Movimiento de una figura y último ciclo ya resuelto de cada una de sus gotas.
+class Soaked:
+ var x:float
+ var y:float
+ var time:=-1.
+ var speed:float
+ var falls:=PackedInt32Array()
+ var drips:=PackedInt32Array()
+
+ func _init()->void:
+  falls.resize(MAX_LANES)
+  drips.resize(RainContact.OUTLETS)
 
 var sheet:Texture2D
 var noise:Texture2D
@@ -25,6 +45,15 @@ var flow:float
 var pressure:float
 var flash:float
 var impulses:=PackedVector4Array()
+var bodies:Dictionary[int,Soaked]={}
+var splash_at:=PackedVector4Array()
+var splash_data:=PackedVector4Array()
+# Figura mojada y su posición en el momento del impacto.
+var splash_body:Array[Soaked]=[]
+var splash_from:=PackedVector2Array()
+var next_splash:int
+var bare_surface:=PackedVector2Array()
+var bare_outlets:=PackedVector2Array()
 
 # Campo de desplazamiento local. Siempre parte de la trayectoria ambiental
 # original para que la pausa y el movimiento de cámara no acumulen deriva.
@@ -45,6 +74,11 @@ func displacement(p:Vector2)->Vector2:
  return offset
 
 func _init(sequence:int=-1)->void:
+ splash_at.resize(SPLASHES)
+ splash_at.fill(Vector4(0.,0.,-100.,0.))
+ splash_data.resize(SPLASHES)
+ splash_body.resize(SPLASHES)
+ splash_from.resize(SPLASHES)
  var rng:=RandomNumberGenerator.new()
  if sequence>=0: rng.seed=sequence
  for i:int in range(BANK_SIZE):
@@ -260,9 +294,9 @@ func stone_rain(canvas:Node2D,rect:Rect2,hits:PackedVector2Array,gaps:PackedVect
    if gap.y+gap.z>.999: stamp(Art.RING,at,10.+22.*t,4.+5.*t,0.,tint)
  flush(canvas)
 
-func actor_precipitation(crown:Vector2,height:float,key:int)->void:
+func actor_precipitation(crown:Vector2,height:float,key:int,contact:RainContact=null)->void:
  if mode==RAIN:
-  actor_rain(crown,height,key)
+  actor_rain(crown,height,key,contact)
  elif mode==SNOW and strength>0. and crown.x>=-80. and crown.x<=1680.:
   for lane:int in 3:
    var stream:=key*3+lane
@@ -283,31 +317,140 @@ func settle_snow(contact:Vector2,t:float,flake:Vector4)->void:
  var shape:int=Art.FLAKE if flake.y>.82 else Art.SNOW
  stamp(shape,at,size,size*(.58+.42*smoothstep(0.,.09,fall)),fall*2.,Color("effaff",alpha*.87))
 
-func actor_rain(crown:Vector2,height:float,key:int)->void:
+# Sin contorno medido, repartir los impactos entre la coronilla y los hombros.
+func plain_contact(crown:Vector2,height:float)->void:
+ bare_surface.clear()
+ for x:float in [-.125,-.095,-.066,-.042,-.022,0.,.022,.042,.066,.095,.125]:
+  var y:float=x*x*7. if absf(x)<.05 else .165+absf(x)*.22
+  bare_surface.append(crown+Vector2(x,y)*height)
+ bare_outlets.clear()
+ for side:float in [-.12,.12]: bare_outlets.append(crown+Vector2(side,.52)*height)
+
+func actor_rain(crown:Vector2,height:float,key:int,contact:RainContact=null)->void:
  if mode!=RAIN or strength<=0. or crown.x< -80. or crown.x>1680.: return
- # Una sola secuencia por figura, con pausas entre impactos.
- var stream:int=key*2
- var frequency:float=2.85-.9*absf(sin(float(key)))
- var cycle:float=time*frequency+sample_at(stream,0).w
- var b:=sample_at(stream,floori(cycle))
- var age:float=(cycle-floorf(cycle)-.44)/frequency
- var x:float=(b.x-.5)*.10
- var hit:=crown+Vector2(x,x*x*7.)*height
- var alpha:float=strength*(.39+.27*b.w)
- if age<0.:
-  var velocity:=Vector2(.055+.16*b.z+.14*pressure,1.)*(1110.+420.*b.y)
-  var length:float=12.+10.*b.y
-  var center:=hit+velocity*age-velocity.normalized()*length*.5
-  stamp(Art.DROP,center,length,5.,velocity.angle(),Color("cbe4ff",alpha*smoothstep(-.061,-.018,age)))
+ var surface:PackedVector2Array
+ var outlets:PackedVector2Array
+ if contact!=null and not contact.surface.is_empty():
+  surface=contact.surface
+  outlets=contact.outlets
  else:
-  var t:float=age/.105
-  if t>=1.: return
-  var size:float=clampf(height*.062,9.,19.)
-  var tint:=Color("cbe9ff",alpha*(1.-t))
-  stamp(Art.SPRAY,hit,size*(.4+sqrt(t)),size*.67,0.,tint)
-  for side:int in [-1,1]:
-   var arc:=Vector2((side*.55+.21*pressure)*t,t*(1.21*t-.88-b.z*.36))
-   stamp(Art.MOTE,hit+arc*size,6.,6.,0.,tint)
+  plain_contact(crown,height)
+  surface=bare_surface
+  outlets=bare_outlets
+ var body:Soaked=bodies.get(key)
+ if body==null:
+  body=Soaked.new()
+  bodies[key]=body
+ var world_x:float=crown.x+scroll
+ var dt:float=time-body.time
+ # Al entrar en escena no se recuperan los impactos que nadie vio.
+ var fresh:bool=dt<0. or dt>.12
+ if fresh: body.speed=0.
+ elif dt>0.:
+  var speed:float=(world_x-body.x)/dt
+  body.speed=lerpf(body.speed,speed if absf(speed)<1500. else 0.,1.-exp(-18.*dt))
+ body.x=world_x
+ body.y=crown.y-floor_y
+ body.time=time
+ var lanes:int=clampi(roundi(height/65.),2,MAX_LANES)
+ var size:float=clampf(height*.04,7.,12.)
+ for lane:int in lanes:
+  var stream:int=key*37+lane*11
+  var base:=sample_at(stream,0)
+  var frequency:float=.75+.55*base.x
+  var cycle:float=time*frequency+base.w
+  var turn:int=floori(cycle)
+  if not fresh and turn==body.falls[lane]+1:
+   var last:=sample_at(stream,turn-1)
+   var n:int=mini(surface.size()-1,int((lane+last.x)*surface.size()/lanes))
+   splash(body,crown,surface[n],normal_at(surface,n),size*(.8+.35*last.y),stream+turn*3)
+  body.falls[lane]=turn
+  var b:=sample_at(stream,turn)
+  var until:float=(turn+1-cycle)/frequency
+  if until>.095: continue
+  var hit:Vector2=surface[mini(surface.size()-1,int((lane+b.x)*surface.size()/lanes))]
+  var velocity:=Vector2(.055+.16*b.z+.14*pressure,1.)*(1110.+420.*b.y)
+  # El impacto ocurre donde estará el cuerpo, no donde está ahora.
+  var tip:=hit-velocity*until+Vector2(body.speed*until,0.)
+  var length:float=14.+10.*b.y
+  stamp(Art.DROP,tip-velocity.normalized()*length*.5,length,4.6,velocity.angle(),Color("cbe4ff",strength*(.34+.2*b.w)*smoothstep(.095,.05,until)))
+ for n:int in outlets.size():
+  var base:=sample_at(key*37+n*5,21)
+  var cycle:float=time*(.2+.16*base.x)+base.w
+  var turn:int=floori(cycle)
+  if not fresh and turn==body.drips[n]+1:
+   store(body,crown,outlets[n],Vector4(body.speed*.55,0.,size*.36,-1.))
+  body.drips[n]=turn
+  # La gota engorda en el borde antes de soltarse.
+  var swell:float=smoothstep(.86,1.,cycle-turn)
+  if swell>0.:
+   var length:float=size*(.18+.34*swell)
+   stamp(Art.DROP,outlets[n]+Vector2(0.,length*.3),length,3.4+1.2*swell,PI*.5,Color("d8efff",strength*.55*swell))
+
+static func normal_at(surface:PackedVector2Array,n:int)->Vector2:
+ var along:Vector2=surface[mini(n+1,surface.size()-1)]-surface[maxi(n-1,0)]
+ var normal:=Vector2(along.y,-along.x).normalized()
+ if normal.y>0.: normal=-normal
+ return Vector2(clampf(normal.x,-.75,.75),minf(normal.y,-.6)).normalized()
+
+# Guardar el suceso en el mundo: la salpicadura queda atrás cuando el cuerpo avanza.
+func store(body:Soaked,crown:Vector2,at:Vector2,data:Vector4)->void:
+ splash_body[next_splash]=body
+ splash_from[next_splash]=Vector2(crown.x+scroll,crown.y-floor_y)
+ splash_at[next_splash]=Vector4(at.x+scroll,at.y-floor_y,time,next_splash)
+ splash_data[next_splash]=data
+ next_splash=(next_splash+1)%SPLASHES
+
+func splash(body:Soaked,crown:Vector2,at:Vector2,normal:Vector2,size:float,key:int)->void:
+ store(body,crown,at,Vector4(body.speed,normal.angle(),size,key&(BANK_SIZE-1)))
+
+func draw_splashes(canvas:Node2D)->void:
+ if mode!=RAIN or strength<=0.: return
+ for i:int in SPLASHES:
+  var origin:Vector4=splash_at[i]
+  var age:float=time-origin.z
+  if age<0. or age>DRIP_SECONDS: continue
+  var data:Vector4=splash_data[i]
+  var at:=Vector2(origin.x-scroll,origin.y+floor_y)
+  if at.x< -60. or at.x>1660.: continue
+  if data.w<0.: falling_drip(at,age,data)
+  elif age<SPLASH_SECONDS: crown_splash(at,at+Vector2(splash_body[i].x,splash_body[i].y)-splash_from[i],age,data)
+ canvas.draw_set_transform(Vector2.ZERO)
+ flush(canvas)
+
+func falling_drip(at:Vector2,age:float,data:Vector4)->void:
+ var landing:float=sqrt(maxf(0.,-(at.y-floor_y))/GRAVITY)
+ var fall:float=minf(age,landing)
+ at+=Vector2(data.x*fall,GRAVITY*fall*fall)
+ if age<landing:
+  var velocity:=Vector2(data.x,2.*GRAVITY*fall)
+  var length:float=clampf(velocity.length()*.018,data.z*1.5,12.)
+  stamp(Art.DROP,at-velocity.normalized()*length*.5,length,4.6,velocity.angle() if fall>.01 else PI*.5,Color("d8efff",strength*.55))
+  return
+ var t:float=(age-landing)/.24
+ if t>=1.: return
+ var tint:=Color("cae5ff",strength*.45*(1.-t))
+ stamp(Art.RING,at,data.z*(2.+5.*sqrt(t)),data.z*(.6+1.5*sqrt(t)),0.,tint)
+
+# Un trazo breve en el punto de contacto y dos o tres gotas finas que saltan.
+func crown_splash(at:Vector2,skin:Vector2,age:float,data:Vector4)->void:
+ var normal:=Vector2.from_angle(data.y)
+ var size:float=data.z
+ # El trazo sigue pegado al cuerpo. Las gotas se sueltan y el aire las frena.
+ at.x+=data.x*(1.-exp(-13.*age))/13.
+ var t:float=age/.13
+ if t<1.:
+  var tall:float=size*(.75+.35*sin(PI*t))
+  stamp(Art.SPRAY,skin+normal*tall*.3,size*(.95+.6*sqrt(t)),tall,(data.y+PI*.5)*.8,Color("d3e9fa",strength*(1.-t*t)*.72))
+ var fade:float=1.-smoothstep(.35,1.,age/SPLASH_SECONDS)
+ var count:int=2+int(bank[int(data.w)].x*2.)
+ for k:int in count:
+  var c:=bank[(int(data.w)+k*53+7)&(BANK_SIZE-1)]
+  var direction:=normal.rotated(lerpf(-.95,.95,(k+.25+.5*c.x)/count))
+  var velocity:Vector2=direction*(5.5+4.*c.y)*size+Vector2(data.x*.3+pressure*16.,0.)
+  var p:=at+velocity*age+Vector2(0.,GRAVITY*age*age)
+  velocity.y+=2.*GRAVITY*age
+  stamp(Art.DROP,p,clampf(velocity.length()*.05,4.5,7.),5.2,velocity.angle(),Color("dcedfb",strength*fade*.8))
 
 func rain(x:float,y:float,d:float,b:Vector4,f:float,life:float,near:bool)->void:
  # The streak ends at a fixed point on the paving. Spray and rings share it.

@@ -265,6 +265,10 @@ static func stride(id:int,run:float)->Vector4:
   # evitando compensar toda la velocidad con la frecuencia de los pies.
   step.x=maxf(.52,step.x)+.31*run
   if id in [0,1,4]: step.x+=.073+.115*run
+  elif id==3:
+   # Paso de depredador: zancada larga y rodilla alta antes de posar la garra.
+   step.x+=.17+.1*run
+   step.y*=1.34
   step.y*=.89+.72*run
   step.z=lerpf(roundf(clampf(step.z,.54,.60)*48.)/48.,.50,run)
  return step

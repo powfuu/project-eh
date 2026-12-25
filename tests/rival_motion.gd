@@ -7,20 +7,19 @@ const Rig=preload("res://scripts/rival_rig.gd")
 const MeshLayer=preload("res://scripts/rival_mesh.gd")
 const T=Game.Tactics
 const State=Motion.State
+const Homunculus=preload("res://scripts/homunculus_motion.gd")
 var motion:=Motion.new()
 
 # Muestrear todas las claves del clip incluso si la guardia se prolonga.
-func clock_at(i:int,wind:float)->float:
- if i<Motion.CONTACT:
-  var left:float=0.
-  var right:float=Game.CLAW_START
-  for step:int in range(20):
-   var mid:float=(left+right)*.5
-   if Motion.attack_frame(mid,wind)<i: left=mid
-   else: right=mid
-  return right
- if i<Motion.RELEASE: return lerpf(Game.CLAW_START,Game.CLAW_END,float(i-Motion.CONTACT)/(Motion.RELEASE-Motion.CONTACT))
- return Game.CLAW_END+.26*(i-Motion.RELEASE)/(Motion.FRAMES-1-Motion.RELEASE)
+func clock_at(i:int,wind:float,id:int=-1)->float:
+ # El golpe acelera y frena con su propio ritmo de principio a fin.
+ var first:float=0.
+ var last:float=1.16
+ for step:int in range(24):
+  var middle:float=(first+last)*.5
+  if Motion.attack_frame(middle,wind,id)<i: first=middle
+  else: last=middle
+ return last
 
 func check_clip(id:int,state:Motion.State,move:int)->void:
  var clip:=motion.bake(id,state,move)
@@ -130,6 +129,12 @@ func visible_mesh(stage:Stage,id:int)->MeshLayer:
 
 # La entrada en ataque con las piernas cruzadas no se reproduce al
 # inspeccionar el clip por separado. Conservar la velocidad del patio.
+# El Homúnculo descarga el golpe en pocas décimas. Sólo en ese tramo se
+# admite un recorrido largo por fotograma, que la estela cubre por completo.
+func stride_limit(id:int,usual:float)->float:
+ var bursting:bool=motion.state==State.ATTACK and motion.frame>Homunculus.COILED and motion.frame<=Homunculus.RELEASE
+ return .42 if id==T.HOMUNCULUS and bursting else usual
+
 func check_attack_entry(g:Game,stage:Stage,id:int,move:int,cross_after_hit:bool=false)->void:
  g.foes.clear()
  g.add_minion(id/3,g.tile,-13.)
@@ -153,20 +158,21 @@ func check_attack_entry(g:Game,stage:Stage,id:int,move:int,cross_after_hit:bool=
   motion.present(e,id,tick/60.)
   if tick<21: continue
   var mesh:=visible_mesh(stage,id)
+  var limit:float=stride_limit(id,.15)
   for j:int in range(previous.size()):
-   assert(previous[j].distance_squared_to(mesh.posed[j])<.15*.15,"Frenada brusca %d %d %d"%[id,move,tick])
+   assert(previous[j].distance_squared_to(mesh.posed[j])<limit*limit,"Frenada brusca %d %d %d"%[id,move,tick])
   previous=mesh.posed.duplicate()
  if cross_after_hit: assert(crossed)
 
 func check_interruption(stage:Stage,e:Dictionary,id:int,after_switch:bool)->void:
  e.erase("_flow")
- e.clock=clock_at(Motion.SWING_START-1,e.wind)
+ e.clock=clock_at(Motion.SWING_START-1,e.wind,id)
  place(stage,e,id,0.)
  # El golpe descendente cambia al dibujo extendido antes de bajar la hoja.
  if id==9:
-  e.clock=clock_at(18 if after_switch else 16,e.wind)
+  e.clock=clock_at(18 if after_switch else 16,e.wind,id)
  else:
-  e.clock=clock_at(20 if after_switch else Motion.SWING_START+3,e.wind)
+  e.clock=clock_at(20 if after_switch else Motion.SWING_START+3,e.wind,id)
  var flow:=place(stage,e,id,.035)
  var hand:Vector4=flow.upper
  var feet:Vector2=flow.feet
@@ -354,6 +360,11 @@ func check_bat(wing:Rig.Flight,move:int,i:int)->void:
   if i==Motion.CONTACT: assert(gape<.1)
  elif move==T.Move.BOLT and i==Motion.CONTACT: assert(gape>.5)
 
+# Los dedos del Homúnculo se doblan dentro de la mano. Todo lo demás es rígido.
+func hand_radius(mesh:Rig.Stride,j:int)->float:
+ var at:Vector2=mesh.near_talons.bent[j-mesh.claw_start] if mesh.near_talons!=null else mesh.points[j]
+ return at.distance_to(mesh.wrist)
+
 func check_elbow(mesh:Rig.Stride)->void:
  var arm:=mesh.upper_arm
  if arm==null: return
@@ -373,7 +384,7 @@ func check_elbow(mesh:Rig.Stride)->void:
   var turn:float=(mesh.points[i]-mesh.elbow).angle_to(mesh.posed[i]-elbow)
   wrist=elbow+(mesh.wrist-mesh.elbow).rotated(turn)
   for j:int in range(mesh.claw_start,mesh.posed.size()):
-   assert(absf(mesh.posed[j].distance_to(wrist)-mesh.points[j].distance_to(mesh.wrist))<.00001)
+   assert(absf(mesh.posed[j].distance_to(wrist)-hand_radius(mesh,j))<.00001)
  var bend:float=(elbow-shoulder).angle_to(wrist-elbow)
  assert(bend>deg_to_rad(-155.) and bend<0.,"Codo invertido en rival %d, %.1f grados"%[mesh.rival,rad_to_deg(bend)])
 
@@ -535,7 +546,7 @@ func check_drawn_stride(stage:Stage,e:Dictionary,id:int)->void:
      var angle:float=(mesh.points[start]-mesh.elbow).angle_to(mesh.posed[start]-elbow)
      var wrist:Vector2=elbow+(mesh.wrist-mesh.elbow).rotated(angle)
      for j:int in range(mesh.claw_start,mesh.posed.size()):
-      var radius:float=mesh.points[j].distance_to(mesh.wrist)
+      var radius:float=hand_radius(mesh,j)
       assert(absf(mesh.posed[j].distance_to(wrist)-radius)<.00001)
    else:
     var wing:=part.wing
@@ -762,7 +773,7 @@ func run()->void:
    var last_area:=0.
    var idle_area:=0.
    for i:int in range(Motion.FRAMES):
-    foe.clock=maxf(.000001,clock_at(i,foe.wind))
+    foe.clock=maxf(.000001,clock_at(i,foe.wind,id))
     var flow:=place(stage,foe,id,i/48.)
     assert(motion.state==State.ATTACK and absf(motion.frame-i)<.001)
     if i==13: assert(motion.stroke.x>.10 and motion.stroke.y<.01)
@@ -805,7 +816,10 @@ func run()->void:
       # debe avanzar menos de un quinto de la altura de la criatura.
       assert(travel.length_squared()<.2*.2,"Salto %d, ataque %d, pose %d, punto %d"%[id,move,i,j])
       if i>=2:
-       assert(travel.distance_squared_to(velocity[j])<.09*.09,"Cambio brusco %d %d %d %d"%[id,move,i,j])
+       # Las poses de su descarga no están repartidas por igual en el tiempo.
+       # La fluidez real por fotograma se mide en check_attack_entry.
+       var bend:float=.125 if stride_limit(id,0.)>0. else .09
+       assert(travel.distance_squared_to(velocity[j])<bend*bend,"Cambio brusco %d %d %d %d"%[id,move,i,j])
       velocity[j]=travel
     previous=mesh.posed.duplicate()
     var area:=0.

@@ -3,6 +3,7 @@ extends SceneTree
 const Game=preload("res://scripts/game.gd")
 const Stage=preload("res://scripts/stage.gd")
 const Motion=preload("res://scripts/rival_motion.gd")
+const Homunculus=preload("res://scripts/homunculus_motion.gd")
 const Rig=preload("res://scripts/rival_rig.gd")
 const Tactics=Game.Tactics
 const DT:float=1./60.
@@ -226,6 +227,12 @@ func check_release(g:Game,id:int,move:int)->void:
    assert(motion.facing==e.side and motion.tuck<.001,"Dirección al soltar %d / %d a %d Hz"%[id,move,hz])
    if Tactics.projectile(move): assert(motion.facing==e.read.shot_side)
 
+# El Homúnculo descarga el golpe en pocas décimas. Sólo en ese tramo se
+# admite un recorrido largo por fotograma, que la estela cubre por completo.
+func stride_limit(id:int,usual:float)->float:
+ var bursting:bool=motion.state==Motion.State.ATTACK and motion.frame>Homunculus.COILED and motion.frame<=Homunculus.RELEASE
+ return .42 if id==Tactics.HOMUNCULUS and bursting else usual
+
 func check_transition(g:Game,rig:Rig,id:int,move:int,transition:Transition)->void:
  var layer:Rig.MeshLayer=rig.stride if rig.stride!=null else rig.wing
  g.foes.clear()
@@ -262,8 +269,9 @@ func check_transition(g:Game,rig:Rig,id:int,move:int,transition:Transition)->voi
   rig.pose(motion)
   # El pivote y el reflejo del dibujo se aplican en el escenario.
   # Comparar la trayectoria local de todos los puntos de la malla.
+  var slack:float=.19/stride_limit(id,.19)
   for j:int in range(previous.size()):
-   peak=maxf(peak,previous[j].distance_squared_to(layer.posed[j]))
+   peak=maxf(peak,previous[j].distance_squared_to(layer.posed[j])*slack*slack)
   previous=layer.posed.duplicate()
   check_grips(rig)
   if tick==0 or tick==8 or tick==18:

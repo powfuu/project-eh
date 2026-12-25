@@ -494,6 +494,7 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
  constrain_skin(base,prop_pose)
  if m.weight>.0001: articulate_stride(m)
  if dynamics==null: return
+ if stride!=null and stride.rival==Motion.Tactics.HOMUNCULUS: hinge_trunk(m.balance)
  var layer:MeshLayer=stride if stride!=null else wing
  dynamics.pose(layer,posed,m)
  head_pose=dynamics.head*head_pose
@@ -533,6 +534,8 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
     # instante después del hombro. Las uñas se pliegan al inspirar.
     var grasp:float=1.-smoothstep(.0,.32,m.stroke.x+m.stroke.y)
     rake+=Vector4(1.7*m.vital.x,2.4*m.vital.y,3.8*m.vital.y,-2.1*m.vital.x)*grasp
+   # Las claves del Homúnculo miden contra el suelo, no contra el pecho.
+   if stride.rival==Motion.Tactics.HOMUNCULUS: rake+=Vector4.ONE*rad_to_deg(m.balance.x)
   elif stride.scythe!=null:
    var lead:float=m.weight*cos(m.gait-.61)
    var trail:float=m.weight*cos(m.gait-1.18)
@@ -561,9 +564,20 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   if stride.scythe!=null: stride.scythe.pose(stride,posed,rake)
   if stride.weapons!=null: stride.weapons.pose(stride,posed,m.stroke,stride.upper_arm,rake,m.tuck)
   var wind:float=flow.travel if adjust and flow.cel in [Cel.LOAD,Cel.READY] else 0.
+  if stride.near_talons!=null:
+   var ready:bool=not m.grips.is_empty()
+   stride.near_talons.flex(stride,m.grips[0] if ready else null)
+   stride.far_talons.flex(stride,m.grips[1] if ready else null)
   stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind,arm_stroke,rake)
  elif wing!=null:
   wing.update(posed,dynamics.skin,m)
+
+# Girar la piel entera alrededor de la cadera conserva todas las distancias
+# del dibujo. Las piernas resuelven después su apoyo desde el nuevo anclaje.
+func hinge_trunk(lean:Vector3)->void:
+ var bend:=around(HIP,lean.x,HIP+Vector2(lean.y,lean.z))
+ for i:int in range(posed.size()): posed[i]=bend*posed[i]
+ head_pose=bend*head_pose
 
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)

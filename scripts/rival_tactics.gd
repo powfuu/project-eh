@@ -441,6 +441,13 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
    highest=score
  return best
 
+# Los cortes del Homúnculo avanzan de una sola zancada, a la vez que el
+# brazo. El salto y la embestida conservan su propio recorrido.
+const HOMUNCULUS_LUNGE:=.15
+static func lunge_start(e:Dictionary,usual:float,impact:float)->float:
+ if closing(e.move): return usual
+ return impact*(1.-HOMUNCULUS_LUNGE/e.wind)
+
 static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  var read:Read=e.read
  if read.side==0.: read.side=signf(target-e.x)

@@ -827,7 +827,7 @@ func _draw()->void:
   var o:Dictionary=game.fx[i]
   if o.kind==Game.Feedback.VAULT:
    vault_index=i
-   vault_weight=1.-smoothstep(.028,.155,o.age)
+   vault_weight=1.-smoothstep(Game.VAULT_HOLD_SECONDS,Game.VAULT_HOLD_SECONDS+.11,o.age)
    vault_point=pos(o.p.x,o.p.y)
    continue
   if o.age>.31: continue
@@ -850,6 +850,9 @@ func _draw()->void:
   var ground:Vector2=pos(flight.origin.x,h-Game.LOST_SOUL_HEIGHT*fade)
   landscape.lost_soul(self,ground,flight.origin.x,INF,soul_fx.palette[flight.grade+1],fade)
  draw_hero()
+ for e:Dictionary in game.foes:
+  if e.hp>0 and Game.creature_id(e)==Game.Tactics.HOMUNCULUS and absf(e.x-game.cam.x)<15.:
+   RivalArt.talon_slash(canvas,e,pos(0.,0.),u)
  world_actors=false
  landscape.soul_entry(self,pos(game.x,game.y),SIZE[game.hero]*u,game.realm.soul_clock-game.realm.hero_entry)
  draw_impacts(true)
@@ -1355,6 +1358,8 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   var anchors:Array=mfu_hair.HEAD[pose]
   var skull:Vector3=anchors[index%anchors.size()]
   rain_crown=hair_mount*Vector2(skull.x,skull.y)-Vector2.DOWN*height*.056
+  if atmosphere.mode==Air.RAIN:
+   rain_contact.figure(pose,index,cell,piece_transform*Transform2D(0.,-pivot),bend,lean,Vector2(skull.x,skull.y),hair_index>0)
  # Etiquetar la celda para aplicar las mismas proporciones a todas sus capas.
  var tag:=Vector2(40+2*pose+(22 if world_actors else 0),2*index)
  var dye: Color = Color.WHITE
@@ -1476,13 +1481,16 @@ func draw_beta_player(at: Vector2)->void:
   else:
    var impact_speed:float=sqrt(g.vy*g.vy+2.0*Game.FALL_GRAVITY*g.y)
    phase=(19.5+15.5*absf(g.vy)/impact_speed)/40.0
-  if vault_weight>0. and not g.grounded:
-   # Recoger las piernas al aproximarse y extenderlas desde el punto de apoyo.
+  if g.vaulting():
+   # Buscar el apoyo con la pierna, flexionar sobre el rival y salir impulsada.
+   var elapsed:float=g.vault_elapsed()
+   if elapsed<Game.VAULT_REACH_SECONDS: phase=(32.5+2.5*elapsed/Game.VAULT_REACH_SECONDS)/40.0
+   else:
+    var hold:float=clampf((elapsed-Game.VAULT_REACH_SECONDS)/Game.VAULT_HOLD_SECONDS,0.0,0.999)
+    phase=(VAULT_POSES[int(hold*VAULT_POSES.size())]+0.1)/40.0
    var offset:Vector2=vault_point-at
-   at+=Vector2(clampf(offset.x,-.20*u,.20*u),clampf(offset.y,-.18*u,.85*u))*vault_weight
-   var bend:float=vault_weight
-   if vault_index>=0: bend=1.-smoothstep(.012,.13,g.fx[vault_index].age)
-   phase=lerpf(phase,2./40.,bend)
+   vault_offset=Vector2(clampf(offset.x,-.50*u,.50*u),clampf(offset.y,-.50*u,.85*u))/u
+  if not g.grounded: at+=vault_offset*u*vault_weight
  elif g.rest_time>=Game.MFU_REST_DELAY:
   pose=MfuPose.REST
   var frame:float=(g.rest_time-Game.MFU_REST_DELAY)*24.0
@@ -2152,6 +2160,7 @@ func roll_trail(p:Vector2,face:int,t:float,ink:Color)->void:
   elif t>.73: dust(p,(t-.73)/.27,face)
 
 var rain_crown:Vector2
+var rain_contact:=Air.RainContact.new()
 
 func draw_hero()->void:
  var g:=game
@@ -2191,6 +2200,7 @@ func draw_hero()->void:
  var rain_height:float=SIZE[g.hero]*u
  var crouch:float=sin(PI*g.roll_progress()) if g.remaining("dash")>0. else 0.
  rain_crown=root-Vector2.DOWN*rain_height*(1.-.44*sit_weight-.56*crouch)
+ rain_contact.clear()
  if pickup!=null and pickup.elapsed>=.075 and pickup.elapsed<1.925:
   soul_heart=soul_turn.draw(self,root,pickup)
  elif g.playing_beta() and (g.remaining("stand")>0.0 or (frame in [0,28] and sit_weight==0.0 and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
@@ -2207,7 +2217,8 @@ func draw_hero()->void:
  else:
   character(g.hero,frame,root,g.side,Color("ffbdb3") if g.remaining("flinch")>0.2 else Color.WHITE,lean)
  projecting_hero=false
- atmosphere.actor_precipitation(rain_crown,rain_height,0)
+ atmosphere.actor_precipitation(rain_crown,rain_height,0,rain_contact)
+ atmosphere.draw_splashes(self)
  if g.remaining("heal")>0:
   var elapsed:float=.94-g.remaining("heal")
   var warmth:float=smoothstep(.28,.64,elapsed)*(1.-smoothstep(.64,.94,elapsed))
@@ -2644,9 +2655,9 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
  var support:bool=vault_index>=0 and is_same(game.fx[vault_index].target,e)
  if support:
   var age:float=game.fx[vault_index].age
-  var press:float=smoothstep(0.,.042,age)*(1.-smoothstep(.042,.19,age))
-  choreography.body.y+=.047*press
-  choreography.detail.x+=.10*press
+  var press:float=smoothstep(0.,.042,age)*(1.-smoothstep(Game.VAULT_HOLD_SECONDS,Game.VAULT_HOLD_SECONDS+.17,age))
+  choreography.body.y+=.075*press
+  choreography.detail.x+=.18*press
  var lift:float=e.lift+choreography.fall+choreography.float_height
  shadow(p,opacity,lift,height/2.45)
  if shift==0. and e.has("footfalls"):
@@ -2657,23 +2668,20 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
  if atmosphere.mode==Air.RAIN or atmosphere.mode==Air.SNOW:
   var skull:Vector2=rig.head_pose*Vector2(rig.upper.x,rig.upper.y-.085)
   var top:=p-Vector2.DOWN*lift*u+skull*Vector2(choreography.facing,1.)*height*u
-  atmosphere.actor_precipitation(top,height*u,16+foe_index)
- var approach:float=0.
- if game.vault_flash_pending and e.tile==game.tile:
-  var gap:float=absf(game.x-e.x)/Game.body_gap(e.kind)
-  if gap<1.05:
-   var clearance:float=(p.y-lift*u-pos(game.x,game.y).y)/(height*u)
-   approach=(1.-smoothstep(.55,1.05,gap))*smoothstep(.66,.78,clearance)
- if support or approach>vault_weight:
-  if not support: vault_weight=approach
+  if atmosphere.mode==Air.RAIN:
+   rain_contact.creature(rig,rival_masks[rig.source],Transform2D(0.,Vector2(choreography.facing,1.)*u*height,0.,p-Vector2(0.,lift*u)))
+  atmosphere.actor_precipitation(top,height*u,16+foe_index,rain_contact)
+ var stepping:bool=game.vaulting() and is_same(game.vault_foe,e)
+ if stepping: vault_weight=smoothstep(0.,Game.VAULT_REACH_SECONDS,game.vault_elapsed())
+ if support or stepping:
   var crown:Vector2=rig.head_pose*Vector2(rig.upper.x,rig.upper.y-.085)
   vault_point=p-Vector2.DOWN*lift*u+crown*Vector2(choreography.facing,1.)*height*u
   # Apoyar el pie en el lado del hombro por el que entra el personaje.
-  var entry_x:float=game.fx[vault_index].takeoff_x if support else game.x
+  var entry_x:float=game.vault_start.x if stepping else game.fx[vault_index].takeoff_x
   var shoulder:float=clampf((entry_x-e.x)/height,-.19,.19)
   vault_point.x=lerpf(vault_point.x,p.x+shoulder*height*u,.78)
  if (game.panel.is_empty() or game.panel=="inventory") and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
-  RivalArt.attack(canvas,e,id,p,u,Game.CLAW_START,Game.CLAW_END,rig.stride)
+  RivalArt.attack(canvas,e,id,p,u,Game.CLAW_START,Game.CLAW_END,rig.stride,rig.head_pose)
 
 func rival_marker_anchor(e:Dictionary)->Vector2:
  # Keep the center stable when attacks extend the weapon beyond the body.
@@ -2710,6 +2718,10 @@ func rival_status(e:Dictionary,anchor:Vector2)->void:
 var vault_weight:float=0.
 var vault_index:int=-1
 var vault_point:Vector2=Vector2.ZERO
+# Distancia entre el apoyo físico y la cabeza dibujada, en unidades del mundo.
+var vault_offset:Vector2=Vector2.ZERO
+# Celdas de MFU_Salto: aterrizar, flexionar y empujar.
+const VAULT_POSES:Array[int]=[35,2,2,3]
 
 func vault_flash(p: Vector2, t: float)->void:
  var spread: float = 1.0-pow(1.0-t,3.0)

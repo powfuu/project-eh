@@ -127,6 +127,7 @@ var jaw:Hinge
 var ear:Hinge
 var tongue:bool
 var flick:float
+var reach:float=.195
 var armed:bool
 var turn_shoulder:float=.56
 var hem_start:int
@@ -139,6 +140,8 @@ func _init(id:int,mesh:Layer,points:PackedVector2Array)->void:
  if JAWS.has(id): jaw=Hinge.new(mesh,points,JAWS[id])
  if EARS.has(id): ear=Hinge.new(mesh,points,EARS[id])
  tongue=id==20
+ # El Homúnculo dobla mucho más el tronco. Su cuello tiene que compensarlo.
+ if id==Motion.Tactics.HOMUNCULUS: reach=.36
  flick=Motion.Gait.BREATH[id]*TAU
  neck=mesh.local(Vector2(skull.x,skull.y))
  shoulder=mesh.local(Vector2(arm.x,arm.y))
@@ -149,7 +152,7 @@ func _init(id:int,mesh:Layer,points:PackedVector2Array)->void:
  fold=train.lerp(end,.48)
  var direction:Vector2=train.direction_to(end)
  length=train.distance_to(end)
- var reach:float=shoulder.distance_to(hand)
+ var span:float=shoulder.distance_to(hand)
  var axis:Vector2=shoulder.direction_to(hand)
  var style:Vector4=Motion.Gait.SWAY[id]
  sway=Motion.BODY[id].z
@@ -184,8 +187,8 @@ func _init(id:int,mesh:Layer,points:PackedVector2Array)->void:
   face*=1.-smoothstep(-.044,.101,p.y-neck.y)
   var wrist:float=0.
   var fingers:float=0.
-  if reach>.01:
-   var along:float=(p-shoulder).dot(axis)/reach
+  if span>.01:
+   var along:float=(p-shoulder).dot(axis)/span
    var across:float=absf((p-shoulder).cross(axis))
    wrist=(1.-smoothstep(radius*.63,radius*2.7,across))*smoothstep(-.22,.39,along)
    wrist*=(1.-smoothstep(1.09,1.84,along))*(1.-face)
@@ -226,7 +229,7 @@ func pose(mesh:Layer,base:PackedVector2Array,m:Motion)->void:
  # y recupera la línea de visión antes de que se asiente el pelo.
  var pitch:float=.72*m.detail.x-.118*m.vital.z+.026*(lag-breath)*calm
  pitch+=.019*drag+.043*m.effort.y-.052*m.effort.x-.07*m.pivot
- pitch=.195*tanh(pitch/.195)
+ pitch=reach*tanh(pitch/reach)
  var at:Vector2=mesh.anchor(base,neck)
  head=Transform2D(pitch*gaze,at+torso-at.rotated(pitch*gaze))
  var arm:float=-swing*walk+.053*lag*calm-.19*m.body.z

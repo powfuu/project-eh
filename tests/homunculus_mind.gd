@@ -48,7 +48,7 @@ func reset(facing:int,distance:float)->Mind:
  foe.cool=0.
  return foe.mind
 
-# Los otros 53 rivales conservan su comportamiento.
+# Los otros 53 rivales piensan con su propia mente, nunca con ésta.
 func only_homunculus()->void:
  dt=1./60.
  for id:int in range(Game.CREATURES.size()):
@@ -59,7 +59,7 @@ func only_homunculus()->void:
   foe.arrival=0.
   game.x=-11.4
   for tick:int in range(30): game.update_enemy(foe,dt)
-  assert(foe.has("mind")==(id==Tactics.HOMUNCULUS))
+  assert((foe.mind is Game.RivalMind)==(id!=Tactics.HOMUNCULUS))
 
 func healing(facing:int)->void:
  var mind:=reset(facing,2.8)
