@@ -156,7 +156,7 @@ func check_attacks(g:Game,stage:Stage)->void:
    motion.present(e,ID,tick*DT)
    var rig:Rig=stage.posed_rival(ID,motion)
    var mesh:Rig.Stride=rig.stride
-   var skin:=rig.skin_mfu
+   var skin:=rig.homunculus_skin
    assert(skin!=null and skin.vertices.size()==skin.uv.size())
    for v:Vector2 in skin.vertices: assert(v.is_finite())
    assert(skin.eye.is_equal_approx(rig.head_pose*mesh.local(mesh.HOMUNCULUS_EYE)))
@@ -181,7 +181,7 @@ func check_poise(g:Game,stage:Stage)->void:
   var rig:Rig=stage.posed_rival(ID,motion)
   var mesh:Rig.Stride=rig.stride
   var shoulder:Vector2=mesh.upper_arm.pose*mesh.upper_arm.pivot
-  assert(shoulder.y-rig.skin_mfu.eye.y<.0661,"El cuello se estira en reposo")
+  assert(shoulder.y-rig.homunculus_skin.eye.y<.0661,"El cuello se estira en reposo")
   assert(lowest_claw(mesh)<.012)
   for i:int in range(previous.size()):
    assert(previous[i].distance_squared_to(mesh.posed[i])<.02*.02,"Tirón en reposo, instante %d"%tick)

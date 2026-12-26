@@ -3,6 +3,8 @@ shader_type canvas_item;
 varying vec4 paint_tint;
 varying flat float mfu_hair;
 uniform sampler2D mfu_anchors : filter_nearest, repeat_disable;
+uniform sampler2D mfu_idle : source_color, filter_linear, repeat_disable;
+uniform sampler2D mfu_views : source_color, filter_linear, repeat_disable;
 uniform float mfu_foot_scale;
 uniform vec3 mfu_world_shape;
 uniform float mfu_damage;
@@ -18,6 +20,7 @@ uniform int east_profile;
 uniform sampler2D horizons : filter_linear, repeat_disable;
 varying flat float floor_shadow;
 varying flat float statue;
+varying flat float camp_variant;
 uniform vec4 shadow_color : source_color = vec4(0.070588,0.058824,0.12549,1.0);
 uniform float floor_scroll;
 uniform float wall_x;
@@ -55,6 +58,11 @@ varying vec2 impact_point;
 
 void vertex() {
  mfu_cell=vec2(-1.);
+ if (UV.x>=89.9 && UV.x<121.1) {
+  float frame=floor((UV.x-89.9)*.5);
+  mfu_cell=vec2(-5.,frame);
+  UV.x-=86.+2.*frame;
+ }
  if (UV.x>=85.9 && UV.x<89.1) {
   float braid=step(87.9,UV.x);
   mfu_cell.x=-3.-braid;
@@ -91,6 +99,11 @@ void vertex() {
  }
  // The creator already displays the painted travel palette directly.
  // Banda de piedra de Landscape, común a figuras y fragmentos.
+ camp_variant=-1.;
+ if (UV.x < -12.5) {
+  camp_variant=floor((-UV.x-12.5)*.5);
+  UV.x+=8.+2.*camp_variant;
+ }
  statue = float(UV.x < -2.5)+float(UV.x < -4.5)+float(UV.x < -6.5)+float(UV.x < -8.5)+float(UV.x < -10.5);
  UV.x += statue>0.5 ? 2.+2.*statue : 0.;
  floor_shadow = float(UV.x < -0.5);
@@ -330,6 +343,18 @@ float runoff(vec2 p) {
  float trail=smoothstep(-12.,0.,y)*(1.-smoothstep(0.,1.,y));
  float bead=1.-smoothstep(.42,1.36,length(vec2(x,y*.76)));
  return (.29*trail*(1.-smoothstep(.12,.94,abs(x)))+bead)*smoothstep(.08,.38,key);
+}
+float statue_runoff(vec2 p) {
+ float lane=floor(p.x/14.);
+ float key=seed(vec2(lane,17.));
+ float speed=seed(vec2(lane,39.));
+ float phase=fract(weather_time*(.18+.54*speed)+key*27.);
+ phase-=(.045+.08*key)*sin(6.283185*phase);
+ float y=(fract(p.y/(66.+30.*key)-phase+.5)-.5)*(66.+30.*key);
+ float x=mod(p.x,14.)-2.5-9.*seed(vec2(lane,53.))+.72*sin(p.y*.15+lane);
+ float trail=smoothstep(-12.,0.,y)*(1.-smoothstep(0.,1.,y));
+ float bead=1.-smoothstep(0.,1.62,length(vec2(x,y*.76)));
+ return (.18*trail*(1.-smoothstep(0.,1.18,abs(x)))+.66*bead)*smoothstep(.08,.38,key);
 }
 
 // La gota se acumula, vence la tensión superficial y deja una estela que se seca.
@@ -616,6 +641,79 @@ vec3 mfu_marks(vec3 base, vec2 q, vec2 cheek, float damage, vec2 pixel) {
  return mix(base,wine*.79,blood*(1.-smoothstep(-.55,.8,spots)));
 }
 
+// Tonos del idle en sRGB. Conservar las transiciones del contorno y las sombras.
+vec3 mfu_palette(vec3 rgb, float pose) {
+ vec3 c=rgb*255.;
+ if (c.r>205.) {
+  float light=1.-smoothstep(6.,15.,distance(c,vec3(254.,232.,204.)));
+  light=max(light,1.-smoothstep(4.,13.,distance(c,vec3(250.,235.,212.))));
+  float shade=1.-smoothstep(6.,15.,distance(c,vec3(233.,181.,154.)));
+  shade=max(shade,1.-smoothstep(4.,12.,distance(c,vec3(226.,183.,160.))));
+  c=mix(c,vec3(254.,232.,204.),light);
+  c=mix(c,vec3(233.,181.,154.),shade);
+ } else if (c.b>c.g && c.r>c.b) {
+  bool dark=pose==2. || pose==9.;
+  vec3 cloth=dark ? vec3(119.,83.,93.) : vec3(140.,102.,112.);
+  vec3 fold=dark ? vec3(98.,67.,78.) : vec3(121.,84.,91.);
+  float base=1.-smoothstep(7.,17.,distance(c,cloth));
+  float shadow=1.-smoothstep(6.,15.,distance(c,fold));
+  c=mix(c,vec3(145.,107.,112.),base);
+  c=mix(c,vec3(121.,84.,91.),shadow);
+ }
+ return c/255.;
+}
+
+// El rostro y los tonos de perfil se mantienen durante toda la pausa sentada.
+vec4 mfu_rest(vec4 pixel, vec2 p, vec4 head) {
+ vec2 axis=vec2(cos(head.w),sin(head.w));
+ vec2 face=vec2(dot(p-head.xy,axis),dot(p-head.xy,vec2(-axis.y,axis.x))+23.);
+ if (abs(face.x)<43. && face.y<40.) {
+  vec4 idle=texture(mfu_idle,(vec2(197.,55.)+face)/vec2(textureSize(mfu_idle,0)));
+  if (face.y<31. || face.x>10.) return vec4(mfu_palette(idle.rgb,1.),idle.a);
+ }
+ if (pixel.a<.01) return pixel;
+ vec3 skin=vec3(254.,232.,204.)/255.;
+ vec3 shade=vec3(233.,181.,154.)/255.;
+ vec3 ink=vec3(119.,66.,51.)/255.;
+ vec3 c=pixel.rgb;
+ float cloth=smoothstep(.002,.026,c.b-c.g);
+ vec3 fabric=mix(vec3(121.,84.,91.),vec3(145.,107.,112.),smoothstep(.36,.43,c.r))/255.;
+ vec3 tone=mix(shade,skin,smoothstep(.70,.79,c.g));
+ vec3 result=mix(ink,mix(tone,fabric,cloth),smoothstep(.27,cloth>.4 ? .38 : .68,c.r));
+ return vec4(result,pixel.a);
+}
+
+// El relieve se mide en un cuadrado de 540 unidades, independiente del zoom.
+float camp_break(float x,float damage) {
+ float y=0.;
+ if ((damage==2. || damage==4.) && x<238.) y=x<199. ? 167.-.31*x : max(56.,71.-1.2*(x-199.));
+ if (damage>=3. && x>310.) y=min(131.+.39*(x-330.),2.9*(x-310.));
+ float chip=abs(mod(x,37.)-18.5)*.62+abs(mod(x,61.)-30.5)*.34-11.;
+ if (x>=199. && x<238.) chip=0.;
+ return y>0. ? y+chip : 0.;
+}
+
+vec3 camp_growth(vec3 base,vec2 p,float age,float seed) {
+ float patch=texture(air_noise,p*.004+seed).r;
+ float grain=texture(air_noise,p*.019).r;
+ float border=max(abs(p.x-265.)-95.,p.y-399.);
+ float moss=smoothstep(.68-.09*age,.76-.09*age,.72*patch+.28*grain)*smoothstep(0.,60.,border);
+ float side=step(270.,p.x);
+ float y=p.y+seed*145.+side*49.;
+ float x=mix(121.,411.,side)+32.*sin(y*.016)+9.*sin(y*.065)+2.*sin(y*.17);
+ float dx=p.x-x;
+ float vine=abs(dx)-1.9-.6*sin(y*.05);
+ vec2 leaf=vec2(abs(dx)-5.,mod(y+step(0.,dx)*13.,27.)-13.5);
+ float edge=min(vine,abs(leaf.x)*.84+abs(leaf.y-.72*leaf.x)*.58-3.8);
+ float trail=1.-smoothstep(252.+age*72.,277.+age*72.,p.y);
+ trail*=step(side,age-1.+mod(floor(seed*100.),2.));
+ float light=dot(base,vec3(.3,.55,.15));
+ vec3 green=mix(vec3(.16,.19,.125),vec3(.47,.48,.29),smoothstep(.34,.7,grain))*(.48+light);
+ base=mix(base,green,moss*.84);
+ base*=1.-.44*trail*(1.-smoothstep(0.,2.8,edge));
+ return mix(base,green*(.82+.45*step(dx,0.)),trail*(1.-smoothstep(-.8,.7,edge)));
+}
+
 void fragment() {
  float dialogue = layer_flags.x;
  float travel_piece = layer_flags.y;
@@ -629,11 +727,55 @@ void fragment() {
  vec2 rain_coord=UV*size*(rival>.5 ? .54 : .28);
  // Eva frontal usa 24 celdas con la misma postura de apoyo.
  if (eva>.5 && size==vec2(2560.,2640.)) rain_coord=mod(UV*size,vec2(320.,880.))*.28;
- if (mfu_cell.x==-2. && UV.y*size.y<246.) {
+ if (mfu_cell.x==-5.) {
+  float f=mfu_cell.y;
+  float t=smoothstep(0.,15.,f);
+  vec2 p=UV*vec2(192.,512.)-vec2(96.,23.);
+  float dip=sin(3.141593*t);
+  p.y-=5.*dip*(1.-smoothstep(220.,446.,p.y));
+  float torso=smoothstep(63.,103.,p.y)*(1.-smoothstep(210.,287.,p.y));
+  float waist=1.-smoothstep(0.,46.,abs(p.y-172.));
+  p.x/=1.+torso*(mfu_world_shape.x+waist*mfu_world_shape.z);
+  if (f<4. || (f<7. && p.y<78.)) {
+   p.x+=t*17.;
+   p.x/=1.+(1.-smoothstep(5.,46.,abs(p.y-117.)))*smoothstep(2.,40.,p.x)*(.22*mfu_world_shape.y-.45*t);
+   vec4 idle=texture(mfu_idle,(p+vec2(192.,23.))/vec2(textureSize(mfu_idle,0)));
+   COLOR=paint_tint*vec4(mfu_palette(idle.rgb,1.),idle.a);
+  } else {
+   float src=f<5. ? 0. : (f<7. ? 1. : (f<9. ? 2. : (f<11. ? 3. : 4.)));
+   float leg=smoothstep(227.,323.,p.y);
+   float radius=src==0. ? 32. : (src==1. ? 36. : (src==2. ? 49. : (src==3. ? 53. : 62.)));
+   float spread=src==0. ? 20. : (src==1. ? 26. : (src==2. ? 40. : (src==3. ? 44. : 51.)));
+   float target=mix(30.,64.,t);
+   float center=(1.-t)*7.-5.*dip;
+   p.x-=center;
+   if (f<7.) {
+    float profile=smoothstep(78.,103.,p.y)*(1.-smoothstep(122.,157.,p.y));
+    p.x/=1.+profile*smoothstep(2.,33.,p.x)*(.32*(7.-f)/3.+.16*mfu_world_shape.y);
+   }
+   p.x*=mix(.92,mix(radius/target,spread/mix(21.,55.,t),leg),smoothstep(64.,104.,p.y));
+   p.x+=mix(0.,src<2. ? -8. : (src<4. ? -4. : 0.),leg);
+   vec2 local=vec2(160.,862.)+vec2(p.x,p.y-469.)*(829./469.);
+   vec2 coord=(vec2(src*320.,0.)+clamp(local,vec2(.5),vec2(319.5,879.5)))/size;
+   edge_uv=coord;
+   vec4 turn=texture(TEXTURE,coord);
+   COLOR=paint_tint*vec4(mfu_palette(turn.rgb,9.),turn.a);
+  }
+ }
+ if (mfu_cell.x==-2.) {
   vec2 rear=UV*size;
+  rear.x+=(rear.x-502.)*.19*smoothstep(816.,1310.,rear.y);
+  rear.x+=17.*smoothstep(684.,1090.,rear.y);
+  rear.y+=9.*(1.-smoothstep(190.,520.,rear.y));
+  float trunk=smoothstep(265.,370.,rear.y)*(1.-smoothstep(558.,800.,rear.y));
+  float waist=1.-smoothstep(0.,138.,abs(rear.y-488.));
+  float core=1.-smoothstep(112.,169.,abs(rear.x-478.));
+  rear.x-=trunk*core*(rear.x-478.)*(mfu_world_shape.x+waist*mfu_world_shape.z);
   // El eje de la nuca pasa por el cuello. Usar solo la mitad sin rostro.
-  rear.x=478.-abs(rear.x-478.)+25.*(1.-smoothstep(148.,208.,rear.y));
-  COLOR=paint_tint*texture(TEXTURE,rear*TEXTURE_PIXEL_SIZE);
+  if (rear.y<246.) rear.x=478.-abs(rear.x-478.)+25.*(1.-smoothstep(148.,208.,rear.y));
+  edge_uv=rear*TEXTURE_PIXEL_SIZE;
+  vec4 back=texture(TEXTURE,edge_uv);
+  COLOR=paint_tint*vec4(mfu_palette(back.rgb,9.),min(1.,back.a*1.013));
  }
  if (mfu_cell.x==-2. && mfu_damage>0. && COLOR.a>.5) {
   vec2 p=UV*size;
@@ -672,6 +814,28 @@ void fragment() {
    p-=basis*shift*head.z;
    }
   }
+  if (mfu_cell.x==4.) {
+   // La banda acompaña a la copa desde la costura, con el hombro fijo.
+   float frame=mfu_cell.y;
+   float lift=1.-smoothstep(.5,6.5,abs(frame-19.5));
+   vec2 local=p-head.xy-vec2(16.-2.*(frame-19.5),58.);
+   float cup=smoothstep(-12.,37.,local.x);
+   float curve=lift*cup*(1.-smoothstep(29.,67.,abs(local.y)));
+   float seam=smoothstep(-49.,-14.,local.x)*(1.-cup);
+   float band=smoothstep(-13.,17.,local.y)*(1.-smoothstep(36.,65.,local.y));
+   float rise=smoothstep(6.,12.,frame)*(1.-smoothstep(23.,31.,frame));
+   float drop=smoothstep(1.,4.,frame)*(1.-smoothstep(4.,9.,frame));
+   p.y+=seam*band*(5.*rise+3.*lift-6.*drop);
+   p+=vec2(4.,-16.-.14*local.y)*curve;
+  }
+  bool webp=mfu_cell.x==1. || mfu_cell.x==2. || mfu_cell.x==3. || mfu_cell.x==9. || mfu_cell.x==10.;
+  if (mfu_cell.x==2.) {
+   // Ensanchar solo la zona lumbar siguiendo el vaiven del trote.
+   float dy=p.y-head.y-91.;
+   float dx=p.x-(198.-.55*dy);
+   float lumbar=(1.-smoothstep(3.,39.,abs(dy)))*(1.-smoothstep(5.,25.,abs(dx)));
+   p.x+=5.*lumbar;
+  }
   vec2 a=p-feet.xy;
   vec2 b=p-feet.zw;
   // Sumar influencias locales sin duplicar la punta cuando se cruzan los pies.
@@ -679,13 +843,82 @@ void fragment() {
   vec2 support=1.-smoothstep(vec2(31.),vec2(66.),vec2(length(a*reach),length(b*reach)));
   vec2 foot=(a*support.x+b*support.y)/max(1.,support.x+support.y);
   // Estas poses ya incorporan el ajuste de los pies.
-  bool compact=mfu_cell.x==2. || mfu_cell.x==4. || mfu_cell.x==5. || mfu_cell.x==6.;
+  bool compact=mfu_cell.x==2. || mfu_cell.x==4. || mfu_cell.x==5. || mfu_cell.x==6. || mfu_cell.x==8.;
   vec2 foot_shift=compact || mfu_cell.x==0. ? vec2(0.) : foot*vec2(1./mfu_foot_scale-1.,.1);
-  vec2 sample_pos=mfu_cell.x==1. ? p : p+foot_shift;
+  // Longitud del apoyo de perfil en las hojas originales frente a los 62 px del idle.
+  if (webp) {
+   float length_px=(mfu_cell.x==1. || mfu_cell.x==3.) ? 62. : (mfu_cell.x==10. ? 61. : 60.);
+   foot_shift=foot*(length_px/62.-1.);
+  }
+  vec2 sample_pos=p+foot_shift;
   vec2 coord=cell.xy+clamp(sample_pos,vec2(.5),cell.zw-.5);
   rain_coord=sample_pos*(cell.w>700. ? .26 : .46);
-  if (customized || mfu_cell.x==6.) edge_uv=coord*TEXTURE_PIXEL_SIZE;
-  COLOR=paint_tint*texture(TEXTURE,coord*TEXTURE_PIXEL_SIZE);
+  if (customized || webp || mfu_cell.x==6.) edge_uv=coord*TEXTURE_PIXEL_SIZE;
+  vec4 pixel=texture(TEXTURE,coord*TEXTURE_PIXEL_SIZE);
+  if (mfu_cell.x==7. || mfu_cell.x==8.) {
+   bool sitting=mfu_cell.x==7.;
+   vec3 c=pixel.rgb;
+   if (sitting) pixel=mfu_rest(pixel,p,head);
+   vec4 hip=texelFetch(mfu_anchors,ivec2(64+min(key.x,15),key.y),0);
+   vec2 h=p-hip.xy;
+   float band=h.y-hip.z*h.x;
+   // La tira sigue el arco de la cadera y se estrecha al pasar bajo el muslo.
+   float seated=smoothstep(8.,15.,mfu_cell.y);
+   band+=seated*(5.-.008*h.x*h.x+3.*smoothstep(-10.,1.,h.x));
+   // Dobladillo del top y pliegue en sombra, siguiendo la tela sin pintar el brazo.
+   if (p.y>head.y+42. && h.y< -23. && c.b>c.g+.012 && c.r>.31 && pixel.a>.95) {
+    vec3 below=texture(TEXTURE,(coord+vec2(0.,6.))*TEXTURE_PIXEL_SIZE).rgb;
+    float hem=1.-smoothstep(.0,.018,below.b-below.g);
+    float lit=smoothstep(.46,.56,pixel.r)*(1.-hem);
+    vec3 fabric=mix(vec3(121.,84.,91.),vec3(145.,107.,112.),lit)/255.;
+    pixel.rgb=mix(pixel.rgb,fabric,smoothstep(.31,.38,c.r));
+   }
+   if (sitting && abs(h.x)<47. && h.y<70. && band>3. && c.g<.86 && pixel.a>.01) {
+    // Seguir el borde de la cintura al flexionar la pierna.
+    vec2 leg=vec2(sin(hip.w),cos(hip.w));
+    vec4 back=texture(TEXTURE,(coord-leg*8.)*TEXTURE_PIXEL_SIZE);
+    vec4 front=texture(TEXTURE,(coord+leg*6.)*TEXTURE_PIXEL_SIZE);
+    vec4 above=texture(TEXTURE,(coord+vec2(hip.z,-1.)*6.)*TEXTURE_PIXEL_SIZE);
+    bool hem=back.a>.95 && back.b>back.g+.02 && back.r>.31 && front.r>.78 && front.a>.95 && dot(h-vec2(0.,32.),leg)>12.;
+    bool belt=band<mix(19.,4.,seated) && above.a>.9 && above.r>.76 && h.y<18.;
+    if (hem || (c.b-c.g>.012 && !belt)) {
+     float light=hem ? smoothstep(.58,.73,front.g) : smoothstep(.315,.35,c.r);
+     vec3 thigh=mix(vec3(233.,181.,154.),vec3(254.,232.,204.),light);
+     if (!hem) thigh=mix(vec3(119.,66.,51.),thigh,smoothstep(.26,.32,c.r));
+     pixel.rgb=mix(pixel.rgb,thigh/255.,smoothstep(5.-seated,7.-seated,band));
+    }
+   }
+   // Conservar el contorno de la cintura y sombrear el borde inferior de la banda.
+   if (abs(h.x)<45. && abs(h.y)<24. && pixel.b>pixel.g+.012 && pixel.a>.95) {
+    float depth=h.y-hip.z*h.x;
+    float fold=smoothstep(1.,6.,depth);
+    vec3 dye=mix(vec3(145.,107.,112.),vec3(121.,84.,91.),fold)/255.;
+    pixel.rgb=mix(pixel.rgb,dye,smoothstep(.35,.46,pixel.r));
+   }
+   if (sitting && seated>0. && abs(h.x)<32. && h.y<28.) {
+    float ridge=h.y+.84*h.x+6.;
+    float arc=h.y+.55*h.x+4.-.008*h.x*h.x;
+    float end=1.-smoothstep(-9.,1.,h.x);
+    float strap=smoothstep(-1.,.5,arc)*(1.-smoothstep(1.+4.*end,2.5+4.*end,arc));
+    float cover=smoothstep(-27.,-18.,h.x)*(1.-smoothstep(0.,2.,h.x));
+    vec3 dye=mix(vec3(121.,84.,91.),vec3(145.,107.,112.),smoothstep(0.,2.,arc));
+    pixel.rgb=mix(pixel.rgb,dye/255.,seated*cover*strap);
+    float seam=(1.-smoothstep(.2,1.3,abs(ridge)))*smoothstep(-13.,-4.,h.x)*(1.-smoothstep(-3.,0.,h.x));
+    pixel.rgb=mix(pixel.rgb,vec3(119.,66.,51.)/255.,seated*seam);
+    // Unir los dos lados de la antigua costura interior.
+    float inside=(1.-smoothstep(14.,21.,abs(h.x-7.)))*smoothstep(7.,10.,ridge)*(1.-smoothstep(18.,23.,h.y));
+    pixel.rgb=mix(pixel.rgb,vec3(254.,232.,204.)/255.,seated*inside);
+   }
+  }
+  if (mfu_cell.x==0.) {
+   // Conservar la respiración de la vista frontal y anclar las plantas al suelo.
+   vec2 drift=(head.xy-vec2(160.,113.1))*(1.-smoothstep(185.,850.,p.y));
+   vec2 front_px=(p-drift-vec2(160.,867.))*(923./839.)+vec2(166.,936.);
+   pixel=texture(mfu_views,clamp(front_px,vec2(.5),vec2(332.,942.))/vec2(textureSize(mfu_views,0)));
+  } else if (mfu_cell.x!=7.) {
+   pixel.rgb=mfu_palette(pixel.rgb,mfu_cell.x);
+  }
+  COLOR=paint_tint*pixel;
   bool stride=mfu_cell.x==2. || mfu_cell.x==3. || mfu_cell.x==10.;
   // En locomoción los límites los marca cada articulación, incluso al levantar la pierna.
   if (marked && COLOR.a>.5 && (stride || mfu_cell.x==1. || (abs(marks.x)<125. && marks.y<95.))) {
@@ -890,8 +1123,7 @@ void fragment() {
   vec3 fire = mix(vec3(0.85,0.22,0.075),vec3(1.0,0.55,0.13),smoothstep(0.012,0.012+aa,d));
   fire = mix(fire,vec3(1.0,0.88,0.48),smoothstep(0.043,0.043+aa,d-0.10*p.y));
   fire = mix(fire,vec3(1.0,0.97,0.81),smoothstep(0.08,0.08+aa,d-0.18*p.y));
-  float logs = COLOR.a*(1.0-smoothstep(0.02,0.11,p.y));
-  COLOR = vec4(mix(COLOR.rgb,fire,mask/max(0.001,mask+logs*(1.0-mask))),mask+logs*(1.0-mask));
+  COLOR = vec4(fire,mask);
  }
  if (floor_shadow < 0.5 && sprite && hearth<0.5 && eva<0.5 && travel_piece<0.5 && COLOR.a > 0.01) {
   vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);
@@ -936,6 +1168,32 @@ void fragment() {
   float planes=.146+.186*smoothstep(.205,.264,value)+.196*smoothstep(.378,.438,value);
   stone.rgb*=mix(1.,clamp(planes/max(value,.01),.66,1.33),.84);
   stone.rgb*=.72+.28*smoothstep(.085,.19,ink.g);
+  if (camp_variant>=0.) {
+   vec2 p=UV*540.;
+   float damage=mod(camp_variant,5.);
+   float wood=step(p.x,182.)*step(449.,p.y)*smoothstep(.02,.07,ink.r-ink.b);
+   stone.rgb=mix(stone.rgb*vec3(1.11,1.19,1.08),ink.rgb,wood);
+   float cut=camp_break(p.x,damage);
+   if (p.y<cut) discard;
+   if (cut>0.) stone.rgb*=1.+.38*(1.-smoothstep(2.,7.,p.y-cut));
+   // Reponer el plano del ala tras el antebrazo perdido.
+   if (damage==1. || damage==4.) {
+    float joint=272.+.23*(p.x-204.)+abs(mod(p.x,13.)-6.5);
+    vec2 a=p-vec2(212.,270.);
+    vec2 b=p-vec2(194.,304.);
+    vec2 c=p-vec2(141.,344.);
+    float arm=min(length(a-vec2(-18.,34.)*clamp(dot(a,vec2(-18.,34.))/1480.,0.,1.))-14.,
+                  length(b-vec2(-53.,40.)*clamp(dot(b,vec2(-53.,40.))/4409.,0.,1.))-16.);
+    arm=min(arm,length((c+vec2(26.,0.))*vec2(.45,1.))-17.);
+    if (arm<0. && p.y>joint) {
+     vec3 wing=texture(TEXTURE,(p-vec2(41.,78.))/540.).rgb;
+     stone.rgb=mix(wing*vec3(.69,.75,.73),stone.rgb,smoothstep(-2.,0.,arm));
+     if (p.y<joint+5.) stone.rgb=vec3(.39,.37,.42);
+    }
+   }
+   float age=floor(camp_variant/5.);
+   if (age>0.) stone.rgb=mix(camp_growth(stone.rgb,p,age,camp_variant*.137),stone.rgb,wood);
+  }
   COLOR=stone;
  }
  bool rubble=statue>2.5 && statue<4.5;
@@ -943,7 +1201,7 @@ void fragment() {
   vec2 stone_pos=UV*size*.48;
   // La gravedad sigue el eje vertical aunque cada cascote gire al caer.
   if (statue>1.5) {
-   vec2 cell_id=floor(UV*size/512.);
+   vec2 cell_id=camp_variant>=0. ? vec2(camp_variant,0.) : floor(UV*size/512.);
    stone_pos=impact_point*86.+cell_id*vec2(79.,113.)+vec2(cell_id.y*43.,cell_id.x*29.);
   }
   // Seguir la vertical del mundo incluso al girar las caras de la fractura.
@@ -970,7 +1228,7 @@ void fragment() {
     tone=winter_surface(base,stone_pos,1.-above.a,ridge,1.);
     tone=mix(tone,vec3(.73,.82,.92),cap*(.09+.18*high+.30*lip));
    } else if (weather==1) {
-    float stream=runoff(p*vec2(1.05,.68)+vec2(1.7*deposit,0.));
+    float stream=statue_runoff(p*vec2(1.05,.68)+vec2(1.7*deposit,0.));
     float wet=texture(air_noise,p*vec2(.007,.03)-vec2(0.,weather_time*.11)).r;
     float sheen=smoothstep(.5,.75,wet)*(.16+.21*(1.-high));
     tone=base*vec3(.77,.83,.9)+vec3(.68,.85,1.)*(lip*(.13+sheen)+.37*stream+.25*sheen);
@@ -1008,8 +1266,9 @@ void fragment() {
     float bank=texture(air_noise,stone_pos*.0045).r;
     float fine=texture(air_noise,stone_pos*.021+vec2(.37,.11)).r;
     // Cada figura ocupa una celda de 512 px: no leer la de encima.
-    float room=mod(UV.y*size.y,512.);
+    float room=camp_variant>=0. ? (UV.y-camp_break(UV.x*540.,mod(camp_variant,5.))/540.)*size.y : mod(UV.y*size.y,512.);
     float depth=6.+30.*smoothstep(.30,.68,.65*bank+.35*fine);
+    if (camp_variant>=0.) depth*=size.y/512.;
     float sky=room>depth ? texture(TEXTURE,UV-vec2(2.,depth)*TEXTURE_PIXEL_SIZE).a : 0.;
     float over=dot(texture(TEXTURE,UV-vec2(3.,min(12.,room))*TEXTURE_PIXEL_SIZE).rgb,luma);
     cold=statue_snow(cold,dot(raw,luma),over,sky,bank,fine);
@@ -1022,7 +1281,7 @@ void fragment() {
   float water;
   if (statue>1.5) {
    vec2 path=stone_pos*vec2(1.05,.55)+vec2(1.8*(film-.5),0.);
-   float rivulet=runoff(path)+.56*runoff(path*vec2(.81,1.18)+vec2(31.,18.));
+   float rivulet=statue_runoff(path)+.56*statue_runoff(path*vec2(.81,1.18)+vec2(31.,18.));
    water=lip*(.055+.13*shine)+rivulet*(.29+.14*shine);
   } else {
    water=lip*(.055+.16*shine)+surface_drop(stone_pos,lip)*(.20+.10*shine);

@@ -10,6 +10,27 @@ func _initialize() -> void:
 func run() -> void:
  verify_refuge_ladder()
  var turn: SoulTurn = SoulTurn.new()
+ assert(turn.PICKUP.get_size()==Vector2(1667,943) and turn.GRASP_TIMES.size()==16)
+ assert(turn.arm_uv.size()==turn.SEAM.size()*2)
+ for i:int in turn.SEAM.size():
+  assert(turn.arm_uv[2*i]==turn.body_uv[3+i])
+  assert(((turn.arm_uv[2*i]-turn.TAG)*turn.PICKUP.get_size()).distance_to(turn.SEAM[i])<.001)
+ assert(turn.turn_frame(0.)==0. and is_equal_approx(turn.turn_frame(1.),15.))
+ assert(turn.GRASP_TIMES[9]==Game.SoulFlight.TAKE)
+ for track:PackedVector4Array in [turn.pickup_poses,turn.pickup_accents]:
+  for key:int in turn.FRAMES:
+   var time:float=turn.GRASP_TIMES[key]
+   var pose:Vector4=track[turn.FRAMES+key]
+   assert(turn.sample_pickup(track,time).is_equal_approx(pose))
+   if key>0 and key<turn.FRAMES-1:
+    var before:Vector4=turn.sample_pickup(track,time-.0001)
+    var after:Vector4=turn.sample_pickup(track,time+.0001)
+    assert((pose-before).distance_to(after-pose)<.00001)
+ for key:int in range(1,16):
+  assert(turn.GRASP_TIMES[key]>turn.GRASP_TIMES[key-1])
+  assert(turn.turn_frame(key/15.)>turn.turn_frame((key-1)/15.))
+ assert(turn.pickup_poses[15].is_equal_approx(turn.pickup_poses[16]))
+ assert(turn.pickup_poses[31].is_equal_approx(turn.pickup_poses[32]))
  assert(turn.pickup_poses.size()==48 and turn.pickup_accents.size()==48)
  assert(turn.pickup_poses[0]==Vector4.ZERO and turn.pickup_poses[-1]==Vector4.ZERO)
  for frame:int in range(1,48):

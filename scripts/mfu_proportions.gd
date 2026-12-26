@@ -166,14 +166,14 @@ static func pivot(pose:int, frame:int)->Vector2:
  var anchors:Array=preload("res://scripts/mfu_hair.gd").HEAD[pose]
  var head:Vector3=anchors[frame%anchors.size()]
  if pose==5: return Vector2(head.x,head.y)
- var unit:float=1.7 if pose in [0,5] else 1.0
+ var unit:float=1.7 if pose==0 else 1.0
  return Vector2(head.x,head.y)+Vector2(0,23*unit).rotated(deg_to_rad(head.z))
 
 # Centro del top respecto al cráneo en unidades de la hoja de perfil.
 const CHEST: Array = [
  [0,91], [21,90],
  [7,90,7,91,6,91,5,92,6,92,7,91,7,90,7,89,7,89,8,88,8,88,8,89],
- [5,90,4,94,3,97,4,94,-1,90,-4,89,-5,89,-5,87],
+ [2,89,1,91,-1,93,-4,93,-6,92,-7,91,-7,89,-6,89],
  [3,90,-9,90,-16,89,-9,90,5,90,13,90,17,90,20,90,
   21,90,22,90,22,90,23,90,23,90,22,90,21,90,20,90,
   19,90,17,90,14,90,11,90,7,90,4,90,1,90,-2,90,
@@ -198,14 +198,28 @@ static func shape(look:Array)->Vector3:
  var waist:float=(clampf(look[15],0,100)-37.0)*0.004
  return Vector3(build,chest/(42.0 if chest<0.0 else 58.0),waist)
 
+# Centro de la cintura, pendiente de la banda y giro del muslo desde la vertical.
+const REST_HIPS:Array[Vector4]=[
+ Vector4(310,202,.29,0),Vector4(305,205,.27,5),Vector4(303,214,.26,15),Vector4(296,229,.3,32),
+ Vector4(285,250,.37,46),Vector4(269,273,.43,59),Vector4(247,300,.4,74),Vector4(228,325,.23,87),
+ Vector4(212,351,-.1,101),Vector4(199,370,-.32,116),Vector4(189,388,-.45,127),Vector4(181,403,-.54,131),
+ Vector4(176,416,-.59,131),Vector4(174,422,-.59,130),Vector4(173,425,-.59,129),Vector4(173,426,-.59,129)
+]
+const STAND_HIPS:Array[Vector4]=[
+ Vector4(173,426,-.59,129),Vector4(173,426,-.58,129),Vector4(174,424,-.56,130),Vector4(178,417,-.52,131),
+ Vector4(186,404,-.47,129),Vector4(200,383,-.4,122),Vector4(220,359,-.24,109),Vector4(245,333,.03,91),
+ Vector4(270,305,.27,75),Vector4(290,276,.4,60),Vector4(300,249,.4,44),Vector4(307,226,.36,30),
+ Vector4(307,212,.31,18),Vector4(307,204,.3,7),Vector4(307,203,.3,2),Vector4(310,202,.29,0)
+]
+
 static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
- var data:Image=Image.create(64,sheets.size()*4,false,Image.FORMAT_RGBAF)
+ var data:Image=Image.create(80,sheets.size()*4,false,Image.FORMAT_RGBAF)
  for pose:int in range(sheets.size()):
   var cols:int=6 if pose==6 else 8
   var rows:int=[3,2,3,2,5,6,4,8,2,2,2][pose]
   var cell:Vector2=sheets[pose].get_size()/Vector2(cols,rows)
   var feet:Array=FEET[pose]
-  var unit:float=1.7 if pose in [0,5] else 1.0
+  var unit:float=1.7 if pose==0 else 1.0
   for frame:int in range(rows*cols):
    var i:int=(mini(frame,15) if pose==7 else frame)*4%feet.size()
    var a:Vector2=Vector2(feet[i],feet[i+1])*cell/112.0
@@ -219,6 +233,11 @@ static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
    var offset:=Vector2(CHEST[pose][j],CHEST[pose][j+1])
    var anchors:Array=preload("res://scripts/mfu_hair.gd").HEAD[pose]
    var skull:Vector3=anchors[frame%anchors.size()]
+   if pose==7 or pose==8:
+    data.set_pixel(frame,pose*3,Color(head.x,head.y,unit,deg_to_rad(skull.z)))
+    if frame<16:
+     var hip:Vector4=REST_HIPS[frame] if pose==7 else STAND_HIPS[frame]
+     data.set_pixel(64+frame,pose*3,Color(hip.x,hip.y,hip.z,deg_to_rad(hip.w)))
    var center:=Vector2(skull.x,skull.y)+offset*unit
    var facing:float=0.0 if pose==0 else 1.0
    if pose==9: facing=1.0-2.0*smoothstep(2.0,8.0,frame)

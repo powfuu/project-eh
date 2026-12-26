@@ -524,6 +524,7 @@ var stride := 0.0
 var pace:=0.0
 var gait:=0.0
 var rest_time: float = 0.0
+var reversing_rest:bool=false
 
 func parrying()->bool:
  return remaining("guard_raise")>0 or remaining("riposte")>0
@@ -592,9 +593,10 @@ func request_attack(big:bool)->void:
   duel.queued_beat=remaining("beat")>0.
   timers.buffer=tail+.05
 
-func cancel_light()->void:
+func cancel_light(defensive_roll:bool=false)->void:
  if not grounded or remaining("land")>0.: return
- if remaining("attack")<=0. or strong or combo>=3 or not duel.connected: return
+ if remaining("attack")<=0. or strong or combo>=3: return
+ if not duel.connected and not defensive_roll: return
  timers.attack=0.
  timers.chain=0.
  timers.buffer=0.
@@ -742,7 +744,9 @@ func travel_step(dt:float)->float:
    # Completar el recorrido antes de que el siguiente paso devuelva el control al trote.
    advance+=1.0-roll_curve(progress)
   var distance: float = ROLL_DISTANCE*1.30 if not eva_dash and playing_beta() else ROLL_DISTANCE
-  return travel_factor()*side*distance*advance
+  var travel:float=travel_factor()*distance
+  if not eva_dash: travel=maxf(travel,roll_clearance)
+  return side*travel*advance
  var busy:=guarding or remaining("attack")+remaining("heal")+remaining("broken")+remaining("flinch")>0
  if not grounded:
   push_time=0
@@ -828,6 +832,7 @@ var panel := "":
   panel=value
   if is_node_ready(): _sync_pause()
   if not value.is_empty():
+   timers.erase("roll_buffer")
    timers.erase("run_tap")
    timers.erase("run_released")
 
@@ -1271,10 +1276,12 @@ func notify(text:String)->void:
  status=text
  timers.notice=1.8
 
+const CAYN_SLOT:int=0
+const CAYN_SPEAKER:int=5
 const EVA_SLOT: int = 1
 
 func resident_visible(slot: int)->bool:
- return slot==EVA_SLOT and hero!=EVA_SLOT
+ return slot==CAYN_SLOT or (slot==EVA_SLOT and hero!=EVA_SLOT)
 
 func words(id:int)->Array:
  if id==5:
@@ -1283,10 +1290,15 @@ func words(id:int)->Array:
 
 func person()->int:
  if tile or (grounded and y>0.0): return 0
+ var nearest:float=1.49
+ var speaker_id:int=0
  for i:int in range(PEOPLE.size()):
   if not resident_visible(i): continue
-  if absf(x-PEOPLE[i])<1.49: return FORMS[i]
- return 0
+  var distance:float=absf(x-PEOPLE[i])
+  if distance<nearest:
+   nearest=distance
+   speaker_id=CAYN_SPEAKER if i==CAYN_SLOT else FORMS[i]
+ return speaker_id
 
 func hint()->String:
  if not tile and grounded and person(): return ""
@@ -1658,6 +1670,7 @@ func combat_press(event:InputEvent,action:StringName)->bool:
 func interrupt_rest()->void:
  if rest_time>=MFU_REST_DELAY and playing_beta():
   var seated_fraction: float = clampf((rest_time-MFU_REST_DELAY)*24.0/15.0,0.0,1.0)
+  reversing_rest=seated_fraction<1.0
   timers.stand=MFU_STAND_SECONDS*seated_fraction
  rest_time=0.0
 
@@ -1685,7 +1698,10 @@ func perform_action(action: StringName)->void:
   &"light_attack": request_attack(false)
   &"heavy_attack": request_attack(true)
   &"parry": request_parry()
-  &"dodge_roll": dodge_roll()
+  &"dodge_roll":
+   dodge_roll()
+   if grounded and not jump_pending and remaining("dash")==0.0 and stamina>=ROLL_COST and not exhausted:
+    timers.roll_buffer=maxf(RAPID_PRESS_GAP,remaining("land"))
   &"use_flask": drink()
   &"interact": interact()
   &"dash": dodge_roll(true)
@@ -1722,7 +1738,8 @@ func _unhandled_input(event:InputEvent)->void:
    if not combat_press(event,action): continue
    interrupt_rest()
    get_viewport().set_input_as_handled()
-   if not accept_combat_press(): return
+   if not accept_combat_press() and not (action==&"dodge_roll" and incoming_strike()): return
+   timers.erase("roll_buffer")
    perform_action(action)
    return
  if not tile and panel.is_empty() and event.is_action_pressed(&"practice_kill"):
@@ -2057,12 +2074,14 @@ func _input(event:InputEvent)->void:
    transform_into((hero+1)%FORMS.size())
 
 const ROLL_SECONDS:=0.44
-const MFU_ROLL_SECONDS:float=0.40
+const MFU_ROLL_SECONDS:float=0.48
+const MFU_ROLL_RISE_SECONDS:float=0.075
 const MFU_DASH_SECONDS:float=0.17
 const MFU_DASH_ANIMATION_SECONDS:float=0.30
 const ROLL_INVULNERABILITY:=.20
 const PERFECT_ROLL_WINDOW:=.11
 const ROLL_DISTANCE:=3.2
+var roll_clearance:float=0.0
 
 static func roll_curve(t:float)->float:
  return smoothstep(0.,.92,t)
@@ -2085,14 +2104,23 @@ func dash_gait_ready()->bool:
    return true
  return false
 
+func incoming_strike()->bool:
+ for foe:Dictionary in foes:
+  if foe.tile!=tile or foe.hp<=0 or foe.arrival>0. or foe.stun>0. or foe.spent: continue
+  if foe.clock<=0. or foe.clock>CLAW_END or absf(foe.x-x)>=LOCK_RANGE or not in_combat_area(foe): continue
+  if foe.wind*(1.-foe.clock/CLAW_START)<=Duel.WARNING: return true
+ return false
+
 func dodge_roll(eva_dash: bool = false)->void:
  if eva_dash and not dash_gait_ready(): return
  if not grounded and not eva_dash: return
  var cost: float = EVA_DASH_COST if eva_dash else ROLL_COST
  if not grounded: cost=MFU_AIR_DASH_COST
  if remaining("dash_cd")>0. or stamina<cost or exhausted: return
- cancel_light()
+ cancel_light(not eva_dash and remaining("attack")>0. and incoming_strike())
  if action_ready(false,eva_dash):
+  timers.erase("roll_buffer")
+  timers.parry_buffer=0.
   stamina-=cost
   exhausted=stamina<=0.
   var duration: float = roll_duration(eva_dash)
@@ -2101,6 +2129,18 @@ func dodge_roll(eva_dash: bool = false)->void:
   timers.guard_raise=0
   timers.riposte=0
   timers.parry=0
+  if direction(): side=direction()
+  # Medir el rival antes de desactivar el contacto durante la esquiva.
+  roll_clearance=0.0
+  if not eva_dash:
+   var nearest:float=INF
+   for foe:Dictionary in foes:
+    var ahead:float=(foe.x-x)*side
+    if ahead<0.0 or ahead>=nearest or not solid_foe(foe): continue
+    var gap:float=body_gap(foe.kind)
+    if ahead<=gap+FOE_APPROACH_MARGIN+0.000001:
+     nearest=ahead
+     roll_clearance=ahead+gap
   timers.dash=duration
   timers.eva_dash=duration if eva_dash else 0.0
   if not grounded: vy=0.0
@@ -2111,7 +2151,6 @@ func dodge_roll(eva_dash: bool = false)->void:
   timers.attack=0
   timers.chain=0.
   timers.inv=maxf(remaining("inv"),ROLL_INVULNERABILITY)
-  if direction(): side=direction()
   combat_sound.emit(&"roll",1.)
 
 func direction()->int:
@@ -2818,14 +2857,15 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
   read.jumped=true
   return
  var roll_age:float=roll_duration(remaining("eva_dash")>0.0)-remaining("dash")-contact_lag
- if remaining("dash")>0. and roll_age>=0. and roll_age<=ROLL_INVULNERABILITY:
+ var rolling:bool=remaining("dash")>0. and remaining("eva_dash")==0.
+ if rolling or (remaining("eva_dash")>0. and roll_age>=0. and roll_age<=ROLL_INVULNERABILITY):
   consume_attack(e,id,collision_x)
   read.learn(Tactics.Outcome.ROLL,e.move)
   e.evaded=true
-  if roll_age>PERFECT_ROLL_WINDOW: return
+  if roll_age<0. or roll_age>PERFECT_ROLL_WINDOW: return
   counter_window(e,false)
   timers.perfect=Duel.REPLY_TIME
-  timers.slow=0.22
+  if not rolling: timers.slow=0.22
   energy=minf(effect(4),energy+24)
   pulse(x,y+1,Color.AQUAMARINE,Feedback.EVADE)
   combat_sound.emit(&"evade",1.)
@@ -2900,9 +2940,11 @@ func _physics_process(dt:float)->void:
   jump_pending=false
   jump_requested=false
   timers.buffer=0.0
+ var roll_pending:bool=remaining("roll_buffer")>0.0
  var parry_delay:float=remaining("parry_buffer")
  var sipping:=remaining("sip")>0
  var ending_dash: bool = remaining("eva_dash")>0.0 and remaining("eva_dash")<=dt and playing_beta()
+ var ending_roll:bool=remaining("dash")>0.0 and remaining("dash")<=dt+0.000001 and remaining("eva_dash")==0.0 and playing_beta()
  var previous_side:int=side
  var ending_turn: bool = remaining("mfu_turn")>0.0 and remaining("mfu_turn")<=dt+0.000001
  held_step=advance_charge(dt)
@@ -2912,6 +2954,8 @@ func _physics_process(dt:float)->void:
   if held_step>0. and (k=="attack" or k=="attack_recovery" or k=="armed"):
    step_dt-=held_step
   timers[k]=maxf(0,timers[k]-step_dt)
+ if roll_pending and grounded and remaining("dash_cd")==0.0:
+  dodge_roll()
  if timers.has("landing_jump") and remaining("land")<=0.000001:
   timers.erase("landing_jump")
   timers.land=0.0
@@ -2921,6 +2965,8 @@ func _physics_process(dt:float)->void:
  if remaining("dash")>0.0 and remaining("dash")<0.000001 and playing_beta():
   timers.dash=0.0
   timers.eva_dash=0.0
+ if ending_roll:
+  timers.mfu_roll_rise=MFU_ROLL_RISE_SECONDS
  if timers.has("stand") and remaining("stand")<0.000001:
   timers.erase("stand")
  for o:Dictionary in fx: o.age+=dt
@@ -3191,10 +3237,14 @@ func verify_action_windows()->void:
   _physics_process(dt)
   assert(is_equal_approx(rest_time,MFU_REST_DELAY))
   panel=""
+  rest_time=MFU_REST_DELAY+7.5/24.
+  interrupt_rest()
+  assert(reversing_rest and is_equal_approx(remaining("stand"),MFU_STAND_SECONDS*.5))
+  spawn()
   rest_time=MFU_REST_DELAY+1.0
   auto_move=-1
   _physics_process(dt)
-  assert(remaining("stand")>0.0 and moving==0 and rest_time==0.0)
+  assert(not reversing_rest and remaining("stand")>0.0 and moving==0 and rest_time==0.0)
   auto_move=0
   spawn()
   rest_time=MFU_REST_DELAY+1.0
@@ -3349,8 +3399,19 @@ func verify_action_windows()->void:
   for tick: int in range(ceili(MFU_CROUCH_SECONDS*hz)+1):
    _physics_process(dt)
   assert(not grounded and duel.aerial and remaining("attack")>0.0)
+  var roll_key:InputEventKey=InputMap.action_get_events(&"dodge_roll")[0].duplicate()
+  roll_key.pressed=true
+  for delay:String in ["land","dash_cd","flinch"]:
+   spawn()
+   timers[delay]=MFU_LAND_SECONDS if delay=="land" else .08
+   _unhandled_input(roll_key)
+   assert(remaining("dash")==0.0)
+   for tick:int in range(ceili(remaining(delay)/dt)+1):
+    _physics_process(dt)
+    if remaining("dash")>0.0: break
+   assert(remaining("dash")==MFU_ROLL_SECONDS and stamina==STAMINA_MAX-ROLL_COST)
   spawn()
-  dodge_roll()
+  _unhandled_input(roll_key)
   assert(remaining("dash")==MFU_ROLL_SECONDS and roll_progress()==0.0)
   timers.dash=MFU_ROLL_SECONDS*0.5
   assert(is_equal_approx(roll_progress(),0.5))
@@ -3453,6 +3514,17 @@ func verify_action_windows()->void:
   spam.action=&"light_attack"
   _unhandled_input(spam)
   assert(serial==previous+2)
+  for attacking:bool in [false,true]:
+   spawn()
+   x=-13.
+   var attacker:Dictionary=foes[0]
+   attacker.x=x+1.6
+   attacker.arrival=0.
+   attacker.clock=CLAW_START-.04
+   if attacking: attack(false)
+   timers.burst=RAPID_PRESS_GAP
+   _unhandled_input(roll_key)
+   assert(remaining("dash")>0. and remaining("attack")==0. and stamina==STAMINA_MAX-ROLL_COST)
   spawn()
   for hit:int in range(1,4):
    attack(false)
@@ -4053,7 +4125,12 @@ func verify()->void:
  day_offset=0.
  print("PASS Hoguera, descanso, atributos y espera")
  spawn()
+ x=PEOPLE[CAYN_SLOT]
+ assert(person()==CAYN_SPEAKER and realm.nearest(x).is_empty())
+ x=PEOPLE[EVA_SLOT]
+ if resident_visible(EVA_SLOT): assert(person()==FORMS[EVA_SLOT])
  for i:int in range(5):
+  if not resident_visible(i): continue
   x=PEOPLE[i]
   if person():
    await get_tree().process_frame

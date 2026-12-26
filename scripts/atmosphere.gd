@@ -247,30 +247,32 @@ func stone_precipitation(canvas:Node2D,rect:Rect2,hits:PackedVector2Array,gaps:P
 
 func stone_rain(canvas:Node2D,rect:Rect2,hits:PackedVector2Array,gaps:PackedVector3Array,key:int)->void:
  if mode!=RAIN or strength<=0. or hits.is_empty() or rect.end.x<0. or rect.position.x>1600.: return
- var count:=clampi(roundi(rect.size.x/12.),9,24)
+ var count:=clampi(roundi(rect.size.x/14.),8,20)
  for i:int in count:
   var stream:int=key+i
   var phase:=sample_at(stream,0)
   var period:=.48+.38*phase.x
   var cycle:=time/period+phase.y
   var b:=sample_at(stream,floori(cycle))
-  var age:float=(cycle-floorf(cycle))*period-.17
-  var hit:=rect.position+rect.size*hits[mini(hits.size()-1,int((i+b.z)*hits.size()/count))]
-  var alpha:=strength*(.49+.32*b.w)
+  var variation:=sample_at(stream,floori(cycle)+67)
+  var age:float=(cycle-floorf(cycle))*period-.17-.12*variation.x
+  var hit:=rect.position+rect.size*hits[mini(hits.size()-1,int(b.z*hits.size()))]
+  var alpha:=strength*(.32+.28*b.w)
   if age<0.:
    var axis:=Vector2(.12,1.)
-   var length:=16.+14.*b.x
-   var tip:=hit+axis*(age*(940.+210.*b.y)+320.*age*age)
+   var length:=11.+15.*b.x
+   var tip:=hit+axis*(age*(680.+660.*b.y)+320.*age*age)
    stamp(Art.DROP,tip-axis*length*.5,length,8.,axis.angle(),Color("cbe4ff",alpha*smoothstep(-.17,-.09,age)))
   elif age<.14:
    var t:=age/.14
-   var tint:=Color("d9efff",alpha*(1.-t))
-   stamp(Art.SPRAY,hit,8.+13.*t,9.,0.,tint)
+   var tint:=Color("d9efff",alpha*(1.-smoothstep(0.,1.,t)))
+   stamp(Art.SPRAY,hit,8.+13.*t,9.,variation.y*.4-.2,tint)
    for side:int in [-1,1]:
-    var velocity:=Vector2(side*(38.+b.y*32.)+pressure*12.,-69.-28.*b.x)
+    var scatter:float=variation.z if side<0 else variation.w
+    var velocity:=Vector2(side*(30.+scatter*40.)+pressure*12.,-56.-36.*scatter)
     var at:=hit+velocity*age+Vector2.DOWN*640.*age*age
     stamp(Art.DROP,at,4.,4.,(velocity+Vector2.DOWN*1280.*age).angle(),tint)
- var outlets:=mini(7,gaps.size())
+ var outlets:=mini(6,gaps.size())
  for i:int in outlets:
   var phase:=sample_at(key+i,21)
   var period:=.87+.34*phase.w
@@ -279,20 +281,25 @@ func stone_rain(canvas:Node2D,rect:Rect2,hits:PackedVector2Array,gaps:PackedVect
   var gap:=gaps[mini(gaps.size()-1,int((i+b.y)*gaps.size()/outlets))]
   var edge:=rect.position+rect.size*Vector2(gap.x,gap.y)
   var distance:=gap.z*rect.size.y
-  var duration:=sqrt(distance/640.)
+  var acceleration:float=maxf(450.+430.*b.x,distance/((period-.30)*(period-.30)))
+  var duration:=sqrt(distance/acceleration)
   var age:float=(cycle-floorf(cycle))*period-.13
-  var alpha:=strength*(.62+.23*b.z)
+  var alpha:=strength*(.36+.28*b.z)
   if age<duration:
    var fall:=maxf(0.,age)
-   var length:=minf(4.+fall*45.,4.+640.*fall*fall)
-   var tip:=edge+Vector2.DOWN*(640.*fall*fall)
+   var length:=minf(4.+fall*(25.+20.*b.w),4.+acceleration*fall*fall)
+   var tip:=edge+Vector2.DOWN*(acceleration*fall*fall)
    stamp(Art.DROP,tip+Vector2.DOWN*(1.-length*.5),length,8.,PI*.5,Color("d8efff",alpha*smoothstep(-.13,0.,age)))
   elif age<duration+.16:
    var t:float=(age-duration)/.16
    var at:=edge+Vector2.DOWN*distance
-   var tint:=Color("cae5ff",alpha*(1.-t))
-   stamp(Art.SPRAY,at,9.+13.*t,10.,0.,tint)
-   if gap.y+gap.z>.999: stamp(Art.RING,at,10.+22.*t,4.+5.*t,0.,tint)
+   if gap.y+gap.z>.999:
+    var expansion:=smoothstep(0.,1.,t)
+    var tint:=Color("cae5ff",alpha*ground_fade(t))
+    stamp(Art.SPRAY,at,9.+13.*expansion,10.,0.,tint)
+    stamp(Art.RING,at,10.+22.*expansion,4.+5.*expansion,0.,tint)
+   else:
+    stamp(Art.SPRAY,at,9.+13.*t,10.,0.,Color("cae5ff",alpha*(1.-t)))
  flush(canvas)
 
 func actor_precipitation(crown:Vector2,height:float,key:int,contact:RainContact=null)->void:
@@ -432,8 +439,9 @@ func falling_drip(at:Vector2,age:float,data:Vector4)->void:
   return
  var t:float=(age-landing)/.24
  if t>=1.: return
- var tint:=Color("cae5ff",strength*.45*(1.-t))
- stamp(Art.RING,at,data.z*(2.+5.*sqrt(t)),data.z*(.6+1.5*sqrt(t)),0.,tint)
+ var tint:=Color("cae5ff",strength*.45*ground_fade(t))
+ var expansion:=smoothstep(0.,1.,t)
+ stamp(Art.RING,at,data.z*(2.+5.*expansion),data.z*(.6+1.5*expansion),0.,tint)
 
 # Un trazo breve en el punto de contacto y dos o tres gotas finas que saltan.
 func crown_splash(at:Vector2,skin:Vector2,age:float,data:Vector4)->void:
@@ -454,6 +462,9 @@ func crown_splash(at:Vector2,skin:Vector2,age:float,data:Vector4)->void:
   var p:=at+velocity*age+Vector2(0.,GRAVITY*age*age)
   velocity.y+=2.*GRAVITY*age
   stamp(Art.DROP,p,clampf(velocity.length()*.05,4.5,7.),5.2,velocity.angle(),Color("dcedfb",strength*fade*.8))
+
+static func ground_fade(age:float)->float:
+ return lerpf(.08,.5,smoothstep(0.,.16,age))*(1.-smoothstep(.16,1.,age))
 
 func rain(x:float,y:float,d:float,b:Vector4,f:float,life:float,near:bool)->void:
  # The streak ends at a fixed point on the paving. Spray and rings share it.
@@ -479,11 +490,12 @@ func rain(x:float,y:float,d:float,b:Vector4,f:float,life:float,near:bool)->void:
   stamp(Art.DROP,p-axis.normalized()*length*.5,length,4.7+5.9*d,axis.angle(),Color("cbe4ff",alpha))
  elif b.y>.46:
   var age:=(-until)/(.21*life)
-  var size:=(13.+39.*sqrt(age))*d
-  var alpha:=strength*sqrt(1.-age)
+  var size:=(13.+39.*smoothstep(0.,1.,age))*d
+  var alpha:=strength*ground_fade(age)
   stamp(Art.RING,at,size,size*.31,0.,Color("bde6ff",alpha*.92))
   if age<.62:
-   stamp(Art.SPRAY,at-Vector2(0,age*9.*d),size*.88,size*.62,b.z*.32-.16,Color("d9f6ff",alpha*.88))
+   var spray_alpha:=alpha*.88*(1.-smoothstep(.22,.62,age))
+   stamp(Art.SPRAY,at-Vector2(0,age*9.*d),size*.88,size*.62,b.z*.32-.16,Color("d9f6ff",spray_alpha))
 
 func foliage(p:Vector2,d:float,r:float,wave:float,a:Vector4,b:Vector4,alpha:float)->void:
  var gale:=mode==GALE

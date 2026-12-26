@@ -1,10 +1,10 @@
 extends RefCounted
 
-# Despiece en píxeles del original MFU. Se triangula una vez por rig.
+# Despiece en píxeles del homúnculo. Se triangula una vez por rig.
 # Los dos pases (sombra y color) comparten exactamente la pose.
 const Stride=preload("res://scripts/rival_stride.gd")
 const Motion=preload("res://scripts/rival_motion.gd")
-const ART=preload("res://art/conceptos/Homunculo_MFU_v1.png")
+const ART=preload("res://art/conceptos/Homunculo_Enemigo_v1.png")
 const UNIT:=1./1458.
 const EYE:=Vector2(835,340)
 const GEM:=Vector2(579,554)

@@ -120,7 +120,9 @@ static func measure(sheets:Array[Texture2D])->PackedByteArray:
     data.append(roundi(p.y*255.))
  return data
 
-func figure(pose:int,frame:int,cell:Vector2,mount:Transform2D,bend:Transform2D,lean:Vector2,skull:Vector2,hair:bool)->void:
+const RestMotion=preload("res://scripts/mfu_rest_motion.gd")
+
+func figure(pose:int,frame:int,cell:Vector2,mount:Transform2D,bend:Transform2D,lean:Vector2,skull:Vector2,hair:bool,rest:RestMotion=null)->void:
  clear()
  var k:int=(starts[pose]+frame)*(SURFACE+OUTLETS)*2
  for i:int in SURFACE+OUTLETS:
@@ -130,6 +132,7 @@ func figure(pose:int,frame:int,cell:Vector2,mount:Transform2D,bend:Transform2D,l
    var away:Vector2=p-skull
    var reach:float=away.length()
    if reach<HAIR_REACH and reach>1.: p+=away/reach*HAIR_VOLUME
+  if rest!=null: p+=rest.offset(p)
   p+=lean
   if p.y<WAIST_Y: p=bend*p
   (surface if i<SURFACE else outlets).append(mount*p)

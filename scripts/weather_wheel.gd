@@ -93,6 +93,45 @@ static func handle(g:Node,event:InputEvent)->bool:
  return true
 
 const UIAnimation=preload("res://scripts/ui_motion.gd")
+const CLIMATE_COLORS:Array[Color]=[
+ Color("c9ae78"), # Natural
+ Color("799ec5"), # Lluvia
+ Color("87b8ac"), # Brisa
+ Color("81a373"), # Vendaval
+ Color("d7dce5"), # Nieve
+ Color("ce896a"), # Ascuas
+ Color("83c2d1"), # Hielo
+ Color("ac91bc"), # Galaxia
+]
+
+# La capa reinicia su animación al cambiar de panel. Ambas vistas comparten aro.
+class WheelMotion extends UIAnimation:
+ var frame:int=-2
+ var opening:float=0.0
+ var climate:float=0.0
+ var actions:Array=[]
+ var climates:Array=[]
+
+ func advance(s:Node2D,general:bool)->float:
+  var now:int=Engine.get_process_frames()
+  var target:float=0.0 if general else 1.0
+  instant=s.ui.instant
+  if now-frame>1 or instant:
+   reset()
+   climate=target
+  else:
+   climate=move_toward(climate,target,(s.ui.time-time)/.28)
+   if s.opening_progress<opening:
+    s.opening_progress=minf(1.0,opening+s.opening_progress)
+    var rest:float=pow(1.0-s.opening_progress,3)
+    s.menu_layer.modulate.a=1.0-rest
+    s.menu_layer.position.y=9.0*rest
+  frame=now
+  time=s.ui.time
+  opening=s.opening_progress
+  if general: actions=s.game.options
+  else: climates=s.game.options
+  return smoothstep(0.0,1.0,climate)
 
 static func selection_angle(ui:UIAnimation,focus:int)->float:
  var target:float=focus*SECTOR
@@ -133,14 +172,21 @@ static func draw(s: Node2D)->void:
  s.wash(Rect2(640,0,960,900),Color(s.OBSIDIAN,0),Color(s.OBSIDIAN,0.85),false)
  s.menu_embers(.68,true)
  var general:bool=g.panel=="wheel"
- s.inscription(s.tr("Acciones") if general else s.tr("Clima"),Vector2(971,62),438,32)
+ var motion:WheelMotion=c.get_meta(&"wheel_motion",null) if c.has_meta(&"wheel_motion") else null
+ if motion==null:
+  motion=WheelMotion.new()
+  c.set_meta(&"wheel_motion",motion)
+ var blend:float=motion.advance(s,general)
+ var show_actions:bool=blend<.5
+ var opacity:float=smoothstep(.0,.5,absf(blend-.5))
+ s.inscription(s.tr("Acciones") if show_actions else s.tr("Clima"),Vector2(971,62),438,32,Color(s.IVORY,opacity))
  s.middle(g.title,Vector2(1190,112),21,s.SILVER,true)
  c.draw_circle(CENTER,OUTER,Color(s.OBSIDIAN,0.70),true,-1,true)
  c.draw_arc(CENTER,INNER,0,TAU,128,edge,1.2,true)
- var angle:float=selection_angle(s.ui,focus)
+ var angle:float=selection_angle(motion,focus)
  var leading:float=angle-PI/2-SECTOR*.5
  var direction:Vector2=Vector2.UP.rotated(angle)
- var lift:float=selection_lift(s.ui,focus)
+ var lift:float=selection_lift(motion,focus)
  var extra:float=EXTENSION*lift
  var rim:float=OUTER+extra
  c.draw_arc(CENTER,OUTER,leading+SECTOR,leading+TAU,169,edge,1.2,true)
@@ -156,17 +202,21 @@ static func draw(s: Node2D)->void:
   var start: float = (i-0.5)*SECTOR-PI/2
   var axis: Vector2 = Vector2.from_angle(start)
   c.draw_line(CENTER+axis*INNER,CENTER+axis*OUTER,Color(s.SILVER,0.20),1.0,true)
-  var weight:float=s.ui.slide(800+i,Rect2(float(i==focus),0,0,0),.32 if i==focus else .16,true).position.x
+  var weight:float=motion.slide(800+i,Rect2(float(i==focus),0,0,0),.32 if i==focus else .16,true).position.x
   var amount:float=smoothstep(0.,1.,weight)
   var p:Vector2=CENTER+Vector2.UP.rotated(i*SECTOR)*(RADIUS+EXTENSION*.5*amount)
   var ink:Color=s.WHITE.lerp(accent,amount)
-  var tint:Color=s.SILVER.lerp(accent,amount)
-  var column:int=8 if general and i==3 and AudioServer.is_bus_mute(0) else i
-  var source:Rect2=Rect2(column*128,0 if general else 128,128,128)
   var size:Vector2=Vector2.ONE*(42.0+16.0*amount)
-  c.draw_texture_rect_region(ICONS,Rect2(p-Vector2(0,12+3*amount)-size*0.5,size),source,tint)
-  var label:String=s.tr(g.options[i])
-  if general:
+  var rect:Rect2=Rect2(p-Vector2(0,12+3*amount)-size*0.5,size)
+  if blend<1.0:
+   var column:int=8 if i==3 and AudioServer.is_bus_mute(0) else i
+   var tint:Color=s.SILVER.lerp(accent,amount)
+   c.draw_texture_rect_region(ICONS,rect,Rect2(column*128,0,128,128),Color(tint,1.0-blend))
+  if blend>0.0:
+   var hue:Color=CLIMATE_COLORS[i].lightened(.20*amount)
+   c.draw_texture_rect_region(ICONS,rect,Rect2(i*128,128,128,128),Color(hue,blend))
+  var label:String=s.tr(motion.actions[i] if show_actions else motion.climates[i])
+  if show_actions:
    match i:
     1: label=s.tr("Personaje")
     2: label=s.tr("Criaturas")
@@ -176,8 +226,8 @@ static func draw(s: Node2D)->void:
     6: label=s.tr("Accesos")
   var font_size:int=roundi(20+3*amount)
   while font_size>14 and s.serif.get_string_size(label,0,-1,font_size).x>106.0+8*amount: font_size-=1
-  s.middle(label,p+Vector2(0,31+4*amount),font_size,ink,true)
- var reveal: float = s.ui.reveal(&"weather_lens",focus,0.18)
+  s.middle(label,p+Vector2(0,31+4*amount),font_size,Color(ink,opacity),true)
+ var reveal: float = motion.reveal(&"weather_lens",focus,0.18)
  s.heading(s.tr(g.options[focus]),CENTER+Vector2(-109,-12+5*(1.0-reveal)),30,s.WHITE,218,1)
  s.rule(CENTER+Vector2(0,10),180,Color(accent,0.54))
  s.diamond(CENTER+Vector2(0,10),4.0,accent)

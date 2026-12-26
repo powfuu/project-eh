@@ -225,6 +225,17 @@ func advance_menu(dt:float)->void:
 const Air=preload("res://scripts/atmosphere.gd")
 var atmosphere:=Air.new()
 
+func _prepare_mfu_material()->void:
+ stage_ink.set_shader_parameter("mfu_views",soul_turn.PICKUP)
+ stage_ink.set_shader_parameter("mfu_idle",MFU_SHEETS[MfuPose.IDLE])
+ stage_ink.set_shader_parameter("mfu_anchors",MfuProportions.anchors_texture(MFU_SHEETS))
+ stage_ink.set_shader_parameter("mfu_foot_scale",MfuProportions.FOOT_SCALE)
+
+func _lemon_hot_reload()->void:
+ _prepare_mfu_material()
+ prepare_map_faces()
+ queue_redraw()
+
 func _ready()->void:
  Input.joy_connection_changed.connect(refresh_hud_keys)
  atmosphere.build()
@@ -235,8 +246,7 @@ func _ready()->void:
  var book_job:int=WorkerThreadPool.add_task(prepare_book.bind(sheets,rival_masks,book_rest,book_poses))
  var ink:=stage_ink
  ink.shader=preload("res://scripts/tinta.gdshader")
- ink.set_shader_parameter("mfu_anchors",MfuProportions.anchors_texture(MFU_SHEETS))
- ink.set_shader_parameter("mfu_foot_scale",MfuProportions.FOOT_SCALE)
+ _prepare_mfu_material()
  ink.set_shader_parameter("air_noise",atmosphere.noise)
  ink.set_shader_parameter("paving_art",preload("res://art/chapel_paving.png"))
  material=ink
@@ -428,7 +438,10 @@ func reveal_tab()->void:
  if tab_progress<1.:
   veil(Rect2(713,264,780,430),.65*(1.-smoothstep(0.,1.,tab_progress)),48.)
 
-const CAMP_FIRE:Texture2D=preload("res://art/FogataRefugio.png")
+const CAMP_HEIGHT:float=4.0
+const CAMP_WOOD:=Vector2(.23,.924)
+const CAMP_SCALE:float=CAMP_HEIGHT*1254./1237.
+const WOOD_OFFSET:float=(CAMP_WOOD.x-.5)*CAMP_SCALE
 const FLASK_FRAMES:Texture2D=preload("res://art/FrascoVigilia.png")
 @onready var flask_atlas:ImageTexture=prepare_flask()
 
@@ -455,9 +468,24 @@ func draw_flask(dest:Rect2,progress:float,tint:Color)->void:
   PackedVector2Array([first,Vector2(last.x,first.y),last,Vector2(first.x,last.y)]),flask_atlas)
 
 var sit_weight:float=0.
+var camp_time:float=0.
+var camp_rising:bool=false
+const MFU_SIT_SECONDS:float=.84
+const CAMP_FADE_SECONDS:float=1.65
+var camp_glow:float=0.
 
 func _process(dt:float)->void:
- sit_weight=move_toward(sit_weight,1. if game.seated else 0.,dt*(2.5 if game.seated else 5.))
+ if game.seated:
+  var duration:float=MFU_SIT_SECONDS if game.is_mfu() else 15./24.
+  if camp_time==0.: camp_time=sit_weight*duration
+  camp_time+=dt
+  sit_weight=minf(1.,camp_time/duration)
+  camp_rising=sit_weight>=1.
+  camp_glow=maxf(camp_glow,inverse_lerp(.44,1.,sit_weight))
+ else:
+  camp_time=0.
+  sit_weight=move_toward(sit_weight,0.,dt/Game.MFU_STAND_SECONDS)
+  camp_glow=move_toward(camp_glow,0.,dt/CAMP_FADE_SECONDS)
  if game.female and game.hero==0: motion.advance(game,dt)
  clock+=dt
  if game.world_running() or soul_target<0: advance_souls(dt)
@@ -501,7 +529,7 @@ func _process(dt:float)->void:
   fitting_front.show()
  elif fitting_front.visible and not fading_out:
   fitting_front.hide()
- if game.panel in ["chat","reply","answer"] and game.speaker==0 and game.is_mfu() and not game.profile.is_empty():
+ if game.panel in ["chat","reply","answer"] and game.speaker==0 and game.is_mfu() and not game.playing_beta() and not game.profile.is_empty():
   var traits:Array=appearance()
   if dialogue_front.last!=traits:
    front_details(traits,dialogue_front)
@@ -510,7 +538,7 @@ func _process(dt:float)->void:
   dialogue_front.show()
  elif dialogue_front.visible and not fading_out:
   dialogue_front.hide()
- if game.panel=="" and game.is_mfu():
+ if game.panel=="" and game.is_mfu() and not game.playing_beta():
   var look:Array=appearance()
   if hud_face.last!=look:
    front_details(look,hud_face)
@@ -543,6 +571,8 @@ func draw_soul_flights()->void:
    soul_fx.light(glow,source,u*.48,.86*fade)
    soul_fx.light(glow,source,u*.14,fade)
   soul_fx.draw_flight(glow,flight,source,soul_heart,u)
+  # Las estatuas ya iluminan la palma con las motas al llegar.
+  if flight.statue and game.is_mfu(): continue
   if game.is_mfu() or flight.statue:
    var strength:float=smoothstep(.02,.16,flight.age)*(1.-smoothstep(SoulFX.ARRIVAL,SoulFX.ARRIVAL+.28,flight.age))
    if strength>pulse:
@@ -731,7 +761,7 @@ func shadow(p:Vector2,opacity:float=1.,lift:float=0.,body_scale:float=1.)->void:
  var span:float=u*body_scale
  var density:float=opacity*(1.-.7*airborne)
  var fire_distance:float=(p.x-pos(fire_x,0).x)/u
- var warmth:float=1.-smoothstep(.7,3.8,absf(fire_distance))
+ var warmth:float=camp_heat()*(1.-smoothstep(.7,3.8,absf(fire_distance)))
  var slope:float=lerpf(shadow_shift/110.,.68*clampf(fire_distance,-1.,1.),warmth)
  var depth:float=.29+.09*warmth
  floor_projection=Transform2D(Vector2.RIGHT,Vector2(-slope,-depth),Vector2(slope*p.y,p.y*(1.+depth)))
@@ -805,6 +835,7 @@ func _draw()->void:
   fire_x=-100.
   for p:Dictionary in game.realm.points:
    if p.kind=="fire" and p.key in game.realm.stones and absf(p.x-game.x)<absf(fire_x-game.x): fire_x=p.x
+ fire_x+=WOOD_OFFSET
  atmosphere.update(clock,climate(),weather_strength,Vector2(center.x,pos(game.x,0).y),pos(game.x,game.y+1.93),dusk)
  if world_sky.visible:
   world_sky.update_light(clock,800.-center.x,daylight,dusk,climate(),weather_strength,atmosphere.flow,atmosphere.flash)
@@ -824,7 +855,7 @@ func _draw()->void:
  if not game.tile:
   draw_refuge_ladder()
   draw_campfire()
-  landscape.soul_entry(self,pos(Game.CAMP_X,0.0),u*1.35,game.realm.soul_clock-game.realm.world_entry)
+  landscape.soul_entry(self,pos(Game.CAMP_X,0.0),u*CAMP_HEIGHT,game.realm.soul_clock-game.realm.world_entry)
   landscape.refuge_shrine(self)
  draw_impacts(false)
  world_actors=true
@@ -1068,6 +1099,7 @@ func world_light(origin:Vector2)->void:
   light=Vector3(point.x,point.y,power)
   tint=CombatFX.ICE if parry or o.get("timed",false) else CombatFX.SUN
  for flight:Game.SoulFlight in game.soul_flights:
+  if flight.statue and game.is_mfu(): continue
   var delta:float=flight.age-Game.SoulFlight.ARRIVAL
   var power:float=.33*smoothstep(-.4,0.,delta)*(1.-smoothstep(0.,.42,delta))
   if power>light.z:
@@ -1091,7 +1123,7 @@ func world_light(origin:Vector2)->void:
  ink.set_shader_parameter("wind_pressure",atmosphere.pressure)
  ink.set_shader_parameter("twilight",dusk)
  ink.set_shader_parameter("sheet_light",atmosphere.flash)
- ink.set_shader_parameter("fire_x",pos(fire_x,0).x)
+ ink.set_shader_parameter("fire_x",pos(fire_x,0).x if camp_heat()>0. else -10000.)
  ink.set_shader_parameter("floor_scroll",800.0-center.x)
  ink.set_shader_parameter("wall_x",origin.x)
  ink.set_shader_parameter("wall_y",origin.y)
@@ -1167,11 +1199,11 @@ const EVA_DASH: Texture2D = preload("res://art/Eva_Dash_20.png")
 enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND, TURN, BRAKE }
 const MfuProportions=preload("res://scripts/mfu_proportions.gd")
 static var MFU_SHEETS: Array[Texture2D] = [
- preload("res://art/MFU_Idle_Frontal.png"), preload("res://art/MFU_Idle.webp"),
- preload("res://art/MFU_Trote.webp"), preload("res://art/MFU_Sprint.png"),
- preload("res://art/MFU_Salto.png"), preload("res://art/MFU_Voltereta.png"),
- preload("res://art/MFU_Dash.png"), preload("res://art/MFU_Descanso.png"),
- preload("res://art/MFU_Levantarse.png"), preload("res://art/MFU_Giro.webp"),
+ preload("res://art/MFU_Idle_Frontal.webp"), preload("res://art/MFU_Idle.webp"),
+ preload("res://art/MFU_Trote.webp"), preload("res://art/MFU-Sprint.webp"),
+ preload("res://art/MFU-Salto.webp"), preload("res://art/MFU-Voltereta.webp"),
+ preload("res://art/MFU-Dash.webp"), preload("res://art/MFU_Descanso.webp"),
+ preload("res://art/MFU-Levantarse.webp"), preload("res://art/MFU_Giro.webp"),
  _brake_sheet()]
 
 static func _brake_sheet() -> Texture2D:
@@ -1184,7 +1216,11 @@ static func _brake_sheet() -> Texture2D:
  return ImageTexture.create_from_image(sheet)
 
 const EVA_ICON := preload("res://art/EVA_FULL_BODY (2).png")
-const EVA_REFUGE:Texture2D=preload("res://art/Eva_Frontal_Cel_24_12fps.png")
+const CAYN_ICON:Texture2D=preload("res://art/Cayn FULL BODY.webp")
+const CAYN_BOUNDS:=Rect2(617,103,1233,3187)
+const CAYN_ANCHOR:float=.405
+const EVA_REFUGE:Texture2D=preload("res://art/EVA FULL BODY.webp")
+const EVA_REFUGE_BOUNDS:=Rect2(665,187,876,3120)
 const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
 const EVA_IDLE: Texture2D = preload("res://art/Eva_Idle_24_12fps.png")
 const EVA_IDLE_TINT := Color(0.914,0.914,0.914,1.0)
@@ -1234,19 +1270,20 @@ func eva_pose(at:Vector2,h:float,dir:int,tint:Color,step:int=-1,tilt:float=0.0,a
  canvas.draw_set_transform(Vector2.ZERO)
 
 var mfu_arms := preload("res://scripts/mfu_arms.gd").new()
+var rest_motion:=preload("res://scripts/mfu_rest_motion.gd").new()
 var mfu_hair := preload("res://scripts/mfu_hair.gd").new()
 
 # Compensa la trayectoria dibujada en la hoja para que el salto siga la física.
 const MFU_JUMP_PIVOTS: Array[Vector2] = [
  Vector2(192,940),Vector2(192,940),Vector2(192,940),Vector2(192,940),
- Vector2(192,940),Vector2(190,890),Vector2(188,841),Vector2(186,795),
- Vector2(184,752),Vector2(183,713),Vector2(182,676),Vector2(182,643),
- Vector2(183,614),Vector2(184,588),Vector2(185,566),Vector2(186,547),
- Vector2(188,532),Vector2(190,521),Vector2(192,514),Vector2(194,512),
- Vector2(196,513),Vector2(198,518),Vector2(200,527),Vector2(201,538),
- Vector2(201,553),Vector2(200,571),Vector2(199,593),Vector2(198,618),
- Vector2(197,646),Vector2(196,677),Vector2(195,712),Vector2(194,750),
- Vector2(193,791),Vector2(192,837),Vector2(192,886),Vector2(192,940),
+ Vector2(192,940),Vector2(190,894),Vector2(188,839),Vector2(186,791),
+ Vector2(184,746),Vector2(183,705),Vector2(182,667),Vector2(182,632),
+ Vector2(183,602),Vector2(184,575),Vector2(185,552),Vector2(186,533),
+ Vector2(188,518),Vector2(190,505),Vector2(192,496),Vector2(194,492),
+ Vector2(196,491),Vector2(198,494),Vector2(200,499),Vector2(201,509),
+ Vector2(201,523),Vector2(200,540),Vector2(199,559),Vector2(198,583),
+ Vector2(197,610),Vector2(196,640),Vector2(195,674),Vector2(194,712),
+ Vector2(193,752),Vector2(192,796),Vector2(192,845),Vector2(192,905),
  Vector2(192,940),Vector2(192,940),Vector2(192,940),Vector2(192,940)]
 
 # Sincronizar la extensión de la pierna en los ciclos de 24 y 16 poses.
@@ -1267,7 +1304,7 @@ const MFU_INBETWEENS: Array = [
  [1,3,9,13,16,21], [1,3,5,8,10,12],
  [8,10,20,22], [3,4,11,12], [],
  [1,2,3,4,42,43,44,45], [],
- [1,2,6,8,10,12,23,30,46,50,53,59], [2,3,5,7,10,11], [2,4,6,11], []
+ [], [], [2,4,6,11], []
 ]
 
 func mfu_half_step(pose:MfuPose, index:int, pivot:Vector2)->Transform2D:
@@ -1285,13 +1322,13 @@ func mfu_half_step(pose:MfuPose, index:int, pivot:Vector2)->Transform2D:
 
 # Centros de la mano en el atlas a un cuarto de escala, interpolados entre poses.
 const SOUL_HAND_KEYS: Dictionary = {
- MfuPose.JUMP:[Vector2(51,171),Vector2(45,154),Vector2(40,109),Vector2(40,75),Vector2(41,39),Vector2(44,34),Vector2(51,28),Vector2(56,53),Vector2(59,69),Vector2(68,119),Vector2(65,102)],
+ MfuPose.JUMP:[Vector2(47,172),Vector2(47,175),Vector2(42,126),Vector2(40,91),Vector2(42,70),Vector2(46,63),Vector2(50,71),Vector2(55,93),Vector2(59,127),Vector2(66,176),Vector2(70,174)],
  MfuPose.BRAKE:[Vector2(43,50),Vector2(44,61),Vector2(41,74),Vector2(49,75),Vector2(61,67),Vector2(62,65),Vector2(48,65),Vector2(47,64)],
  MfuPose.TURN:[Vector2(73,39),Vector2(66,40),Vector2(53,42),Vector2(44,49),Vector2(28,63),Vector2(25,70),Vector2(32,44),Vector2(25,45)],
  MfuPose.REST:[Vector2(77,65),Vector2(90,76),Vector2(65,85)],
  MfuPose.STAND:[Vector2(65,85),Vector2(68,85),Vector2(83,81),Vector2(101,77),Vector2(112,72),Vector2(106,69),Vector2(87,65),Vector2(81,64)],
  MfuPose.DASH:[Vector2(73,59),Vector2(58,67),Vector2(48,61),Vector2(48,61),Vector2(48,61),Vector2(48,61),Vector2(49,61),Vector2(60,61)],
- MfuPose.ROLL:[Vector2(117,99),Vector2(130,113),Vector2(215,97),Vector2(211,158),Vector2(114,180),Vector2(93,200),Vector2(157,122),Vector2(139,113)]
+ MfuPose.ROLL:[Vector2(78,68),Vector2(91,83),Vector2(128,56),Vector2(126,97),Vector2(34,117),Vector2(32,98),Vector2(108,60),Vector2(93,76)]
 }
 
 func mfu_soul_hand(pose:MfuPose,index:int,lean:Vector2)->Vector2:
@@ -1332,6 +1369,10 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var cell: Vector2 = sheet.get_size()/Vector2(cols,rows)
  var cursor:float=fposmod(clock*12.0,cols*rows) if idle else phase*cols*rows
  var index:int=clampi(floori(cursor),0,cols*rows-1)
+ var resting:bool=pose in [MfuPose.REST,MfuPose.STAND]
+ if resting:
+  cursor=clampf(cursor,0.,cols*rows-1.)
+  index=roundi(cursor)
  var reach:float=game.soul_reach() if projecting_hero and pose==MfuPose.IDLE and not statue_turn else 0.
  if reach>0.:
   index=0
@@ -1346,24 +1387,41 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var src: Rect2 = Rect2(Vector2(index%cols,floori(float(index)/cols))*cell,cell)
  var pivot: Vector2 = Vector2(cell.x*0.5,867 if idle else 842)
  var unit: float = height/(839.0 if idle else 822.0)
- if compact_sheet:
+ if compact_sheet or pose==MfuPose.ROLL:
   pivot=MFU_JUMP_PIVOTS[index] if pose==MfuPose.JUMP else Vector2(cell.x*0.5,492.0)
-  if pose in [MfuPose.REST,MfuPose.STAND]:
+  if resting:
    pivot.x=306.0
+   var neighbor:int=ceili(cursor) if cursor>index else floori(cursor)
+   rest_motion.sample(pose,index,neighbor,absf(cursor-index),pivot)
   unit=height/469.0
  var body:=Transform2D(0.0,Vector2(-1 if face<0 else 1,1)*unit,0.0,at)
  if cursor-index>=0.5 and cursor-index<1.0 and index in MFU_INBETWEENS[pose] and lean.is_zero_approx():
   body=body*mfu_half_step(pose,index,pivot)
  if projecting_hero and game.is_mfu() and not game.soul_flights.is_empty():
-  soul_heart=body*(mfu_soul_hand(pose,index,lean)-pivot)
+  var hand:Vector2=mfu_soul_hand(pose,index,lean)
+  if resting: hand+=rest_motion.offset(hand)
+  soul_heart=body*(hand-pivot)
  if projecting_hero and not echo:
-  project_piece(sheet,Rect2(-pivot,cell),src,body)
+  if resting:
+   draw_set_transform_matrix(floor_projection*body)
+   var colors:=PackedColorArray()
+   colors.resize(rest_motion.points.size())
+   for i:int in colors.size():
+    var altitude:float=(shadow_floor-(body*rest_motion.points[i]).y)/shadow_height
+    var local:Vector2=rest_motion.grid[i]/cell
+    colors[i]=Color(clampf(.25+.5*altitude,0.,1.),local.x,local.y,shadow_opacity)
+   rest_motion.draw(self,sheet,src,Vector2(-2,0),colors)
+   draw_set_transform_matrix(body)
+  else:
+   project_piece(sheet,Rect2(-pivot,cell),src,body)
  pose_transform(body)
  var data: Dictionary = game.draft if creator_view else game.profile
  stage_ink.set_shader_parameter(&"mfu_world_shape" if world_actors else &"mfu_preview_shape",MfuProportions.shape(data.look))
  var hair_index: int = int(data.get("mfu_hair",0))
  var head:Vector2=MfuProportions.pivot(pose,index)
  var hair_mount:Transform2D=mount(piece_transform,head,head-pivot+lean,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
+ if resting:
+  hair_mount=mount(piece_transform,head,head-pivot+rest_motion.offset(head),rest_motion.head_turn)
  var bend:=Transform2D.IDENTITY
  if projecting_hero and game.mfu_wounded() and reach==0. and pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.BRAKE]:
   var effort:float=1.-float(game.life)/game.max_life
@@ -1379,7 +1437,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   var anchors:Array=mfu_hair.HEAD[pose]
   var skull:Vector3=anchors[index%anchors.size()]
   rain_crown=hair_mount*Vector2(skull.x,skull.y)-Vector2.DOWN*height*.056
-  rain_contact.figure(pose,index,cell,piece_transform*Transform2D(0.,-pivot),bend,lean,Vector2(skull.x,skull.y),hair_index>0)
+  rain_contact.figure(pose,index,cell,piece_transform*Transform2D(0.,-pivot),bend,lean,Vector2(skull.x,skull.y),hair_index>0,rest_motion if resting else null)
  # Etiquetar la celda para aplicar las mismas proporciones a todas sus capas.
  var tag:=Vector2(40+2*pose+(22 if world_actors else 0),2*index)
  var dye: Color = Color.WHITE
@@ -1395,6 +1453,8 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   canvas.draw_colored_polygon(arm*soul_arm_outline,tint,uv*soul_arm_outline,sheet)
   canvas.draw_colored_polygon(Transform2D(0.,-pivot)*soul_body_outline,tint,uv*soul_body_outline,sheet)
   soul_heart=body*arm*Vector2(194,258)
+ elif resting:
+  rest_motion.draw(canvas,sheet,src,tag,PackedColorArray([tint]))
  elif (pose in [MfuPose.TROT,MfuPose.SPRINT] or bend!=Transform2D.IDENTITY) and cell==Vector2(384,512):
   mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,tag,lean,bend,idle or pose==MfuPose.BRAKE)
  else:
@@ -1472,13 +1532,25 @@ func draw_soul_dash(at: Vector2, height: float, face: int, phase: float)->void:
  # Tinta reserva la mitad superior del alfa para el cuerpo y la inferior para ecos.
  draw_mfu(at,height,face,Color(tint,1.0-0.48*veil),MfuPose.DASH,phase)
 
+func camp_sit_frame()->float:
+ # La misma curva al cancelar el descenso conserva la pose visible.
+ return 15.*lerpf(sit_weight,smoothstep(0.,1.,sit_weight),.45)
+
 func draw_beta_player(at: Vector2)->void:
  var g: Game = game
  var pose: MfuPose = MfuPose.IDLE
  var phase: float = 0.0
- if g.remaining("stand")>0.0:
-  pose=MfuPose.STAND
-  phase=1.0-g.remaining("stand")/Game.MFU_STAND_SECONDS
+ if sit_weight>0. and not g.seated:
+  pose=MfuPose.STAND if camp_rising else MfuPose.REST
+  phase=(1.-sit_weight)*15./16. if camp_rising else camp_sit_frame()/64.
+ elif g.remaining("stand")>0.0:
+  var left:float=g.remaining("stand")/Game.MFU_STAND_SECONDS
+  if g.reversing_rest:
+   pose=MfuPose.REST
+   phase=left*15./64.
+  else:
+   pose=MfuPose.STAND
+   phase=(1.-left)*15./16.
  elif g.remaining("mfu_dash_pose")>0.0:
   pose=MfuPose.DASH
   # Entrar rápido en la extensión y dar más tiempo al regreso al trote.
@@ -1486,7 +1558,11 @@ func draw_beta_player(at: Vector2)->void:
   phase=t+0.20*t*(1.0-t)
  elif g.remaining("dash")>0.0:
   pose=MfuPose.ROLL
-  phase=g.roll_progress()
+  # Dar más tiempo a los fotogramas de mayor rotación en el apoyo de espalda.
+  var t:float=g.roll_progress()
+  phase=t+0.035*sin(TAU*t)
+  # Reservar las cuatro últimas poses para recuperar el apoyo.
+  phase-=smoothstep(0.66,1.0,t)*4.0/48.0
  elif g.jump_pending and g.grounded:
   pose=MfuPose.JUMP
   var progress: float = 1.0-g.remaining("mfu_crouch")/Game.MFU_CROUCH_SECONDS
@@ -1511,9 +1587,11 @@ func draw_beta_player(at: Vector2)->void:
    var offset:Vector2=vault_point-at
    vault_offset=Vector2(clampf(offset.x,-.50*u,.50*u),clampf(offset.y,-.50*u,.85*u))/u
   if not g.grounded: at+=vault_offset*u*vault_weight
- elif g.rest_time>=Game.MFU_REST_DELAY:
+ elif g.seated or g.rest_time>=Game.MFU_REST_DELAY:
   pose=MfuPose.REST
   var frame:float=(g.rest_time-Game.MFU_REST_DELAY)*24.0
+  if g.seated:
+   frame=camp_sit_frame()+maxf(0.,camp_time-MFU_SIT_SECONDS)*24.
   phase=(frame if frame<16.0 else 16.0+fposmod(frame-16.0,48.0))/64.0
  elif g.remaining("mfu_turn")>0.0:
   pose=MfuPose.TURN
@@ -1529,6 +1607,11 @@ func draw_beta_player(at: Vector2)->void:
  elif g.stride_visible():
   pose=MfuPose.SPRINT if g.run_blend>=0.5 else MfuPose.TROT
   phase=g.stride
+ elif g.remaining("mfu_roll_rise")>0.0:
+  pose=MfuPose.ROLL
+  var rise:float=1.0-g.remaining("mfu_roll_rise")/Game.MFU_ROLL_RISE_SECONDS
+  # Con dirección pulsada, enlazar el pie de apoyo con la primera zancada.
+  phase=lerpf(44.0,45.9 if g.moving!=0 else 47.9,rise)/48.0
  var face:int=-g.side if pose==MfuPose.TURN else g.side
  var height: float = SIZE[0]*u*g.profile.look[13]/175.0
  if pose==MfuPose.DASH:
@@ -1567,13 +1650,19 @@ func eva_player(p:Vector2,face:int,tint:Color,frame:int)->void:
  eva_pose(p,SIZE[1]*u,face,tint,step,tilt*face,action)
 
 func front_pose(id:int,at:Vector2,time:float)->void:
- if id==1:
-  var cel: int = int(clock*12.0)%24
-  var region: Rect2 = Rect2((cel%8)*320,(cel>>3)*880,320,880)
-  var unit: float = SIZE[1]*u/839.0
-  var dst:=Rect2(at-Vector2(160,867)*unit,region.size*unit)
-  if world_actors: project_piece(EVA_REFUGE,dst,region,Transform2D.IDENTITY)
-  actor_region(EVA_REFUGE,dst,region,lighting(at))
+ if id==Game.CAYN_SLOT:
+  var height:float=SIZE[id]*u*(1.+.005*sin(time*2.1))
+  var extent:Vector2=CAYN_BOUNDS.size*(height/CAYN_BOUNDS.size.y)
+  var dest:=Rect2(at-extent*Vector2(CAYN_ANCHOR,1.),extent)
+  if world_actors: project_piece(CAYN_ICON,dest,CAYN_BOUNDS,Transform2D.IDENTITY)
+  actor_region(CAYN_ICON,dest,CAYN_BOUNDS,lighting(at))
+  return
+ if id==Game.EVA_SLOT:
+  var height:float=SIZE[id]*u*(1.+.005*sin(time*2.1))
+  var extent:Vector2=EVA_REFUGE_BOUNDS.size*(height/EVA_REFUGE_BOUNDS.size.y)
+  var dst:=Rect2(at-extent*Vector2(.5,1.),extent)
+  if world_actors: project_piece(EVA_REFUGE,dst,EVA_REFUGE_BOUNDS,Transform2D.IDENTITY)
+  actor_region(EVA_REFUGE,dst,EVA_REFUGE_BOUNDS,lighting(at))
   return
  var src:Rect2=PORTRAITS[id]
  var h:float=(2.65 if id==5 else SIZE[id])*u*(1+0.005*sin(time*2.1))
@@ -1948,19 +2037,30 @@ func draw_refuge_ladder()->void:
    draw_circle(Vector2(rail,top*i/10.),2.,Color("241d1c"))
  draw_set_transform(Vector2.ZERO)
 
-func draw_campfire(at:float=Game.CAMP_X)->void:
+func camp_heat()->float:
+ return smoothstep(0.,1.,camp_glow)
+
+func draw_campfire(at:float=Game.CAMP_X,variant:int=0)->void:
  var hearth:Vector2=pos(at,0)
- if hearth.x < -320. or hearth.x > 1920.: return
+ var size_px:float=u*CAMP_SCALE
+ var statue:=Rect2(hearth-Vector2(.5,.98)*size_px,Vector2.ONE*size_px)
+ if statue.end.x<0. or statue.position.x>1600.: return
+ draw_texture_rect(glow,Rect2(statue.position.x,hearth.y-.18*u,size_px,.36*u),false,Color("080613d9"))
+ landscape.camp_statue(self,statue,variant,roundi(at*100.))
+ var heat:float=camp_heat()
+ if heat*u<1. or not is_equal_approx(at+WOOD_OFFSET,fire_x): return
+ var wood:Vector2=statue.position+CAMP_WOOD*size_px
+ hearth.x=wood.x
  var flicker:float=.52+.19*sin(clock*7.7)+.13*sin(clock*14.)+.07*sin(clock*23.)
- var core:Vector2=hearth-Vector2(0,u*.58)
- shine(core,u*3.4,Color(1.,.34,.09,.19+.14*flicker))
- draw_texture_rect(glow,Rect2(hearth-Vector2(2.8,.52)*u,Vector2(5.6,1.04)*u),false,Color(1.,.46,.13,.5+.3*flicker))
- var extent:Vector2=Vector2.ONE*u*1.48
- var origin:=hearth-extent*Vector2(.5,.91)
+ var core:Vector2=wood-Vector2(0,u*.36*heat)
+ shine(core,u*3.4,Color(1.,.34,.09,heat*(.19+.14*flicker)))
+ draw_texture_rect(glow,Rect2(hearth-Vector2(2.8,.52)*u,Vector2(5.6,1.04)*u),false,Color(1.,.46,.13,heat*(.5+.3*flicker)))
+ var extent:Vector2=Vector2.ONE*u*1.48*heat
+ var origin:=wood-extent*Vector2(.5,.76)
  draw_colored_polygon(PackedVector2Array([origin,origin+Vector2(extent.x,0),origin+extent,origin+Vector2(0,extent.y)]),WHITE,
-  PackedVector2Array([Vector2(0,8),Vector2(1,8),Vector2(1,9),Vector2(0,9)]),CAMP_FIRE)
- shine(core,u*.89,Color(1.,.7,.24,.14+.21*flicker))
- atmosphere.hearth(self,core,u)
+  PackedVector2Array([Vector2(0,8),Vector2(1,8),Vector2(1,9),Vector2(0,9)]),glow)
+ shine(core,u*.89,Color(1.,.7,.24,heat*(.14+.21*flicker)))
+ if heat>.25: atmosphere.hearth(self,core,u*heat)
 
 func residents(offset:float=0.)->void:
  for i:int in range(Game.PEOPLE.size()):
@@ -2126,15 +2226,15 @@ func speaker_prompt()->void:
   return
  elif g.near_fire():
   x=Game.CAMP_X
-  height=1.5
-  label=tr("Hoguera del refugio")
+  height=CAMP_HEIGHT
+  label=tr("Estatua de la Diosa menor")
   action=tr("Sentarse")
  else:
   var speaker:=g.person()
   if not speaker:
    ui.age(&"speaker","")
    return
-  var id:=Game.FORMS.find(speaker)
+  var id:int=Game.CAYN_SLOT if speaker==Game.CAYN_SPEAKER else Game.FORMS.find(speaker)
   x=Game.PEOPLE[id]
   height=SIZE[id]
   label=tr(Game.NAMES[speaker])
@@ -2277,7 +2377,7 @@ func draw_hero()->void:
    var recoil:float=smoothstep(.03,.105,event.age)*(1.-smoothstep(.105,.29,event.age))
    root.x+=event.axis.x*u*.14*recoil
    lean=g.side*event.axis.x*.105*recoil
- if sit_weight>0. and absf(fire_x-g.x)<4.:
+ if not g.is_mfu() and sit_weight>0. and absf(fire_x-WOOD_OFFSET-g.x)<4.:
   p=p.lerp(pos(fire_x-g.side*2.0,0),smoothstep(0.,1.,sit_weight))
   root=p
  var lift:float=g.y-g.support_height()
@@ -2305,7 +2405,7 @@ func draw_hero()->void:
  rain_contact.clear()
  if pickup!=null and pickup.elapsed>=.075 and pickup.elapsed<1.925:
   soul_heart=soul_turn.draw(self,root,pickup)
- elif g.playing_beta() and (g.remaining("stand")>0.0 or (frame in [0,28] and sit_weight==0.0 and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
+ elif g.playing_beta() and (sit_weight>0. or g.remaining("stand")>0.0 or (frame in [0,28] and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
   draw_beta_player(root)
  elif g.hero==1 and g.remaining("dash")>0.:
   var dash: bool = g.remaining("eva_dash")>0.0
@@ -2838,7 +2938,7 @@ var vault_index:int=-1
 var vault_point:Vector2=Vector2.ZERO
 # Distancia entre el apoyo físico y la cabeza dibujada, en unidades del mundo.
 var vault_offset:Vector2=Vector2.ZERO
-# Celdas de MFU_Salto: aterrizar, flexionar y empujar.
+# Celdas de MFU-Salto: aterrizar, flexionar y empujar.
 const VAULT_POSES:Array[int]=[35,2,2,3]
 
 func vault_flash(p: Vector2, t: float)->void:
@@ -3031,12 +3131,19 @@ const MERCHANT_FACE:=Rect2(1495,80,196,196)
 var map_face_points:=PackedVector2Array()
 var map_face_uv:Array[PackedVector2Array]=[]
 
+func resident_icon(id:int)->Texture2D:
+ if id==Game.CAYN_SLOT: return CAYN_ICON
+ return EVA_ICON if id==Game.EVA_SLOT else cast_art
+
 func prepare_map_faces()->void:
+ map_face_points.clear()
+ map_face_uv.clear()
  for i:int in range(40):
   map_face_points.append(Vector2.RIGHT.rotated(TAU*i/40.)*17.)
  for id:int in range(FACE.size()+1):
   var source:Rect2=MERCHANT_FACE if id==FACE.size() else FACE[id]
-  var texture_size:Vector2=EVA_ICON.get_size() if id==1 else cast_art.get_size()
+  if id==Game.CAYN_SLOT: source=Rect2(854,72,540,540)
+  var texture_size:Vector2=resident_icon(id).get_size()
   var uv:=PackedVector2Array()
   for vertex:Vector2 in map_face_points:
    uv.append((source.get_center()+vertex*source.size/34.)/texture_size)
@@ -3045,7 +3152,7 @@ func prepare_map_faces()->void:
 func map_face(point:Vector2,id:int,hover:float,offset:Vector2)->void:
  canvas.draw_set_transform(offset+point,0.,Vector2.ONE*(1.+.13*hover))
  canvas.draw_circle(Vector2.ZERO,19,INK,true,-1,true)
- canvas.draw_colored_polygon(map_face_points,Color.WHITE,map_face_uv[id],EVA_ICON if id==1 else cast_art)
+ canvas.draw_colored_polygon(map_face_points,Color.WHITE,map_face_uv[id],resident_icon(id))
  canvas.draw_arc(Vector2.ZERO,17.5,0,TAU,40,PEARL if id==FACE.size() else SILVER.lerp(PEARL,hover),1.+hover,true)
  canvas.draw_set_transform(offset)
 
@@ -3099,7 +3206,8 @@ func world_plan()->void:
  var sites:Array[Array]=[]
  for i:int in range(Game.PEOPLE.size()):
   if not g.resident_visible(i): continue
-  sites.append([Game.PEOPLE[i],"resident",g.hero_name(i),-36,i])
+  var name_tag:String=tr(Game.NAMES[Game.CAYN_SPEAKER]) if i==Game.CAYN_SLOT else g.hero_name(i)
+  sites.append([Game.PEOPLE[i],"resident",name_tag,-36,i])
  for e:Dictionary in g.foes:
   if e.hp>0: sites.append([e.x,"rival",tr(Game.CREATURES[Game.creature_id(e)][0]) if is_same(g.focus_enemy,e) else "",31])
  a.targets.clear()
@@ -3200,8 +3308,52 @@ func blade_meter(p:Vector2,width:float,h:float,fill:float,color:Color,gradient:b
  meter_colors[3]=shade
  canvas.draw_polygon(shape,meter_colors)
 
+var mfu_portrait_key:=Vector2i(-1,-1)
+var mfu_portrait_texture:Texture2D
+
+func current_mfu_portrait()->Texture2D:
+ var key:=Vector2i(game.profile.get("mfu_hair",0),appearance()[5])
+ if key!=mfu_portrait_key:
+  mfu_portrait_texture=ImageTexture.create_from_image(mfu_portrait(key.x,key.y))
+  mfu_portrait_key=key
+ return mfu_portrait_texture
+
+static func mfu_portrait(style:int,dye_index:int)->Image:
+ var views:Texture2D=preload("res://art/MFU_Alma.res")
+ var face:=Image.create_empty(224,224,false,Image.FORMAT_RGBA8)
+ face.blit_rect(views.get_image(),Rect2i(54,0,224,200),Vector2i(0,20))
+ if style>0 and style<15:
+  var hair:Texture2D=load(preload("res://scripts/mfu_hair.gd").path(style))
+  var sheet:Image=hair.get_image()
+  var dye:Color=CreatorPortrait.hair_color(Game.HAIR,dye_index)
+  var locks:=Image.create_empty(224,224,false,Image.FORMAT_RGBA8)
+  for y:int in 224:
+   var row:float=(y-88.)/1.8
+   for x:int in 224:
+    var offset:float=absf(x-112.)/1.78
+    if style in [5,7,9] and x>112 and (row>19. or offset>35.-.18*maxf(0.,-row-10.)): continue
+    var fringe:float=-7.+2.*sin(offset*.32)+.018*offset*offset
+    if offset<30. and row>fringe+9.*smoothstep(20.,30.,offset): continue
+    var strand:Color=sheet.get_pixel(roundi(197.-offset),roundi(55.+row))
+    if strand.a==0.: continue
+    var value:float=.299*strand.r+.587*strand.g+.114*strand.b
+    var shadow:=Color(.026,.019,.045).lerp(dye*.43,smoothstep(.03,.12,value))
+    var base:=shadow.lerp(dye,smoothstep(.12,.25,value))
+    var light:=dye.lerp(Color(.97,.96,1.),.62)
+    locks.set_pixel(x,y,Color(base.lerp(light,smoothstep(.27,.72,value)),strand.a))
+  face.blend_rect(locks,Rect2i(0,0,224,224),Vector2i.ZERO)
+ for y:int in range(171,224):
+  for x:int in 224:
+   var pixel:Color=face.get_pixel(x,y)
+   face.set_pixel(x,y,Color(pixel,pixel.a*(1.-smoothstep(171.,219.,y))))
+ face.generate_mipmaps()
+ return face
+
 func hud_portrait(center_at:Vector2,tint:Color,origin_at:Vector2)->void:
  var id:=game.hero
+ if game.playing_beta():
+  draw_texture_rect(current_mfu_portrait(),Rect2(center_at-Vector2(40,39),Vector2.ONE*80.),false,tint)
+  return
  if hud_face.visible:
   # Align the eye midpoint with the HUD anchor, retaining the collar fade.
   hud_face.position=origin_at+center_at-Vector2(415,456)*.11
@@ -3664,7 +3816,10 @@ func full_figure(index:int,p:Vector2)->void:
   if not eva_bounds.has_area():
    eva_bounds=Rect2(tex.get_image().get_used_rect())
   src=eva_bounds
- var anchor:float=[0.54,0.5,0.48,0.52,0.55][index]
+ elif index==Game.CAYN_SPEAKER:
+  tex=CAYN_ICON
+  src=CAYN_BOUNDS
+ var anchor:float=[0.54,0.5,0.48,0.52,0.55,CAYN_ANCHOR][index]
  var h:=1240.0
  var w:=h*src.size.x/src.size.y
  var dest:=Rect2(p.x-w*anchor,p.y,w,h)
@@ -3705,13 +3860,15 @@ func talk()->void:
  g.boxes.clear()
  menu_wash(360,.41)
  var lead:=g.hero
- var actor:int=lead if g.speaker==0 else [0,4,1,2,3,0][g.speaker]
+ var actor:int=lead if g.speaker==0 else [0,4,1,2,3,Game.CAYN_SPEAKER][g.speaker]
  if last_voice!=actor:
   last_voice=actor
   entered=clock
  var slide:=1.0-smoothstep(0.0,0.22,clock-entered)
  dialogue_portrait=true
- if dialogue_front.visible:
+ if actor==0 and g.speaker==0 and g.playing_beta():
+  draw_mfu(Vector2(273-18*slide,1341),1240.,1,Color(Color.WHITE,smoothstep(0.,.115,clock-entered)),MfuPose.FRONT,0.)
+ elif dialogue_front.visible:
   dialogue_front.position=Vector2(273-18*slide,205)-Vector2(585,456)*.4
   dialogue_front.modulate.a=smoothstep(0.,.115,clock-entered)
  elif actor==0 and g.speaker==0:
@@ -3733,16 +3890,20 @@ func talk()->void:
 func menu_embers(strength:float,on_right:bool=false,both_edges:bool=false)->void:
  var radial:bool=game.panel=="wheel" or game.panel=="weather"
  var paused:bool=game.panel=="pause"
+ var ember_time:float=Time.get_ticks_usec()*0.000001 if game.pause_active else clock
+ var title_palette:bool=paused or radial
+ var dusk:Color=Color("351b06") if title_palette else Color("641e2c")
+ var fire:Color=Color("542909") if title_palette else Color("a13e20")
  for side:int in range(2 if both_edges else 1):
   var right:bool=on_right or side==1
-  canvas.draw_texture_rect(glow,Rect2(620 if right else -520,158,1500,1400),false,Color("641e2c",.36*strength))
-  canvas.draw_texture_rect(glow,Rect2(870 if right else -390,635,1120,620),false,Color("a13e20",.24*strength))
+  canvas.draw_texture_rect(glow,Rect2(620 if right else -520,158,1500,1400),false,Color(dusk,.36*strength))
+  canvas.draw_texture_rect(glow,Rect2(870 if right else -390,635,1120,620),false,Color(fire,.24*strength))
  for i:int in range(112):
   var seed:float=i*2.399963
   var depth:float=.5+.5*sin(seed*3.71)
-  var age:float=fposmod(i*.618034+clock*(.047+.038*depth),1.)
+  var age:float=fposmod(i*.618034+ember_time*(.047+.038*depth),1.)
   var y:float=924.-age*(525.+370.*sin(seed*1.41))
-  var drift:float=seed+clock*(.53+.39*depth)
+  var drift:float=seed+ember_time*(.53+.39*depth)
   var x:float=fposmod(i*313.71,824.)+52.*age+23.*sin(drift)
   var fade:float=smoothstep(0.,.09,age)*(1.-smoothstep(.48,1.,age))*(1.-smoothstep(510.,834.,x))
   if paused:
@@ -3758,7 +3919,7 @@ func menu_embers(strength:float,on_right:bool=false,both_edges:bool=false)->void
    else:
     fade*=smoothstep(156.,246.,absf(x-(1270. if on_right else 316.)))
   if fade<.025: continue
-  var light:float=fade*(.52+.22*sin(seed+clock*2.3)+.26*depth)
+  var light:float=fade*(.52+.22*sin(seed+ember_time*2.3)+.26*depth)
   var p:=Vector2(x,y)
   var tail:=Vector2(-.22-.61*cos(drift),1.)*(1.3+4.*depth*depth)
   shine(p,5.+8.*depth,Color(1.,.29,.08,.42*light))
@@ -3840,7 +4001,7 @@ func lighting(p:Vector2)->Color:
  var base:Color=WEATHER_LIGHT[0].lerp(WEATHER_LIGHT[climate()],weather_strength)
  var warm:=0.12+0.07*sin(clock*3+p.x*0.013)
  if world_actors:
-  var warmth:float=1.-smoothstep(0.,2.55*u,absf(p.x-pos(fire_x,0).x))
+  var warmth:float=camp_heat()*(1.-smoothstep(0.,2.55*u,absf(p.x-pos(fire_x,0).x)))
   return (base.lerp(Color.WHITE,0.15)*Color.WHITE.lerp(daylight,0.57)).lerp(Color(1.38,1.04,.78),warmth*(.62+.07*sin(clock*7.7)))
  warm+=0.44*maxf(0,1-absf(p.x-pos(Game.MERCHANT,0).x)/215)
  return base.lerp(Color(1.35,1.02,0.74),warm)
@@ -4466,7 +4627,7 @@ func skin_piece(index:int,n:int,tint:Color,clip:Rect2=FULL_BODY,direction:int=1)
  var beta_head:bool=index==0 and n==0 and beta_skin
  if beta_skin and index in [0,5,10,14,15]:
   traits=traits.duplicate()
-  Game.set_skin(traits,Game.MFU_SKIN)
+  Game.set_skin(traits,"fee8cc")
  if beta_head:
   # Las acciones de combate usan el perfil articulado. Partir de la cabeza sin pelo.
   traits[4]=8
@@ -4614,6 +4775,7 @@ func cayn_arc(trunk:Transform2D,phase:float,hit:float,heavy:bool,combo:int,linke
 const FemaleMotion=preload("res://scripts/female_motion.gd")
 const OriginWeapon=preload("res://scripts/origin_weapon.gd")
 var motion:=FemaleMotion.new()
+var mfu_combat:=preload("res://scripts/mfu_combat.gd").new()
 var shot_origin:Vector2
 var released_from:Vector2
 var released_serial:int=-1
@@ -4661,27 +4823,30 @@ func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array
   weapon.trail(canvas,body,AQUA if game.duel.countering() or game.duel.on_beat else ink)
  var arm_width:float=.77*(1.+limbs.x*.8+limbs.z*.5)
  var far_tint:Color=tint*Color(.76,.74,.81)
- female_arm(body,0,travel if jacket else null,equipment,arm_width,far_tint)
- female_legs(base,travel if pants else null,equipment,figure,limbs,tint)
- if not jacket:
-  pose_transform(body)
-  skin_piece(2,equipment[2],tint)
- var neck:=Vector2(430,298)
- var head_mount:Transform2D=mount(body,Vector2(386,298),Vector2(425,343),motion.head,Vector2.ONE*1.065) if jacket else mount(body,neck,neck,motion.head)
- if world_actors and game.playing_beta():
-  var anchor:=Vector2(386,298) if jacket else neck
-  head_mount=mount(head_mount,anchor,anchor,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
- pose_transform(head_mount)
- skin_piece(1,equipment[1],tint)
- skin_piece(0,equipment[1],tint,FULL_BODY,dir)
- pose_transform(body)
- if jacket:
-  var chest:float=296.*(1.+figure.x+.45*figure.y+.35*figure.z+.2*figure.w)
-  actor_region(travel,Rect2(443.-chest*.5,294,chest,686),TravelClothes.CHEST,tint)
+ if live and game.playing_beta():
+  mfu_combat.draw(self,base,body,tint,far_tint,traits)
  else:
-  skin_piece(11,equipment[2],tint)
- if equipment[1] and not equipment[2]: skin_piece(12,equipment[1],tint)
- female_arm(body,1,travel if jacket else null,equipment,arm_width,tint)
+  female_arm(body,0,travel if jacket else null,equipment,arm_width,far_tint)
+  female_legs(base,travel if pants else null,equipment,figure,limbs,tint)
+  if not jacket:
+   pose_transform(body)
+   skin_piece(2,equipment[2],tint)
+  var neck:=Vector2(430,298)
+  var head_mount:Transform2D=mount(body,Vector2(386,298),Vector2(425,343),motion.head,Vector2.ONE*1.065) if jacket else mount(body,neck,neck,motion.head)
+  if world_actors and game.playing_beta():
+   var anchor:=Vector2(386,298) if jacket else neck
+   head_mount=mount(head_mount,anchor,anchor,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
+  pose_transform(head_mount)
+  skin_piece(1,equipment[1],tint)
+  skin_piece(0,equipment[1],tint,FULL_BODY,dir)
+  pose_transform(body)
+  if jacket:
+   var chest:float=296.*(1.+figure.x+.45*figure.y+.35*figure.z+.2*figure.w)
+   actor_region(travel,Rect2(443.-chest*.5,294,chest,686),TravelClothes.CHEST,tint)
+  else:
+   skin_piece(11,equipment[2],tint)
+  if equipment[1] and not equipment[2]: skin_piece(12,equipment[1],tint)
+  female_arm(body,1,travel if jacket else null,equipment,arm_width,tint)
  if weapon.weight>0.:
   var hands:Array[Vector2]=[]
   for i:int in range(2):
@@ -5209,6 +5374,9 @@ func sample_icon(id:int,slot:int,n:int,p:Vector2,h:float)->void:
    canvas.draw_texture_rect_region(ORIGIN_ARMS,Rect2(p-size*.5,size),source,shade)
    return
  if id==0 and slot>0:
+  if slot==1 and n==0 and game.playing_beta():
+   canvas.draw_texture_rect(current_mfu_portrait(),Rect2(p-Vector2.ONE*h*.5,Vector2.ONE*h),false)
+   return
   if slot==1 and n==0 and game.female and bag_portrait and bag_look==appearance():
    canvas.draw_texture_rect(bag_portrait,Rect2(p-Vector2.ONE*h*.5,Vector2.ONE*h),false)
    return

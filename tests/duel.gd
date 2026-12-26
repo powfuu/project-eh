@@ -23,6 +23,7 @@ func _init()->void:
   dt=1./hz
   for facing:int in [-1,1]:
    locked_movement(facing)
+   contact_roll(facing)
    for id:int in range(Game.CREATURES.size()):
     duel(id,facing)
     parry_at(.033)
@@ -61,6 +62,32 @@ func duel(id:int=15,facing:int=-1)->void:
 
 func tick(count:int=1)->void:
  for i:int in range(count): g._physics_process(dt)
+
+func contact_roll(facing:int)->void:
+ var player:=Game.new()
+ player.test_mode=true
+ player.hero=0
+ player.female=true
+ var look:Array=Game.BASE_LOOK.duplicate()
+ look[0]=1
+ look[32]=2
+ player.profile={"look":look,"mfu_base":look.duplicate(),"label":"MFU"}
+ for slot:int in Game.SLOTS.size(): player.outfit["0/%d"%slot]=3
+ player.spawn()
+ player.x=-13.
+ player.foes.clear()
+ var gap:float=Game.body_gap(7)
+ player.add_minion(7,0,player.x+facing*gap)
+ var blocker:Dictionary=player.foes[0]
+ blocker.arrival=0.
+ blocker.stun=2.
+ player.auto_move=facing
+ player.dodge_roll()
+ assert(player.remaining("dash")==Game.MFU_ROLL_SECONDS)
+ assert(player.stamina==Game.STAMINA_MAX-Game.ROLL_COST)
+ while player.remaining("dash")>0.: player._physics_process(dt)
+ assert((player.x-blocker.x)*facing>=gap-.00001)
+ player.free()
 
 func locked_movement(facing:int)->void:
  duel(15,facing)
@@ -197,7 +224,7 @@ func defenses()->void:
  g.attack(false)
  g.resolve_cut(foe,g.x-foe.x)
  assert(foe.clock==.12 and foe.stun==0. and foe.guard>0.)
- for age:float in [.14,.22]:
+ for age:float in [.14,.22,Game.ROLL_SECONDS-.005,Game.ROLL_SECONDS]:
   duel()
   tick()
   g.dodge_roll()
@@ -205,8 +232,8 @@ func defenses()->void:
   g.timers.inv=maxf(0.,Game.ROLL_INVULNERABILITY-age)
   foe.clock=Game.CLAW_START
   g.update_enemy(foe,dt)
-  assert(foe.evaded==(age<.2) and g.remaining("perfect")==0.)
-  assert((g.life<100)==(age>.2))
+  assert(foe.evaded==(age<Game.ROLL_SECONDS) and g.remaining("perfect")==0.)
+  assert((g.life<100)==(age>=Game.ROLL_SECONDS))
  duel()
  foe.cool=4.
  contact(false)

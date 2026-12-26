@@ -12,6 +12,8 @@ const GARGOYLES: Texture2D = preload("res://art/mundo/GargolasYRuinas.png")
 const STATUE_HEIGHTS: Array[float] = [1.68,1.94,1.8,2.0,1.6,1.86,2.35,2.9,3.5]
 const REFUGE_FRAMES: Array[int] = [0,6,3,7]
 const STONE: Color = Color("b8bccb")
+const CampRuins=preload("res://scripts/camp_ruins.gd")
+const CAMP_VARIANTS:int=15
 const SITES=preload("res://art/mundo/Hitos.png")
 const PEOPLE=preload("res://art/mundo/Viajeros.png")
 const CUT:=[Rect2(0,0,573,497),Rect2(599,1,345,496),Rect2(970,0,566,495),Rect2(38,595,486,362),Rect2(571,505,366,501),Rect2(980,517,540,475)]
@@ -649,7 +651,7 @@ func assembly_phase(age: float, duration: float)->float:
 
 # Muestreo único del contorno. Los rayos inclinados reciben lluvia y los
 # huecos verticales delimitan la caída libre desde las alas y salientes.
-func trace_rain(atlas:Image,cell:Rect2i)->void:
+func trace_rain(atlas:Image,cell:Rect2i,cut:PackedFloat32Array=PackedFloat32Array())->void:
  var hits:=PackedVector2Array()
  var gaps:=PackedVector3Array()
  var height:=float(cell.size.y)
@@ -660,10 +662,10 @@ func trace_rain(atlas:Image,cell:Rect2i)->void:
   var longest:=Vector3.ZERO
   for y:int in cell.size.y:
    var ray:=x+roundi((y-height*.5)*.12)
-   if not found and ray>=0 and ray<cell.size.x and atlas.get_pixelv(cell.position+Vector2i(ray,y)).a>.55:
+   if not found and ray>=0 and ray<cell.size.x and (cut.is_empty() or y>=cut[ray]) and atlas.get_pixelv(cell.position+Vector2i(ray,y)).a>.55:
     hits.append(Vector2((ray+.5)/cell.size.x,(y+.5)/height))
     found=true
-   if atlas.get_pixelv(cell.position+Vector2i(x,y)).a>.45:
+   if (cut.is_empty() or y>=cut[x]) and atlas.get_pixelv(cell.position+Vector2i(x,y)).a>.45:
     if edge>=0 and y-edge>longest.z:
      longest=Vector3((x+.5)/cell.size.x,edge,y-edge)
     edge=y+1
@@ -673,6 +675,29 @@ func trace_rain(atlas:Image,cell:Rect2i)->void:
    gaps.append(Vector3(longest.x,longest.y/height,longest.z/height))
  rain_hits.append(hits)
  rain_gaps.append(gaps)
+
+var camp_contacts:Dictionary[int,int]={}
+var ruins:=CampRuins.new()
+
+func camp_statue(s:Node2D,rect:Rect2,variant:int,key:int)->void:
+ var relief:Texture2D=ruins.texture(s,variant)
+ var tag:=Vector2(-14.,0.)
+ var corners:=PackedVector2Array()
+ var uv:=PackedVector2Array()
+ for corner:Vector2 in statue_quad:
+  corners.append((corner-Vector2(.5,1.))*s.CAMP_SCALE)
+  uv.append(tag+corner)
+ s.draw_set_transform(rect.position+rect.size*Vector2(.5,1.),0.,Vector2.ONE*s.u)
+ s.draw_colored_polygon(corners,STONE,uv,relief)
+ s.draw_set_transform(Vector2.ZERO)
+ if s.atmosphere.mode not in [s.atmosphere.RAIN,s.atmosphere.SNOW]: return
+ if not camp_contacts.has(variant):
+  var atlas:Image=CampRuins.STONE.get_image()
+  if atlas.is_compressed(): atlas.decompress()
+  camp_contacts[variant]=rain_hits.size()
+  trace_rain(atlas,Rect2i(Vector2i.ZERO,atlas.get_size()),ruins.profiles[variant])
+ var index:int=camp_contacts[variant]
+ s.atmosphere.stone_precipitation(s,rect,rain_hits[index],rain_gaps[index],key)
 
 func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->void:
  var realm: RefCounted = s.game.realm
@@ -807,12 +832,7 @@ func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
      s.box(Rect2(side_light-Vector2(12.,0.),Vector2(24,7)),Color("2a1c24"))
    else: Motion.sparks(s,lamp,p.x,SUN,60.)
   "fire":
-   var live:bool=p.key in s.game.realm.stones
-   site(s,1,base,3.54*u,soft if live else soft*Color("878696"))
-   var jewel:=base-Vector2(0,u*2.03)
-   s.shine(jewel,116.+breath*23.,Color(ICE,.74 if live else .28))
-   Motion.sparks(s,jewel,p.x,ICE,140. if live else 62.)
-   if live: s.draw_campfire(p.x)
+   s.draw_campfire(p.x,posmod((p.area-1)*3+p.value+1,CAMP_VARIANTS))
   "lost_soul":
    lost_soul(s,pos,p.x)
   "grave":

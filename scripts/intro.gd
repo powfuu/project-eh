@@ -29,6 +29,7 @@ const TITLE_SPEED:float=0.68
 var title_active: bool = false
 var leaving: bool = false
 var curtain:=ColorRect.new()
+var sparks:ShaderMaterial
 
 const Settings=preload("res://scripts/menu_settings.gd")
 const SaveSlot=preload("res://scripts/save_slot.gd")
@@ -148,7 +149,7 @@ func _draw() -> void:
  var center: Vector2 = size*0.5+Vector2(-216.0,22.0)*fit*LOGO_SCALE*progress
  var extent: Vector2 = source*fit*scale_factor
  draw_rect(Rect2(Vector2.ZERO,size),Color.BLACK)
- draw_set_transform(center,TAU*progress)
+ draw_set_transform(center,0.0)
  draw_texture_rect(lemon,Rect2(-extent*0.5,extent),false)
  draw_set_transform(Vector2.ZERO,0.0)
  if current>=LETTERS_FRAME:
@@ -201,6 +202,7 @@ func _set_title_motion()->void:
  shader.set_shader_parameter(&"motion_tile",Vector2(current%20,floorf(current/20.0)))
 
 func _prime_title()->void:
+ (material as ShaderMaterial).set_shader_parameter(&"title_logo",preload("res://Videos/TitleLogo.res"))
  _set_title_motion()
  if next_screen!=null or current<0: return
  if image.load_jpg_from_buffer(frames[(current+1)%frames.size()])!=OK: return
@@ -327,6 +329,9 @@ func _scan_slots()->void:
   var when:String="%02d/%02d/%04d   %02d:%02d"%[date.day,date.month,date.year,date.hour,date.minute]
   var look:Array=profile.look.duplicate() if profile is Dictionary and profile.get("look") is Array else []
   slots.append({"label":label,"zone":zone,"date":when,"stamp":stamp,"valid":true,"occupied":true,"look":look})
+  if profile is Dictionary and profile.get("mfu_base") is Array and look.size()>5:
+   slots.back()["mfu_base"]=profile.mfu_base
+   slots.back()["mfu_hair"]=int(profile.get("mfu_hair",0))
   if latest<0 or stamp>slots[latest].stamp: latest=i
  available=latest>=0
 
@@ -353,8 +358,11 @@ func _prepare_portraits()->void:
   else:
    look=game.upgrade(look)
   var key:String=str(look)
+  var mfu:bool=slot.has("mfu_hair") and game.beta_model(slot)
+  if mfu:
+   key="MFU/%d/%d"%[slot.mfu_hair,look[5]]
   if not portraits.has(key):
-   var face:Image=stage.initial_portrait(look,1,false,true)
+   var face:Image=stage.mfu_portrait(slot.mfu_hair,look[5]) if mfu else stage.initial_portrait(look,1,false,true)
    face.fix_alpha_edges()
    face.generate_mipmaps()
    portraits[key]=ImageTexture.create_from_image(face)
@@ -479,7 +487,6 @@ func _back_key()->String:
 func _go_back()->void:
  get_viewport().set_input_as_handled()
  if page==Page.MAIN:
-  _display(Page.PROMPT,0)
   return
  # Conservar la tecla de la pantalla saliente sin retrasar la navegación.
  if is_instance_valid(back_press): back_press.queue_free()
@@ -804,9 +811,38 @@ func _activate()->void:
  get_tree().set_meta(&"save_index",chosen)
  if starting_new: get_tree().set_meta(&"new_game",true)
  leaving=true
- var fade:=create_tween().set_trans(Tween.TRANS_SINE)
- fade.tween_property(curtain,"modulate:a",1.0,0.48)
+ var paper:=ShaderMaterial.new()
+ paper.shader=preload("res://scripts/title_burn.gdshader")
+ menu_layer.material=paper
+ _start_sparks()
+ var fade:=create_tween()
+ fade.tween_method(_set_burn,0.0,1.0,1.45)
+ fade.parallel().tween_property(curtain,"modulate:a",1.0,0.34).set_delay(1.31).set_trans(Tween.TRANS_SINE)
  fade.tween_callback(_finish)
+
+func _start_sparks()->void:
+ sparks=ShaderMaterial.new()
+ sparks.shader=preload("res://scripts/title_sparks.gdshader")
+ sparks.set_shader_parameter(&"title_frame",screen)
+ var batch:=MultiMesh.new()
+ batch.transform_format=MultiMesh.TRANSFORM_2D
+ batch.mesh=QuadMesh.new()
+ batch.instance_count=1360
+ batch.custom_aabb=AABB(Vector3.ZERO,Vector3(size.x,size.y,1.0))
+ for i:int in batch.instance_count:
+  batch.set_instance_transform_2d(i,Transform2D.IDENTITY)
+ var embers:=MultiMeshInstance2D.new()
+ embers.name="TitleSparks"
+ embers.multimesh=batch
+ embers.material=sparks
+ add_child(embers)
+
+func _set_burn(value:float)->void:
+ sparks.set_shader_parameter(&"extent",size)
+ sparks.set_shader_parameter(&"picker",picker_amount)
+ sparks.set_shader_parameter(&"burn",value)
+ (material as ShaderMaterial).set_shader_parameter(&"burn",value)
+ (menu_layer.material as ShaderMaterial).set_shader_parameter(&"burn",value)
 
 func _finish() -> void:
  set_process(false)

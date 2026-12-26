@@ -19,39 +19,39 @@ const HEAD: Array = [
   Vector3(235,91,6),Vector3(235,89,6),Vector3(235,85,6),Vector3(234,80,6),
   Vector3(233,76,6),Vector3(232,73,6),Vector3(232,73,6),Vector3(232,76,6)],
  # Sprint
- [Vector3(233,65,7),Vector3(233,72,7),Vector3(233,70,7),Vector3(233,68,7),
-  Vector3(233,59,7),Vector3(233,52,7),Vector3(233,50,7),Vector3(233,55,7)],
+ [Vector3(252,80,10),Vector3(255,88,10),Vector3(260,89,10),Vector3(262,84,10),
+  Vector3(261,71,10),Vector3(256,61,10),Vector3(251,57,10),Vector3(249,63,10)],
  # Salto
- [Vector3(242,533,7),Vector3(251,550,10),Vector3(261,572,14),Vector3(255,558,12),
-  Vector3(234,516,6),Vector3(222,460,3),Vector3(212,409,1),Vector3(205,362,0),
-  Vector3(200,319,0),Vector3(198,280,-1),Vector3(197,243,-1),Vector3(196,210,-2),
-  Vector3(197,181,-2),Vector3(198,155,-2),Vector3(200,133,-1),Vector3(202,114,-1),
-  Vector3(206,99,0),Vector3(210,88,0),Vector3(214,81,1),Vector3(218,79,2),
-  Vector3(223,80,3),Vector3(229,85,4),Vector3(233,94,5),Vector3(237,105,6),
-  Vector3(241,120,7),Vector3(243,138,8),Vector3(245,160,9),Vector3(246,185,10),
-  Vector3(247,213,10),Vector3(247,244,11),Vector3(248,279,11),Vector3(248,317,11),
-  Vector3(248,358,11),Vector3(248,404,11),Vector3(249,453,11),Vector3(250,506,11),
-  Vector3(266,555,14),Vector3(254,565,12),Vector3(243,551,10),Vector3(235,539,7)],
+ [Vector3(252,530,7),Vector3(266,543,10),Vector3(281,579,14),Vector3(269,566,12),
+  Vector3(248,520,6),Vector3(235,461,3),Vector3(223,406,1),Vector3(217,358,0),
+  Vector3(212,313,0),Vector3(208,272,-1),Vector3(205,234,-1),Vector3(202,199,-2),
+  Vector3(199,169,-2),Vector3(198,142,-2),Vector3(199,119,-1),Vector3(201,100,-1),
+  Vector3(204,85,0),Vector3(207,72,0),Vector3(212,63,1),Vector3(218,59,2),
+  Vector3(223,58,3),Vector3(227,61,4),Vector3(231,66,5),Vector3(235,76,6),
+  Vector3(238,90,7),Vector3(240,107,8),Vector3(242,126,9),Vector3(244,150,10),
+  Vector3(246,177,10),Vector3(247,207,11),Vector3(246,241,11),Vector3(245,279,11),
+  Vector3(244,319,11),Vector3(243,363,11),Vector3(245,412,11),Vector3(248,465,11),
+  Vector3(263,528,14),Vector3(278,558,12),Vector3(269,565,10),Vector3(252,549,7)],
  # Voltereta
- [Vector3(466,68,0),Vector3(481,67,2),Vector3(517,78,9),Vector3(557,115,15),
-  Vector3(589,166,20),Vector3(601,193,22),Vector3(606,195,22),Vector3(618,203,23),
-  Vector3(635,204,24),Vector3(654,211,24),Vector3(673,234,24),Vector3(693,257,24),
-  Vector3(714,281,24),Vector3(734,313,24),Vector3(751,349,24),Vector3(767,383,26),
-  Vector3(781,421,33),Vector3(795,460,43),Vector3(807,518,61),Vector3(812,599,85),
-  Vector3(800,662,103),Vector3(770,680,119),Vector3(725,684,137),Vector3(654,704,158),
-  Vector3(563,741,188),Vector3(486,742,218),Vector3(443,730,244),Vector3(405,701,270),
-  Vector3(384,679,294),Vector3(371,674,317),Vector3(366,680,336),Vector3(370,617,355),
-  Vector3(370,544,9),Vector3(380,471,18),Vector3(407,414,21),Vector3(450,384,18),
-  Vector3(503,339,23),Vector3(550,309,23),Vector3(581,294,22),Vector3(598,276,20),
-  Vector3(608,255,18),Vector3(613,234,16),Vector3(610,213,14),Vector3(599,186,12),
-  Vector3(571,137,8),Vector3(527,87,5),Vector3(485,69,2),Vector3(466,68,0)],
+ [Vector3(292,60,0),Vector3(295,60,0),Vector3(311,64,3),Vector3(345,80,8),
+  Vector3(369,103,16),Vector3(380,119,20),Vector3(385,130,20),Vector3(380,121,16),
+  Vector3(386,114,16),Vector3(396,116,20),Vector3(403,115,22),Vector3(411,117,24),
+  Vector3(420,124,26),Vector3(429,137,26),Vector3(437,153,30),Vector3(443,172,30),
+  Vector3(450,197,35),Vector3(455,225,38),Vector3(459,257,46),Vector3(462,296,59),
+  Vector3(460,338,79),Vector3(447,382,107),Vector3(425,408,139),Vector3(375,439,164),
+  Vector3(315,461,179),Vector3(257,460,195),Vector3(208,462,219),Vector3(177,462,239),
+  Vector3(156,461,259),Vector3(142,451,281),Vector3(135,439,310),Vector3(138,414,324),
+  Vector3(150,387,338),Vector3(182,330,6),Vector3(236,274,20),Vector3(279,232,32),
+  Vector3(316,202,40),Vector3(346,181,44),Vector3(368,179,44),Vector3(384,169,44),
+  Vector3(397,164,44),Vector3(404,157,42),Vector3(396,138,34),Vector3(375,112,25),
+  Vector3(345,86,12),Vector3(313,68,3),Vector3(297,61,2),Vector3(292,60,0)],
  # Dash
- [Vector3(299,85,6),Vector3(314,86,7),Vector3(336,104,9),Vector3(355,130,12),
-  Vector3(365,155,14),Vector3(370,171,15),Vector3(371,179,16),Vector3(372,184,16),
-  Vector3(372,186,16),Vector3(371,186,16),Vector3(370,185,16),Vector3(369,183,16),
-  Vector3(369,181,16),Vector3(368,178,16),Vector3(366,174,16),Vector3(364,168,15),
-  Vector3(361,159,14),Vector3(356,148,13),Vector3(349,133,12),Vector3(338,117,10),
-  Vector3(327,101,9),Vector3(314,89,7),Vector3(303,81,6),Vector3(297,82,6)],
+ [Vector3(307,77,6),Vector3(319,73,7),Vector3(340,83,9),Vector3(361,106,12),
+  Vector3(375,127,14),Vector3(383,147,15),Vector3(386,157,16),Vector3(388,166,16),
+  Vector3(390,172,16),Vector3(391,175,16),Vector3(391,176,16),Vector3(390,176,16),
+  Vector3(389,176,16),Vector3(388,176,16),Vector3(387,175,16),Vector3(385,171,15),
+  Vector3(381,164,14),Vector3(376,154,13),Vector3(367,133,12),Vector3(356,111,10),
+  Vector3(342,96,9),Vector3(328,87,7),Vector3(319,83,6),Vector3(316,82,6)],
  # Descanso
  [Vector3(311,55,0),Vector3(316,58,3),Vector3(325,68,8),Vector3(334,87,13),
   Vector3(336,113,16),Vector3(332,142,19),Vector3(319,171,19),Vector3(299,198,19),
@@ -80,8 +80,8 @@ const HEAD: Array = [
   Vector3(166,97,0),Vector3(162,94,0),Vector3(162,89,0),Vector3(164,82,0),
   Vector3(167,75,0),Vector3(170,68,0),Vector3(173,62,0),Vector3(174,57,0)],
  # Frenada
- [Vector3(210,72,7),Vector3(202,75,4),Vector3(193,81,2),Vector3(183,87,0),
-  Vector3(177,90,-2),Vector3(175,88,-2),Vector3(178,85,0),Vector3(184,78,2),
+ [Vector3(219,72,7),Vector3(207,75,4),Vector3(194,81,2),Vector3(183,87,0),
+  Vector3(177,90,-2),Vector3(176,88,-2),Vector3(179,85,0),Vector3(185,78,2),
   Vector3(192,72,3),Vector3(198,67,3),Vector3(201,61,2),Vector3(198,58,1),
   Vector3(196,58,0),Vector3(196,58,0),Vector3(196,58,0),Vector3(196,58,0)]
 ]
@@ -91,7 +91,7 @@ var sheet: Texture2D
 var icons: Dictionary[int,Texture2D] = {}
 
 static func path(index:int)->String:
- return "res://art/MFU_IDLE_CABELLOS_%02d.png" % (index+1)
+ return "res://art/MFU_IDLE_CABELLOS_%02d.webp" % (index+1)
 
 func icon(index:int)->Texture2D:
  if not icons.has(index):
@@ -142,55 +142,22 @@ func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool
   at-=Vector2(0,6).rotated(angle)
  elif pose==4:
   at-=Vector2(0,2).rotated(angle)
- var scale_factor: float = 1.75 if pose==5 else 1.0
- var transform:=Transform2D(angle,Vector2.ONE*scale_factor,0.0,at)
+ var transform:=Transform2D(angle,at)
  if pose==9 and frame>=7: transform.x=-transform.x
  var top: float = 25.0 if behind else -52.0
  var bottom: float = 25.0 if pose==5 and not behind else 140.0
  var bounds:=PackedVector2Array([Vector2(-100,top),Vector2(75,top),Vector2(75,bottom),Vector2(-100,bottom)])
  canvas.draw_colored_polygon(transform*bounds,color,uv*bounds,sheet)
 
-# Polígonos del brazo y la pierna que pasan por delante del pelo durante el giro.
-var roll_masks: Array[PackedVector2Array] = [
- PackedVector2Array([Vector2(-71,21),Vector2(86,101),Vector2(64,144),Vector2(-114,50),Vector2(-110,29)]),
- PackedVector2Array([Vector2(-79,23),Vector2(67,104),Vector2(56,146),Vector2(-107,56)]),
- PackedVector2Array([Vector2(-83,24),Vector2(79,103),Vector2(47,144),Vector2(-117,59)]),
- PackedVector2Array([Vector2(-71,16),Vector2(80,106),Vector2(53,140),Vector2(-113,43)]),
- PackedVector2Array([Vector2(-74,13),Vector2(79,121),Vector2(46,146),Vector2(-117,37)]),
- PackedVector2Array([Vector2(-80,4),Vector2(70,124),Vector2(36,150),Vector2(-123,31)]),
- PackedVector2Array([Vector2(-80,-1),Vector2(57,127),Vector2(33,153),Vector2(-119,27)]),
- PackedVector2Array([Vector2(-77,-29),Vector2(36,120),Vector2(6,139),Vector2(-131,4)]),
- PackedVector2Array([Vector2(-81,-46),Vector2(31,120),Vector2(3,139),Vector2(-136,-17)]),
- PackedVector2Array([Vector2(-73,-51),Vector2(6,129),Vector2(-30,134),Vector2(-126,-40)]),
- PackedVector2Array([Vector2(-41,-135),Vector2(-37,31),Vector2(-19,146),Vector2(-49,146),Vector2(-90,-135)]),
- PackedVector2Array([Vector2(4,-83),Vector2(-37,10),Vector2(-46,124),Vector2(-70,124),Vector2(-71,1),Vector2(-44,-84)]),
- PackedVector2Array([Vector2(63,-90),Vector2(-21,-6),Vector2(-56,131),Vector2(-91,121),Vector2(-54,-19),Vector2(-4,-86)]),
- PackedVector2Array([Vector2(120,-54),Vector2(6,-6),Vector2(-50,119),Vector2(-79,103),Vector2(-27,-21),Vector2(96,-96)]),
- PackedVector2Array([Vector2(127,-46),Vector2(127,3),Vector2(31,-4),Vector2(-50,104),Vector2(-84,84),Vector2(7,-30)]),
- PackedVector2Array([Vector2(127,13),Vector2(127,63),Vector2(40,17),Vector2(-53,100),Vector2(-73,67),Vector2(27,-17)]),
- PackedVector2Array([Vector2(144,69),Vector2(123,104),Vector2(33,27),Vector2(-71,83),Vector2(-86,47),Vector2(37,-7)]),
- PackedVector2Array([Vector2(139,116),Vector2(90,133),Vector2(33,36),Vector2(-94,59),Vector2(-97,24),Vector2(44,1)]),
- PackedVector2Array([Vector2(83,134),Vector2(29,136),Vector2(10,44),Vector2(-111,34),Vector2(-111,-1),Vector2(39,14)]),
- PackedVector2Array([Vector2(36,144),Vector2(-13,147),Vector2(-3,43),Vector2(-111,0),Vector2(-84,-36),Vector2(30,16)]),
- PackedVector2Array([Vector2(7,139),Vector2(-61,133),Vector2(-7,39),Vector2(-104,-41),Vector2(-80,-69),Vector2(27,27)]),
- PackedVector2Array([Vector2(-51,131),Vector2(-89,103),Vector2(-6,30),Vector2(-71,-76),Vector2(-40,-89),Vector2(33,29)]),
- PackedVector2Array([Vector2(-69,143),Vector2(-96,94),Vector2(17,41),Vector2(-1,-87),Vector2(34,-87),Vector2(53,61)]),
- PackedVector2Array([Vector2(-46,133),Vector2(-79,76),Vector2(41,70),Vector2(76,-66),Vector2(100,-54),Vector2(66,96)]),
- PackedVector2Array([Vector2(-129,-76),Vector2(21,-76),Vector2(-1,-44),Vector2(-129,-3)]),
- PackedVector2Array([Vector2(-121,-97),Vector2(57,-97),Vector2(-106,-17)]),
- PackedVector2Array([Vector2(-101,-91),Vector2(121,-91),Vector2(121,-71),Vector2(-90,-21)]),
- PackedVector2Array([Vector2(-71,-91),Vector2(134,-91),Vector2(134,-36),Vector2(-64,-47)]),
- PackedVector2Array([Vector2(-57,-93),Vector2(131,-93),Vector2(131,1),Vector2(-57,-74)]),
- PackedVector2Array([Vector2(-6,-90),Vector2(150,-90),Vector2(150,51)])
+# Mano que pasa por delante del cabello en la nueva hoja de voltereta.
+var roll_hand: Array[PackedVector2Array] = [
+ PackedVector2Array([Vector2(102,418),Vector2(201,394),Vector2(201,418),Vector2(152,431),Vector2(105,448)]),
+ PackedVector2Array([Vector2(98,404),Vector2(193,398),Vector2(193,424),Vector2(136,431),Vector2(101,433)]),
+ PackedVector2Array([Vector2(118,374),Vector2(181,410),Vector2(173,423),Vector2(125,408)])
 ]
 
 func draw_roll_front(canvas: Node2D, body: Texture2D, src: Rect2, frame: int, tint: Color, tag: Vector2)->void:
- if frame<10 or frame>33: return
- var head: Vector3 = HEAD[5][frame]
- var translation:=Transform2D(0.0,Vector2(head.x,head.y))
+ if frame<28 or frame>30: return
  var uv:=Transform2D(0.0,Vector2.ONE/body.get_size(),0.0,tag+src.position/body.get_size())
- var arm: PackedVector2Array = translation*roll_masks[frame-10]
- canvas.draw_colored_polygon(arm,tint,uv*arm,body)
- if frame>=24 and frame<=29:
-  var leg: PackedVector2Array = translation*roll_masks[frame]
-  canvas.draw_colored_polygon(leg,tint,uv*leg,body)
+ var hand:PackedVector2Array=roll_hand[frame-28]
+ canvas.draw_colored_polygon(hand,tint,uv*hand,body)
