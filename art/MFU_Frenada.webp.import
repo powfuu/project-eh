@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cae33kcvsvwc0"
-path="res://.godot/imported/MFU_Idle.png-5fe4a93857be65ce6b75190b46cfca02.ctex"
+uid="uid://mmkv2m6j13kq"
+path="res://.godot/imported/MFU_Frenada.webp-835c3216eddeeb6f3c5670e4ee052dfe.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/MFU_Idle.png"
-dest_files=["res://.godot/imported/MFU_Idle.png-5fe4a93857be65ce6b75190b46cfca02.ctex"]
+source_file="res://art/MFU_Frenada.webp"
+dest_files=["res://.godot/imported/MFU_Frenada.webp-835c3216eddeeb6f3c5670e4ee052dfe.ctex"]
 
 [params]
 

@@ -91,7 +91,7 @@ void vertex() {
  }
  // The creator already displays the painted travel palette directly.
  // Banda de piedra de Landscape, común a figuras y fragmentos.
- statue = float(UV.x < -2.5)+float(UV.x < -4.5)+float(UV.x < -6.5)+float(UV.x < -8.5);
+ statue = float(UV.x < -2.5)+float(UV.x < -4.5)+float(UV.x < -6.5)+float(UV.x < -8.5)+float(UV.x < -10.5);
  UV.x += statue>0.5 ? 2.+2.*statue : 0.;
  floor_shadow = float(UV.x < -0.5);
  UV.x += 2.0 * floor_shadow;
@@ -676,22 +676,16 @@ void fragment() {
    p-=basis*shift*head.z;
    }
   }
-  vec2 skull=p-head.xy;
-  float radius=length(skull/head.z+vec2(0.,mfu_cell.x==5. ? 0. : 19.));
-  float weight=1.-smoothstep(33.,55.,radius);
   vec2 a=p-feet.xy;
   vec2 b=p-feet.zw;
   // Sumar influencias locales sin duplicar la punta cuando se cruzan los pies.
   vec2 reach=vec2(all(equal(feet.xy,feet.zw)) ? .62 : .8,1.)/head.z;
   vec2 support=1.-smoothstep(vec2(31.),vec2(66.),vec2(length(a*reach),length(b*reach)));
   vec2 foot=(a*support.x+b*support.y)/max(1.,support.x+support.y);
-  // Trote, salto y voltereta ya tienen pies de 62 px y cráneo de 60 px a escala de perfil.
+  // Estas poses ya incorporan el ajuste de los pies.
   bool compact=mfu_cell.x==2. || mfu_cell.x==4. || mfu_cell.x==5. || mfu_cell.x==6.;
-  vec2 head_scale=compact ? vec2(.965,.92) : vec2(head.w);
-  if (mfu_cell.x==0.) head_scale=vec2(1.,.98);
   vec2 foot_shift=compact || mfu_cell.x==0. ? vec2(0.) : foot*vec2(1./mfu_foot_scale-1.,.1);
-  // El idle lateral ya incorpora las proporciones de cabeza y pies en el PNG.
-  vec2 sample_pos=mfu_cell.x==1. ? p : p+skull*(1./head_scale-1.)*weight+foot_shift;
+  vec2 sample_pos=mfu_cell.x==1. ? p : p+foot_shift;
   vec2 coord=cell.xy+clamp(sample_pos,vec2(.5),cell.zw-.5);
   rain_coord=sample_pos*(cell.w>700. ? .26 : .46);
   if (customized || mfu_cell.x==6.) edge_uv=coord*TEXTURE_PIXEL_SIZE;
@@ -893,7 +887,7 @@ void fragment() {
   }
   COLOR.rgb = mix(paint,vec3(0.105,0.05,0.08),0.64*(1.0-smoothstep(0.0,0.65,edge)));
  }
- if (statue>3.5) {
+ if (statue>4.5) {
   bool valley=size.x>3000.;
   vec3 stone=texture(TEXTURE,UV).rgb;
   float alive=living(stone);
@@ -903,9 +897,24 @@ void fragment() {
   vec2 ground=vec2(mod(impact_point.x+floor_scroll,134000.),valley ? UV.y*583. : fract(UV.y*4.)*544.);
   COLOR.rgb=paint_tint.rgb*road_weather(stone,ground,ridge);
   if (weather==4) COLOR.rgb=road_snow(COLOR.rgb,stone,ground,ridge);
+ } else if (statue>3.5) {
+  // La piedra interior conserva el grano, sin repetir el dibujo exterior.
+  float grain=texture(TEXTURE,UV).g;
+  COLOR.rgb=paint_tint.rgb*(.82+.28*grain);
+ } else if (statue>1.5) {
+  vec2 span=clamp(fwidth(UV)*size*.48,vec2(.85),vec2(2.2))*TEXTURE_PIXEL_SIZE;
+  vec4 soft=(texture(TEXTURE,UV+span)+texture(TEXTURE,UV-span)
+            +texture(TEXTURE,UV+vec2(span.x,-span.y))+texture(TEXTURE,UV-vec2(span.x,-span.y)))*.25;
+  vec4 ink=texture(TEXTURE,UV);
+  vec4 stone=mix(ink,soft,.65)*paint_tint;
+  float value=dot(stone.rgb,vec3(.299,.587,.114));
+  float planes=.146+.186*smoothstep(.205,.264,value)+.196*smoothstep(.378,.438,value);
+  stone.rgb*=mix(1.,clamp(planes/max(value,.01),.66,1.33),.84);
+  stone.rgb*=.72+.28*smoothstep(.085,.19,ink.g);
+  COLOR=stone;
  }
- bool rubble=statue>2.5;
- if (statue>.5 && statue<3.5 && (weather==1 || weather==4 || weather==6 || (rubble && weather!=0))) {
+ bool rubble=statue>2.5 && statue<4.5;
+ if (statue>.5 && statue<4.5 && (weather==1 || weather==4 || weather==6 || (rubble && weather!=0))) {
   vec2 stone_pos=UV*size*.48;
   // La gravedad sigue el eje vertical aunque cada cascote gire al caer.
   if (statue>1.5) {

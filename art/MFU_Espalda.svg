@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="384" height="1284" viewBox="-32 0 64 214">
 <defs>
-<linearGradient id="skin"><stop stop-color="#df9f90"/><stop offset=".18" stop-color="#f6cbb6"/><stop offset=".7" stop-color="#ffdbc3"/><stop offset="1" stop-color="#eab39f"/></linearGradient>
+<linearGradient id="skin"><stop stop-color="#ce8167"/><stop offset=".18" stop-color="#faebd4"/><stop offset=".7" stop-color="#fdf2db"/><stop offset="1" stop-color="#e4b7a0"/></linearGradient>
 <linearGradient id="cloth" x2=".2" y2="1"><stop stop-color="#976777"/><stop offset=".55" stop-color="#734956"/><stop offset="1" stop-color="#4e2c40"/></linearGradient>
 </defs>
 <g stroke="#402536" stroke-width=".58" stroke-linejoin="round" stroke-linecap="round">
 <path d="M0 94 Q1 110 4.7 129 C6.4 137 6.7 139 5.2 146 C2.5 159 8.6 169 10.1 190 Q10.8 196 9.1 201 Q7.1 205 8.7 208 Q10.7 210 14 209 L18.3 208 Q20 207 18.2 204 Q15.4 201 15.1 195 C14 182 20.4 163 19 149 C18.6 144 15.4 140 16.3 133 C17.5 120 22.8 100 19.7 88Z" fill="url(#skin)"/>
-<path fill="#d99c8f" stroke="none" d="M.6 95 Q3 119 6 132 L8 140 Q5 149 6.4 156 Q8 137 13 140 Q15 141 17 145 L14 136 Q10 138 8 133 Q3 108 5 97Z M10 178 Q13 191 11 199 Q8 204 10 207 Q11 203 15 205 L14 198Z"/>
+<path fill="#e1a98b" stroke="none" d="M.6 95 Q3 119 6 132 L8 140 Q5 149 6.4 156 Q8 137 13 140 Q15 141 17 145 L14 136 Q10 138 8 133 Q3 108 5 97Z M10 178 Q13 191 11 199 Q8 204 10 207 Q11 203 15 205 L14 198Z"/>
 <path d="M7.5 139 Q10 136 13 138 M10 205 Q13 203 15 206 M13 190 L13 196" stroke="#ad7269" stroke-width=".34" fill="none"/><g transform="scale(-1 1)"><path d="M0 94 Q1 110 4.7 129 C6.4 137 6.7 139 5.2 146 C2.5 159 8.6 169 10.1 190 Q10.8 196 9.1 201 Q7.1 205 8.7 208 Q10.7 210 14 209 L18.3 208 Q20 207 18.2 204 Q15.4 201 15.1 195 C14 182 20.4 163 19 149 C18.6 144 15.4 140 16.3 133 C17.5 120 22.8 100 19.7 88Z" fill="url(#skin)"/>
-<path fill="#d99c8f" stroke="none" d="M.6 95 Q3 119 6 132 L8 140 Q5 149 6.4 156 Q8 137 13 140 Q15 141 17 145 L14 136 Q10 138 8 133 Q3 108 5 97Z M10 178 Q13 191 11 199 Q8 204 10 207 Q11 203 15 205 L14 198Z"/>
+<path fill="#e1a98b" stroke="none" d="M.6 95 Q3 119 6 132 L8 140 Q5 149 6.4 156 Q8 137 13 140 Q15 141 17 145 L14 136 Q10 138 8 133 Q3 108 5 97Z M10 178 Q13 191 11 199 Q8 204 10 207 Q11 203 15 205 L14 198Z"/>
 <path d="M7.5 139 Q10 136 13 138 M10 205 Q13 203 15 206 M13 190 L13 196" stroke="#ad7269" stroke-width=".34" fill="none"/></g>
 <path fill="url(#skin)" d="M-5 20 Q-4 27 -8 29 C-12 31 -21 29 -21 38 Q-21 42 -16 44 C-15 51 -10 60 -11 68 C-12 74 -19 78 -20 89 Q0 99 20 89 C19 78 12 74 11 68 C10 60 15 51 16 44 Q21 42 21 38 C21 29 12 31 8 29 Q4 27 5 20Z"/>
-<path fill="#db9d90" stroke="none" d="M-5 21 L5 21 Q4 28 9 30 L2 31 L0 36 L-2 31 L-9 30 Q-4 28 -5 21 M-16 40 Q-12 42 -10 47 L-6 50 L-11 55 Q-9 65 -9 69 Q-11 75 -16 79 Q-11 71 -11 67 Q-11 59 -16 46Z M16 40 Q13 43 9 46 L7 51 L12 55 L10 64 L14 53Z M-13 54 Q0 58 13 54 L12 57 Q2 59 0 65 Q-1 59 -12 58Z"/>
+<path fill="#e4b7a0" stroke="none" d="M-5 21 L5 21 Q4 28 9 30 L2 31 L0 36 L-2 31 L-9 30 Q-4 28 -5 21 M-16 40 Q-12 42 -10 47 L-6 50 L-11 55 Q-9 65 -9 69 Q-11 75 -16 79 Q-11 71 -11 67 Q-11 59 -16 46Z M16 40 Q13 43 9 46 L7 51 L12 55 L10 64 L14 53Z M-13 54 Q0 58 13 54 L12 57 Q2 59 0 65 Q-1 59 -12 58Z"/>
 <path d="M-8 35 Q-6 43 -3 44 M8 35 Q6 43 3 44 M0 37 L0 46 M0 59 Q-1 68 0 74 M-8 75 L-3 78 M8 75 L3 78" stroke="#bd8178" stroke-width=".38" fill="none"/>
 <path fill="url(#cloth)" d="M-13 30 L-10 30 L-8 48 Q0 50 8 48 L10 30 L13 30 L11 48 L15 46 L14 55 Q0 58 -14 55 L-15 46 L-11 48Z"/>
 <path fill="none" stroke="#4e3040" d="M-14 53 Q0 56 14 53"/>

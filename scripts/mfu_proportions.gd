@@ -1,6 +1,6 @@
 extends RefCounted
 
-const HEAD_SCALE: float = 0.855
+const HEAD_SCALE: float = 1.0
 const FOOT_SCALE: float = 0.82
 # Hombro, muslo y cintura en píxeles de cada celda. Cero indica cintura tapada.
 const BRAKE_MARKS:Array[Vector4]=[

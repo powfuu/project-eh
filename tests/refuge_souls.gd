@@ -8,6 +8,7 @@ func _initialize() -> void:
  run.call_deferred()
 
 func run() -> void:
+ verify_refuge_ladder()
  var turn: SoulTurn = SoulTurn.new()
  assert(turn.pickup_poses.size()==48 and turn.pickup_accents.size()==48)
  assert(turn.pickup_poses[0]==Vector4.ZERO and turn.pickup_poses[-1]==Vector4.ZERO)
@@ -119,6 +120,39 @@ func run() -> void:
  game.free()
  quit()
 
+func verify_refuge_ladder() -> void:
+ var game:Game=Game.new()
+ game.test_mode=true
+ for hz:int in [30,60,120]:
+  var dt:float=1.0/hz
+  for side:int in [-1,1]:
+   game.spawn()
+   game.foes.clear()
+   game.auto_move=0
+   game.x=Game.LADDER_X
+   game._physics_process(dt)
+   assert(game.y==0.0 and game.near_ladder())
+   game.perform_action(&"interact")
+   assert(game.y==Game.PLATFORM_HEIGHT and game.grounded)
+   game.perform_action(&"interact")
+   assert(game.y==0.0 and game.grounded)
+   game.perform_action(&"interact")
+   game.perform_action(&"jump")
+   game._physics_process(dt)
+   assert(game.y>Game.PLATFORM_HEIGHT and not game.near_ladder())
+   for tick:int in range(2*hz): game._physics_process(dt)
+   assert(game.grounded and game.y==Game.PLATFORM_HEIGHT)
+   game.auto_move=side
+   for tick:int in range(hz):
+    game._physics_process(dt)
+    if not game.grounded: break
+    assert(game.person()==0 and not game.near_fire())
+   assert(not game.grounded and game.y>0.0)
+   game.auto_move=0
+   for tick:int in range(hz): game._physics_process(dt)
+   assert(game.grounded and game.y==0.0)
+ game.free()
+
 func verify_statue_fracture() -> void:
  var art: Landscape = Landscape.new()
  for frame: int in Landscape.STATUE_HEIGHTS.size():
@@ -140,6 +174,8 @@ func verify_statue_fracture() -> void:
   for uv:Vector2 in art.shard_uv[frame]:
    assert(uv.x>=Landscape.RUBBLE_TAG.x and uv.x<=Landscape.RUBBLE_TAG.x+1.)
   art.move_blocks(frame,art.assembly_phase(1.0,1.0))
+  assert(art.volume_uv[frame].size()==art.volume_points.size())
+  assert(art.shard_indices.size()==12*(art.shards.size()-art.block_centers.size()))
   for j: int in art.shards.size():
    var original: Vector2 = (art.shards[j]-Vector2(0.5,1.0))*extent
    assert(art.shard_vertices[j].distance_to(original)<0.00001)
@@ -151,6 +187,8 @@ func verify_statue_fracture() -> void:
     assert(art.shard_vertices[j].is_finite() and art.cut_vertices[j].is_finite())
     assert(art.shard_vertices[j].distance_to(previous[j])<0.125)
     assert(art.shard_colors[j]==Landscape.STONE)
+    assert(art.volume_colors[6*j+5].a==1.0)
+    assert(art.volume_uv[frame][6*j+5]==art.shard_uv[frame][j])
    # Comprobar el apoyo de la piedra visible sin incluir el margen transparente.
    for i: int in art.block_centers.size():
     var first: int = art.block_starts[i]
@@ -164,5 +202,9 @@ func verify_statue_fracture() -> void:
   assert(art.shard_vertices==art.settled_faces[frame])
   assert(art.cut_vertices==art.settled_cuts[frame])
   assert(art.cut_colors==art.solid_edges)
+  assert(art.volume_points==art.settled_points[frame])
+  assert(art.volume_colors==art.settled_colors[frame])
+  for j:int in art.shards.size():
+   assert(art.volume_points[6*j+1].distance_to(art.volume_points[6*j+2])>0.0)
   art.move_blocks(frame,Landscape.ASH_DURATION+1.0)
   assert(art.shard_vertices==art.settled_faces[frame])

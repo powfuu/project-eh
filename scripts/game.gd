@@ -965,7 +965,7 @@ func _ready() -> void:
  realm.prepare(self)
  if realm.home!="0/0":
   realm.travel(self,int(realm.home.get_slice("/",0)),int(realm.home.get_slice("/",1)),true)
- else:
+ elif not is_mfu():
   life=maxi(1,roundi(max_life*.01))
  if test_mode:
   call_deferred("verify")
@@ -1229,7 +1229,7 @@ func words(id:int)->Array:
  return Book.VOICES[str(id)]
 
 func person()->int:
- if tile: return 0
+ if tile or (grounded and y>0.0): return 0
  for i:int in range(PEOPLE.size()):
   if not resident_visible(i): continue
   if absf(x-PEOPLE[i])<1.49: return FORMS[i]
@@ -1284,11 +1284,23 @@ func conversation(id:int)->void:
  menu("chat",NAMES[id],q[0],[q[1],q[2],"Volver a ser "+hero_name(0) if id==5 or FORMS[hero]==id else "Convertirme en "+NAMES[id]])
 
 const CAMP_X:float=1.875
+const LADDER_X:float=-2.25
+const PLATFORM_HEIGHT:float=3.35
+const PLATFORM_HALF_WIDTH:float=1.85
+
+func near_ladder()->bool:
+ return tile==0 and grounded and absf(x-LADDER_X)<=0.50
+
+func support_height()->float:
+ if tile==0 and y>=PLATFORM_HEIGHT and absf(x-LADDER_X)<=PLATFORM_HALF_WIDTH:
+  return PLATFORM_HEIGHT
+ return 0.0
+
 const CAMP_REACH:float=2.24
 var seated:bool=false
 
 func near_fire()->bool:
- if tile: return false
+ if tile or y>0.0: return false
  var distance:float=absf(x-CAMP_X)
  if not grounded or distance>CAMP_REACH: return false
  for i:int in range(PEOPLE.size()):
@@ -1301,6 +1313,13 @@ func camp_menu()->void:
 
 func interact()->void:
  if not action_ready(): return
+ if near_ladder():
+  settle()
+  x=LADDER_X
+  y=0.0 if y>0.0 else PLATFORM_HEIGHT
+  vy=0.0
+  return
+ if not tile and y>0.0: return
  if realm.interact(self): return
  if near_fire():
   if remaining("attack")+remaining("dash")+remaining("heal")+remaining("flinch")+remaining("draw")+remaining("broken")>0: return
@@ -1343,6 +1362,7 @@ func open_weather()->void:
 
 func pause_game()->void:
  after_stand=&""
+ timers.erase("landing_jump")
  if jump_pending and playing_beta():
   timers.buffer=0.0
  jump_pending=false
@@ -1493,9 +1513,11 @@ func perform_action(action: StringName)->void:
   return
  match action:
   &"jump":
-   if action_ready():
+   if grounded and playing_beta() and remaining("land")>0.0:
+    timers.landing_jump=remaining("land")
+   elif action_ready():
     jump_pending=true
-    if playing_beta():
+    if playing_beta() and remaining("landing_grace")==0.0:
      timers.mfu_crouch=MFU_CROUCH_SECONDS
     second_jump_ready=jump_slot>=0
     timers.erase("second_jump")
@@ -1897,6 +1919,7 @@ func dodge_roll(eva_dash: bool = false)->void:
   timers.parry=0
   timers.dash=duration
   timers.eva_dash=duration if eva_dash else 0.0
+  if not grounded: vy=0.0
   if eva_dash and playing_beta(): timers.mfu_dash_pose=MFU_DASH_ANIMATION_SECONDS
   timers.armed=0
   timers.buffer=0
@@ -2660,6 +2683,12 @@ func _physics_process(dt:float)->void:
   if held_step>0. and (k=="attack" or k=="attack_recovery" or k=="armed"):
    step_dt-=held_step
   timers[k]=maxf(0,timers[k]-step_dt)
+ if timers.has("landing_jump") and remaining("land")<=0.000001:
+  timers.erase("landing_jump")
+  timers.land=0.0
+  if panel.is_empty() and action_ready():
+   jump_requested=true
+   second_jump_ready=jump_slot>=0
  if remaining("dash")>0.0 and remaining("dash")<0.000001 and playing_beta():
   timers.dash=0.0
   timers.eva_dash=0.0
@@ -2784,7 +2813,11 @@ func _physics_process(dt:float)->void:
   combat_sound.emit(&"step",lerpf(.94,1.09,run_blend))
 
  var was:=grounded
- var vertical_dt: float = dt
+ # El tablero solo sostiene al jugador si ya estaba a su altura o por encima.
+ var floor_height:float=support_height()
+ # La caída empieza al completar el desplazamiento, aunque siga la pose del dash.
+ var air_dash:bool=not grounded and remaining("eva_dash")>0.0
+ var vertical_dt: float = 0.0 if air_dash else dt
  if not grounded and playing_beta():
   vertical_dt*=MFU_FALL_RATE if vy<0.0 else MFU_RISE_RATE
  if vaulting(): advance_vault()
@@ -2792,12 +2825,11 @@ func _physics_process(dt:float)->void:
   var gravity:float=FALL_GRAVITY if vy<0 else 23.0
   vy-=gravity*vertical_dt
   y+=vy*vertical_dt
- grounded=false
- grounded=y<=0
+ grounded=not air_dash and y<=floor_height
  if grounded:
   air_time=0
   if not was: contact_arc=clampf((9.9-vy)/19.8,0,1)
-  y=0.0
+  y=floor_height
   vy=0
   if not was:
    if remaining("dash")==0.0: timers.erase("mfu_dash_pose")
@@ -2807,6 +2839,8 @@ func _physics_process(dt:float)->void:
    mfu_jump_rate=1.0
    combat_sound.emit(&"land",1.)
    timers.land=MFU_LAND_SECONDS if playing_beta() else 0.18
+   # Aprovechar la flexión del aterrizaje también al pulsar justo después.
+   if playing_beta(): timers.landing_grace=MFU_LAND_SECONDS+0.10
    stride=0.0
    gait=absf(pace)
  else:
@@ -2845,6 +2879,7 @@ func _physics_process(dt:float)->void:
  var patio:float=smoothstep(8.15,11.8,-x)
  cam.x=lerpf(cam.x,aim if tile else clampf(aim,CAMERA_WEST-3.85*patio,Atlas.REFUGE.limits.y),1-exp(-6.2*dt))
  var rise:float=maxf(0.0,y-0.18)*0.37
+ if not tile: rise+=maxf(0.0,y-PLATFORM_HEIGHT)*0.63
  cam.y=lerpf(cam.y,camera_height()+realm.elevation(x)+rise,1-exp(-4.4*dt))
  unit=REFUGE_UNIT
 
@@ -2954,10 +2989,6 @@ func verify_action_windows()->void:
   var rise: float = dt
   dodge_roll()
   assert(remaining("dash")==0.0 and stamina==STAMINA_MAX)
-  for pressed: bool in [true,false,true,false]:
-   tap.pressed=pressed
-   _unhandled_input(tap)
-  assert(remaining("eva_dash")==MFU_DASH_SECONDS and stamina==STAMINA_MAX*0.70)
   while not grounded and flight<1.0:
    _physics_process(dt)
    flight+=dt
@@ -2968,6 +2999,40 @@ func verify_action_windows()->void:
   assert(is_equal_approx(remaining("land"),0.225))
   assert(absf(peak-JUMP_SPEED*JUMP_SPEED*0.90/46.0)<MFU_JUMP_SPEED*dt)
   assert(absf(flight-rise-sqrt(2.0*peak/FALL_GRAVITY)/1.265)<2.0*dt)
+  _unhandled_input(jump_event)
+  while remaining("land")>dt+0.000001:
+   _physics_process(dt)
+   assert(grounded and not jump_pending)
+  _physics_process(dt)
+  assert(not grounded and vy>0.0)
+  while not grounded: _physics_process(dt)
+  while remaining("land")>0.0: _physics_process(dt)
+  assert(grounded)
+  _unhandled_input(jump_event)
+  _physics_process(dt)
+  assert(not grounded and vy>0.0)
+  for double_jump:bool in [false,true]:
+   spawn()
+   equipped_blessings[1]=Blessing.DOUBLE_JUMP if double_jump else -1
+   perform_action(&"jump")
+   for tick:int in range(ceili((MFU_CROUCH_SECONDS+0.20)*hz)): _physics_process(dt)
+   if double_jump:
+    perform_action(&"jump")
+    _physics_process(dt)
+    assert(vy>MFU_JUMP_SPEED*0.8)
+   var dash_height:float=y
+   var dash_start:float=x
+   for pressed:bool in [true,false,true,false]:
+    tap.pressed=pressed
+    _unhandled_input(tap)
+   assert(remaining("eva_dash")==MFU_DASH_SECONDS and stamina==STAMINA_MAX*0.70)
+   while remaining("eva_dash")>dt:
+    _physics_process(dt)
+    assert(y==dash_height and vy==0.0 and not grounded)
+   assert(is_equal_approx(absf(x-dash_start),ROLL_DISTANCE*travel_factor()))
+   _physics_process(dt)
+   assert(y<dash_height and vy<0.0)
+  equipped_blessings[1]=-1
   spawn()
   perform_action(&"jump")
   while grounded or vy>0.0: _physics_process(dt)
@@ -3246,8 +3311,7 @@ func verify_action_windows()->void:
  equipped_blessings.fill(-1)
 
 func verify()->void:
- assert(tile==0 and life==1 and max_life==100)
- life=max_life
+ assert(tile==0 and is_mfu() and life==max_life and max_life==100)
  var original_time:float=elapsed
  var original_panel:String=panel
  for minute:int in [300,480,720,900,1200]:
@@ -4698,6 +4762,7 @@ var bare_preview:=false
 var baseline:Array=[]
 var previous_looks:Array=[]
 
+const MFU_SKIN:String="faebd4"
 const SKIN_SWATCHES:=["ffd1ab","f4b994","d59370","ad6a4b","855039","573426","392220"]
 static func set_skin(a:Array,hex:String)->void:
  var c:=Color(hex)

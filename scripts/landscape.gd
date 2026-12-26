@@ -7,6 +7,7 @@ const Atlas=preload("res://scripts/territories.gd")
 const TREES=preload("res://art/mundo/Arboles.png")
 const GROUND=preload("res://art/mundo/Calzadas.png")
 const ANGELS: Texture2D = preload("res://art/mundo/AngelesCaidos.png")
+const FALLEN:Texture2D=preload("res://art/mundo/EstatuasDerrumbadas.png")
 const GARGOYLES: Texture2D = preload("res://art/mundo/GargolasYRuinas.png")
 const STATUE_HEIGHTS: Array[float] = [1.68,1.94,1.8,2.0,1.6,1.86,2.35,2.9,3.5]
 const REFUGE_FRAMES: Array[int] = [0,6,3,7]
@@ -321,7 +322,7 @@ func soul_veil(s: Node2D, core: Vector2, height: float, width: float, t: float, 
 
 var statue_cells: Array[Rect2] = []
 const STONE_TAG:=Vector2(-4.,0.)
-const ROAD_TAG:=Vector2(-10.,0.)
+const ROAD_TAG:=Vector2(-12.,0.)
 const STATUE_TAG:=Vector2(-6.,0.)
 const RUBBLE_TAG:=Vector2(-8.,0.)
 var statue_faces:Array[PackedVector2Array]=[]
@@ -335,6 +336,12 @@ var statue_quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vect
 var shards: PackedVector2Array = PackedVector2Array()
 var shard_uv: Array[PackedVector2Array] = []
 var shard_indices: PackedInt32Array = PackedInt32Array()
+var volume_uv: Array[PackedVector2Array] = []
+var volume_points:=PackedVector2Array()
+var volume_colors:=PackedColorArray()
+var settled_points:Array[PackedVector2Array]=[]
+var settled_colors:Array[PackedColorArray]=[]
+var fallen_uv:Array[PackedVector2Array]=[]
 var shard_vertices: PackedVector2Array = PackedVector2Array()
 var shard_colors: PackedColorArray = PackedColorArray()
 
@@ -364,31 +371,45 @@ func stone_block(origin: Vector2, seeds: PackedVector2Array)->PackedVector2Array
    prev=point
    d=next
   cell=clipped
- return cell
+ # Ambos bloques recorren la misma grieta en sentidos opuestos.
+ var split:=PackedVector2Array()
+ for i:int in cell.size():
+  var a:Vector2=cell[i-1]
+  var b:Vector2=cell[i]
+  split.append(a)
+  var edge:Vector2=b-a
+  if edge.length()<0.065 or a.x==b.x or a.y==b.y: continue
+  var kink:Vector2=edge.orthogonal().normalized()*minf(0.009,edge.length()*0.08)
+  split.append(a.lerp(b,0.36)+kink)
+  split.append(a.lerp(b,0.64)-kink)
+ return split
 
 func prepare_angel_dust()->void:
  var rng: RandomNumberGenerator = RandomNumberGenerator.new()
  rng.seed=9147
 
  var seeds: PackedVector2Array = PackedVector2Array([
-  Vector2(0.13,0.12),Vector2(0.48,0.13),Vector2(0.87,0.1),
-  Vector2(0.10,0.39),Vector2(0.56,0.37),Vector2(0.94,0.42),
-  Vector2(0.18,0.64),Vector2(0.51,0.66),Vector2(0.84,0.68),
-  Vector2(0.08,0.93),Vector2(0.36,0.86),Vector2(0.62,0.94),Vector2(0.93,0.9),
-  Vector2(0.29,0.22),Vector2(0.72,0.29),Vector2(0.32,0.49),Vector2(0.69,0.54),
-  Vector2(0.24,0.79),Vector2(0.73,0.83),Vector2(0.47,0.91),Vector2(0.42,0.38),
-  Vector2(0.62,0.69),Vector2(0.31,0.64),Vector2(0.82,0.48),Vector2(0.56,0.52),
-  Vector2(0.44,0.24),Vector2(0.62,0.18),Vector2(0.49,0.46),Vector2(0.18,0.52),
-  Vector2(0.79,0.72),Vector2(0.61,0.82),Vector2(0.38,0.73),Vector2(0.85,0.28)])
+  Vector2(0.10,0.89),Vector2(0.38,0.92),Vector2(0.65,0.91),Vector2(0.93,0.91),
+  Vector2(0.28,0.66),Vector2(0.56,0.71),Vector2(0.86,0.67),
+  Vector2(0.12,0.41),Vector2(0.31,0.38),Vector2(0.92,0.35),
+  Vector2(0.16,0.12),Vector2(0.52,0.045),Vector2(0.88,0.08),
+  Vector2(0.59,0.34)])
  for seed: Vector2 in seeds:
   var polygon: PackedVector2Array = stone_block(seed,seeds)
   var first: int = shards.size()
   block_starts.append(first)
   block_centers.append(seed)
   shards.append_array(polygon)
-  for j: int in range(1,polygon.size()-1):
-   shard_indices.append_array(PackedInt32Array([first,first+j,first+j+1]))
+  # Por bloque, fondo, cantos y frente para que cada roca oculte las de detrás.
+  var triangles:PackedInt32Array=Geometry2D.triangulate_polygon(polygon)
+  for j:int in triangles: shard_indices.append(6*(first+j))
+  for j:int in polygon.size():
+   var k:int=6*(first+j)+1
+   shard_indices.append_array(PackedInt32Array([k,k+1,k+2,k+2,k+1,k+3]))
+  for j:int in triangles: shard_indices.append(6*(first+j)+5)
  block_starts.append(shards.size())
+ volume_points.resize(6*shards.size())
+ volume_colors.resize(6*shards.size())
  shard_vertices.resize(shards.size())
  cut_vertices.resize(shards.size())
  cut_colors.resize(shards.size())
@@ -397,6 +418,8 @@ func prepare_angel_dust()->void:
  solid_edges.resize(shards.size())
  solid_edges.fill(STONE.darkened(0.61))
  var atlas: Image = ANGELS.get_image()
+ var debris:Image=FALLEN.get_image()
+ if debris.is_compressed(): debris.decompress()
  if atlas.is_compressed(): atlas.decompress()
  for frame: int in STATUE_HEIGHTS.size():
   if frame==6:
@@ -406,6 +429,11 @@ func prepare_angel_dust()->void:
   var cell: Rect2 = Rect2(atlas.get_region(Rect2i(origin,Vector2i(512,512))).get_used_rect())
   cell.position+=Vector2(origin)
   statue_cells.append(cell)
+  var fallen:=PackedVector2Array()
+  var tile:Vector2=Vector2(frame%3,floori(frame/3.0))
+  for corner:Vector2 in statue_quad:
+   fallen.append(RUBBLE_TAG+(tile+Vector2(0.0,0.21)+corner*Vector2(1.0,0.69))/3.0)
+  fallen_uv.append(fallen)
   trace_rain(atlas,Rect2i(cell))
   var face:=PackedVector2Array()
   var corners:=PackedVector2Array()
@@ -418,12 +446,31 @@ func prepare_angel_dust()->void:
   for vertex: Vector2 in shards:
    coords.append(RUBBLE_TAG+(cell.position+vertex*cell.size)/Vector2(atlas.get_size()))
   shard_uv.append(coords)
+  var mapping:=PackedVector2Array()
+  for i:int in block_centers.size():
+   for j:int in range(block_starts[i],block_starts[i+1]):
+    var next:int=j+1 if j+1<block_starts[i+1] else block_starts[i]
+    var a:Vector2=coords[j]-Vector2(2,0)
+    var b:Vector2=coords[next]-Vector2(2,0)
+    mapping.append_array(PackedVector2Array([a,a,a,b,b,coords[j]]))
+  volume_uv.append(mapping)
   prepare_supports(atlas,cell,frame)
   var rubble:=PackedVector2Array()
   move_blocks(frame,ASH_DURATION,rubble)
+  var width:float=face[1].x*1.95
+  for column:int in 64:
+   var x:float=(column+0.5)/64.0
+   for row:int in 96:
+    var y:float=row/96.0
+    var sample_uv:Vector2=(tile+Vector2(x,0.21+y*0.69))/3.0
+    if debris.get_pixelv(Vector2i(sample_uv*Vector2(debris.get_size()))).a>0.5:
+     rubble.append(Vector2(x-0.5,(y-0.98)*0.32)*width)
+     break
   trace_rubble(rubble)
   settled_faces.append(shard_vertices.duplicate())
   settled_cuts.append(cut_vertices.duplicate())
+  settled_points.append(volume_points.duplicate())
+  settled_colors.append(volume_colors.duplicate())
   var grains: PackedVector4Array = PackedVector4Array()
   for i: int in range(360):
    var uv: Vector2 = Vector2(rng.randf(),rng.randf()).min(Vector2.ONE*0.999)
@@ -460,14 +507,14 @@ func move_blocks(frame: int, age: float, rubble:PackedVector2Array=PackedVector2
   var opening: float = smoothstep(crack,crack+0.095,age)
   var delay: float = crack+0.1+0.12*(1.0-uv.y)+0.035*seed
   var t: float = maxf(0.0,age-delay)
-  # Los laterales salen hacia fuera. Los bloques centrales se apilan sobre la base.
-  var spread: float = extent.x*(side*(0.06+0.09*(1.0-uv.y))+seed*0.085)
-  var rotation: float = seed*(1.8+0.9*edge)+side*1.1
+  # Las alas se abren a los lados y la talla central descansa sobre el pedestal.
+  var spread:float=extent.x*(side*0.095*(1.0-uv.y)+seed*0.044)
+  var rotation:float=seed*(0.37+0.54*edge)+side*0.74
   var hull: PackedVector2Array = supports[frame*block_centers.size()+i]
   var axis: Vector2 = Vector2.DOWN.rotated(-rotation)
   var base: float = 0.0 if hull.is_empty() else -INF
   for p: Vector2 in hull: base=maxf(base,p.dot(axis))
-  var pile: float = extent.y*0.105*(1.0-smoothstep(0.1,0.68,edge))*(1.0-uv.y)
+  var pile:float=extent.y*0.135*(1.0-smoothstep(0.0,0.94,edge))*(1.0-uv.y)
   var drop: float = maxf(0.0,-origin.y-base-pile-0.022)
   var lift: float = 0.32+0.17*seed+0.52*edge
   var hit: float = (lift+sqrt(lift*lift+19.62*drop))/9.81
@@ -478,7 +525,7 @@ func move_blocks(frame: int, age: float, rubble:PackedVector2Array=PackedVector2
   var travel: float = smoothstep(0.0,maxf(0.48,hit+0.08),t)
   var angle: float = rotation*travel
   var center: Vector2 = origin+Vector2(spread*travel,fall)
-  var depth: Vector2 = Vector2(0.014,0.022)*opening
+  var depth: Vector2 = Vector2(0.032+0.021*seed,0.041-0.012*seed)*opening*extent.y*0.5
   var down: Vector2 = Vector2.DOWN.rotated(-angle)
   var bottom: float = 0.0 if hull.is_empty() else -INF
   for p: Vector2 in hull: bottom=maxf(bottom,p.dot(down))
@@ -486,13 +533,31 @@ func move_blocks(frame: int, age: float, rubble:PackedVector2Array=PackedVector2
   var turn: Transform2D = Transform2D(angle,center)
   if age>=ASH_DURATION:
    for point:Vector2 in hull:
-    rubble.append(turn*(point*.955))
+    rubble.append(turn*(point*0.955))
   var cut: Color = Color(solid_edges[0],opening)
   for j: int in range(block_starts[i],block_starts[i+1]):
    var local: Vector2 = (shards[j]-uv)*extent
    cut_vertices[j]=turn*local+depth
    cut_colors[j]=cut
    shard_vertices[j]=turn*(local*(1.0-0.045*opening))
+  for j:int in range(block_starts[i],block_starts[i+1]):
+   var next:int=j+1 if j+1<block_starts[i+1] else block_starts[i]
+   var k:int=6*j
+   var normal:Vector2=(shard_vertices[next]-shard_vertices[j]).orthogonal().normalized()
+   var light:float=smoothstep(-0.8,0.65,normal.dot(Vector2(0.48,-0.877)))
+   var rock:Color=Color(STONE*(0.27+0.30*light+0.04*seed),opening)
+   volume_points[k]=cut_vertices[j]
+   volume_points[k+1]=cut_vertices[j]
+   volume_points[k+2]=shard_vertices[j]
+   volume_points[k+3]=cut_vertices[next]
+   volume_points[k+4]=shard_vertices[next]
+   volume_points[k+5]=shard_vertices[j]
+   volume_colors[k]=cut.darkened(0.46)
+   volume_colors[k+1]=rock.darkened(0.43)
+   volume_colors[k+2]=rock
+   volume_colors[k+3]=volume_colors[k+1]
+   volume_colors[k+4]=rock
+   volume_colors[k+5]=STONE
 
 # Guardar solo la piedra más alta de cada franja, en la dirección de la lluvia.
 func trace_rubble(points:PackedVector2Array)->void:
@@ -506,19 +571,24 @@ func trace_rubble(points:PackedVector2Array)->void:
   if p.y<lanes[lane].y: lanes[lane]=p
  var hits:=PackedVector2Array()
  for p:Vector2 in lanes:
-  if p.is_finite(): hits.append((p-bounds.position)/bounds.size)
+  if p.is_finite(): hits.append(((p-bounds.position)/bounds.size).clamp(Vector2.ZERO,Vector2.ONE))
  rubble_bounds.append(bounds)
  rubble_hits.append(hits)
 
 func fracture(s: Node2D, sheet: Texture2D, frame: int, ground: Vector2, age: float)->void:
  var moving: bool = age<ASH_DURATION
  if moving: move_blocks(frame,age)
- var faces: PackedVector2Array = shard_vertices if moving else settled_faces[frame]
- var cuts: PackedVector2Array = cut_vertices if moving else settled_cuts[frame]
- var edges: PackedColorArray = cut_colors if moving else solid_edges
+ var points:PackedVector2Array=volume_points if moving else settled_points[frame]
+ var colors:PackedColorArray=volume_colors if moving else settled_colors[frame]
  s.canvas.draw_set_transform(ground,0.0,Vector2.ONE*s.u)
- RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),shard_indices,cuts,edges,shard_uv[frame],PackedInt32Array(),PackedFloat32Array(),sheet.get_rid())
- RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),shard_indices,faces,shard_colors,shard_uv[frame],PackedInt32Array(),PackedFloat32Array(),sheet.get_rid())
+ var pile_alpha:float=smoothstep(0.26,0.64,age)
+ if pile_alpha>0.0:
+  var base:=PackedVector2Array()
+  var width:float=statue_faces[frame][1].x*1.95
+  for corner:Vector2 in statue_quad:
+   base.append((corner-Vector2(0.5,0.98))*Vector2(width,width*0.32))
+  s.canvas.draw_colored_polygon(base,Color(STONE.darkened(0.22),pile_alpha),fallen_uv[frame],FALLEN)
+ RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),shard_indices,points,colors,volume_uv[frame],PackedInt32Array(),PackedFloat32Array(),sheet.get_rid())
  s.canvas.draw_set_transform(Vector2.ZERO)
 
 func impact_pebbles(s: Node2D, ground: Vector2, width: float, pattern: int, elapsed: float)->void:

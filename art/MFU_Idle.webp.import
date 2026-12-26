@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmpypepj2eef0"
-path="res://.godot/imported/MFU_Giro.png-34ea44b01272630b042eb512b83e0f35.ctex"
+uid="uid://dh1sf5ilabi42"
+path="res://.godot/imported/MFU_Idle.webp-b9e4023c51b80e65407d5ca96ea75f6a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/MFU_Giro.png"
-dest_files=["res://.godot/imported/MFU_Giro.png-34ea44b01272630b042eb512b83e0f35.ctex"]
+source_file="res://art/MFU_Idle.webp"
+dest_files=["res://.godot/imported/MFU_Idle.webp-b9e4023c51b80e65407d5ca96ea75f6a.ctex"]
 
 [params]
 

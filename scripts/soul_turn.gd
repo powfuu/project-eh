@@ -59,6 +59,8 @@ var mfu_back:=PackedVector2Array([Vector2(-5,25),Vector2(-7,29),Vector2(-17,32),
  Vector2(14,53),Vector2(17,41),Vector2(17,32),Vector2(7,29),Vector2(5,25)])
 
 const PICKUP:Texture2D=preload("res://art/MFU_Recogida.png")
+const BACK_TURN:Texture2D=preload("res://art/MFU_Giro_Espalda.png")
+const TURN_PALMS:Array[Vector2]=[Vector2(35,475),Vector2(55,475),Vector2(88,475),Vector2(96,475),Vector2(106,475)]
 # La costura del hombro comparte ambos vértices con el cuerpo.
 var pickup_body:=PackedVector2Array([Vector2.ZERO,Vector2(1122,0),Vector2(1122,238),
  Vector2(560,238),Vector2(570,335),Vector2(605,380),Vector2(605,450),
@@ -83,7 +85,7 @@ func _init()->void:
  var take:float=Game.SoulFlight.TAKE
  for frame:int in range(PICKUP_FRAMES):
   var t:float=Game.SoulFlight.DURATION*frame/(PICKUP_FRAMES-1)
-  var pivot:float=smoothstep(.075,.53,t)*(1.-smoothstep(1.54,1.925,t))
+  var pivot:float=smoothstep(.075,Game.SoulFlight.TURN,t)*(1.-smoothstep(1.68,1.925,t))
   var reach:float=smoothstep(.28,1.04,t)*(1.-smoothstep(take+.06,1.81,t))
   var fore:float=smoothstep(.38,1.12,t)*(1.-smoothstep(take+.10,1.84,t))
   var wrist:float=smoothstep(.49,1.19,t)*(1.-smoothstep(take+.14,1.87,t))
@@ -103,9 +105,25 @@ func draw_pickup(s:Node2D,foot:Vector2,height:float,hand:int,facing:int,age:floa
  var fore:float=pose.z
  var wrist:float=pose.w
  var catch:float=accent.x
- if pivot<.08:
-  s.draw_mfu(foot,height,facing,tint,s.MfuPose.IDLE,0.,false,true)
-  return s.soul_heart
+ var hair:int=s.game.profile.get("mfu_hair",0)
+ if pivot<.95:
+  var frame:int=floori(pivot*5.)
+  var turn:=Transform2D(0.,Vector2(facing,1.)*(height/839.),0.,foot)
+  s.pose_transform(turn)
+  s.actor_region(BACK_TURN,Rect2(-160,-867,320,880),Rect2(frame*320,0,320,880),tint)
+  if hair>0:
+   var dye:Color=Color(Portrait.hair_color(Game.HAIR,traits[5]),tint.a)
+   var head:=turn*Transform2D(0.,Vector2.ONE*1.82,0.,Vector2(0,-784))
+   if frame<2:
+    s.pose_transform(head.translated_local(Vector2(-197,-55)))
+    s.mfu_hair.draw(s.canvas,hair,dye,s.MfuPose.IDLE,0,true)
+   else:
+    draw_back_hair(s,head,hair,dye)
+  s.pose_transform(Transform2D.IDENTITY)
+  var palm_pos:Vector2=TURN_PALMS[frame]
+  if frame==4:
+   palm_pos.x*=hand*facing
+  return turn*(palm_pos-Vector2(0,867))
  var scale_px:float=height/1318.
  var body:=Transform2D(0.,Vector2(hand,1.)*scale_px,0.,foot).translated_local(Vector2(-502,-1353))
  # El peso pasa al pie adelantado mientras el talón de apoyo sigue en el suelo.
@@ -135,22 +153,24 @@ func draw_pickup(s:Node2D,foot:Vector2,height:float,hand:int,facing:int,age:floa
   arm_points[i]=bent.lerp(palm*bent,smoothstep(810.,885.,point.x))
  arm_color[0]=tint
  RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(),arm_indices,arm_points,arm_color,arm_uv,PackedInt32Array(),PackedFloat32Array(),PICKUP.get_rid())
- var hair:int=s.game.profile.get("mfu_hair",0)
  if hair>0:
   var dye:Color=Color(Portrait.hair_color(Game.HAIR,traits[5]),tint.a)
   var head:=Transform2D(accent.z,Vector2(2.9/width,2.95),0.,Vector2(478,124))
-  s.pose_transform(body*head)
-  if s.mfu_hair.style!=hair:
-   s.mfu_hair.sheet=load(s.mfu_hair.path(hair))
-   s.mfu_hair.style=hair
-  var tag:float=88. if hair==9 else 86.
-  hair_uv[0]=Vector2(tag,0)
-  hair_uv[1]=Vector2(tag+1.,0)
-  hair_uv[2]=Vector2(tag+1.,1)
-  hair_uv[3]=Vector2(tag,1)
-  c.draw_colored_polygon(hair_quad,dye,hair_uv,s.mfu_hair.sheet)
+  draw_back_hair(s,body*head,hair,dye)
  s.pose_transform(Transform2D.IDENTITY)
  return body*palm*lower*Vector2(905,510)
+
+func draw_back_hair(s:Node2D,head:Transform2D,hair:int,dye:Color)->void:
+ s.pose_transform(head)
+ if s.mfu_hair.style!=hair:
+  s.mfu_hair.sheet=load(s.mfu_hair.path(hair))
+  s.mfu_hair.style=hair
+ var tag:float=88. if hair==9 else 86.
+ hair_uv[0]=Vector2(tag,0)
+ hair_uv[1]=Vector2(tag+1.,0)
+ hair_uv[2]=Vector2(tag+1.,1)
+ hair_uv[3]=Vector2(tag,1)
+ s.canvas.draw_colored_polygon(hair_quad,dye,hair_uv,s.mfu_hair.sheet)
 
 func draw_mfu_hair(s:Node2D,head:Transform2D,index:int,dye:Color)->void:
  if s.mfu_hair.style!=index:
@@ -184,7 +204,7 @@ func draw(s:Node2D,foot:Vector2,flight:Game.SoulFlight)->Vector2:
  var plate:int=g.item(g.hero,2)
  var plates:bool=plate>0 or style in [3,4]
  var tint:Color=s.lighting(foot)
- var skin:Color=(Color("f5cbb7") if beta else (Game.complexion(traits) if g.hero==0 else FORM_SKIN[g.hero]))*tint
+ var skin:Color=(Color(Game.MFU_SKIN) if beta else (Game.complexion(traits) if g.hero==0 else FORM_SKIN[g.hero]))*tint
  var metal:Color=s.METAL[plate]*tint
  var cloth:Color=(FABRIC[style] if g.hero==0 else FORM_CLOTH[g.hero])*tint
  if plate>0: cloth=Color("484456")*metal

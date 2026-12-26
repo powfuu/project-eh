@@ -80,10 +80,10 @@ const HEAD: Array = [
   Vector3(166,97,0),Vector3(162,94,0),Vector3(162,89,0),Vector3(164,82,0),
   Vector3(167,75,0),Vector3(170,68,0),Vector3(173,62,0),Vector3(174,57,0)],
  # Frenada
- [Vector3(233,51,7),Vector3(218,59,4),Vector3(198,77,2),Vector3(183,98,0),
-  Vector3(179,111,-2),Vector3(190,112,-2),Vector3(205,104,0),Vector3(217,95,2),
-  Vector3(223,84,3),Vector3(222,74,3),Vector3(214,65,2),Vector3(207,60,1),
-  Vector3(200,57,0),Vector3(196,56,0),Vector3(196,56,0),Vector3(197,56,0)]
+ [Vector3(210,72,7),Vector3(202,75,4),Vector3(193,81,2),Vector3(183,87,0),
+  Vector3(177,90,-2),Vector3(175,88,-2),Vector3(178,85,0),Vector3(184,78,2),
+  Vector3(192,72,3),Vector3(198,67,3),Vector3(201,61,2),Vector3(198,58,1),
+  Vector3(196,58,0),Vector3(196,58,0),Vector3(196,58,0),Vector3(196,58,0)]
 ]
 
 var style: int = -1

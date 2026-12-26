@@ -821,6 +821,7 @@ func _draw()->void:
   if game.cam.x>1.: landscape.draw(self)
  if game.panel in ["creator","shop"]: return
  if not game.tile:
+  draw_refuge_ladder()
   draw_campfire()
   landscape.soul_entry(self,pos(Game.CAMP_X,0.0),u*1.35,game.realm.soul_clock-game.realm.world_entry)
   landscape.refuge_shrine(self)
@@ -1162,13 +1163,23 @@ const EVA_ROLL: Texture2D = preload("res://art/Eva_Voltereta_48.png")
 const EVA_DASH: Texture2D = preload("res://art/Eva_Dash_20.png")
 enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND, TURN, BRAKE }
 const MfuProportions=preload("res://scripts/mfu_proportions.gd")
-const MFU_SHEETS: Array[Texture2D] = [
- preload("res://art/MFU_Idle_Frontal.png"), preload("res://art/MFU_Idle.png"),
- preload("res://art/MFU_Trote.png"), preload("res://art/MFU_Sprint.png"),
+static var MFU_SHEETS: Array[Texture2D] = [
+ preload("res://art/MFU_Idle_Frontal.png"), preload("res://art/MFU_Idle.webp"),
+ preload("res://art/MFU_Trote.webp"), preload("res://art/MFU_Sprint.png"),
  preload("res://art/MFU_Salto.png"), preload("res://art/MFU_Voltereta.png"),
  preload("res://art/MFU_Dash.png"), preload("res://art/MFU_Descanso.png"),
- preload("res://art/MFU_Levantarse.png"), preload("res://art/MFU_Giro.png"),
- preload("res://art/MFU_Frenada.png")]
+ preload("res://art/MFU_Levantarse.png"), preload("res://art/MFU_Giro.webp"),
+ _brake_sheet()]
+
+static func _brake_sheet() -> Texture2D:
+ # Los anclajes de la frenada están medidos en celdas de 384 × 512.
+ var source:Texture2D=preload("res://art/MFU_Frenada.webp")
+ if source.get_size()==Vector2(3072,1024):
+  return source
+ var sheet:Image=source.get_image()
+ sheet.resize(3072,1024,Image.INTERPOLATE_CUBIC)
+ return ImageTexture.create_from_image(sheet)
+
 const EVA_ICON := preload("res://art/EVA_FULL_BODY (2).png")
 const EVA_REFUGE:Texture2D=preload("res://art/Eva_Frontal_Cel_24_12fps.png")
 const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
@@ -1886,6 +1897,54 @@ func character(id:int,frame:int,p:Vector2,face:int,tint:Color=Color.WHITE,lean:f
  actor_region(kit if kit else tex,Rect2(origin,region.size),Rect2(Vector2.ZERO,region.size) if kit else region,tint)
  draw_set_transform(Vector2.ZERO)
 
+func ladder_timber(a:Vector2,b:Vector2,width:float,tone:Color)->void:
+ # Muestrear la madera entre las abrazaderas de la viga de la campana.
+ var normal:Vector2=(b-a).normalized().orthogonal()*width*.5
+ var uv:=PackedVector2Array([Vector2(256,47),Vector2(452,73),Vector2(452,121),Vector2(256,95)])
+ for i:int in range(4): uv[i]/=CHAPEL.get_size()
+ draw_line(a,b,Color("191619"),width+3.,true)
+ draw_colored_polygon(PackedVector2Array([a+normal,b+normal,b-normal,a-normal]),tone,uv,CHAPEL)
+ draw_line(a+normal,b+normal,Color("ae8c67")*tone,1.3,true)
+ draw_line(a-normal,b-normal,Color("251e20"),2.,true)
+
+func draw_refuge_ladder()->void:
+ var base:Vector2=pos(Game.LADDER_X,0.0)
+ var half:float=Game.PLATFORM_HALF_WIDTH*Game.REFUGE_UNIT
+ if absf(base.x-800.)>800.+Game.PLATFORM_HALF_WIDTH*u+10.: return
+ var top:float=-Game.PLATFORM_HEIGHT*Game.REFUGE_UNIT
+ var tone:Color=daylight*lighting(base)
+ draw_set_transform(base,0.,Vector2.ONE*u/Game.REFUGE_UNIT)
+ var iron:=Color("3b3637")*tone
+ var edge:=Color("a58b6a")*tone
+ for sign_x:float in [-1.,1.]:
+  var rail:float=sign_x*32.
+  draw_texture_rect(glow,Rect2(rail-43.,-8.,86.,19.),false,Color("100e11ac"))
+  ladder_timber(Vector2(rail,top+106.),Vector2(sign_x*(half-24.),top+10.),15.,tone*.84)
+ ladder_timber(Vector2(-half,top+9.),Vector2(half,top+9.),19.,tone)
+ draw_rect(Rect2(-half-2.,top-5.,half*2.+4.,6.),Color("79604b")*tone)
+ draw_line(Vector2(-half-2.,top-5.),Vector2(half+2.,top-5.),edge,1.6,true)
+ for i:int in range(-2,3):
+  var band_x:float=i*half*.41
+  draw_rect(Rect2(band_x-5.,top,10.,19.),iron)
+  draw_line(Vector2(band_x-5.,top),Vector2(band_x-5.,top+18.),edge,1.)
+  for h:float in [4.,14.]:
+   draw_circle(Vector2(band_x,top+h),2.6,Color("19171a"))
+   draw_circle(Vector2(band_x,top+h-.6),1.5,edge)
+ for i:int in range(1,10):
+  var row:float=top*i/10.
+  ladder_timber(Vector2(-32.,row),Vector2(32.,row),8.,tone)
+ for sign_x:float in [-1.,1.]:
+  var rail:float=sign_x*32.
+  ladder_timber(Vector2(rail,top+2.),Vector2(rail,0.),13.,tone)
+  for row:float in [top+3.,-17.]:
+   draw_rect(Rect2(rail-8.,row,16.,16.),iron)
+   draw_line(Vector2(rail-8.,row),Vector2(rail+8.,row),edge,1.5)
+   draw_circle(Vector2(rail,row+8.),3.,Color("161418"))
+   draw_circle(Vector2(rail,row+7.),1.8,edge)
+  for i:int in range(1,10):
+   draw_circle(Vector2(rail,top*i/10.),2.,Color("241d1c"))
+ draw_set_transform(Vector2.ZERO)
+
 func draw_campfire(at:float=Game.CAMP_X)->void:
  var hearth:Vector2=pos(at,0)
  if hearth.x < -320. or hearth.x > 1920.: return
@@ -2022,7 +2081,15 @@ func speaker_prompt()->void:
  var label:String
  var action:String
  var place:=g.realm.nearest(g.x)
- if place:
+ if g.near_ladder():
+  x=Game.LADDER_X
+  label=tr("Escalera")
+  action=tr("Bajar") if g.y>0.0 else tr("Subir")
+  height=g.y+SIZE[g.hero]
+ elif not g.tile and g.y>0.0:
+  ui.age(&"speaker","")
+  return
+ elif place:
   x=place.x
   label=place.label
   action=place.action
@@ -2186,7 +2253,9 @@ func draw_hero()->void:
  if sit_weight>0. and absf(fire_x-g.x)<4.:
   p=p.lerp(pos(fire_x-g.side*2.0,0),smoothstep(0.,1.,sit_weight))
   root=p
- shadow(Vector2(p.x,p.y+g.y*u),1.,g.y,SIZE[g.hero]/2.45)
+ var lift:float=g.y-g.support_height()
+ shadow(Vector2(p.x,p.y+lift*u),1.,lift,SIZE[g.hero]/2.45)
+ if g.support_height()>0.0: shadow_opacity=0.0
  if a<1:
   var impact:=Duel.impact(g.strong)
   var lunge:=smoothstep(impact-0.09,impact+0.08,a)*(1-smoothstep(0.58,0.90,a))
@@ -4377,10 +4446,13 @@ func skin_piece(index:int,n:int,tint:Color,clip:Rect2=FULL_BODY,direction:int=1)
  var layer:Array
  if index!=0: layer=skins[key]
  var traits:=appearance()
- var beta_head: bool = index==0 and n==0 and world_actors and not creator_view and game.playing_beta()
+ var beta_skin:bool=world_actors and not creator_view and game.playing_beta()
+ var beta_head:bool=index==0 and n==0 and beta_skin
+ if beta_skin and index in [0,5,10,14,15]:
+  traits=traits.duplicate()
+  Game.set_skin(traits,Game.MFU_SKIN)
  if beta_head:
   # Las acciones de combate usan el perfil articulado. Partir de la cabeza sin pelo.
-  traits=traits.duplicate()
   traits[4]=8
  if traits:
   if index==0: layer=preview_face if creator_view else face_layer(key,traits,direction)

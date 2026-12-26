@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d3o10bq3u0hwh"
-path="res://.godot/imported/MFU_Trote.png-65362421a7ac7fd496770d50e7370d0f.ctex"
+uid="uid://c6lo8jx7unlmi"
+path="res://.godot/imported/MFU_Giro.webp-2172d245e568f5a5fab3b66d55bc8917.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/MFU_Trote.png"
-dest_files=["res://.godot/imported/MFU_Trote.png-65362421a7ac7fd496770d50e7370d0f.ctex"]
+source_file="res://art/MFU_Giro.webp"
+dest_files=["res://.godot/imported/MFU_Giro.webp-2172d245e568f5a5fab3b66d55bc8917.ctex"]
 
 [params]
 
