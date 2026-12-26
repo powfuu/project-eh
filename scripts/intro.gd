@@ -3,6 +3,14 @@ extends TextureRect
 const GAME_SCENE: String = "res://scenes/Vigilia.tscn"
 const INTRO: String = "res://art/LemonStudioIntro.res"
 const TITLE: String = "res://Videos/Echoes_of_Dawn_inicio.res"
+const INTRO_SPEED: float = 1.65
+const LOGO_SPEED: float = 1.32
+# A partir del fotograma 250, el vídeo cambia de golpe la orientación de los gajos.
+const LEMON_FRAME: int = 249
+const LETTERS_FRAME: int = 318
+const LEMON_SETTLED_FRAME: int = 326
+const LETTER_REGIONS: Array[Rect2] = [Rect2(0,0,673,1080),Rect2(816,0,1104,1080)]
+const LOGO_SCALE: float = 0.5
 const NAME_REVEALED_FRAME: int = 342
 
 var frames: Array[PackedByteArray] = []
@@ -11,6 +19,7 @@ var elapsed: float = 0.0
 var current: int = -1
 var image: Image = Image.new()
 var screen: ImageTexture
+var lemon: ImageTexture
 var next_screen:ImageTexture
 var decode_job:int=-1
 var frame_mix:float=0.0
@@ -60,7 +69,6 @@ var transition:Tween
 var page_entered:float=0.0
 var opening_menu:bool=false
 var outgoing_prompt_alpha:float=0.0
-var prompt_material:ShaderMaterial
 const ROW_STAGGER:=0.055
 var menu_amount:float=0.0
 var last_touch:int=-1000
@@ -94,7 +102,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
  elapsed+=delta
- var index: int = mini(floori(elapsed*fps),frames.size()-1)
  if title_active:
   if held_slot>=0:
    hold_time+=delta
@@ -109,12 +116,50 @@ func _process(delta: float) -> void:
  elif current==frames.size()-1:
   set_process(false)
   var fade:=create_tween().set_trans(Tween.TRANS_SINE)
-  fade.tween_property(curtain,"modulate:a",1.0,0.42)
+  fade.tween_interval(0.9)
+  fade.tween_property(curtain,"modulate:a",1.0,0.26)
   await fade.finished
   _show_title()
   return
+ var frame: float = _intro_frame()
+ var index: int = mini(floori(frame),frames.size()-1)
+ if index>=LEMON_FRAME:
+  if lemon==null:
+   _show_frame(LEMON_FRAME)
+   if lemon==null: return
+  queue_redraw()
+  if index<LETTERS_FRAME: return
  if index!=current:
   _show_frame(index)
+
+func _intro_frame() -> float:
+ var frame: float = elapsed*fps*INTRO_SPEED
+ if frame<=LEMON_FRAME: return frame
+ return LEMON_FRAME+(frame-LEMON_FRAME)*LOGO_SPEED/INTRO_SPEED
+
+func _draw() -> void:
+ if title_active or lemon==null: return
+ var source: Vector2 = lemon.get_size()
+ var fit: float = maxf(size.x/source.x,size.y/source.y)
+ var frame: float = _intro_frame()
+ var progress: float = smoothstep(LEMON_FRAME,LEMON_SETTLED_FRAME,frame)
+ # La escala logarítmica suaviza la llegada al diámetro de la «o» (129 px).
+ var scale_factor: float = pow(LOGO_SCALE*129.0/568.0,progress)
+ var center: Vector2 = size*0.5+Vector2(-216.0,22.0)*fit*LOGO_SCALE*progress
+ var extent: Vector2 = source*fit*scale_factor
+ draw_rect(Rect2(Vector2.ZERO,size),Color.BLACK)
+ draw_set_transform(center,TAU*progress)
+ draw_texture_rect(lemon,Rect2(-extent*0.5,extent),false)
+ draw_set_transform(Vector2.ZERO,0.0)
+ if current>=LETTERS_FRAME:
+  var logo_size: Vector2 = source*fit*LOGO_SCALE
+  var logo: Rect2 = Rect2((size-logo_size)*0.5,logo_size)
+  var alpha: float = smoothstep(LETTERS_FRAME,NAME_REVEALED_FRAME,frame)
+  # Separar las letras por los espacios a ambos lados de la rodaja original.
+  var tint: Color = Color(1.0,1.0,1.0,alpha)
+  for region: Rect2 in LETTER_REGIONS:
+   var dest: Rect2 = Rect2(logo.position+region.position*fit*LOGO_SCALE,region.size*fit*LOGO_SCALE)
+   draw_texture_rect_region(screen,dest,region,tint)
 
 func _show_frame(index: int) -> void:
  if image.load_jpg_from_buffer(frames[index])!=OK:
@@ -122,7 +167,19 @@ func _show_frame(index: int) -> void:
   if title_active: _finish.call_deferred()
   else: _show_title.call_deferred()
   return
- if screen==null:
+ if not title_active and index==LEMON_FRAME:
+  texture=null
+  texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+  image.generate_mipmaps()
+  lemon=ImageTexture.create_from_image(image)
+  screen=null
+ elif not title_active and index>=LETTERS_FRAME:
+  image.generate_mipmaps()
+  if screen==null:
+   screen=ImageTexture.create_from_image(image)
+  else:
+   screen.update(image)
+ elif screen==null:
   screen=ImageTexture.create_from_image(image)
   texture=screen
  else:
@@ -188,6 +245,7 @@ func _show_title() -> void:
   _finish()
   return
  screen=null
+ lemon=null
  elapsed=0.0
  title_active=true
  var title_material:=ShaderMaterial.new()
@@ -217,9 +275,6 @@ func _bind_button(action:StringName,button:JoyButton)->void:
  InputMap.action_add_event(action,event)
 
 func _prepare_menu()->void:
- if not prompt_material:
-  prompt_material=ShaderMaterial.new()
- prompt_material.shader=preload("res://scripts/start_prompt.gdshader")
  _bind_button(&"title_accept",JOY_BUTTON_A)
  _bind_button(&"title_cancel",JOY_BUTTON_B)
  if not InputMap.has_action(DELETE_ACTION):
@@ -241,6 +296,7 @@ func _prepare_menu()->void:
   add_child(menu_layer)
   menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
   menu_layer.draw.connect(_draw_menu)
+ menu_layer.material=null
  serif.base_font=preload("res://fonts/CrimsonPro.ttf")
  serif.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("wght"):520}
 
@@ -310,13 +366,14 @@ func _display(next:Page,index:int)->void:
  released_progress=0.0
  opening_menu=page==Page.PROMPT and next==Page.MAIN
  if opening_menu:
-  outgoing_prompt_alpha=menu_layer.modulate.a*_reveal()*(0.84+0.16*cos((elapsed-page_entered)*1.85))
+  outgoing_prompt_alpha=menu_layer.modulate.a*_reveal()*_prompt_alpha(motion.time-page_entered)
  page=next
  page_entered=elapsed
  selection=index
  notice=""
  match page:
-  Page.PROMPT: rows=[tr("Pulsa cualquier botón para iniciar")]
+  Page.PROMPT:
+   rows=[tr("Pulsa cualquier botón para iniciar")]
   Page.MAIN:
    _scan_slots()
    rows=[tr("Continuar partida"),tr("Cargar partida"),tr("Nueva partida"),tr("Ajustes")]
@@ -605,21 +662,19 @@ func _choice_reveal(index:int)->float:
 func _choice_lift(reveal:float)->Vector2:
  return Vector2.DOWN*(26.0 if opening_menu else 18.0)*pow(1.0-reveal,2)
 
+func _prompt_alpha(age:float)->float:
+ var phase:float=fposmod(maxf(age,0.0),4.2)
+ return smoothstep(0.0,1.5,phase)-smoothstep(2.7,4.2,phase)
+
 func _draw_title_choices()->void:
  var pt:int=MAIN_PT if page==Page.MAIN else item_style.TITLE_PT
  var prompt:bool=page==Page.PROMPT
  var age:float=motion.time-page_entered
- if prompt:
-  if menu_layer.material!=prompt_material: menu_layer.material=prompt_material
-  var phase:float=clampf(fposmod(age,4.6)/3.2,0.0,1.0)
-  prompt_material.set_shader_parameter(&"sweep",lerpf(.14,.86,phase))
- elif menu_layer.material==prompt_material and (not opening_menu or age>=.16):
-  menu_layer.material=null
  if opening_menu and age<0.16:
   var fade:float=smoothstep(0.0,0.16,age)
   var rect:Rect2=_prompt_rect()
-  var color:=Color(item_style.WHITE,outgoing_prompt_alpha*(1.0-fade))
-  item_style.draw_title_text(menu_layer,serif,rect.get_center()+Vector2.UP*9.0*fade,tr("Pulsa cualquier botón para iniciar"),rect.size.x,color,0.0,1.0,item_style.TITLE_PT,true)
+  var color:=Color(Color.WHITE,outgoing_prompt_alpha*(1.0-fade))
+  item_style.draw_title_text(menu_layer,serif,rect.get_center(),tr("Pulsa cualquier botón para iniciar"),rect.size.x,color,0.0,1.0,item_style.TITLE_PT,true)
  if not prompt:
   var target:Rect2=_row(selection)
   var width:float=minf(target.size.x-70.0,serif.get_string_size(rows[selection],HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x)
@@ -633,11 +688,11 @@ func _draw_title_choices()->void:
   var amount:float=0.0 if prompt else motion.weight(i,i==selection)
   var reveal:float=_choice_reveal(i)
   var ink:Color=item_style.SILVER.lerp(item_style.GOLD if page==Page.DELETE else item_style.WHITE,amount)
-  if prompt: ink=Color(item_style.WHITE,0.84+0.16*cos(age*1.85))
+  if prompt: ink=Color(Color.WHITE,_prompt_alpha(age))
   elif page==Page.MAIN and i==0 and not available: ink=Color("827b80")
   elif page==Page.SETTINGS: reveal*=0.45+0.55*motion.reveal(&"sound",rows[i])
   ink.a*=reveal
-  var center:Vector2=row.get_center()+_choice_lift(reveal)
+  var center:Vector2=row.get_center() if prompt else row.get_center()+_choice_lift(reveal)
   item_style.draw_title_text(menu_layer,serif,center,rows[i],row.size.x,ink,amount,reveal,pt,prompt)
 
 func _unhandled_input(event:InputEvent) -> void:

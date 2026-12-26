@@ -92,12 +92,10 @@ func draw_title_text(canvas:CanvasItem,font:Font,center:Vector2,label:String,lim
  var width:float=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x
  var scale:float=minf(0.875+amount*0.125,(limit-70.0)/maxf(1.0,width))
  var stretch:=Vector2(scale*(1.0+0.12*(1.0-reveal)),scale)
- canvas.draw_set_transform(center,0,stretch)
+ canvas.draw_set_transform(center,0,Vector2.ONE*scale if prompt else stretch)
  var baseline:=Vector2(-width*0.5,roundf(pt*0.28))
- canvas.draw_string(font,baseline+Vector2.DOWN*2,label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,Color(SHADOW,SHADOW.a*ink.a))
- if prompt:
-  canvas.draw_string_outline(font,baseline,label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,5,Color(STAMINA_GOLD,.12*ink.a))
-  canvas.draw_string_outline(font,baseline,label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,2,Color(GOLD,.32*ink.a))
+ if not prompt:
+  canvas.draw_string(font,baseline+Vector2.DOWN*2,label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,Color(SHADOW,SHADOW.a*ink.a))
  canvas.draw_string(font,baseline,label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,ink)
  canvas.draw_set_transform(Vector2.ZERO)
 
