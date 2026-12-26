@@ -8,6 +8,8 @@ const MeshLayer=preload("res://scripts/rival_mesh.gd")
 const Dynamics=preload("res://scripts/rival_dynamics.gd")
 const Art=preload("res://scripts/rival_art.gd")
 var dynamics:Dynamics
+const HomunculusSkin=preload("res://scripts/homunculus_skin.gd")
+var skin_mfu:HomunculusSkin
 var stride:Stride
 var paths:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
 var wing:Flight
@@ -577,6 +579,16 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
    stride.near_talons.flex(stride,m.grips[0] if ready else null)
    stride.far_talons.flex(stride,m.grips[1] if ready else null)
   stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind,arm_stroke,rake,m.clearance)
+  if stride.near_talons!=null:
+   if skin_mfu==null: skin_mfu=HomunculusSkin.new()
+   if m.live!=null and m.live.idle_neck>0.:
+    # Al inspirar, amortiguar sólo la extensión del cuello respecto
+    # al hombro. Conservar el giro del cráneo y la respiración del torso.
+    var socket:Vector2=stride.upper_arm.pose*stride.upper_arm.pivot
+    var eye:Vector2=head_pose*stride.local(Stride.HOMUNCULUS_EYE)
+    var rise:float=maxf(0.,socket.y-eye.y-.052)
+    head_pose.origin.y+=(rise-.014*tanh(rise/.014))*smoothstep(0.,1.,m.live.idle_neck)
+   skin_mfu.position_skin(stride,head_pose,m)
  elif wing!=null:
   wing.update(posed,dynamics.skin,m)
  # El tajo se dibuja desde la punta real del arma.
@@ -625,6 +637,9 @@ func gleam(canvas:Node2D,mount:Transform2D,mesh:MeshLayer,id:int)->void:
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)
  if stride!=null and stride.active:
+  if skin_mfu!=null:
+   skin_mfu.draw(canvas,tint)
+   return
   stride.draw(canvas,tint,source.get_rid())
   gleam(canvas,mount,stride,stride.rival)
   return
@@ -638,6 +653,9 @@ func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
 
 func shadow(canvas:Node2D,mount:Transform2D,projection:Transform2D,opacity:float)->void:
  canvas.draw_set_transform_matrix(projection*mount)
+ if skin_mfu!=null:
+  skin_mfu.draw(canvas,Color(Color.WHITE,opacity),true)
+  return
  var mesh:MeshLayer=stride if stride!=null else wing
  if mesh!=null and mesh.active:
   for i:int in range(mesh.posed.size()):

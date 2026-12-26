@@ -33,6 +33,8 @@ var count:int=0
 # Número de muestra más reciente. Las mellas del filo quedan fijas en el
 # trazo en vez de resbalar con la garra.
 var serial:int=0
+const Hunt=FX.Game.Tactics.Hunt
+var move:int=-1
 var both:bool=false
 # Intensidad del destello en garras y ojos, y del brillo de la carga.
 var flare:float=0.
@@ -90,7 +92,7 @@ func record(time:float,power:float,mount:Transform2D,stride:Stride,brow:Transfor
  paths[NEAR_FRONT][0]=near*stride.near_talons.tip(2)
  paths[FAR][0]=mount*stride.far_claw.pose*stride.far_talons.tip(2)
  paths[EYE][0]=mount*brow*stride.local(Stride.HOMUNCULUS_EYE)
- if count>1 and power>.25:
+ if count>1 and power>.25 and move in [Hunt.PIN,Hunt.RIFT,Hunt.SCISSORS]:
   shed(NEAR)
   if both: shed(FAR)
 
@@ -127,18 +129,19 @@ func shed(track:int)->void:
 # después del golpe, aunque el ataque se interrumpa.
 func present(canvas:Node2D,view:Transform2D,time:float,side:float,ink:Color)->void:
  scratches(canvas,view,time,ink)
- ribbon(canvas,view,time,Vector3(EYE,0.,.021),FX.RED,FX.PEARL,.8)
+ var claws:bool=move in [Hunt.PIN,Hunt.RIFT,Hunt.SCISSORS]
+ if move in [Hunt.BITE,Hunt.PIN]: ribbon(canvas,view,time,Vector3(EYE,0.,.018),FX.RED,FX.PEARL,.82)
  if both:
-  for claw:Vector3 in FAR_CLAWS: ribbon(canvas,view,time,claw,ink,FX.PEARL,.86)
- for claw:Vector3 in CLAWS: ribbon(canvas,view,time,claw,ink,FX.PEARL,1.)
+  ribbon(canvas,view,time,Vector3(FAR,0.,.04),ink,FX.PEARL,.66)
+ if claws: ribbon(canvas,view,time,CLAWS[2]*Vector3(1.,1.,.51),ink,FX.PEARL,.82)
  embers(canvas,view,time,ink)
  if count==0 or time-times[0]>.05: return
  var u:float=view.get_scale().x
- if gleam>.01:
+ if claws and gleam>.01:
   for claw:Vector3 in CLAWS: glint(canvas,view*paths[int(claw.x)][0],side,u*.115*gleam,ink,gleam)
   if both: glint(canvas,view*paths[FAR][0],side,u*.115*gleam,ink,gleam)
  if flare>.01:
-  glint(canvas,view*paths[NEAR][0],side,u*.50*flare,ink,flare)
+  if claws: glint(canvas,view*paths[NEAR][0],side,u*.40*flare,ink,flare)
   if both: glint(canvas,view*paths[FAR][0],side,u*.36*flare,ink,flare)
   # La mirada se enciende a la vez que el filo.
   var eye:Vector2=view*paths[EYE][0]

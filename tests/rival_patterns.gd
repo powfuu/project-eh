@@ -61,6 +61,7 @@ func _init()->void:
   for move:int in attacks:
    Tactics.begin(foe,id,move,game.x,Game.body_gap(foe.kind))
    var range_x:float=Tactics.SHAPE[move].x+(.5 if id==Tactics.WOLF else 0.)
+   if id==Tactics.HOMUNCULUS: range_x=Tactics.HUNT_SHAPE[move].x
    if id==Tactics.WOLF:
     check_wolf_reach(move)
     assert(is_equal_approx(Tactics.reach(move,id),range_x+Tactics.SHAPE[move].w))

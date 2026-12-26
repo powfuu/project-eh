@@ -8,7 +8,7 @@ func _initialize()->void:
 
 func check_entry(game:Game,stage:Stage)->void:
  game.foes.clear()
- game.pause_game()
+ game.open_wheel()
  game.choose(2)
  for hz:int in [30,60,120]:
   var dt:float=1./hz

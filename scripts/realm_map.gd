@@ -21,37 +21,140 @@ func color(p:Dictionary,r:Realm)->Color:
   "fire": return ICE if p.key in r.stones else Color("afabb8")
  return PALE
 
+# La escala es lineal en metros. Las marcas se desplazan con el terreno.
+const HUB:=Vector2(800,50)
+const RANGE_PX:=184.0
+const FLAME:=preload("res://art/LlamaAlma.svg")
+const PEARL:=Color("fff6df")
+
+func edge_alpha(dx:float)->float:
+ return 1.0-smoothstep(RANGE_PX-20.0,RANGE_PX,absf(dx))
+
+func draw_axis(s:Node2D,unit:float)->void:
+ var g:Node=s.game
+ var c:Node2D=s.canvas
+ var facing:float=s.ui.slide(&"compass_turn",Rect2(g.side,0,0,0),0.17).position.x
+ var pulse:float=0.5+0.5*sin(s.clock*2.35)
+ var movement:float=s.ui.weight(&"compass_walk",g.moving!=0)
+ c.draw_texture_rect(s.glow,Rect2(HUB-Vector2(304,40),Vector2(608,80)),false,Color(INK,0.42))
+ for sign_x:int in [-1,1]:
+  var weight:float=(1.0+sign_x*facing)*0.5
+  var left:float=HUB.x-196 if sign_x<0 else HUB.x+17
+  var light:=Color(PALE.lerp(GOLD,weight),0.40+0.28*weight)
+  var dim:=Color(light,0.025)
+  var hairline:float=maxf(1.0,1.0/s.get_screen_transform().get_scale().x)
+  s.wash(Rect2(left,HUB.y+0.5-hairline*0.5,179,hairline),dim if sign_x<0 else light,light if sign_x<0 else dim,false)
+  if movement>0.0 and weight>0.0:
+   var trail:=HUB+Vector2(sign_x*41,0)
+   c.draw_texture_rect(s.glow,Rect2(trail-Vector2(39,5),Vector2(78,10)),false,Color(GOLD,0.28*weight*movement))
+  var end:=HUB+Vector2(sign_x*206,0)
+  s.shine(end,25,Color(INK,0.57))
+  s.heading(s.tr("O") if sign_x<0 else s.tr("E"),end+Vector2(-13,5),15,Color.WHITE,26,1)
+ var step:float=5.0 if g.tile==0 else 10.0
+ var reach:float=RANGE_PX/unit
+ var limits:Vector2=g.atlas.bounds()
+ for i:int in range(ceili(maxf(limits.x,g.x-reach)/step),floori(minf(limits.y,g.x+reach)/step)+1):
+  var dx:float=(i*step-g.x)*unit
+  var opacity:float=edge_alpha(dx)*smoothstep(17,38,absf(dx))
+  var at:=HUB+Vector2(dx,0.5)
+  c.draw_line(at,at+Vector2.DOWN*3.5,Color(PEARL,0.48*opacity),1.0,true)
+ # Aguja de dos facetas. Al girar se pliega sobre su eje sin dar una vuelta completa.
+ s.shine(HUB,21,Color(INK,0.72))
+ s.shine(HUB,18+3*pulse,Color(Color.WHITE,0.21+0.10*pulse))
+ var dir:=Vector2.RIGHT*facing*(1.0+0.13*movement)
+ var tip:=HUB+dir*11
+ var tail:=HUB-dir*8
+ var notch:=HUB-dir*3
+ if absf(facing)>0.025:
+  c.draw_colored_polygon(PackedVector2Array([tail+Vector2.UP*6,tip,notch]),Color.WHITE)
+  c.draw_colored_polygon(PackedVector2Array([tail+Vector2.DOWN*6,tip,notch]),Color.WHITE)
+ else:
+  s.diamond(HUB,5,Color.WHITE)
+
+func draw_site(s:Node2D,dx:float,kind:String,tint:Color)->void:
+ var alpha:float=edge_alpha(dx)
+ if alpha<=0.0: return
+ var at:=HUB+Vector2(dx,-14)
+ var pulse:float=0.5+0.5*sin(s.clock*2.6)
+ s.shine(at,14,Color(INK,0.72*alpha))
+ if kind=="fire":
+  var height:float=14+1.5*pulse
+  s.shine(at,17,Color(tint,alpha*(0.25+0.23*pulse)))
+  s.canvas.draw_texture_rect(FLAME,Rect2(at-Vector2(5,height-6),Vector2(10,height)),false,Color(tint,alpha))
+ elif kind=="lost_soul":
+  s.shine(at,10,Color(tint,alpha*(0.3+0.3*pulse)))
+  s.diamond(at,3.4,Color(tint,alpha*0.84))
+ elif kind=="npc":
+  s.canvas.draw_circle(at+Vector2.UP*2.5,1.9,Color(tint,alpha),true,-1,true)
+  s.canvas.draw_arc(at+Vector2.DOWN*4,3.5,PI+0.18,TAU-0.18,12,Color(tint,alpha),1.6,true)
+ else:
+  s.diamond(at,5.5,Color(tint,alpha))
+
+func draw_threat(s:Node2D,enemy:Dictionary,dx:float)->void:
+ var alpha:float=edge_alpha(dx)
+ if enemy.hp<=0 or alpha<=0.0: return
+ var close:float=1.0-smoothstep(1.5,9.0,absf(enemy.x-s.game.x))
+ var locked:bool=is_same(enemy,s.game.focus_enemy)
+ var at:=HUB+Vector2(dx,12)
+ var pulse:float=0.5+0.5*sin(s.clock*5.0)
+ var width:float=5.0+1.5*close+(1.5 if locked else 0.0)
+ s.shine(at,14,Color(INK,0.62*alpha))
+ s.shine(at,13+5*close,Color(RED,alpha*close*(0.24+0.32*pulse)))
+ var ink:Color=RED.lerp(PEARL,0.5 if locked else 0.0)
+ var height:float=3.0+(0.75 if locked else 0.0)
+ var eye:=PackedVector2Array([
+  at+Vector2(-width,-0.5),at+Vector2(-width*0.42,-height*0.86),
+  at+Vector2(0,-height),at+Vector2(width*0.42,-height*0.86),
+  at+Vector2(width,-0.5),at+Vector2(width*0.42,height*0.8),
+  at+Vector2(0,height),at+Vector2(-width*0.42,height*0.8)
+ ])
+ s.canvas.draw_colored_polygon(eye,Color(ink,alpha*(0.85+0.15*close)))
+ s.diamond(at,height*0.76,Color(INK,alpha))
+
 func compass(s:Node2D)->void:
  var g:Node=s.game
  var r:Realm=g.realm
- var c:=Vector2(800,49)
- s.canvas.draw_texture_rect(s.glow,Rect2(488,4,624,119),false,Color("060615d8"))
- s.rule(c,449,Color("ffffff96"))
+ var refuge:bool=g.tile==0
+ var unit:float=RANGE_PX/(16.0 if refuge else 42.0)
+ draw_axis(s,unit)
+ if refuge:
+  draw_site(s,(g.CAMP_X-g.x)*unit,"fire",GOLD)
+  for i:int in g.PEOPLE.size():
+   if g.resident_visible(i): draw_site(s,(g.PEOPLE[i]-g.x)*unit,"npc",PEARL)
+  for section:Array in g.Atlas.REFUGE.areas:
+   var dx:float=(section[0]-g.x)*unit
+   if absf(dx)<RANGE_PX:
+    s.diamond(HUB+Vector2(dx,0),3.7,Color(PALE,edge_alpha(dx)*smoothstep(14,26,absf(dx))*0.72))
  for p:Dictionary in r.points:
-  if not r.active(p): continue
-  var x:float=(p.x-g.x)*5.
-  if absf(x)>208.: continue
-  var at:=c+Vector2(x,0.)
-  s.diamond(at,10.,INK)
-  s.diamond(at,7.,color(p,r))
+  var dx:float=(p.x-g.x)*unit
+  if absf(dx)<RANGE_PX and r.active(p):
+   draw_site(s,dx,p.kind,color(p,r))
  for e:Dictionary in g.foes:
-  if e.hp>0 and absf(e.x-g.x)<40: s.diamond(c+Vector2((e.x-g.x)*5.,-7.),4.,RED)
- s.diamond(c,11.,INK)
- s.diamond(c,8.,Color.WHITE)
- var area:String=r.data[7].split("|")[r.sector(g.x)]
- if g.x>=r.farm.x and g.x<=r.farm.y and r.farm.y>0: area="Coto de caza"
+  draw_threat(s,e,(e.x-g.x)*unit)
+ var area:String=""
+ if not refuge:
+  area=r.data[7].split("|")[r.sector(g.x)]
+  if g.x>=r.farm.x and g.x<=r.farm.y and r.farm.y>0: area=s.tr("Coto de caza")
  if g.atlas.pins.has(g.atlas.region):
   var dx:float=g.atlas.pins[g.atlas.region]-g.x
-  s.diamond(c+Vector2(clampf(dx*5,-205,205),-14),8.,GOLD)
-  area+="   ·   %.0f m"%absf(dx)
- s.middle(area,Vector2(800,80),19,PALE,true)
+  var pin:=HUB+Vector2(clampf(dx*unit,-RANGE_PX,RANGE_PX),-30)
+  var pulse:float=0.5+0.5*sin(s.clock*3.0)
+  s.shine(pin,16,Color(INK,0.8))
+  s.shine(pin,14+5*pulse,Color(GOLD,0.35+0.25*pulse))
+  s.diamond(pin,6.5,GOLD)
+  if refuge:
+   if absf(dx)>g.Atlas.ARRIVAL_RADIUS: area="%.1f m"%absf(dx)
+  else: area+="   ·   %.0f m"%absf(dx)
+ if not area.is_empty():
+  s.canvas.draw_texture_rect(s.glow,Rect2(622,61,356,46),false,Color(INK,0.48))
+  s.middle(area,Vector2(800,89),16 if refuge else 18,GOLD if refuge else PEARL,true)
  var target:=r.marker(g.x)
  if is_finite(target):
   var side:=1 if target>g.x else -1
-  var x:=800.+side*227.
-  var arrow:=PackedVector2Array([Vector2(x,43),Vector2(x+side*7.,49),Vector2(x,55)])
-  s.canvas.draw_polyline(arrow,GOLD,2.,true)
-  s.middle("%s   ·   %.0f m"%[Atlas.zone(r.next_exit)[0],absf(target-g.x)],Vector2(800,108),17,GOLD,true)
+  var at:=HUB+Vector2(side*(225+1.5*sin(s.clock*3.0)),0)
+  s.canvas.draw_polyline(PackedVector2Array([at+Vector2(0,-5),at+Vector2(side*6,0),at+Vector2(0,5)]),GOLD,1.5,true)
+  s.middle("%s   ·   %.0f m"%[Atlas.zone(r.next_exit)[0],absf(target-g.x)],Vector2(800,89 if area.is_empty() else 111),17,GOLD,true)
+ if refuge: return
  if r.arrival>0 and g.hint().is_empty():
   var alpha:=smoothstep(0.,.65,r.arrival)*(1.-smoothstep(2.94,3.4,r.arrival))
   s.rule(Vector2(800,820),502.*alpha,Color(GOLD,alpha*.8))

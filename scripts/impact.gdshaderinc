@@ -4,15 +4,32 @@ float mist(vec2 uv) {
  return texture(air_noise,uv).r - 0.5;
 }
 
-vec4 shattered(vec2 p, vec2 point, vec3 tint, float t, float key) {
+vec4 shattered(vec2 p, vec2 point, vec3 tint, float t, float key, bool rift) {
  vec2 uv = p*0.31+key;
  float rough = mist(uv)+0.4*mist(uv*4.0);
  float r = length(p)+rough*0.31;
- float reach = 0.22+0.78*smoothstep(0.0,0.07,t);
+ if (rift) {
+  // Se abre de una punta a otra sin estirar las piedras ya rotas.
+  float along = .5+.5*p.x;
+  float front = mix(.23,1.04,min(1.,t*4.));
+  float edge = max(abs(p.x)-.77,0.)/.23;
+  r = length(vec2(edge,p.y+rough*.25))+rough*.16;
+  float reveal = 1.-smoothstep(front-.06,front,along);
+  r += 1.4*(1.-reveal);
+  // El calor decae desde la llegada local del golpe. Al enfriarse,
+  // todo el surco comparte el reloj de reparación de las demás losas.
+  if (t<.5) {
+   float travel = min(1.,4.*t);
+   float cooling = max(0.,4.*t-1.);
+   t = .5*clamp(.44*(travel-along)+cooling,0.,1.);
+  }
+ }
+ float reach = rift ? 1. : 0.22+0.78*smoothstep(0.0,0.07,t);
  float fade = 1.0-smoothstep(reach*0.5,reach,r);
  // Dos celdas vecinas definen la junta partida. Cada losa tiene su propio
  // desplazamiento y una cara de fractura iluminada en el lado levantado.
  vec2 q = p*vec2(4.6,2.4)+key*7.0+rough*0.3;
+ if (rift) q.x += p.x*5.;
  vec2 grid = floor(q);
  vec2 f = fract(q);
  vec2 slab = vec2(0.);
@@ -193,7 +210,7 @@ vec4 gust(vec2 uv,vec3 ink,float t,float key,bool spiral) {
 
 vec4 impact_pixel(vec2 uv,vec2 point,vec4 paint,float kind,float key) {
  vec2 p = uv*2.-1.;
- if (kind<.5) return shattered(p,point,paint.rgb,paint.a,key);
+ if (kind<.5 || kind>11.5) return shattered(p,point,paint.rgb,paint.a,key,kind>11.5);
  if (kind<2.5) return pressure(p,paint.rgb,paint.a,key,kind<1.5);
  if (kind<6.5) return plume(uv,paint.rgb,paint.a,key,kind);
  if (kind<9.5) return comet(uv,paint.rgb,paint.a,key,kind);

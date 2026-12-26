@@ -33,6 +33,36 @@ func fresh(g:Game)->Dictionary:
  e.side=1.
  return e
 
+func check_launch()->void:
+ var impact:float=Game.CLAW_START
+ var wind:float=Tactics.HOMUNCULUS_TEMPO[Tactics.Hunt.PIN].x
+ var track:=Choreography.track(Tactics.Hunt.PIN)
+ for delay:float in [0.,.18]:
+  var duration:float=wind+delay
+  var launch:float=Tactics.pin_launch(duration,impact)
+  assert(launch*duration/impact>.45)
+  var low:float=Choreography.pin_frame(launch*.65,duration,impact)
+  var hold:float=Choreography.pin_frame(launch*.8,duration,impact)
+  var push:float=Choreography.pin_frame(launch,duration,impact)
+  var crouch:=Choreography.sample(track.trunk,low)
+  assert(absf(crouch.z-Choreography.sample(track.trunk,hold).z)<.02)
+  assert(crouch.z-Choreography.sample(track.trunk,push).z>.075)
+  assert(Choreography.pin_feet(launch*.8,duration,impact,hold).is_zero_approx())
+  assert(Choreography.pin_feet(launch,duration,impact,push).w<0.)
+  assert(is_equal_approx(Choreography.pin_frame(impact,duration,impact),Motion.CONTACT))
+ for side:float in [-1.,1.]:
+  var start:=Vector2(.17,-1.23)
+  var target:=Vector2(2.23*side,0.)
+  var previous:Vector2=start
+  var vy:float=-INF
+  for i:int in range(1,31):
+   var at:=RivalArt.HuntArt.trajectory(start,target,Vector2.UP,i/30.)
+   assert((at.x-previous.x)*side>0. and at.y<=0.)
+   assert(at.y-previous.y>vy)
+   vy=at.y-previous.y
+   previous=at
+  assert(previous.is_equal_approx(target))
+
 func check_tracks()->void:
  assert(Choreography.KEYS.size()==6)
  for move:int in [Tactics.PRIMARY[ID],Tactics.SECONDARY[ID]]+Tactics.EXTRA[ID]:
@@ -96,14 +126,25 @@ func check_attacks(g:Game,stage:Stage)->void:
   Tactics.begin(e,ID,move,g.x,Game.body_gap(e.kind)+.22)
   e.bait=0.
   var lean:=Vector2(INF,-INF)
+  var peak:float=0.
+  var jaw:=Vector2(INF,-INF)
   for tick:int in range(150):
    g.update_enemy(e,DT)
    if e.clock==0.: break
    motion.present(e,ID,tick*DT)
-   var mesh:Rig.Stride=stage.posed_rival(ID,motion).stride
+   var rig:Rig=stage.posed_rival(ID,motion)
+   var mesh:Rig.Stride=rig.stride
+   var skin:=rig.skin_mfu
+   assert(skin!=null and skin.vertices.size()==skin.uv.size())
+   for v:Vector2 in skin.vertices: assert(v.is_finite())
+   assert(skin.eye.is_equal_approx(rig.head_pose*mesh.local(mesh.HOMUNCULUS_EYE)))
+   if e.clock<Game.CLAW_START: peak=maxf(peak,skin.beat if move==Tactics.Hunt.HEART else skin.fire)
+   if e.clock>=Game.CLAW_END: assert(skin.fire==0.)
+   jaw=Vector2(minf(jaw.x,motion.effort.w),maxf(jaw.y,motion.effort.w))
    assert(lowest_claw(mesh)<.012,"Garra bajo la losa, golpe %d, pose %.1f"%[move,motion.frame])
    var angle:float=(mesh.posed[mesh.body_start+Rig.COLS]-mesh.posed[mesh.body_start]).angle()
    lean=Vector2(minf(lean.x,angle),maxf(lean.y,angle))
+  assert(peak>.9 and jaw.y-jaw.x>1.,"Sin aviso o mordida en el ataque %d"%move)
   assert(lean.y-lean.x>.20,"El tronco no acompaña al golpe %d (%.2f)"%[move,lean.y-lean.x])
 
 func check_poise(g:Game,stage:Stage)->void:
@@ -115,7 +156,10 @@ func check_poise(g:Game,stage:Stage)->void:
   # A mitad de la prueba aparece la presa y se encoge en guardia.
   e.read.side=1. if tick>=240 else 0.
   motion.present(e,ID,tick*DT)
-  var mesh:Rig.Stride=stage.posed_rival(ID,motion).stride
+  var rig:Rig=stage.posed_rival(ID,motion)
+  var mesh:Rig.Stride=rig.stride
+  var shoulder:Vector2=mesh.upper_arm.pose*mesh.upper_arm.pivot
+  assert(shoulder.y-rig.skin_mfu.eye.y<.0661,"El cuello se estira en reposo")
   assert(lowest_claw(mesh)<.012)
   for i:int in range(previous.size()):
    assert(previous[i].distance_squared_to(mesh.posed[i])<.02*.02,"Tirón en reposo, instante %d"%tick)
@@ -275,6 +319,7 @@ func run()->void:
  g.get_node("RefugeMusic").stop()
  var stage:Stage=g.get_node("Stage")
  check_tracks()
+ check_launch()
  check_rhythm(g,stage)
  check_attacks(g,stage)
  check_poise(g,stage)

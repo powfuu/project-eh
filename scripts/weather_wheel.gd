@@ -1,11 +1,10 @@
 extends RefCounted
 
-const Air = preload("res://scripts/atmosphere.gd")
+const ICONS:Texture2D=preload("res://art/WheelIcons.svg")
 const CENTER:=Vector2(1190,435)
-const RADIUS:=222.
-const GOLD:=Color("ffdf98")
-const INNER: float = 146.0
-const OUTER: float = 298.0
+const RADIUS:=194.
+const INNER: float = 128.0
+const OUTER: float = 260.0
 const SECTOR: float = TAU/8.0
 const BACK:=Rect2(1310,806,174,58)
 const APPLY:=Rect2(1110,806,170,58)
@@ -18,96 +17,77 @@ static func hit(p:Vector2)->int:
  if offset.length_squared()<INNER*INNER or offset.length_squared()>OUTER*OUTER: return -1
  return posmod(roundi(Vector2.UP.angle_to(offset)/SECTOR),8)
 
+const DIRECTIONS:Array[StringName]=[&"ui_up",&"ui_right",&"ui_down",&"ui_left"]
+const WHEEL_KEYS:Array[StringName]=[&"wheel_up",&"wheel_right",&"wheel_down",&"wheel_left"]
+const SHORTCUTS:Array[StringName]=[&"wheel_1",&"wheel_2",&"wheel_3",&"wheel_4",&"wheel_5",&"wheel_6",&"wheel_7",&"wheel_8"]
+
+static func bind_keys()->void:
+ var keys:Array[Key]=[KEY_W,KEY_D,KEY_S,KEY_A]
+ for i:int in 4: bind_key(WHEEL_KEYS[i],keys[i])
+ for i:int in 8: bind_key(SHORTCUTS[i],(KEY_1+i) as Key)
+ bind_key(&"wheel_back",KEY_P)
+
+static func bind_key(action:StringName,code:Key)->void:
+ if InputMap.has_action(action): return
+ InputMap.add_action(action)
+ var key:InputEventKey=InputEventKey.new()
+ key.keycode=code
+ InputMap.action_add_event(action,key)
+
+# Avanza hacia el extremo indicado. Desde el opuesto cruza el centro.
+static func neighbor(current:int,target:int)->int:
+ var distance:int=posmod(target-current,8)
+ if distance==0 or distance==4: return target
+ return posmod(current+(1 if distance<4 else -1),8)
+
 static func handle(g:Node,event:InputEvent)->bool:
- var step:int=0
- if event is InputEventMouse:
-  var index:=hit(event.position)
+ if event is InputEventMouseMotion:
+  var index:int=hit(event.position)
   if index>=0: g.focus=index
-  if event is InputEventMouseMotion or not event.pressed: return true
+  return true
+ if event is InputEventMouseButton:
+  if not event.pressed: return true
   match event.button_index:
    MOUSE_BUTTON_LEFT:
+    var index:int=hit(event.position)
     if BACK.has_point(event.position): g.close_pause_panel()
-    elif index>=0 or APPLY.has_point(event.position) or event.position.distance_to(CENTER)<120.: g.choose(g.focus)
+    elif index>=0:
+     g.focus=index
+     g.choose(index)
+    elif APPLY.has_point(event.position) or event.position.distance_to(CENTER)<INNER: g.choose(g.focus)
    MOUSE_BUTTON_RIGHT: g.close_pause_panel()
-   MOUSE_BUTTON_WHEEL_UP: step=-1
-   MOUSE_BUTTON_WHEEL_DOWN: step=1
- elif event is InputEventJoypadMotion:
+   MOUSE_BUTTON_WHEEL_UP: g.focus=posmod(g.focus-1,8)
+   MOUSE_BUTTON_WHEEL_DOWN: g.focus=posmod(g.focus+1,8)
+  return true
+ if event is InputEventJoypadMotion:
   if event.axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]: return false
   if event.axis==JOY_AXIS_LEFT_X: g.weather_stick.x=event.axis_value
   else: g.weather_stick.y=event.axis_value
   if g.weather_stick.length()>.65:
-   g.focus=posmod(roundi(Vector2.UP.angle_to(g.weather_stick)*8./TAU),8)
+   var angle:float=Vector2.UP.angle_to(g.weather_stick)
+   # Evita oscilaciones del stick en el límite entre dos sectores.
+   if absf(angle_difference(g.focus*SECTOR,angle))>SECTOR*0.58:
+    g.focus=posmod(roundi(angle/SECTOR),8)
   return true
- elif event is InputEventJoypadButton and event.pressed:
-  match event.button_index:
-   JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_DOWN: step=1
-   JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_UP: step=-1
-   JOY_BUTTON_A: g.choose(g.focus)
-   JOY_BUTTON_B,JOY_BUTTON_START: g.close_pause_panel()
-   _: return false
- elif event is InputEventKey and event.pressed and not event.echo:
-  match event.keycode:
-   KEY_LEFT,KEY_UP,KEY_A,KEY_W: step=-1
-   KEY_RIGHT,KEY_DOWN,KEY_D,KEY_S: step=1
-   KEY_V,KEY_ESCAPE,KEY_P: g.close_pause_panel()
-   KEY_E,KEY_ENTER,KEY_SPACE: g.choose(g.focus)
-   _:
-    if event.keycode<KEY_1 or event.keycode>KEY_8: return false
-    g.choose(event.keycode-KEY_1)
- else: return false
- if step: g.focus=posmod(g.focus+step,8)
+ if not event.is_pressed() or event.is_echo(): return false
+ if event.is_action_pressed(&"equipment_cancel") or event.is_action_pressed(&"pause_game") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"wheel_back"):
+  g.close_pause_panel()
+ elif event.is_action_pressed(&"equipment_confirm") or event.is_action_pressed(&"ui_accept"):
+  g.choose(g.focus)
+ elif event.is_action_pressed(&"action_wheel"):
+  g.panel=""
+ else:
+  for i:int in 4:
+   if event.is_action_pressed(DIRECTIONS[i]) or event.is_action_pressed(WHEEL_KEYS[i]):
+    g.focus=neighbor(g.focus,i*2)
+    return true
+  for i:int in 8:
+   if event.is_action_pressed(SHORTCUTS[i]):
+    g.focus=i
+    g.choose(i)
+    return true
+  return false
  return true
-
-# Trazos locales en la misma escala que el sol del selector de hora.
-static var _drop: PackedVector2Array = PackedVector2Array([Vector2(0,-17),Vector2(9,-2),Vector2(11,4),Vector2(10,9),
- Vector2(6,13),Vector2(0,15),Vector2(-6,13),Vector2(-10,9),Vector2(-11,4),Vector2(-9,-2),Vector2(0,-17)])
-static var _flame: PackedVector2Array = PackedVector2Array([Vector2(-3,16),Vector2(-10,12),Vector2(-13,5),Vector2(-10,-5),
- Vector2(-6,1),Vector2(-1,-8),Vector2(-2,-18),Vector2(6,-10),Vector2(8,-1),Vector2(12,-5),
- Vector2(13,5),Vector2(10,12),Vector2(3,16),Vector2(5,9),Vector2(1,3),Vector2(-3,10),Vector2(-3,16)])
-static var _crystal: PackedVector2Array = PackedVector2Array([Vector2(0,-17),Vector2(7,-7),Vector2(5,10),Vector2(0,16),
- Vector2(-5,10),Vector2(-7,-7),Vector2(0,-17)])
-static var _gust: PackedVector2Array = PackedVector2Array([Vector2(-17,-2),Vector2(-11,1),Vector2(0,2),Vector2(11,1),Vector2(17,-2)])
-static var _fork: PackedVector2Array = PackedVector2Array([Vector2(-5,-12),Vector2(0,-8),Vector2(5,-12)])
-static var _shard: PackedVector2Array = PackedVector2Array([Vector2(7,-1),Vector2(16,-6),Vector2(13,7),Vector2(1,16)])
-
-static func symbol(s: Node2D, index: int, at: Vector2, ink: Color, scale: float)->void:
- var c: Node2D = s.canvas
- var size: Vector2 = Vector2.ONE*scale
- c.draw_set_transform(at,0.0,size)
- match index:
-  Air.CLEAR:
-   s.phase_symbol(Vector2.ZERO,2,ink)
-  Air.RAIN:
-   c.draw_polyline(_drop,ink,1.8,true)
-   c.draw_arc(Vector2(0,4),6,1.7,3.2,12,ink,1.5,true)
-  Air.BREEZE:
-   c.draw_line(Vector2(-17,-5),Vector2(7,-5),ink,1.8,true)
-   c.draw_arc(Vector2(7,-10),5,-PI,PI/2,24,ink,1.8,true)
-   c.draw_line(Vector2(-11,1),Vector2(17,1),ink,1.6,true)
-   c.draw_line(Vector2(-15,7),Vector2(1,7),ink,1.8,true)
-   c.draw_arc(Vector2(1,11),4,-PI/2,PI,20,ink,1.8,true)
-  Air.GALE:
-   for j: int in range(4):
-    c.draw_set_transform(at+Vector2(0,j*7-11)*scale,-0.18,size*Vector2(1.0-j*0.19,1.0))
-    c.draw_polyline(_gust,ink,1.8,true)
-  Air.SNOW:
-   for j: int in range(6):
-    c.draw_set_transform(at,j*TAU/6.0,size)
-    c.draw_line(Vector2.ZERO,Vector2(0,-17),ink,1.7,true)
-    c.draw_polyline(_fork,ink,1.6,true)
-  Air.EMBERS:
-   c.draw_polyline(_flame,ink,1.7,true)
-  Air.ICE:
-   c.draw_polyline(_crystal,ink,1.7,true)
-   c.draw_line(Vector2(0,-16),Vector2(0,15),ink,1.3,true)
-   for side: int in [-1,1]:
-    c.draw_set_transform(at,0.0,size*Vector2(side,1))
-    c.draw_polyline(_shard,ink,1.6,true)
-  Air.GALAXY:
-   s.phase_symbol(Vector2.ZERO,4,ink)
-   s.diamond(Vector2(-10,-12),2.6,ink)
-   s.diamond(Vector2(10,11),2.0,ink)
- c.draw_set_transform(Vector2.ZERO)
 
 static func draw(s: Node2D)->void:
  var g: Node = s.game
@@ -117,7 +97,9 @@ static func draw(s: Node2D)->void:
  var c: Node2D = s.canvas
  s.menu_wash(510,0.05)
  s.wash(Rect2(640,0,960,900),Color(s.OBSIDIAN,0),Color(s.OBSIDIAN,0.85),false)
- s.inscription(s.tr("Clima"),Vector2(971,62),438,32)
+ s.menu_embers(.68,true)
+ var general:bool=g.panel=="wheel"
+ s.inscription(s.tr("Acciones") if general else s.tr("Clima"),Vector2(971,62),438,32)
  s.middle(g.title,Vector2(1190,112),21,s.SILVER,true)
  c.draw_circle(CENTER,OUTER,Color(s.OBSIDIAN,0.70),true,-1,true)
  c.draw_arc(CENTER,OUTER,0,TAU,192,edge,1.2,true)
@@ -135,22 +117,38 @@ static func draw(s: Node2D)->void:
    s.shine(p,94.0,Color(accent,0.13*amount))
   if selected: s.diamond(CENTER+(p-CENTER).normalized()*OUTER,6.0,accent)
   var ink: Color = accent if selected else s.WHITE
-  symbol(s,i,p-Vector2(0,13),accent if selected else s.SILVER,1.18+0.15*amount)
-  var label: String = s.tr(g.options[i])
-  var font_size: int = 22
-  while font_size>14 and s.serif.get_string_size(label,0,-1,font_size).x>120.0: font_size-=1
-  s.middle(label,p+Vector2(0,36),font_size,ink,true)
+  var tint:Color=accent if selected else s.SILVER
+  var column:int=8 if general and i==3 and AudioServer.is_bus_mute(0) else i
+  var source:Rect2=Rect2(column*128,0 if general else 128,128,128)
+  var size:Vector2=Vector2.ONE*(42.0+4.0*amount)
+  c.draw_texture_rect_region(ICONS,Rect2(p-Vector2(0,12)-size*0.5,size),source,tint)
+  var label:String=s.tr(g.options[i])
+  if general:
+   match i:
+    1: label=s.tr("Personaje")
+    2: label=s.tr("Criaturas")
+    3: label=s.tr("Sonido")
+    4: label=s.tr("Clima")
+    5: label=s.tr("Hora")
+    6: label=s.tr("Accesos")
+  var font_size: int = 20
+  while font_size>14 and s.serif.get_string_size(label,0,-1,font_size).x>106.0: font_size-=1
+  s.middle(label,p+Vector2(0,31),font_size,ink,true)
  var reveal: float = s.ui.reveal(&"weather_lens",focus,0.18)
- s.heading(s.tr(g.options[focus]),CENTER+Vector2(-126,-12+5*(1.0-reveal)),30,s.WHITE,252,1)
+ s.heading(s.tr(g.options[focus]),CENTER+Vector2(-109,-12+5*(1.0-reveal)),30,s.WHITE,218,1)
  s.rule(CENTER+Vector2(0,10),180,Color(accent,0.54))
  s.diamond(CENTER+Vector2(0,10),4.0,accent)
- s.middle(s.tr("Activo") if focus==g.weather else s.tr("Vista previa"),CENTER+Vector2(0,44),18,accent)
- if g.tile>=g.realm.Atlas.FIRST_VAULT:
+ var action:String=s.tr("Elegir") if general else s.tr("Aplicar")
+ if general:
+  s.middle(g.line if not g.line.is_empty() else action,CENTER+Vector2(0,44),18,accent)
+ else:
+  s.middle(s.tr("Activo") if focus==g.weather else s.tr("Vista previa"),CENTER+Vector2(0,44),18,accent)
+ if not general and g.tile>=g.realm.Atlas.FIRST_VAULT:
   s.middle(s.tr("El clima se verá al salir al exterior"),Vector2(1190,773),21,s.SILVER,true)
- elif focus!=g.weather:
+ elif not general and focus!=g.weather:
   s.middle(s.tr("Clima activo")+"   ·   "+s.tr(g.options[g.weather]),Vector2(1190,773),21,s.SILVER,true)
  s.rule(Vector2(1190,797),570,edge)
  var pad:bool=s.hud_device>=0
- s.key_hint(Vector2(990,842),"L" if pad else "← →",s.tr("Explorar"),20,true)
- s.key_hint(APPLY.get_center()+Vector2(0,7),s.hud_binding(&"equipment_confirm") if pad else "E",s.tr("Aplicar"),20,true)
+ s.key_hint(Vector2(990,842),"L" if pad else "← ↑ ↓ →",s.tr("Explorar"),20,true)
+ s.key_hint(APPLY.get_center()+Vector2(0,7),s.hud_binding(&"equipment_confirm"),action,20,true)
  s.key_hint(BACK.get_center()+Vector2(0,7),s.hud_binding(&"equipment_cancel") if pad else "Esc",s.tr("Cancelar"),20,true)

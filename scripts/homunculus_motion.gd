@@ -16,64 +16,78 @@ const CROUCH:=Vector4(.075,.004,.022,-.05)
 
 # Pose de las claves en el reloj del ataque: 13 es la carga completa, 23 el
 # contacto y 32 el final de la ventana activa. Brazos y después tronco.
+const Hunt=Tactics.Hunt
 const KEYS:={
- # Tajo diagonal. La mano pasa por detrás de la cresta y cruza todo el cuerpo.
- Move.SWEEP:[
+ # Mordida. Las manos se abren hacia atrás para despejar la mandíbula.
+ Hunt.BITE:[
   [0.,GUARD,CROUCH],
-  [2.5,Vector4(4,32,24,28),Vector4(.14,.004,.05,-.1)],
-  [7.5,Vector4(74,108,78,46),Vector4(.0,-.022,.03,.01)],
-  [13.,Vector4(148,182,136,62),Vector4(-.19,-.05,.0,.15)],
-  [23.,Vector4(94,82,82,34),Vector4(.13,.064,.044,-.2)],
-  [29.,Vector4(44,24,10,17),Vector4(.2,.076,.062,-.27)],
-  [35.,Vector4(30,14,2,17),Vector4(.17,.06,.056,-.22)],
-  [44.,GUARD,CROUCH],[47.,GUARD,CROUCH]],
- # Salto. Se aplasta contra el suelo, se abre en el aire y cae con las dos garras.
- Move.POUNCE:[
-  [0.,GUARD,CROUCH],
-  [4.,Vector4(12,34,24,20),Vector4(.17,-.03,.08,-.2)],
-  [14.,Vector4(138,162,122,104),Vector4(-.14,.006,-.012,.11)],
-  [23.,Vector4(100,94,88,70),Vector4(.08,.044,.02,-.13)],
-  [29.,Vector4(60,40,34,46),Vector4(.17,.05,.06,-.25)],
-  [34.,Vector4(44,28,22,36),Vector4(.14,.03,.06,-.21)],
-  [45.,GUARD,CROUCH],[47.,GUARD,CROUCH]],
- # Zarpazo a ras de losa. El brazo se esconde tras la cadera antes de segar.
- Move.LOW:[
-  [0.,GUARD,CROUCH],
-  [7.,Vector4(-7,6,-4,40),Vector4(.12,-.03,.036,-.14)],
-  [13.,Vector4(-24,-16,-28,64),Vector4(.13,-.074,.056,-.2)],
-  [23.,Vector4(60,50,60,46),Vector4(.18,.074,.072,-.25)],
-  [28.,Vector4(80,62,60,32),Vector4(.18,.084,.08,-.25)],
-  [33.,Vector4(84,76,72,34),Vector4(.11,.04,.052,-.15)],
-  [44.,GUARD,CROUCH],[47.,GUARD,CROUCH]],
- # Gancho. Las uñas parten del suelo y el cuerpo se estira tras ellas.
- Move.RISE:[
-  [0.,GUARD,CROUCH],
-  [6.,Vector4(-9,-2,-10,40),Vector4(.16,-.034,.064,-.19)],
-  [13.,Vector4(-14,-8,-14,58),Vector4(.23,-.056,.1,-.29)],
-  [23.,Vector4(96,105,102,6),Vector4(-.026,.062,-.004,-.05)],
-  [30.,Vector4(134,140,136,-20),Vector4(-.21,.05,-.034,.15)],
-  [33.5,Vector4(130,136,133,-17),Vector4(-.19,.04,-.026,.14)],
-  [39.,Vector4(78,94,90,3),Vector4(-.06,.022,.0,.04)],
-  [46.,GUARD,CROUCH],[47.,GUARD,CROUCH]],
- # Aplastamiento. Las dos garras suben, el pecho se arquea y todo cae a la vez.
- Move.SLAM:[
-  [0.,GUARD,CROUCH],
-  [3.,Vector4(4,30,20,14),Vector4(.17,.002,.07,-.13)],
-  [13.,Vector4(149,171,118,120),Vector4(-.2,-.042,-.024,.16)],
-  [23.,Vector4(96,84,76,70),Vector4(.09,.056,.058,-.18)],
-  [30.,Vector4(58,42,36,41),Vector4(.19,.07,.112,-.3)],
-  [36.,Vector4(52,38,32,38),Vector4(.2,.068,.098,-.29)],
-  [41.,Vector4(26,31,24,26),Vector4(.12,.018,.056,-.14)],
+  [5.,Vector4(23,51,59,46),Vector4(.16,-.024,.045,-.22)],
+  [13.,Vector4(49,83,106,65),Vector4(-.07,-.064,.014,-.15)],
+  [23.,Vector4(-45,-42,-51,-50),Vector4(.34,.094,.084,-.28)],
+  [27.,Vector4(-46,-39,-36,-39),Vector4(.35,.099,.085,-.33)],
+  [34.,Vector4(-14,9,23,19),Vector4(.24,.049,.05,-.10)],
+  [41.,Vector4(22,51,38,33),Vector4(.02,-.01,.012,.04)],
   [47.,GUARD,CROUCH]],
- # Embestida. Corre con las garras atrás y las clava al alcanzar a la presa.
- Move.RUSH:[
+ # Cepo. Recoger las rodillas, abrir las manos en vuelo y clavar en X.
+ Hunt.PIN:[
   [0.,GUARD,CROUCH],
-  [6.,Vector4(-6,2,-12,26),Vector4(.14,-.03,.044,-.16)],
-  [12.5,Vector4(-16,-18,-28,40),Vector4(.18,-.03,.056,-.25)],
-  [23.,Vector4(90,78,78,84),Vector4(.16,.07,.04,-.24)],
-  [28.,Vector4(98,80,64,82),Vector4(.17,.076,.046,-.24)],
-  [33.,Vector4(72,52,38,58),Vector4(.14,.046,.042,-.18)],
-  [44.,GUARD,CROUCH],[47.,GUARD,CROUCH]]}
+  [2.,Vector4(21,51,43,14),Vector4(.034,-.018,.012,-.06)],
+  [5.,Vector4(-57,-29,-57,11),Vector4(.26,-.069,.132,-.29)],
+  [7.,Vector4(-74,-48,-81,-27),Vector4(.32,-.081,.162,-.34)],
+  [10.,Vector4(-3,4,-33,64),Vector4(.19,.012,.027,-.21)],
+  [13.,Vector4(64,84,38,96),Vector4(.069,.051,-.002,-.092)],
+  [16.,Vector4(92,119,78,43),Vector4(.085,.044,.019,-.046)],
+  [19.,Vector4(104,129,100,61),Vector4(.158,.058,.032,-.082)],
+  [23.,Vector4(57,42,12,76),Vector4(.24,.067,.067,-.18)],
+  [28.,Vector4(29,12,-16,44),Vector4(.37,.067,.159,-.26)],
+  [34.,Vector4(39,26,10,60),Vector4(.25,.045,.099,-.18)],
+  [41.,Vector4(34,58,27,40),Vector4(.14,.013,.047,-.15)],
+  [47.,GUARD,CROUCH]],
+ # Surco. Desgarra la losa hacia sí y deja correr la fractura.
+ Hunt.RIFT:[
+  [0.,GUARD,CROUCH],
+  [5.,Vector4(42,68,31,9),Vector4(.02,.015,.017,-.08)],
+  [13.,Vector4(102,88,58,-26),Vector4(.001,.036,-.006,.095)],
+  [22.,Vector4(51,26,-6,-19),Vector4(.26,.044,.127,-.19)],
+  [26.,Vector4(14,3,-12,16),Vector4(.29,.006,.136,-.23)],
+  [31.,Vector4(-24,-17,-39,45),Vector4(.10,-.04,.082,-.16)],
+  [38.,Vector4(-17,5,-11,52),Vector4(.015,-.029,.025,-.04)],
+  [47.,GUARD,CROUCH]],
+ # Mandíbulas altas. Una mano espera arriba y la otra cierra desde abajo.
+ Hunt.SCISSORS:[
+  [0.,GUARD,CROUCH],
+  [6.,Vector4(8,9,2,71),Vector4(.18,-.034,.06,-.21)],
+  [13.,Vector4(-23,-12,-25,125),Vector4(.16,-.047,.082,-.35)],
+  [23.,Vector4(108,105,107,79),Vector4(-.125,.033,-.027,-.13)],
+  [27.,Vector4(130,123,102,55),Vector4(-.17,.048,-.04,-.076)],
+  [34.,Vector4(118,104,75,47),Vector4(-.096,.041,-.027,-.05)],
+  [42.,Vector4(61,62,43,30),Vector4(.16,.019,.055,-.095)],
+  [47.,GUARD,CROUCH]],
+ # Sístole. Abraza el núcleo, arquea la espalda y abre ambos brazos.
+ Hunt.HEART:[
+  [0.,GUARD,CROUCH],
+  [5.,Vector4(16,54,73,55),Vector4(.14,-.014,.042,-.13)],
+  [9.,Vector4(41,121,145,98),Vector4(.27,-.049,.108,-.055)],
+  [13.,Vector4(68,85,51,13),Vector4(.03,.017,.021,-.085)],
+  [16.,Vector4(71,73,55,6),Vector4(.01,.025,.018,-.064)],
+  [23.,Vector4(-29,-18,-49,-32),Vector4(-.18,.0,-.024,.016)],
+  [27.,Vector4(-43,-31,-54,-35),Vector4(-.28,-.022,-.042,.085)],
+  [31.,Vector4(3,23,11,19),Vector4(-.09,-.01,-.013,.018)],
+  [34.,Vector4(-23,-14,-34,3),Vector4(-.165,-.035,-.03,.026)],
+  [40.,Vector4(6,14,-4,18),Vector4(.20,.01,.083,-.085)],
+  [47.,GUARD,CROUCH]],
+ # Mirada. Oculta el ojo tras la muñeca, descubre el rostro y aguanta el rayo.
+ Hunt.GAZE:[
+  [0.,GUARD,CROUCH],
+  [6.,Vector4(29,69,82,16),Vector4(-.12,-.034,-.016,.055)],
+  [10.,Vector4(68,107,99,1),Vector4(-.08,-.041,.014,.026)],
+  [14.,Vector4(67,123,118,-19),Vector4(.099,-.016,.074,-.105)],
+  [22.,Vector4(-11,1,-29,-30),Vector4(.255,.059,.12,-.254)],
+  [25.,Vector4(-32,-21,-45,-38),Vector4(.204,.018,.112,-.205)],
+  [29.,Vector4(-17,-9,-28,-18),Vector4(.21,.036,.105,-.2)],
+  [33.,Vector4(-16,-8,-28,-15),Vector4(.20,.031,.098,-.18)],
+  [39.,Vector4(13,17,3,7),Vector4(.04,-.022,.028,.09)],
+  [47.,GUARD,CROUCH]]}
 
 # Ritmo del golpe. Se arma, aguanta en tensión y lo descarga todo en SNAP
 # segundos. La aceleración llega al máximo en el contacto y el peso del
@@ -206,6 +220,9 @@ static func arms(alert:float,vital:Vector4,seconds:float,gait:float,weight:float
  # Los dos brazos pesan lo mismo. El de delante reparte su recorrido entre
  # tres articulaciones y por eso cada una gira menos que la del fondo.
  pose+=Vector4(.4*vital.x,.3*vital.y,-.9*vital.y,7.2*vital.y)*still
+ # Una mano tantea la distancia, la otra protege el pecho.
+ var stalk:float=pulse(seconds,4.8,.24,.31)*alert*still
+ pose+=Vector4(5.,10.,14.,-10.)*stalk
  var near:float=pulse(seconds,4.3,.12,.23)
  var far:float=pulse(seconds,5.9,.47,.19)
  pose+=Vector4(1.*near,2.2*near,3.*near,11.*far)*still
@@ -228,6 +245,8 @@ static func trunk(alert:float,vital:Vector4,seconds:float,gait:float,weight:floa
  pose+=Vector4(-.046*vital.x+.017*shift,.017*shift,-.0105*vital.x,.041*vital.y-.016*shift)*still
  # Cada tanto ladea la cabeza, como si escuchara el pulso de la presa.
  pose.w+=.075*(pulse(seconds,7.1,.30,.17)-.7*pulse(seconds,7.1,.52,.24))*still
+ var stalk:float=pulse(seconds,4.8,.20,.31)*alert*still
+ pose+=Vector4(.047,.017,.024,-.085)*stalk
  # Cada apoyo recibe el peso: el cuerpo cae al pisar y se eleva al pasar
  # sobre el pie. El cuello compensa y la mirada avanza a la misma altura.
  var fall:float=cos(2.*gait-.75)
@@ -235,3 +254,55 @@ static func trunk(alert:float,vital:Vector4,seconds:float,gait:float,weight:floa
  pose+=Vector4(.085+.026*fall+.022*twist,.014*sin(2.*gait-.2),.026+.015*fall,-.07-.024*fall-.019*twist)*weight
  pose+=Vector4(.16+.03*fall,.02,.026+.008*fall,-.15-.02*fall)*run*weight
  return pose+Vector4(-.13,-.02,.006,.09)*retreat*weight
+
+# El cuello adelanta a los hombros en la mordida. En la descarga del
+# corazón el grito llega al abrirse el pecho y decae tras el pulso.
+static func snarl(move:int,frame:float)->Vector2:
+ var timing:=Vector4(3,12,16,23)
+ var tilt:float=-.14
+ match move:
+  Hunt.RIFT:
+   timing=Vector4(5,14,20,26)
+   tilt=.09
+  Hunt.SCISSORS:
+   timing=Vector4(4,12,21,28)
+   tilt=-.14
+  Hunt.HEART:
+   timing=Vector4(12,21,30,39)
+   tilt=-.25
+  Hunt.PIN:
+   timing=Vector4(4,10,19,24)
+   tilt=.12
+  Hunt.GAZE:
+   timing=Vector4(6,13,16,22)
+   tilt=.035
+ var gape:float=smoothstep(timing.x,timing.y,frame)*(1.-smoothstep(timing.z,timing.w,frame))
+ var snap:float=smoothstep(timing.z,timing.w,frame)*(1.-smoothstep(timing.w,43.,frame))
+ return Vector2(tilt*gape+(.16 if move==Hunt.BITE else .05)*snap,1.35*gape-.86*snap)
+
+static func pin_frame(clock:float,wind:float,impact:float)->float:
+ var launch:float=Tactics.pin_launch(wind,impact)
+ var load:float=clock/launch
+ # Contramovimiento, retención y extensión. Al dejar el suelo la
+ # velocidad de la cadera ya acompaña al arco balístico.
+ if load<.59: return 5.4*load/.59
+ if load<.81: return lerpf(5.4,6.6,(load-.59)/.22)
+ if load<1.: return lerpf(6.6,10.,pow((load-.81)/.19,1.52))
+ var air:float=Tactics.pin_progress(clock,wind,impact)
+ if air<.49: return lerpf(10.,16.,air/.49)
+ if air<.76: return lerpf(16.,19.,(air-.49)/.27)
+ return lerpf(19.,CONTACT,pow((air-.76)/.24,1.55))
+
+# La punta trasera deja la losa al final del impulso. La rodilla
+# delantera sube antes y esa pierna se estira para recibir la caída.
+static func pin_feet(clock:float,wind:float,impact:float,frame:float)->Vector4:
+ var air:float=Tactics.pin_progress(clock,wind,impact)
+ var lift:float=smoothstep(.0,.32,air)
+ var tuck:float=smoothstep(.13,.56,air)*(1.-smoothstep(.65,1.,air))
+ var plant:float=smoothstep(.54,.96,air)
+ var settle:float=smoothstep(31.,44.,frame)
+ var rear:float=-.15*lift*(1.-smoothstep(.48,1.,air))
+ var toe:float=.085*plant*(1.-settle)
+ var drive:float=smoothstep(.86,1.,clock/Tactics.pin_launch(wind,impact))
+ var knee:float=(.23*drive+.77*smoothstep(.0,.34,air))*(1.-smoothstep(.47,.91,air))
+ return Vector4(rear,-.128*tuck,toe+.076*knee,-.162*knee-.05*sin(PI*settle))

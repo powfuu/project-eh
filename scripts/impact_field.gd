@@ -73,6 +73,22 @@ func add(move:int,id:int,x:float,side:float,span:float,power:float,fractures:boo
 # Los mismos metros y el mismo origen que in_arc. En los ataques direccionales
 # el centro del área queda a medio camino entre el pie y el límite de alcance.
 func release(e:Dictionary,id:int)->void:
+ if id==Tactics.HOMUNCULUS:
+  var reach_h:float=Tactics.HUNT_SHAPE[e.move].x
+  match e.move:
+   Tactics.Hunt.PIN:
+    var half:float=(reach_h-Tactics.PIN_INNER)*.5
+    add(e.move,id,e.x+e.side*(reach_h-half),e.side,half,.75,true)
+   Tactics.Hunt.HEART:
+    var half:float=(reach_h-Tactics.HEART_SAFE)*.5
+    for side:float in [-1.,1.]:
+     add(e.move,id,e.x+side*(reach_h-half),side,half,.9,true)
+   Tactics.Hunt.RIFT:
+    # Una sola huella para todo el surco, aunque se abra por tramos.
+    var start:float=Tactics.rift_front(0.)-Tactics.RIFT_RADIUS
+    var half:float=(reach_h-start)*.5
+    add(e.move,id,e.x+e.side*(start+half),e.side,half,.84,true)
+  return
  var reach:float=Tactics.span(e.move,id)
  match e.move:
   Move.ERUPTION,Move.SIGIL: add(e.move,id,e.mark,e.side,reach,1.,true)

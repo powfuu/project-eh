@@ -11,3 +11,7 @@ func _ready() -> void:
 	volume_linear = 0.0
 	play()
 	create_tween().tween_property(self, "volume_linear", target_volume, 1.5)
+
+
+func _exit_tree() -> void:
+	stop()

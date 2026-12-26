@@ -4,6 +4,7 @@ const Impact=preload("res://scripts/impact_art.gd")
 const Tactics=preload("res://scripts/rival_tactics.gd")
 const FX=preload("res://scripts/combat_fx.gd")
 const Stride=preload("res://scripts/rival_stride.gd")
+const HuntArt=preload("res://scripts/homunculus_hunt.gd")
 const Smear=preload("res://scripts/homunculus_smear.gd")
 const Move=Tactics.Move
 # Tintes de tinta por entrada del libro, en el mismo orden que las poses.
@@ -210,13 +211,16 @@ static func weapon_light(c:Node2D,rig:Stride,mount:Transform2D,id:int,e:Dictiona
 # real de cada punta, así que alcance, dirección y ritmo se leen en la garra.
 static func talon_track(e:Dictionary,stride:Stride,brow:Transform2D)->void:
  var at:float=Motion.attack_frame(e.clock,e.wind,Tactics.HOMUNCULUS)
+ if e.move==Tactics.Hunt.PIN and e.clock<Motion.Game.CLAW_START:
+  at=Motion.Homunculus.pin_frame(e.clock,e.wind,Motion.Game.CLAW_START)
  if at<Smear.FIRST_FRAME: return
  var flow:Motion.Flow=e._flow
  if flow.smear==null: flow.smear=Smear.new()
  var smear:Smear=flow.smear
  var side:float=-1. if flow.heading<0. else 1.
  var mount:=Transform2D(0.,Vector2(side,1.)*Motion.Game.ENEMY_HEIGHT[e.kind],0.,Vector2(e.x,-e.lift))
- smear.both=e.move in [Move.POUNCE,Move.SLAM,Move.RUSH]
+ smear.move=e.move
+ smear.both=e.move in [Tactics.Hunt.PIN,Tactics.Hunt.SCISSORS]
  smear.gleam=smoothstep(9.,13.,at)*(1.-smoothstep(17.,21.,at))
  # Segundos que faltan para el contacto. El destello sube de golpe y se
  # apaga antes de que llegue la garra: es la señal para esquivar.
@@ -301,9 +305,7 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
   FX.star(canvas,fake,-.64*e.side,wind*unit*.36,wind*unit*.065,ink)
   return
  if id==Tactics.HOMUNCULUS:
-  # El aplastamiento conserva su aviso en el suelo, que marca la zona de daño.
-  if move==Move.SLAM:
-   Impact.warning(canvas,p+Vector2.RIGHT*e.side*shape.x*unit*.5,shape.x*unit*.5,unit,ink,wind,id)
+  HuntArt.present(canvas,e,p,unit,clampf(e.clock/impact,0.,1.),travel,stride,brow)
   talon_track(e,stride,brow)
   return
  if id==Tactics.WOLF:
@@ -421,3 +423,9 @@ static func stagger(c:Node2D,foot:Vector2,brow:Vector2,u:float,m:Motion,ink:Colo
   var p:Vector2=foot.lerp(brow,.32+.77*age)+Vector2(cos(i*3.1+t*5.)*(.44-.23*age),.074*sin(i*7.))*u
   var size:float=u*sin(age*PI)*fade
   FX.spike(c,p,Vector2(.016,-.095)*size,.018*size,Color(color,fade))
+
+static func settling_ground(canvas:Node2D,e:Dictionary,p:Vector2,u:float)->void:
+ if e.move not in [Tactics.Hunt.RIFT,Tactics.Hunt.HEART]: return
+ var side:float=e.read.shot_side if e.move==Tactics.Hunt.RIFT else 1.
+ var origin:Vector2=p+Vector2.RIGHT*(e.origin-e.x)*u
+ HuntArt.ground(canvas,origin,Vector2.RIGHT*u*side,Vector2.UP*u,e.move,1.,(e.clock-Motion.Game.CLAW_END)/.26)

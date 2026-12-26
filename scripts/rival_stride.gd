@@ -18,6 +18,7 @@ const Sleeve=preload("res://scripts/rival_sleeve.gd")
 var appendages:Appendages
 const Talons=preload("res://scripts/homunculus_talons.gd")
 # Dedos articulados del Homúnculo, de la mano cercana y de la del fondo.
+var core_socket:Vector2
 var near_talons:Talons
 var far_talons:Talons
 var striking_arm:Part
@@ -651,6 +652,10 @@ func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vec
   # Al despegar se recoge primero el talón de atrás. La pierna que va
   # a recibir el peso se estira antes de que termine el descenso.
   var flight:Vector2=Vector2(-.063,-.103)*jump if i==0 else Vector2(.022,-.072)*jump*jump
+  if rival==Motion.Tactics.HOMUNCULUS and jump>0.:
+   # El arco de las rodillas ya está en pin_feet. Sólo prolongar el pie
+   # que impulsa el salto, sin duplicar la flexión común del bestiario.
+   flight=Vector2(-.024,.012)*jump if i==0 else Vector2.ZERO
   boot.contact+=flight
   if footwork!=null: boot.contact=footwork.place(i,boot.contact,plant,path,target,boot.rest.x,boots[1-i].rest.x,flight)
   var pitch:float=((.15+.18*run)*path.z+(.12+.18*run)*path.y)*amount_leg
@@ -662,6 +667,7 @@ func update(skin:PackedVector2Array,step:Vector4,amount:float,run:float,lock:Vec
    pitch+=roll_angle*(1. if i==0 else 1.-1.67*footwork.lead_phase)
    pitch=maxf(pitch,-atan2(maxf(0.,-boot.contact.y),maxf(.001,boot.heel)))
   pitch+=.30*jump if i==0 else -.11*jump*jump
+  if rival==Motion.Tactics.HOMUNCULUS and i==0: pitch+=.29*jump
   # Al interrumpir un ataque también se conserva el giro del tobillo.
   # La pausa de impacto puede volver a dibujar el mismo instante.
   if footwork!=null and footwork.release<1.:

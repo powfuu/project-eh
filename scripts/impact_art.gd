@@ -4,7 +4,7 @@ const Field=preload("res://scripts/impact_field.gd")
 const Move=Field.Move
 const Tactics=Field.Tactics
 const LIGHT:=Color("fffbe6")
-enum Layer { SCAR, CHARGE, RING, FIRE, SEAL, ICE, DUST, BOLT, WAVE, BEAM, GUST, SPIRAL }
+enum Layer { SCAR, CHARGE, RING, FIRE, SEAL, ICE, DUST, BOLT, WAVE, BEAM, GUST, SPIRAL, RIFT }
 
 static func tint(move:int,base:Color)->Color:
  match move:
@@ -112,8 +112,17 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
   # Reservar media banda para cada animación. La piedra fría conserva la pose intermedia.
   var repair:float=tr.restoration()
   var life:float=.5*minf(1.,age/.86)+.5*repair
-  sheet(c,Layer.SCAR,p,Vector2.RIGHT*r*1.26,Vector2.DOWN*minf(50.,r*.39),ink,life,tr.variant)
+  if tr.source==Tactics.HOMUNCULUS and tr.move==Tactics.Hunt.RIFT:
+   # Una sola superficie fija. La coordenada horizontal sigue al ataque
+   # y la primera cuarta parte del reloj recorre la longitud del surco.
+   var duration:float=Tactics.HOMUNCULUS_TEMPO[Tactics.Hunt.RIFT].y
+   life=.25*clampf(age/duration,0.,1.)+.25*clampf((age-duration)/.86,0.,1.)+.5*repair
+   sheet(c,Layer.RIFT,p,Vector2.RIGHT*r*tr.side,Vector2.DOWN*minf(50.,u*.27),ink,life,tr.variant)
+  else:
+   sheet(c,Layer.SCAR,p,Vector2.RIGHT*r*1.26,Vector2.DOWN*minf(50.,r*.39),ink,life,tr.variant)
   if repair>0.: mend(c,p,u,tr,ink,repair)
+ # El Homúnculo ya dibuja el polvo y los fragmentos junto a sus garras.
+ if tr.source==Tactics.HOMUNCULUS and tr.move!=Tactics.Hunt.PIN: return
  if age>.94: return
  var shot:bool=Tactics.projectile(tr.move)
  if age<.52 and tr.power>=.46 and tr.move!=Move.BOLT:
@@ -132,6 +141,7 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
   sheet(c,layer,p-h+Vector2.DOWN*.036*u,Vector2.RIGHT*r*1.24,h,ink,age/life,tr.variant)
 
 static func foreground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
+ if tr.source==Tactics.HOMUNCULUS and tr.move!=Tactics.Hunt.PIN: return
  var shot:bool=Tactics.projectile(tr.move)
  if not shot: debris(c,p,u,tr,ink)
  if tr.age>1.23: return

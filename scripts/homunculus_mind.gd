@@ -5,9 +5,10 @@ extends RefCounted
 # jugador, y siempre con un retraso de reacción humano.
 const Tactics=preload("res://scripts/rival_tactics.gd")
 const Move=Tactics.Move
+const Hunt=Tactics.Hunt
 
-const KIT:Array[int]=[Move.SWEEP,Move.POUNCE,Move.LOW,Move.RISE,Move.SLAM,Move.RUSH]
-const CLOSE:Array[int]=[Move.LOW,Move.SWEEP,Move.RISE]
+const KIT:Array[int]=[Hunt.BITE,Hunt.PIN,Hunt.RIFT,Hunt.SCISSORS,Hunt.HEART,Hunt.GAZE]
+const CLOSE:Array[int]=[Hunt.RIFT,Hunt.BITE,Hunt.SCISSORS]
 const REACTION:=.17
 # Fuera del alcance de los cortes ligeros, pero dentro del salto.
 const MEASURE:=2.65
@@ -109,7 +110,7 @@ func judge(e:Dictionary)->void:
   Outcome.ROLL: odds=.8
   Outcome.JUMP: odds=.72
  if wounded(e): odds+=.14
- linking=e.move!=Move.SLAM and chain<(3 if wounded(e) else 2) and rng.randf()<odds
+ linking=e.move not in [Hunt.HEART,Hunt.GAZE] and chain<(3 if wounded(e) else 2) and rng.randf()<odds
  if linking: e.recovery=LINK_RECOVERY
  else: rest(e)
 
@@ -132,6 +133,7 @@ func decide(e:Dictionary,far:float,cornered:bool)->int:
  var answer:int=opportunity(e,far,cornered)
  if answer!=NONE: return answer
  if patience>0.: return NONE
+ if plan==Hunt.HEART and far<Tactics.HEART_SAFE: plan=NONE
  if plan==NONE or plan_age>PLAN_SECONDS or (closing(plan) and far<POINT_BLANK): choose_plan(e,far)
  # El primer ataque nace a la vista, salvo que el jugador ya esté huyendo.
  var limit:float=trigger(plan)
@@ -141,28 +143,28 @@ func decide(e:Dictionary,far:float,cornered:bool)->int:
 # Cada continuación responde a la defensa que acaba de ver.
 func follow_up(e:Dictionary,far:float)->int:
  var read:Tactics.Read=e.read
- if air_seen>=REACTION and far<=trigger(Move.RISE): return Move.RISE
- # Quien rueda a la espalda recibe el revés. Quien se aleja, el salto.
- if read.rear>0. and far<=trigger(Move.LOW): return close_cut(e,far,Move.SWEEP)
- if far>trigger(Move.SWEEP):
+ if air_seen>=REACTION and far<=trigger(Hunt.SCISSORS): return Hunt.SCISSORS
+ # Recibe al que rueda a la espalda con los colmillos.
+ if read.rear>0. and far<=trigger(Hunt.BITE): return Hunt.BITE
+ if far>maxf(POINT_BLANK,trigger(Hunt.BITE)):
   if closing(e.move): return NONE
-  return Move.POUNCE if far<=trigger(Move.POUNCE) else NONE
+  return Hunt.PIN if far<=trigger(Hunt.PIN) else NONE
  match outcome:
-  # El mazazo tarda más que la protección que deja una herida.
-  Outcome.HIT: return Move.SLAM
-  Outcome.JUMP: return close_cut(e,far,Move.RISE)
-  Outcome.ROLL: return Move.SLAM if read.rolls>.6 and chain>1 else close_cut(e,far,Move.LOW)
+  # El pulso obliga a decidir si acercarse o escapar tras el impacto.
+  Outcome.HIT: return Hunt.HEART if far>=Tactics.HEART_SAFE-.04 else Hunt.BITE
+  Outcome.JUMP: return close_cut(e,far,Hunt.SCISSORS)
+  Outcome.ROLL: return Hunt.HEART if far>=Tactics.HEART_SAFE and read.rolls>.6 and chain>1 else close_cut(e,far,Hunt.RIFT)
  match e.move:
-  Move.SWEEP: return close_cut(e,far,Move.LOW)
-  Move.LOW: return close_cut(e,far,Move.RISE)
- return close_cut(e,far,Move.SWEEP)
+  Hunt.BITE: return close_cut(e,far,Hunt.RIFT)
+  Hunt.RIFT: return close_cut(e,far,Hunt.SCISSORS)
+ return close_cut(e,far,Hunt.BITE)
 
 # Golpes de corto recorrido. La memoria del duelo puede vencer a la inercia del gesto.
 func close_cut(e:Dictionary,far:float,favored:int=NONE)->int:
- var best:int=Move.LOW
+ var best:int=Hunt.RIFT
  var highest:float=-INF
  for move:int in CLOSE:
-  if far>trigger(move): continue
+  if far>trigger(move) or (move==Hunt.SCISSORS and far<1.34 and air_seen<REACTION): continue
   var score:float=minf(e.step-e.history.get(move,0),5)*.5+rng.randf()
   score+=clampf(e.read.adaptation(move),-4.,4.)
   if move==favored: score+=1.5
@@ -180,9 +182,9 @@ func opportunity(e:Dictionary,far:float,cornered:bool)->int:
  if open_swing and swing_seen>=REACTION and answered_swing!=swing:
   answered_swing=swing
   if rng.randf()<(.9 if wounded(e) else .74): pounce_on_error(far)
- if air_seen>=REACTION and far<=trigger(Move.RISE) and patience>0. and e.move!=Move.RISE:
-  return Move.RISE
- if charge_seen>=REACTION and cornered and far<=trigger(Move.LOW): return Move.LOW
+ if air_seen>=REACTION and far<=trigger(Hunt.SCISSORS) and patience>0. and e.move!=Hunt.SCISSORS:
+  return Hunt.SCISSORS
+ if charge_seen>=REACTION and cornered and far<=trigger(Hunt.RIFT): return Hunt.RIFT
  # Si invaden su espacio, cede terreno un instante y luego muerde.
  if patience>0. and near_seen>(.12 if cornered else DWELL) and (charge_seen<=0. or cornered):
   near_seen=0.
@@ -195,19 +197,19 @@ func pounce_on_error(far:float)->void:
  patience=0.
 
 static func closing(move:int)->bool:
- return move==Move.POUNCE or move==Move.RUSH
+ return move==Hunt.PIN or move==Hunt.GAZE
 
 # El golpe más corto que cubre la distancia.
 static func reaching(far:float)->int:
- if far<=trigger(Move.LOW): return Move.LOW
- return Move.POUNCE if far<=trigger(Move.POUNCE) else Move.RUSH
+ if far<=trigger(Hunt.BITE): return Hunt.BITE
+ return Hunt.PIN if far<=trigger(Hunt.PIN) else Hunt.GAZE
 
 # Distancia de compromiso. Deja margen para que el blanco dé un paso atrás.
 static func trigger(move:int)->float:
  var limit:float=Tactics.reach(move,Tactics.HOMUNCULUS)
  match move:
-  Move.POUNCE,Move.RUSH: limit-=.3
-  Move.SLAM: limit-=.55
+  Hunt.PIN,Hunt.GAZE: limit-=.3
+  Hunt.HEART: limit-=.55
   _: limit-=.2
  return limit
 
@@ -220,17 +222,21 @@ func choose_plan(e:Dictionary,far:float)->void:
   var score:float=minf(e.step-e.history.get(move,0),7)*.42+rng.randf()*1.5
   score+=clampf(read.adaptation(move),-4.,4.)
   if move==e.move and e.step>0: score-=3.
+  if move==Hunt.HEART and far<Tactics.HEART_SAFE: continue
+  if move==Hunt.SCISSORS and far<1.34 and air_seen<REACTION: continue
+  if move==Hunt.RIFT and far<1.6: score-=1.4
+  if move==Hunt.BITE and far<1.65: score+=1.8
   if closing(move):
-   # Saltar o embestir a quemarropa no tiene sentido.
+   # Reservar el salto y la mirada para media y larga distancia.
    if far<POINT_BLANK: continue
    score+=1.3+2.4*clampf(read.away,0.,1.)
-   if move==Move.RUSH: score+=1.2 if far>3. else -1.
+   if move==Hunt.GAZE: score+=2.6 if far>3.2 else -2.4
   else:
    score-=.9*maxf(0.,far-trigger(move))
    match move:
-    Move.SLAM: score+=guarded*6.-(1.2 if pain>0 else 0.)
-    Move.LOW: score+=1. if pain>0 else 0.
-    Move.RISE: score-=2.4 if read.jumps<=.4 else 0.
+    Hunt.HEART: score+=guarded*6.-(1.2 if pain>0 else 0.)
+    Hunt.RIFT: score+=1. if pain>0 else 0.
+    Hunt.SCISSORS: score-=2.4 if read.jumps<=.4 else 0.
   if score>highest:
    highest=score
    plan=move
@@ -261,5 +267,6 @@ func hesitate(e:Dictionary)->void:
 # Corrige el impulso durante la carga. Al despegar, la distancia queda fijada.
 func track(e:Dictionary,far:float,approach:float,dt:float)->void:
  var advanced:float=(e.x-e.origin)*e.side
- var goal:float=clampf(advanced+far+e.read.lead()-approach,0.,Tactics.SHAPE[e.move].w)
+ var limit:float=Tactics.HUNT_SHAPE[e.move].w if e.kind*3+e.form==Tactics.HOMUNCULUS else Tactics.SHAPE[e.move].w
+ var goal:float=clampf(advanced+far+e.read.lead()-approach,0.,limit)
  e.lunge=move_toward(e.lunge,maxf(goal,e.plant),dt*3.2)

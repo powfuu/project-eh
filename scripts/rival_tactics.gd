@@ -105,11 +105,66 @@ const SHAPE:Array[Vector4]=[
  Vector4(1.72,2.36,.27,.54),Vector4(1.94,.72,0,1.13),Vector4(2.13,1.84,0,.61),
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
 const HOMUNCULUS:=3
-# Compás propio de cada golpe del Homúnculo. Anticipación, contacto y recuperación.
+# El libro y la memoria guardan las seis casillas comunes. El Homúnculo
+# les asigna ataques propios, con su geometría, recorrido y tiempo de defensa.
+enum Hunt { BITE=Move.SWEEP, PIN=Move.POUNCE, RIFT=Move.LOW,
+ SCISSORS=Move.RISE, HEART=Move.SLAM, GAZE=Move.RUSH }
 const HOMUNCULUS_TEMPO:={
- Move.LOW:Vector3(.46,.16,.42),Move.SWEEP:Vector3(.57,.19,.5),
- Move.RISE:Vector3(.43,.18,.56),Move.POUNCE:Vector3(.6,.22,.58),
- Move.RUSH:Vector3(.67,.23,.64),Move.SLAM:Vector3(.86,.2,.92)}
+ Hunt.BITE:Vector3(.44,.105,.48), Hunt.PIN:Vector3(1.04,.135,.76),
+ Hunt.RIFT:Vector3(.59,.38,.52), Hunt.SCISSORS:Vector3(.44,.14,.59),
+ Hunt.HEART:Vector3(.96,.48,.89), Hunt.GAZE:Vector3(.87,.46,.74)}
+# Alcance, altura, elevación del cuerpo y desplazamiento máximo.
+const HUNT_SHAPE:={
+ Hunt.BITE:Vector4(1.63,1.29,0,.69), Hunt.PIN:Vector4(1.77,1.64,1.05,1.7),
+ Hunt.RIFT:Vector4(3.42,.49,0,0), Hunt.SCISSORS:Vector4(1.83,2.52,0,.39),
+ Hunt.HEART:Vector4(2.94,1.7,0,0), Hunt.GAZE:Vector4(4.72,1.21,0,0)}
+const HEART_SAFE:=1.52
+const PIN_INNER:=.78
+# Los amagos alargan el apoyo en el suelo, nunca el tiempo de vuelo.
+const PIN_FLIGHT:=.48
+static func pin_launch(wind:float,impact:float)->float:
+ return maxf(.16,impact*(1.-PIN_FLIGHT/wind))
+
+static func pin_progress(clock:float,wind:float,impact:float)->float:
+ return clampf(inverse_lerp(pin_launch(wind,impact),impact,clock),0.,1.)
+
+const RIFT_RADIUS:=.36
+const GAZE_INNER:=1.06
+const GAZE_TRAVEL:=.43
+const GAZE_RELEASE:=.57
+const GAZE_END:=.92
+const BLOOM_START:=.17
+const BLOOM_END:=.71
+
+# Frente y cola comparten reloj con el dibujo. Al agotarse el núcleo,
+# la cola se despega del ojo y deja libre primero la corta distancia.
+static func beam_limits(t:float)->Vector2:
+ var length:float=HUNT_SHAPE[Hunt.GAZE].x-GAZE_INNER
+ return Vector2(GAZE_INNER+length*clampf((t-GAZE_RELEASE)/(GAZE_END-GAZE_RELEASE),0.,1.),
+  GAZE_INNER+length*clampf(t/GAZE_TRAVEL,0.,1.))
+
+static func beam_arrival(ahead:float)->float:
+ return inverse_lerp(GAZE_INNER,HUNT_SHAPE[Hunt.GAZE].x,ahead)*GAZE_TRAVEL
+
+
+static func rift_front(t:float)->float:
+ return lerpf(.76,HUNT_SHAPE[Hunt.RIFT].x-RIFT_RADIUS,clampf(t,0.,1.))
+
+# El radio se mide desde el eje de los pies. La grieta barre también
+# el espacio entre dos pasos de física. La pinza deja pasar por debajo.
+static func hunt_zone(move:int,ahead:float,height:float,t:float,previous:float)->bool:
+ var shape:Vector4=HUNT_SHAPE[move]
+ if height>shape.y: return false
+ match move:
+  Hunt.HEART: return t>=BLOOM_START and t<=BLOOM_END and absf(ahead)>=HEART_SAFE-1e-9 and absf(ahead)<=shape.x+1e-9
+  Hunt.RIFT: return ahead>=rift_front(previous)-RIFT_RADIUS and ahead<=rift_front(t)+RIFT_RADIUS
+  Hunt.PIN: return ahead>=PIN_INNER and ahead<=shape.x
+  Hunt.GAZE:
+   var beam:=beam_limits(t)
+   return t<GAZE_END and ahead>=beam.x and ahead<=beam.y
+  Hunt.SCISSORS: return ahead>=.12 and ahead<=shape.x and (height>.19 or ahead>=1.34)
+ return ahead>=.05 and ahead<=shape.x
+
 # Compás del resto. Multiplica anticipación y recuperación según el gesto:
 # un corte corto se recoge pronto y un golpe a plomo deja castigarlo.
 const COMPASS:Array[Vector2]=[
@@ -389,9 +444,11 @@ static func signature(id:int,e:Dictionary,distance:float,healing:bool)->int:
  return SECONDARY[id] if follow else PRIMARY[id]
 
 static func span(move:int,id:int)->float:
+ if id==HOMUNCULUS and HUNT_SHAPE.has(move): return HUNT_SHAPE[move].x
  return SHAPE[move].x+(CLAW_EXTENSION if id==WOLF and not ranged(move) else 0.)
 
 static func reach(move:int,id:int)->float:
+ if id==HOMUNCULUS and HUNT_SHAPE.has(move): return span(move,id)+HUNT_SHAPE[move].w
  return 4.65 if marked(move) else span(move,id)+SHAPE[move].w
 
 # La técnica se decide una vez. La orientación sigue al jugador durante el gesto.
@@ -452,6 +509,7 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
 const HOMUNCULUS_LUNGE:=.15
 const HUNTER_LUNGE:=.21
 static func lunge_start(e:Dictionary,usual:float,impact:float)->float:
+ if e.kind*3+e.form==HOMUNCULUS and e.move==Hunt.PIN: return pin_launch(e.wind,impact)
  if closing(e.move): return usual
  var span:float=HOMUNCULUS_LUNGE if e.kind*3+e.form==HOMUNCULUS else HUNTER_LUNGE
  return maxf(usual,impact*(1.-span/e.wind))
@@ -516,7 +574,8 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  var lead:float=minf(read.lead(),maxf(0.,reach(move,id)-absf(target-e.x)))
  e.mark=target+signf(target-e.x)*lead if marked(move) else target
  e.origin=e.x
- e.lunge=clampf(absf(target-e.x)+lead-gap,0.,SHAPE[move].w)
+ var stride_limit:float=HUNT_SHAPE[move].w if id==HOMUNCULUS else SHAPE[move].w
+ e.lunge=clampf(absf(target-e.x)+lead-gap,0.,stride_limit)
  # Absorber la carrera en el primer apoyo sin añadir alcance.
  e.plant=minf(e.lunge*.36,maxf(0.,e.velocity*e.side)*e.wind*.11) if move!=Move.FEINT else 0.
  e.clock=.001
@@ -545,6 +604,9 @@ static func shot_contact(e:Dictionary,progress:float,previous:float,player:float
  return dt*(1.-lerpf(first,last,crossing))
 
 static func in_arc(e:Dictionary,player:float,height:float)->bool:
+ if e.kind*3+e.form==HOMUNCULUS and HUNT_SHAPE.has(e.move):
+  var shape_h:Vector4=HUNT_SHAPE[e.move]
+  return height<=shape_h.y and absf(player-e.x)<=shape_h.x and (e.move==Hunt.HEART or (player-e.x)*e.side>=0.)
  var shape:Vector4=SHAPE[e.move]
  if height>shape.y or projectile(e.move): return false
  if marked(e.move): return absf(player-e.mark)<=shape.x

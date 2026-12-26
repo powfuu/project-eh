@@ -16,6 +16,10 @@ func start(id:int,move:int,side:int)->Dictionary:
  e.side=side
  e.arrival=0.
  game.x=e.x+side*(3.74 if T.projectile(move) else 1.52)
+ if id==T.HOMUNCULUS:
+  var ranges:Dictionary={T.Hunt.BITE:1.52,T.Hunt.PIN:2.85,T.Hunt.RIFT:2.96,
+   T.Hunt.SCISSORS:1.76,T.Hunt.HEART:2.31,T.Hunt.GAZE:4.52}
+  game.x=e.x+side*ranges[move]
  game.side=-side
  T.begin(e,id,move,game.x,Game.body_gap(e.kind)+.22)
  return e
@@ -33,6 +37,9 @@ func attack(id:int,move:int,side:int,dt:float)->void:
  assert(feedback.heavy==T.heavy_contact(id,move))
  assert((game.remaining("freeze")>0.)==feedback.heavy)
  assert(feedback.axis.is_normalized())
+ if id==T.HOMUNCULUS:
+  check_hunt_floor(e,move,side)
+  return
  if move==M.SLAM: assert(feedback.axis.y>.8)
  if move==M.QUAKE: assert(feedback.axis.y<-.8)
  var count:=2 if move==M.WAVE else 1
@@ -49,6 +56,33 @@ func attack(id:int,move:int,side:int,dt:float)->void:
  e.x+=.12
  for i:int in range(ceili(.29/dt)): game.update_enemy(e,dt)
  assert(hit.x==original and field.traces.size()==count)
+
+func check_hunt_floor(e:Dictionary,move:int,side:int)->void:
+ var field:=game.impacts
+ var inner:float
+ match move:
+  T.Hunt.PIN: inner=T.PIN_INNER
+  T.Hunt.RIFT: inner=T.rift_front(0.)-T.RIFT_RADIUS
+  T.Hunt.HEART: inner=T.HEART_SAFE
+  _:
+   assert(field.traces.is_empty())
+   return
+ var origin:float=e.x
+ var directions:Array=[-1.,1.] if move==T.Hunt.HEART else [float(side)]
+ e.x+=2.
+ e.side=-side
+ field.advance(10.)
+ assert(field.traces.size()==directions.size())
+ for trace:Field.Trace in field.traces:
+  assert(trace.fractures and trace.restoration()==0. and trace.move==move)
+  assert(trace.side in directions)
+  directions.erase(trace.side)
+  var center:float=(trace.x-origin)*trace.side
+  assert(is_equal_approx(center-trace.span,inner))
+  assert(is_equal_approx(center+trace.span,T.HUNT_SHAPE[move].x))
+ assert(directions.is_empty())
+ field.advance(6.)
+ assert(field.traces.is_empty())
 
 func impact_weight()->void:
  assert(T.heavy_contact(9,M.SWEEP) and not T.heavy_contact(9,M.FEINT))

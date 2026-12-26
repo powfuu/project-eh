@@ -351,14 +351,17 @@ func rear_turn(id:int,facing:int)->void:
  var mark:float=foe.mark
  var read:Tactics.Read=foe.read
  game.update_enemy(foe,dt)
- assert(foe.side==-facing and read.crosses==1.)
- if Tactics.marked(foe.move): assert(foe.mark==mark)
+ # Con las fauces ya lanzadas, la presa puede cruzar la espalda.
+ var locked:bool=id==Tactics.HOMUNCULUS
+ assert(foe.side==(facing if locked else -facing) and read.crosses==1.)
+ if locked or Tactics.marked(foe.move): assert(foe.mark==mark)
  else: assert(foe.mark==game.x)
  while foe.clock<Game.CLAW_END: game.update_enemy(foe,dt)
- if not Tactics.marked(foe.move): assert(foe.spent and game.life<100)
+ if locked: assert(not foe.spent and game.life==100 and foe.side==facing)
+ elif not Tactics.marked(foe.move): assert(foe.spent and game.life<100)
  var duration:float=read.turn_time(id,foe.move)
  while foe.clock>0.: game.update_enemy(foe,dt)
- assert(read.settle>0. and read.crossed)
+ assert(read.settle>0. and read.crossed and foe.side==-facing)
  # Un cruce por segunda vez acelera el giro. El vaivén sobre el eje
  # central no cuenta como una nueva maniobra.
  game.x=foe.x+facing*1.52

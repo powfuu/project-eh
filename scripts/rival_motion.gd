@@ -135,6 +135,7 @@ static func phase_at(time:float)->Vector4:
 
 var clips:Dictionary[int,Clip]={}
 var frame:=0.
+var hunt_move:int=-1
 var state:=State.IDLE
 var cel:=Cel.REST
 var body:=Vector4.ZERO
@@ -462,6 +463,7 @@ static func warning(e:Dictionary)->float:
 
 func solve(e:Dictionary,id:int,time:float)->void:
  var move:int=e.move
+ hunt_move=move if id==Tactics.HOMUNCULUS else -1
  var read:Tactics.Read=e.read
  cel=Cel.REST
  pivot=0.
@@ -580,7 +582,10 @@ func solve(e:Dictionary,id:int,time:float)->void:
    lean(Homunculus.sample(shown.trunk,at))
   if frame>9. and frame<29.: cel=Cel.READY
  elif e.clock>0.:
-  sample(id,State.ATTACK,move,attack_frame(e.clock,e.wind,id))
+  var attack_pose:float=attack_frame(e.clock,e.wind,id)
+  if id==Tactics.HOMUNCULUS and move==Tactics.Hunt.PIN and e.clock<Game.CLAW_START:
+   attack_pose=Homunculus.pin_frame(e.clock,e.wind,Game.CLAW_START)
+  sample(id,State.ATTACK,move,attack_pose)
   # El paso ya frena con la velocidad real. Cortarlo de nuevo con el
   # reloj de la carga hacía que un pie cruzado recorriese la zancada
   # restante en dos poses al empezar los ataques rápidos.
@@ -620,6 +625,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
    # Las rodillas se recogen al despegar y se abren antes del contacto.
    var jump:float=clampf((e.clock-.22)/.54,0.,1.)
    effort.x=sin(PI*jump)**2
+   if id==Tactics.HOMUNCULUS: effort.x=e.lift/Tactics.HUNT_SHAPE[move].z
   effort.w=(windup*(1.-swing)-.86*follow)
   if id>=CryptMotion.Atlas.FIRST:
    articulation=CryptMotion.gesture(id,move,frame)
@@ -629,7 +635,9 @@ func solve(e:Dictionary,id:int,time:float)->void:
    articulation=Homunculus.sample(strike.arms,frame)+Homunculus.strain(frame,seconds)
    lean(Homunculus.sample(strike.trunk,frame))
    # Las fauces se abren con la carga y muerden al descargar.
-   effort.w=1.3*windup*(1.-swing)-.86*follow
+   var snarl:=Homunculus.snarl(move,frame)
+   detail.x+=snarl.x
+   effort.w=snarl.y
   elif Repertoire.has(id):
    articulation=Repertoire.arms(id,move,frame)+Repertoire.strain(id,frame,seconds)
    lean(Repertoire.trunk(id,move,frame))
@@ -814,6 +822,7 @@ class Flow:
  var watch:Vector3=Vector3.ZERO
  # Tensión con la que el Homúnculo sostiene la guardia, de 0 a 1.
  var alert:float=0.
+ var idle_neck:float=0.
  # Falta de aliento, de 0 a 1.
  var fatigue:float=0.
  var smear:Smear
@@ -943,6 +952,7 @@ func present(e:Dictionary,id:int,time:float)->void:
  if flow==null or flow.id!=id or time<flow.time or time-flow.time>.25:
   flow=Flow.new()
   flow.id=id
+  if id==Tactics.HOMUNCULUS and state==State.IDLE: flow.idle_neck=1.
   flow.time=time
   flow.state=state
   flow.cel=cel
@@ -1111,7 +1121,9 @@ func present(e:Dictionary,id:int,time:float)->void:
   var response:float=1.-exp(-22.*dt)
   flow.velocity=flow.velocity.lerp((body-flow.core)/dt,response)
   flow.cloth_velocity=flow.cloth_velocity.lerp((detail-flow.cloth)/dt,response)
- if id==Tactics.HOMUNCULUS: clutch(flow,dt)
+ if id==Tactics.HOMUNCULUS:
+  clutch(flow,dt)
+  flow.idle_neck=move_toward(flow.idle_neck,1. if state==State.IDLE else 0.,dt*8.)
  flow.core=body
  flow.cloth=detail
  flow.run=run
@@ -1141,7 +1153,7 @@ func present(e:Dictionary,id:int,time:float)->void:
   footwork.position=e.get("x",0.)/height
   footwork.side=e.side
   footwork.goal=e.side
-  var rush:bool=state==State.ATTACK and e.move==Move.RUSH
+  var rush:bool=id!=Tactics.HOMUNCULUS and state==State.ATTACK and e.move==Move.RUSH
   footwork.walking=walking or rush or state==State.BAIT
   footwork.pace=-1.
   if rush or state==State.BAIT:
@@ -1157,7 +1169,11 @@ func present(e:Dictionary,id:int,time:float)->void:
    elif e.move==Move.CRUSH: reach.y=.074
    if id==7: reach.x=.075
    elif id==Oracle.ID and articulation!=Vector4.ZERO: reach=Vector2(.028,.012)
+   if id==Tactics.HOMUNCULUS and e.move in [Tactics.Hunt.HEART,Tactics.Hunt.GAZE]:
+    reach=Vector2(.065,.032)
    footwork.strike(e.clock,Game.CLAW_START,launch,travel,frame,reach)
+   if id==Tactics.HOMUNCULUS and e.move==Tactics.Hunt.PIN:
+    footwork.support_step=Homunculus.pin_feet(e.clock,e.wind,Game.CLAW_START,frame)
  if flow.heading==e.side:
   facing=e.side
   return

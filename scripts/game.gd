@@ -3,7 +3,9 @@ signal combat_sound(cue:StringName,pitch:float)
 const Duel=preload("res://scripts/duel.gd")
 var duel:=Duel.new()
 const Book = preload("res://scripts/content.gd")
-const SAVE := "user://refugio.cfg"
+const SaveSlot=preload("res://scripts/save_slot.gd")
+const Settings=preload("res://scripts/menu_settings.gd")
+var save_index:int=0
 const NAMES := ["Errante","La Enmascarada","Eva","Sélene","Nara","Cayn"]
 const ENEMY := ["Ratero de la cripta","Homúnculo","Viuda del velo","Verdugo de hierro","Devorador de escarcha","Caballero del ocaso","Serafín caído","Rey de las cenizas",
  "Soldado del umbral", "Salteador de nichos", "Fosero de la peste",
@@ -882,6 +884,8 @@ func _init()->void:
  bind_equipment_button(&"creator_beta",JOY_BUTTON_RIGHT_STICK,KEY_B)
 
 func _ready() -> void:
+ WeatherWheel.bind_keys()
+ _bind_preview(&"action_wheel",KEY_V,JOY_AXIS_RIGHT_Y,-1.)
  bind_equipment_button(&"wait_until_night",JOY_BUTTON_RIGHT_SHOULDER,KEY_5)
  bind_equipment_button(&"wait_until_dawn",JOY_BUTTON_LEFT_SHOULDER,KEY_1)
  if not InputMap.has_action(&"jump"):
@@ -958,17 +962,57 @@ func _ready() -> void:
   if baseline: upgrade(baseline)
   for snapshot: Dictionary in previous_looks: upgrade(snapshot.look)
  test_mode = "--verify" in OS.get_cmdline_user_args()
- if not test_mode: restore()
+ save_index=clampi(get_tree().get_meta(&"save_index",0),0,SaveSlot.PATHS.size()-1)
+ var starting_new:bool=get_tree().has_meta(&"new_game")
+ if starting_new:
+  get_tree().remove_meta(&"new_game")
+ elif not test_mode: restore()
  select_starting_hero()
  realm.build(0)
  spawn()
  realm.prepare(self)
- if realm.home!="0/0":
+ if not _resume_position() and realm.home!="0/0":
   realm.travel(self,int(realm.home.get_slice("/",0)),int(realm.home.get_slice("/",1)),true)
- elif not is_mfu():
+ elif resume_state.is_empty() and not is_mfu():
   life=maxi(1,roundi(max_life*.01))
+ resume_state.clear()
+ if starting_new: _autosave()
  if test_mode:
   call_deferred("verify")
+
+const AUTOSAVE_INTERVAL:float=15.0
+var autosave_left:float=AUTOSAVE_INTERVAL
+var resume_state:Dictionary={}
+
+func _resume_position()->bool:
+ var region:Variant=resume_state.get("region")
+ var offset:Variant=resume_state.get("offset")
+ if region is int and region>=0 and region<realm.world.size() and (offset is float or offset is int):
+  var at:float=realm.world[region].origin+offset
+  if is_finite(at) and at>=realm.limits.x and at<=realm.limits.y and realm.area_at(at)==region:
+   realm.bind_district(self,region)
+   x=at
+   side=-1 if resume_state.get("side",1)==-1 else 1
+   life=clampi(int(resume_state.get("life",max_life)),1,max_life)
+   drinks=clampi(int(resume_state.get("drinks",3)),0,5)
+   energy=clampf(float(resume_state.get("energy",energy)),0.0,effect(4))
+   day_offset=fposmod(float(resume_state.get("minute",DAY_START)),DAY_LENGTH)-DAY_START
+   cam=Vector2(x+side*0.9,camera_height()+realm.elevation(x))
+   realm.update_window(self)
+   realm.guide()
+   if tile: timers.notice=0.0
+   return true
+ resume_state.clear()
+ return false
+
+func _autosave()->void:
+ autosave_left=AUTOSAVE_INTERVAL
+ if not test_mode and life>0 and save_progress()!=OK:
+  notify(tr("No se pudo guardar la partida."))
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():
+  _autosave()
 
 func save_progress() -> Error:
  if test_mode: return OK
@@ -979,17 +1023,27 @@ func save_progress() -> Error:
  cfg.set_value("vigilia","ranks",ranks)
  cfg.set_value("vigilia","blessings",equipped_blessings)
  cfg.set_value("vigilia","realm",realm.state())
- return cfg.save(SAVE)
+ if life>0 and not realm.world.is_empty():
+  var region:int=realm.area_at(x)
+  cfg.set_value("vigilia","resume",{"region":region,"offset":x-realm.world[region].origin,
+   "side":side,"life":life,"drinks":drinks,"energy":energy,"minute":day_minutes()})
+ cfg.set_value("vigilia","saved_at",Time.get_unix_time_from_system())
+ var path:String=SaveSlot.PATHS[save_index]
+ var result:Error=cfg.save(path+".tmp")
+ if result!=OK: return result
+ return DirAccess.rename_absolute(path+".tmp",path)
 
 func restore() -> bool:
  var cfg := ConfigFile.new()
- if cfg.load(SAVE)!=OK and cfg.load("user://ascension.cfg")!=OK: return false
+ if not SaveSlot.read(cfg,save_index): return false
  soul_flights.clear()
  for key: String in ["hero","souls","weather","owned","outfit","female","profile"]:
   set(key,cfg.get_value("vigilia",key,get(key)))
  restore_ranks(cfg)
  restore_blessings(cfg)
  realm.read(cfg)
+ var saved:Variant=cfg.get_value("vigilia","resume",{})
+ if saved is Dictionary: resume_state=saved
  return true
 
 var night_look:Array=[]
@@ -1346,16 +1400,26 @@ func interact()->void:
   side=1 if foes[0].x>x else -1
   notify("Práctica reiniciada")
 
-func sound_action_label()->String:
- return tr("Activar sonido") if AudioServer.is_bus_mute(0) else tr("Silenciar sonido")
-
 const WeatherWheel=preload("res://scripts/weather_wheel.gd")
-var weather_from_pause:=false
-var day_from_pause:bool=false
+var wheel_map:bool=false
+var wheel_inventory:int=-1
+var wheel_axis_held:bool=false
+var quick_settings:bool=false
 var weather_stick:=Vector2.ZERO
 
+func open_wheel(index:int=0)->void:
+ weather_stick=Vector2.ZERO
+ menu("wheel",realm.data[0] if tile else tr("Refugio"),"",[
+  tr("Inventario"),tr("Editar personaje") if profile else tr("Crear personaje"),
+  tr("Libro de criaturas"),Settings.sound_label(),tr("Cambiar clima"),
+  tr("Cambiar hora"),tr("Accesos rápidos"),tr("Mapa")])
+ focus=index
+
+func open_shortcuts(index:int=0)->void:
+ menu("shortcuts",tr("Accesos rápidos"),"",[tr("Pasivas"),tr("Bendiciones"),tr("Atributos"),tr("Ajustes")])
+ focus=index
+
 func open_weather()->void:
- weather_from_pause=panel=="pause"
  weather_stick=Vector2.ZERO
  menu("weather",realm.data[0] if tile else tr("Refugio"),"",CLIMATES.duplicate())
  focus=weather
@@ -1366,22 +1430,55 @@ func pause_game()->void:
  if jump_pending and playing_beta():
   timers.buffer=0.0
  jump_pending=false
- menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Editar personaje") if profile else tr("Crear personaje"),tr("Libro de criaturas"),sound_action_label(),tr("Clima"),tr("Cambiar hora")])
+ menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Ajustes"),tr("Volver a la pantalla de título")])
+
+func _lemon_hot_reload()->void:
+ WeatherWheel.bind_keys()
+ _bind_preview(&"action_wheel",KEY_V,JOY_AXIS_RIGHT_Y,-1.)
+ if panel=="settings":
+  menu("settings",tr("Ajustes"),"",[Settings.sound_label()])
+ elif panel=="pause" and options.size()!=3:
+  var previous:int=focus
+  pause_game()
+  focus=clampi(previous-5,0,2)
+ elif panel=="wheel": open_wheel(focus)
+ elif panel=="shortcuts": open_shortcuts(focus)
+
+func return_to_title()->void:
+ if save_progress()!=OK:
+  line=tr("No se pudo guardar la partida.")
+  return
+ var tree:SceneTree=get_tree()
+ tree.set_meta(&"return_to_title",true)
+ if tree.change_scene_to_file("res://scenes/Intro.tscn")!=OK:
+  tree.remove_meta(&"return_to_title")
+  line=tr("No se pudo abrir la pantalla de título.")
 
 func close_pause_panel()->void:
- if panel=="day_phase" and day_from_pause:
-  pause_game()
-  focus=5
+ if panel=="settings":
+  if quick_settings: open_shortcuts(3)
+  else:
+   pause_game()
+   focus=1
   return
- if panel=="weather" and weather_from_pause:
-  pause_game()
-  focus=4
+ if panel=="shortcuts":
+  open_wheel(6)
+  return
+ if panel=="day_phase" and not seated:
+  open_wheel(5)
+  return
+ if panel=="weather":
+  open_wheel(4)
   return
  if panel=="bestiary":
-  pause_game()
-  focus=2
+  open_wheel(2)
   return
  if panel in ["inventory","camp_stats"]: set_bag_page(0)
+ if panel=="inventory" and wheel_inventory>=0:
+  if wheel_inventory==0: open_wheel()
+  else: open_shortcuts(wheel_inventory-1)
+  wheel_inventory=-1
+  return
  if seated:
   if panel=="camp":
    seated=false
@@ -1458,22 +1555,46 @@ func choose(n:int)->void:
     3: close_pause_panel()
   "pause":
    if n==0: panel=""
+   elif n==1:
+    quick_settings=false
+    menu("settings",tr("Ajustes"),"",[Settings.sound_label()])
+   elif n==2: return_to_title.call_deferred()
+  "shortcuts":
+   if n==3:
+    quick_settings=true
+    menu("settings",tr("Ajustes"),"",[Settings.sound_label()])
+   else:
+    wheel_inventory=n+1
+    shop(slot,true)
+    set_bag_page(wheel_inventory)
+  "wheel":
+   if n==0:
+    wheel_inventory=0
+    shop(slot,true)
    elif n==1: edit_profile()
    elif n==2:
     folio=creature_id(foes[0]) if not foes.is_empty() else 0
     menu("bestiary",tr("Libro de criaturas"),"",[])
    elif n==3:
-    AudioServer.set_bus_mute(0,not AudioServer.is_bus_mute(0))
-    options[n]=sound_action_label()
+    if test_mode: AudioServer.set_bus_mute(0,not AudioServer.is_bus_mute(0))
+    elif Settings.toggle_sound()!=OK: line=tr("No se pudieron guardar los ajustes.")
+    options[n]=Settings.sound_label()
    elif n==4: open_weather()
    elif n==5: open_day_menu()
+   elif n==6: open_shortcuts()
+   elif n==7:
+    wheel_map=true
+    realm.open_map(self,false)
+  "settings":
+   if test_mode: AudioServer.set_bus_mute(0,not AudioServer.is_bus_mute(0))
+   else: line=tr("No se pudieron guardar los ajustes.") if Settings.toggle_sound()!=OK else ""
+   options[0]=Settings.sound_label()
   "day_phase":
    day_offset=PHASE_HOURS[n]*60.0-DAY_START-elapsed
    if seated: close_pause_panel()
    else: panel=""
 
 func open_day_menu()->void:
- day_from_pause=panel=="pause"
  var labels:Array[String]=[]
  for i:int in range(DAY_PHASES.size()):
   labels.append("%02d:00   ·   %s"%[PHASE_HOURS[i],tr(DAY_PHASES[i])])
@@ -1532,7 +1653,24 @@ func perform_action(action: StringName)->void:
   &"interact": interact()
   &"dash": dodge_roll(true)
 
+const SETTINGS_BACK:=Rect2(58,826,142,56)
+
 func _unhandled_input(event:InputEvent)->void:
+ if panel in ["weather","wheel"]:
+  if WeatherWheel.handle(self,event): get_viewport().set_input_as_handled()
+  return
+ if panel=="settings":
+  if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and SETTINGS_BACK.has_point(event.position):
+   close_pause_panel()
+   get_viewport().set_input_as_handled()
+   return
+  if event.is_action_pressed(&"ui_down"): focus=(focus+1)%options.size()
+  elif event.is_action_pressed(&"ui_up"): focus=posmod(focus-1,options.size())
+  elif event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"equipment_confirm"): choose(focus)
+  elif event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"equipment_cancel") or event.is_action_pressed(&"pause_game"): close_pause_panel()
+  else: return
+  get_viewport().set_input_as_handled()
+  return
  if panel.is_empty() and statue_flight()!=null and not event.is_action_pressed(&"pause_game"): return
  if panel.is_empty():
   if rest_time>0.0 and playing_beta():
@@ -1629,14 +1767,17 @@ func _unhandled_input(event:InputEvent)->void:
   if handled:
    get_viewport().set_input_as_handled()
    return
- if panel=="pause" and event is InputEventJoypadButton and event.is_action_pressed(&"filter_next"):
-  realm.open_map(self,false)
+ if panel.is_empty() and event.is_action_pressed(&"action_wheel"):
+  if event is InputEventJoypadMotion:
+   if wheel_axis_held: return
+   wheel_axis_held=true
+  open_wheel()
   get_viewport().set_input_as_handled()
   return
- if event is InputEventJoypadButton and panel in ["pause","day_phase","camp","visit"]:
+ if event is InputEventJoypadButton and panel in ["pause","shortcuts","day_phase","camp","visit"]:
   if event.is_action_pressed(&"ui_down"): focus=(focus+1)%options.size()
   elif event.is_action_pressed(&"ui_up"): focus=posmod(focus-1,options.size())
-  elif event.is_action_pressed(&"ui_accept"): choose(focus)
+  elif event.is_action_pressed(&"ui_accept") or (panel=="pause" and event.is_action_pressed(&"equipment_confirm")): choose(focus)
   elif event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"): close_pause_panel()
   else: return
   get_viewport().set_input_as_handled()
@@ -1743,12 +1884,13 @@ static func creature_slot(id:int)->Rect2:
  return Rect2(71+150*(id%BOOK_COLUMNS),191+200*int((id%BOOK_PAGE)/BOOK_COLUMNS),134,134)
 
 func _input(event:InputEvent)->void:
- if panel in ["pause","weather"]:
+ if wheel_axis_held and event is InputEventJoypadMotion and event.is_action_released(&"action_wheel"):
+  wheel_axis_held=false
+ if panel in ["pause","wheel","shortcuts","weather","settings"]:
   if event is InputEventKey or event is InputEventMouseButton: using_pad=false
   elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.65): using_pad=true
- if panel=="weather" and WeatherWheel.handle(self,event):
-  get_viewport().set_input_as_handled()
-  return
+ if panel=="settings" and not (event is InputEventMouseMotion or event is InputEventMouseButton): return
+ if panel in ["weather","wheel"] and not (event is InputEventKey and event.keycode==KEY_F11): return
  if panel=="shop" and event.is_pressed():
   if event is InputEventKey or event is InputEventMouseButton: using_pad=false
   elif event is InputEventJoypadButton: using_pad=true
@@ -1779,7 +1921,9 @@ func _input(event:InputEvent)->void:
   if not (event is InputEventKey and event.keycode==KEY_F11): return
  if (panel.is_empty() or panel=="inventory") and event.is_action_pressed(&"bag_toggle"):
   if statue_flight()!=null: return
-  if panel.is_empty(): shop(slot,true)
+  if panel.is_empty():
+   wheel_inventory=-1
+   shop(slot,true)
   else: close_pause_panel()
   get_viewport().set_input_as_handled()
   return
@@ -1787,6 +1931,11 @@ func _input(event:InputEvent)->void:
   get_viewport().set_input_as_handled()
   return
  if panel=="map":
+  if wheel_map and (event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"equipment_cancel")):
+   wheel_map=false
+   open_wheel(7)
+   get_viewport().set_input_as_handled()
+   return
   if event is InputEventMouse:
    event=event.xformed_by(Transform2D(0.0,-atlas_offset()))
   if not realm.map_input(self,event) and atlas.handle(event,x): panel=""
@@ -1795,7 +1944,7 @@ func _input(event:InputEvent)->void:
  if panel=="creator":
   if not typing:
    creator_input(event)
-   if typing: get_viewport().set_input_as_handled()
+   if typing or panel=="wheel": get_viewport().set_input_as_handled()
   return
  if event is InputEventMouseMotion or event is InputEventMouseButton:
   if panel.is_empty(): return
@@ -1837,6 +1986,7 @@ func _input(event:InputEvent)->void:
  if panel!="":
   if key==KEY_ESCAPE or key==KEY_P:
    close_pause_panel()
+   get_viewport().set_input_as_handled()
   elif panel=="shop" and hero==0 and profile.is_empty() and key==KEY_B:
    female=not female
    save_progress()
@@ -1865,8 +2015,8 @@ func _input(event:InputEvent)->void:
  match key:
   KEY_F6: vitals.toggle_preview()
   KEY_M:
+   wheel_map=false
    realm.open_map(self,false)
-  KEY_V: open_weather()
   KEY_C:
    if accept_combat_press(): toggle_axe()
   KEY_H:
@@ -2462,7 +2612,12 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   read.dodge_cross=true
   read.crossed=true
   e.plant=0.
- if ready and e.clock>0. and dist*e.side<-.09 and (not read.dodge_cross or e.clock>=CLAW_END):
+ # Al fijar la presa, el rayo y la grieta ya no giran con ella.
+ var pin_jump:bool=id==Tactics.HOMUNCULUS and e.move==Tactics.Hunt.PIN and e.clock>0.
+ var lock_at:float=Tactics.pin_launch(e.wind,CLAW_START) if pin_jump else .4
+ var committed:bool=id==Tactics.HOMUNCULUS and e.clock>=lock_at and e.clock<CLAW_END
+ if committed and ready and dist*e.side<-.09: read.crossed=true
+ if not committed and ready and e.clock>0. and dist*e.side<-.09 and (not read.dodge_cross or e.clock>=CLAW_END):
   e.side=signf(dist)
   read.rear=maxf(read.rear,.74)
   if e.fence<=0.:
@@ -2497,7 +2652,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   else:
    mind.judge(e)
    var recovery:float=e.recovery
-   if read.crossed: recovery=minf(recovery,read.turn_time(id,e.move))
+   if read.crossed and id!=Tactics.HOMUNCULUS: recovery=minf(recovery,read.turn_time(id,e.move))
    e.clock+=dt*.26/recovery
   var warn_at:float=CLAW_START*(1.-Duel.WARNING/e.wind)
   if old<warn_at and e.clock>=warn_at: combat_sound.emit(&"warn",1.)
@@ -2513,6 +2668,13 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     Tactics.Move.POUNCE,Tactics.Move.DIVE,Tactics.Move.RUSH: sound=&"claw"
     Tactics.Move.SLAM,Tactics.Move.ERUPTION,Tactics.Move.CRUSH,Tactics.Move.QUAKE: sound=&"maul"
     Tactics.Move.SIGIL,Tactics.Move.FROST,Tactics.Move.BOLT,Tactics.Move.WAVE: sound=&"enemy_magic"
+   if id==Tactics.HOMUNCULUS:
+    match e.move:
+     Tactics.Hunt.BITE,Tactics.Hunt.PIN: sound=&"claw"
+     Tactics.Hunt.RIFT:
+      read.shot_side=e.side
+      sound=&"maul"
+     Tactics.Hunt.HEART,Tactics.Hunt.GAZE: sound=&"enemy_magic"
    combat_sound.emit(sound,clampf(1.33-ENEMY_HEIGHT[e.kind]*.17,.79,1.08))
   if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
    expired=not e.spent
@@ -2520,9 +2682,12 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w*.8)+.12
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
   if Tactics.charged(e.move): launch=.54
+  if pin_jump: launch=lock_at
   if old<launch and not read.crossed: mind.track(e,far,approach,dt)
   if id==Tactics.HOMUNCULUS or Repertoire.has(id): launch=Tactics.lunge_start(e,launch,CLAW_START)
   var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
+  if pin_jump:
+   push=Tactics.pin_progress(e.clock,e.wind,CLAW_START)-Tactics.pin_progress(old,e.wind,CLAW_START)
   # Tactics.begin arranca en .001. Incluir el apoyo entero incluso
   # cuando el rival entra justo en el límite del alcance.
   var braking:float=clampf((.15-old)/.149,0.,1.)
@@ -2544,7 +2709,12 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  # El Pontífice y el Draco se abalanzan con las garras a ras del suelo.
  var airborne:bool=e.move in [Tactics.Move.POUNCE,Tactics.Move.DIVE] and id not in [20,22]
  e.lift=e.flight
- if airborne: e.lift+=sin(PI*leap)**2*Tactics.SHAPE[e.move].z
+ if airborne:
+  if id==Tactics.HOMUNCULUS:
+   if pin_jump and e.clock>0.:
+    var air:float=Tactics.pin_progress(e.clock,e.wind,CLAW_START)
+    e.lift+=Tactics.HUNT_SHAPE[e.move].z*4.*air*(1.-air)
+  else: e.lift+=sin(PI*leap)**2*Tactics.SHAPE[e.move].z
  separate_foe(e,start_x,dt)
  # La carrera continúa durante la preparación de una embestida a ras del suelo.
  var braking_step:bool=e.clock>0. and e.clock<.15 and e.plant>0.
@@ -2580,7 +2750,22 @@ func watch_player(mind:HomunculusMind,e:Dictionary,far:float,dt:float)->void:
 func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_age:float,contact_lag:float,expired:bool)->void:
  var read:Tactics.Read=e.read
  var collision_x:=INF
- if Tactics.projectile(e.move):
+ if id==Tactics.HOMUNCULUS:
+  var t:float=(e.clock-CLAW_START)/(CLAW_END-CLAW_START)
+  if t>1. and e.move!=Tactics.Hunt.RIFT: return
+  var ahead:float=(x-e.x)*e.side
+  var previous:float=t-dt/e.active
+  if not Tactics.hunt_zone(e.move,ahead,y,t,previous):
+   if y>0. and Tactics.hunt_zone(e.move,ahead,0.,t,previous): read.jumped=true
+   return
+  if e.move==Tactics.Hunt.GAZE:
+   contact_lag=clampf((t-Tactics.beam_arrival(ahead))*e.active,0.,dt)
+  elif e.move==Tactics.Hunt.HEART:
+   contact_lag=clampf((t-Tactics.BLOOM_START)*e.active,0.,dt)
+  elif e.move==Tactics.Hunt.RIFT:
+   var entry:float=inverse_lerp(Tactics.rift_front(0.),Tactics.rift_front(1.),ahead-Tactics.RIFT_RADIUS)
+   contact_lag=clampf((t-maxf(0.,entry))*e.active,0.,dt)
+ elif Tactics.projectile(e.move):
   var flight:float=(e.clock-CLAW_START)/(CLAW_END-CLAW_START)
   contact_lag=Tactics.shot_contact(e,flight,previous_x if is_finite(previous_x) else x,x,0.,dt)
   if contact_lag>=0. and y>Tactics.SHAPE[e.move].y:
@@ -2628,6 +2813,11 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
    Tactics.Move.QUAKE,Tactics.Move.ERUPTION,Tactics.Move.SIGIL: axis.y=-2.4
    Tactics.Move.RISE: axis.y=-1.
    Tactics.Move.BOLT,Tactics.Move.WAVE: axis=Vector2(Tactics.shot_direction(e),0.)
+  if id==Tactics.HOMUNCULUS:
+   match e.move:
+    Tactics.Hunt.RIFT: axis.y=-1.42
+    Tactics.Hunt.HEART: axis=Vector2(1.55*facing,-.48)
+    Tactics.Hunt.PIN: axis.y=1.65
   hurt(power,axis,Tactics.heavy_contact(id,e.move))
   if Tactics.projectile(e.move) and fx.size()>before_hit:
    fx.back().projectile=id
@@ -2647,6 +2837,8 @@ func _physics_process(dt:float)->void:
   if magnify!=0. or shift!=0.: move_preview(exp(magnify*dt*1.35),380.,shift*dt*760.)
  if not world_running(): return
  if realm.advance(self,dt): return
+ autosave_left-=dt
+ if autosave_left<=0.0 and grounded and not vaulting(): _autosave()
  var world_dt:float=dt
  var absorbing:bool=statue_flight()!=null
  running=panel.is_empty() and Input.is_action_pressed(TOGGLE_GAIT)
@@ -3943,8 +4135,9 @@ func verify()->void:
  pause_game()
  await get_tree().process_frame
  await get_tree().process_frame
- assert(boxes.size()==5 and line.is_empty())
+ assert(boxes.size()==3 and line.is_empty())
  assert(not boxes[0].intersects(boxes[1]))
+ open_wheel()
  choose(2)
  assert(panel=="bestiary")
  var nav:=InputEventAction.new()
@@ -3967,17 +4160,30 @@ func verify()->void:
  assert(folio==0)
  nav.action=&"ui_cancel"
  _unhandled_input(nav)
- assert(panel=="pause" and options.size()==6)
+ assert(panel=="wheel" and focus==2)
+ close_pause_panel()
+ pause_game()
+ assert(options==[tr("Continuar"),tr("Ajustes"),tr("Volver a la pantalla de título")])
+ choose(1)
+ assert(panel=="settings" and options==[Settings.sound_label()])
+ var initial_sound:String=options[0]
+ choose(0)
+ assert(options[0]!=initial_sound)
+ choose(0)
+ assert(options[0]==initial_sound)
+ _unhandled_input(nav)
+ assert(panel=="pause" and focus==1)
+ open_wheel()
  var muted_before:bool=AudioServer.is_bus_mute(0)
- assert(not muted_before and options[3]==tr("Silenciar sonido"))
+ assert(options[3]==(tr("Activar sonido") if muted_before else tr("Desactivar sonido")))
  var sound_label:String=options[3]
  choose(3)
- assert(panel=="pause" and AudioServer.is_bus_mute(0)!=muted_before and options[3]!=sound_label)
+ assert(panel=="wheel" and AudioServer.is_bus_mute(0)!=muted_before and options[3]!=sound_label)
  choose(3)
  assert(AudioServer.is_bus_mute(0)==muted_before and options[3]==sound_label)
- choose(0)
+ close_pause_panel()
  assert(panel.is_empty())
- pause_game()
+ open_wheel()
  choose(1)
  assert(panel=="creator")
  var saved_look:Array=draft.look.duplicate()
@@ -5037,7 +5243,7 @@ func creator_step(delta:int,pad:bool=false)->void:
  var steps:Array=creator_tabs()
  var next:int=steps.find(page)+delta
  if next<0:
-  pause_game()
+  open_wheel(1)
  elif next>=steps.size():
   begin_name(pad)
  else:
@@ -5244,7 +5450,7 @@ func creator_input(event:InputEvent)->void:
  var key:int=event.keycode
  if event.echo and key not in [KEY_BACKSPACE,KEY_LEFT,KEY_RIGHT]: return
  match key:
-  KEY_ESCAPE: pause_game()
+  KEY_ESCAPE: open_wheel(1)
   KEY_Q: creator_step(-1)
   KEY_E,KEY_TAB: creator_step(1)
   KEY_UP,KEY_DOWN: row=posmod(row+(1 if key==KEY_DOWN else -1),creator_fields().size())

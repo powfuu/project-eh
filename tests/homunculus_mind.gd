@@ -25,6 +25,8 @@ func _init()->void:
    jumper(facing)
    tracking(facing)
    punish_window(facing)
+   hunt_contact(facing)
+   pin_arc(facing)
   print("PASS Lectura, acecho, castigo y series del Homúnculo a %d Hz"%hz)
  for style:int in range(4): duel(style)
  print("PASS Avisos, límite de serie y distancia de compromiso en duelos largos")
@@ -213,3 +215,66 @@ func rebirth()->void:
  Game.Duel.expose(foe,Game.STUN_TIME)
  game.update_enemy(foe,dt)
  assert(not mind.linking and mind.chain==0 and mind.patience>0.)
+
+# La misma distancia ofrece defensas distintas. Se prueba el contacto
+# completo del juego, incluidos los cuadros que atraviesan la grieta.
+func hunt_contact(facing:int)->void:
+ var hunt:=Tactics.Hunt
+ for check:Array in [
+  [hunt.BITE,1.52,0.,true], [hunt.BITE,2.52,0.,false],
+  [hunt.PIN,2.85,0.,true], [hunt.PIN,2.85,1.9,false],
+  [hunt.RIFT,2.96,0.,true], [hunt.RIFT,2.96,.6,false],
+  [hunt.SCISSORS,1.19,0.,false], [hunt.SCISSORS,1.19,.8,true],
+  [hunt.HEART,1.25,0.,false], [hunt.HEART,2.31,0.,true],
+  [hunt.GAZE,4.52,0.,true], [hunt.GAZE,4.52,1.5,false]]:
+  reset(facing,check[1])
+  game.life=100
+  game.timers.clear()
+  game.y=check[2]
+  Tactics.begin(foe,Tactics.HOMUNCULUS,check[0],game.x,Game.body_gap(1)+.22)
+  for i:int in range(ceili(2./dt)):
+   game.update_enemy(foe,dt)
+   if foe.spent or foe.clock>=Game.CLAW_END: break
+  assert((game.life<100)==check[3],"Zona de daño %s a %s Hz"%[check,1./dt])
+  if check[0]==hunt.RIFT and foe.spent: assert(foe.clock>Game.CLAW_START+.15)
+  if check[0]==hunt.GAZE and foe.spent:
+   var hit_time:float=(foe.clock-Game.CLAW_START)/(Game.CLAW_END-Game.CLAW_START)
+   assert(hit_time>=Tactics.beam_arrival(check[1]) and hit_time<=Tactics.beam_arrival(check[1])+dt/foe.active+.001)
+  if check[0]==hunt.HEART and foe.spent:
+   assert(foe.clock>=lerpf(Game.CLAW_START,Game.CLAW_END,Tactics.BLOOM_START))
+  game.y=0.
+ for move:int in [hunt.GAZE,hunt.HEART]:
+  reset(facing,2.25)
+  game.life=100
+  game.timers.clear()
+  Tactics.begin(foe,Tactics.HOMUNCULUS,move,game.x,Game.body_gap(1)+.22)
+  while foe.clock<.5: game.update_enemy(foe,dt)
+  game.x=foe.x-facing*2.25
+  while foe.clock<Game.CLAW_END and not foe.spent: game.update_enemy(foe,dt)
+  assert(foe.spent==(move==hunt.HEART))
+
+func pin_arc(facing:int)->void:
+ reset(facing,2.88)
+ game.timers.inv=5.
+ Tactics.begin(foe,Tactics.HOMUNCULUS,Tactics.Hunt.PIN,game.x,Game.body_gap(1)+.22)
+ var airborne:bool=false
+ var velocity:float=INF
+ var last_x:float=foe.x
+ var last_y:float=0.
+ var apex:float=0.
+ var flight:float=0.
+ while foe.clock<Game.CLAW_START:
+  game.update_enemy(foe,dt)
+  if foe.lift>0.:
+   var speed:float=(foe.lift-last_y)/dt
+   if airborne:
+    assert(speed<velocity,"Pausa artificial en el aire")
+    assert((foe.x-last_x)*facing>0.,"El salto se detiene")
+   if last_y>0.: velocity=speed
+   airborne=true
+   flight+=dt
+   apex=maxf(apex,foe.lift)
+  last_x=foe.x
+  last_y=foe.lift
+ assert(absf(flight-Tactics.PIN_FLIGHT)<=dt+.0001 and apex>1.)
+ assert(foe.lift==0. and absf(foe.x-foe.origin-foe.side*foe.lunge)<.001)

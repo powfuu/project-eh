@@ -13,7 +13,7 @@ const Duel=Game.Duel
 const TravelClothes:=preload("res://scripts/travel_clothes.gd")
 
 const GOLD:=Color("cbb383")
-const STAMINA_GOLD: Color = Color("dbbf90")
+const STAMINA_GOLD: Color = preload("res://scripts/menu_item.gd").STAMINA_GOLD
 const WHITE:=Color("f2f2f2")
 const INK:=Color("000000d9")
 const AQUA:=Color("a5d9d4")
@@ -115,6 +115,7 @@ var preview_mount:=Node2D.new()
 const OPEN_SECONDS:=.24
 const UIAnimation=preload("res://scripts/ui_motion.gd")
 var ui:=UIAnimation.new()
+var item_style:=preload("res://scripts/menu_item.gd").new()
 const CLOSE_SECONDS:=.13
 var closing_alpha:float=0.
 var page_direction:float=1.
@@ -967,6 +968,7 @@ func draw_bestiary()->void:
  inventory_surface(catalog)
 
  inventory_surface(page)
+ menu_embers(.45,false,true)
 
  rule(Vector2(512,119),886,STROKE)
  diamond(Vector2(512,119),4.,tint)
@@ -1038,7 +1040,7 @@ func draw_panel_content()->void:
  if game.panel=="inventory":
   bag_header(get_viewport().get_mouse_position())
   return
- if game.panel in ["shop","weather"]:
+ if game.panel in ["shop","weather","wheel"]:
   shop_panel()
   return
  if game.panel in ["chat","reply","answer"]:
@@ -2771,6 +2773,8 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
   vault_point.x=lerpf(vault_point.x,p.x+shoulder*height*u,.78)
  if (game.panel.is_empty() or game.panel=="inventory") and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
   RivalArt.attack(canvas,e,id,p,u,Game.CLAW_START,Game.CLAW_END,rig.stride,rig.head_pose)
+ elif id==Game.Tactics.HOMUNCULUS and e.clock>=Game.CLAW_END and e.stun<=0.:
+  RivalArt.settling_ground(canvas,e,p,u)
 
 func rival_marker_anchor(e:Dictionary)->Vector2:
  # Keep the center stable when attacks extend the weapon beyond the body.
@@ -2977,60 +2981,8 @@ func marker(p:Vector2,kind:String,k:float=1.0)->void:
   "resident":
    diamond(p,6*k,WHITE)
 
-# The refuge is a single east-west path. Show actual distances along it.
 func minimap()->void:
- if game.tile:
-  charts.compass(self)
-  return
- var g:=game
- var a:=g.atlas
- var limits:=a.bounds()
- var reach:=minf(16.0,(limits.y-limits.x)*0.5)
- var mid:float=g.x
- var unit:=172.0/reach
- var c:=Vector2(800,51)
- var origin:=c.x-mid*unit
- draw_texture_rect(glow,Rect2(c-Vector2(256,36),Vector2(512,68)),false,Color("08080da8"))
- var silver:=Color(IVORY,.72)
- wash(Rect2(c-Vector2(197,.5),Vector2(187,1)),Color(SILVER,.12),silver,false)
- wash(Rect2(c+Vector2(10,-.5),Vector2(187,1)),silver,Color(SILVER,.12),false)
- for metre:int in range(ceili(maxf(limits.x,mid-reach)/5.),floori(minf(limits.y,mid+reach)/5.)+1):
-  var offset:float=(metre*5.-mid)*unit
-  var opacity:float=.50*smoothstep(10.,20.,absf(offset))*(1.-smoothstep(145.,172.,absf(offset)))
-  var tick:=c+Vector2(offset,0)
-  draw_line(tick-Vector2(0,2.4),tick+Vector2(0,2.4),Color(PEARL,opacity),.8,true)
- for side:int in [-1,1]:
-  var accent:Color=IVORY if side==g.side else SILVER
-  diamond(c+Vector2(side*191,0),2.6,Color(accent,.72))
-  middle(tr("O") if side<0 else tr("E"),c+Vector2(side*207,5),16,accent,true)
- for area:Array in Game.Atlas.REGIONS[a.region].areas:
-  var at:float=origin+area[0]*unit
-  if absf(at-c.x)<173: draw_line(Vector2(at,47),Vector2(at,55),SILVER,1,true)
- for i:int in range(Game.PEOPLE.size()):
-  if not g.resident_visible(i): continue
-  var dx:float=(Game.PEOPLE[i]-mid)*unit
-  if absf(dx)>173: continue
-  var point:=c+Vector2(dx,-10)
-  diamond(point,4,Color("00000088"))
-  diamond(point,2.8,PEARL)
- for enemy:Dictionary in g.foes:
-  var dx:float=(enemy.x-mid)*unit
-  if enemy.hp<=0 or absf(dx)>173: continue
-  var point:=c+Vector2(dx,10)
-  draw_polyline(PackedVector2Array([point+Vector2(-4,3),point+Vector2(0,-2),point+Vector2(4,3)]),Color("ef897c"),1.2,true)
- var dir:=Vector2.RIGHT*g.side
- var tail:=c-dir*4.
- draw_circle(c,8.,Color(OBSIDIAN,.78),true,-1,true)
- draw_arc(c,8.,0,TAU,32,Color(SILVER,.65),.9,true)
- draw_colored_polygon(PackedVector2Array([tail+Vector2.UP*4.,c+dir*6.,tail+Vector2.DOWN*4.,c-dir*1.5]),IVORY)
- if a.pins.has(a.region):
-  var target:float=a.pins[a.region]
-  var pin:=Vector2(clampf(origin+target*unit,628,972),23)
-  diamond(pin,5.,SILVER)
-  diamond(pin,3.,INK)
-  draw_line(pin+Vector2.DOWN*6,Vector2(pin.x,34),Color(SILVER,.85),1.,true)
-  var distance:=absf(target-g.x)
-  if distance>Game.Atlas.ARRIVAL_RADIUS: middle("%.1f m"%distance,Vector2(800,87),16,UI_ACCENT,true)
+ charts.compass(self)
 
 const REFUGE_PLATE:=preload("res://art/AtlasRefugio.png")
 const PATH_Y:=[530.0,533.0,526.0,518.0,521.0,523.0,525.0,520.0,515.0,510.0,512.0,521.0,523.0,528.0,538.0,533.0]
@@ -3699,6 +3651,9 @@ func choice(i:int,r:Rect2)->void:
  game.boxes.append(r)
  var selected:=game.focus==i
  var label:String=game.options[i]
+ if game.panel in ["pause","settings","shortcuts"]:
+  item_style.draw(canvas,serif,ui,r,label,selected,21)
+  return
  var size:int=21
  var dialogue:bool=game.panel in ["chat","reply","answer"]
  var pad:float=80. if game.panel=="day_phase" else 38.
@@ -3750,6 +3705,41 @@ func talk()->void:
  for i:int in range(g.options.size()):
   choice(i,Rect2(548,830-(g.options.size()-i)*54,956,47))
 
+func menu_embers(strength:float,on_right:bool=false,both_edges:bool=false)->void:
+ var radial:bool=game.panel=="wheel" or game.panel=="weather"
+ var paused:bool=game.panel=="pause"
+ for side:int in range(2 if both_edges else 1):
+  var right:bool=on_right or side==1
+  canvas.draw_texture_rect(glow,Rect2(620 if right else -520,158,1500,1400),false,Color("641e2c",.36*strength))
+  canvas.draw_texture_rect(glow,Rect2(870 if right else -390,635,1120,620),false,Color("a13e20",.24*strength))
+ for i:int in range(112):
+  var seed:float=i*2.399963
+  var depth:float=.5+.5*sin(seed*3.71)
+  var age:float=fposmod(i*.618034+clock*(.047+.038*depth),1.)
+  var y:float=924.-age*(525.+370.*sin(seed*1.41))
+  var drift:float=seed+clock*(.53+.39*depth)
+  var x:float=fposmod(i*313.71,824.)+52.*age+23.*sin(drift)
+  var fade:float=smoothstep(0.,.09,age)*(1.-smoothstep(.48,1.,age))*(1.-smoothstep(510.,834.,x))
+  if paused:
+   var column:float=1.-smoothstep(145.,218.,absf(x-316.))
+   fade*=1.-column*(1.-smoothstep(310.,391.,y)+smoothstep(704.,764.,y))
+  else:
+   fade*=strength*(1.-.86*smoothstep(740.,810.,y))
+   if on_right or (both_edges and i%2==1): x=1600.-x
+   if radial:
+    fade*=smoothstep(Game.WeatherWheel.OUTER,Game.WeatherWheel.OUTER+55.,Vector2(x,y).distance_to(Game.WeatherWheel.CENTER))
+   elif both_edges:
+    fade*=1.-.74*smoothstep(50.,180.,minf(x,1600.-x))
+   else:
+    fade*=smoothstep(156.,246.,absf(x-(1270. if on_right else 316.)))
+  if fade<.025: continue
+  var light:float=fade*(.52+.22*sin(seed+clock*2.3)+.26*depth)
+  var p:=Vector2(x,y)
+  var tail:=Vector2(-.22-.61*cos(drift),1.)*(1.3+4.*depth*depth)
+  shine(p,5.+8.*depth,Color(1.,.29,.08,.42*light))
+  canvas.draw_line(p,p+tail,Color(1.,.43,.16,.68*light),.65+.74*depth,true)
+  shine(p,1.3+1.6*depth,Color(1.,.81,.49,light))
+
 func popup()->void:
  var g:=game
  g.boxes.clear()
@@ -3761,26 +3751,27 @@ func popup()->void:
  else:
   menu_wash(1060,.31)
   wash(Rect2(0,0,936,900),Color("020203e6"),Color("02020300"),false)
+  menu_embers(1. if g.panel=="pause" else .62)
  var origin:=Vector2(axis,0)
  inscription(g.title,origin+Vector2(-193,138),386,30)
  middle(tr("V I G I L I A"),origin+Vector2(0,188),15,SILVER,true)
  for i:int in range(g.options.size()):
   var row:=Rect2(axis-192,223+54*i,384,52)
+  if g.panel=="pause" and i==2: row.position.y=760.0
   choice(i,row)
   if phases: phase_icon(row.get_center()-Vector2(149,0),i)
  var detail:String=g.line
- if detail.is_empty() and g.panel=="pause":
-  var sound:String=tr("Sonido desactivado") if AudioServer.is_bus_mute(0) else tr("Sonido activado")
-  detail=[tr("Reanudar la partida."),tr("Personaliza tu rostro, linaje y equipo inicial."),tr("Examina las criaturas del patio."),sound,tr("Previsualiza y cambia el clima."),tr("Elige la hora del día.")][g.focus]
- elif detail.is_empty() and g.panel=="camp":
+ if detail.is_empty() and g.panel=="camp":
   detail=[tr("Recupera vida, energía y frascos."),tr("Usa almas para mejorar tus atributos."),tr("Elige en qué momento del día levantarte."),tr("Abandona la hoguera.")][g.focus]
  if not detail.is_empty():
-  rule(origin+Vector2(0,647),397,STROKE)
+  if g.panel!="pause": rule(origin+Vector2(0,647),397,STROKE)
   var reveal:float=ui.reveal(&"detail",detail,.16)
   canvas.draw_multiline_string(serif,origin+Vector2(-165,682+7.*(1.-reveal)),detail,0,330,18,4,Color(SILVER,.35+.65*reveal))
- if g.panel=="pause" and hud_device>=0:
-  key_hint(origin+Vector2(0,796),hud_binding(&"filter_next"),tr("Mapa"),17,true)
  var confirm:String=hud_binding(&"equipment_confirm")
+ if g.panel=="settings":
+  item_style.draw_back_hint(canvas,serif,g.SETTINGS_BACK,tr("Volver"),hud_binding(&"equipment_cancel") if hud_device>=0 else "")
+  key_hint(origin+Vector2(-92,849),confirm,tr("Elegir"),17,true)
+  return
  var back:String=hud_binding(&"equipment_cancel") if hud_device>=0 else "Esc"
  key_hint(origin+Vector2(-92,849),confirm,tr("Elegir"),17,true)
  key_hint(origin+Vector2(92,849),back,tr("Volver"),17,true)
@@ -5259,6 +5250,7 @@ func inventory_backdrop()->void:
  menu_wash(510,.14)
  wash(Rect2(685,0,450,900),Color("02020300"),Color("020203dc"),false)
  box(Rect2(1135,0,465,900),Color("020203dc"))
+ menu_embers(.58,true)
 
 func inscription(value:String,at:Vector2,width:float,size:int=24,ink:Color=IVORY)->void:
  heading(value,at,size,ink,width,HORIZONTAL_ALIGNMENT_CENTER)
@@ -5329,6 +5321,7 @@ func bag_header(mouse:Vector2)->void:
   currency(g.balance(),Vector2(1558,42),19,PEARL)
   return
  menu_wash(BAG_FOOT.x,.89)
+ menu_embers(.55,false,true)
  rule(Vector2(800,78),1560,STROKE)
  tab_key(Game.bag_key(-1),&"bag_prev",mouse)
  tab_key(Game.bag_key(1),&"bag_next",mouse)
@@ -5825,7 +5818,7 @@ func item_preview(id:int,slot:int,entry:int,arm:int,n:int,category:String)->void
 func shop_panel()->void:
  var g:=game
  g.boxes.clear()
- if g.panel=="weather":
+ if g.panel in ["weather","wheel"]:
   Game.WeatherWheel.draw(self)
   return
  var id:int=g.shop_hero()
@@ -5855,6 +5848,7 @@ func store_equipped(entry:int)->bool:
 func store_catalog(id:int,mouse:Vector2)->void:
  var g:=game
  menu_wash(BAG_FOOT.x,.89)
+ menu_embers(.55,false,true)
  equipment_figure(id)
  rule(Vector2(800,78),1560,STROKE)
  tab_key(Game.bag_key(-1),&"store_prev",mouse)
@@ -6675,15 +6669,15 @@ static func mark_strength(id:int,d:Vector2)->float:
  return 0
 var anime_icons:Dictionary={}
 
-func initial_portrait(look:Array,density:int=1,head_only:bool=false)->Image:
+static func initial_portrait(look:Array,density:int=1,head_only:bool=false,sharp:bool=false)->Image:
  var cut:int=look[4]
- var cell:Vector4=front.CELLS[cut]
+ var cell:Vector4=CreatorPortrait.CELLS[cut]
  var crop:=Rect2i(int(cell.x),int(cell.y),int(cell.z-cell.x),int(cell.w-cell.y))
- var pic:Image=front.ATLAS.get_image().get_region(crop)
- var origin:Vector2=front.EYES[cut]-Vector2(crop.position)
+ var pic:Image=CreatorPortrait.ATLAS.get_image().get_region(crop)
+ var origin:Vector2=CreatorPortrait.EYES[cut]-Vector2(crop.position)
  var factor:float=.31*density
  var size:=Vector2i((Vector2(crop.size)*factor).round())
- pic.resize(size.x,size.y,Image.INTERPOLATE_LANCZOS if density>1 else Image.INTERPOLATE_BILINEAR)
+ pic.resize(size.x,size.y,Image.INTERPOLATE_LANCZOS if sharp or density>1 else Image.INTERPOLATE_BILINEAR)
  var dye:=CreatorPortrait.hair_color(Game.HAIR,look[5])
  var root_color:=CreatorPortrait.hair_color(Game.HAIR,look[33]) if look[34]==1 else dye
  var iris:=CreatorPortrait.hair_color(Game.VALUES[7],look[7])
@@ -6838,6 +6832,7 @@ func draw_arm_guide(index:int)->void:
 func draw_creator()->void:
  var g:=game
  menu_wash(350,.59)
+ menu_embers(.42,true)
  var prior:=g.female
  creator_view=true
  previewing=true
