@@ -32,6 +32,8 @@ func run()->void:
    for id:int in range(Game.CREATURES.size()):
     for move:int in [Tactics.PRIMARY[id],Tactics.SECONDARY[id]]:
      boundaries(id,move,facing)
+   for move:int in Tactics.EXTRA[Tactics.THIEF]: boundaries(Tactics.THIEF,move,facing)
+   for move:int in Tactics.EXTRA[Tactics.RODENT]: boundaries(Tactics.RODENT,move,facing)
    homunculus(facing)
    collisions(facing)
   controls()
@@ -75,17 +77,17 @@ func advance(seconds:float)->void:
 func boundaries(id:int,move:int,facing:int)->void:
  for lead:float in [.001,.066,.067,.068,.149,.150,.151,.169,.170,.171]:
   reset(facing)
-  var e:Dictionary=incoming(id,move,lead)
+  var e:Dictionary=incoming(id,move,lead,minf(1.5,Tactics.span(move,id)-.02) if id==Tactics.RODENT else 1.5)
   g.request_parry()
   advance(lead+dt)
   assert(e.spent)
   if lead>.170:
-   assert(g.life<100 and not g.guarding and g.remaining("counter")==0.)
+   assert(g.life<g.max_life and not g.guarding and g.remaining("counter")==0.)
    assert(cues.count(&"hurt")==1 and e.stun==0.)
    continue
   var precise:bool=lead<=.067
-  assert(g.life==100 and is_same(g.duel.target,e) and e.clock==0.)
-  assert(g.energy==(100. if precise else 90.))
+  assert(g.life==g.max_life and is_same(g.duel.target,e) and e.clock==0.)
+  assert(g.energy==g.effect(4)-(0 if precise else 10))
   assert(e.opened==(Game.STUN_TIME if precise else Game.PARRY_STUN))
   assert(cues.count(&"perfect")==int(precise) and cues.count(&"parry")==int(not precise))
   var point:Vector2=g.fx.back().p
@@ -121,9 +123,9 @@ func homunculus(facing:int)->void:
    assert(e.spent and e.stun==0. and e.read.parries==0.)
    assert(not cues.has(&"perfect") and not cues.has(&"parry"))
    if defense=="roll":
-    assert(g.life==100 and e.evaded)
+    assert(g.life==g.max_life and e.evaded)
    else:
-    assert(g.life<100 and g.remaining("counter")==0. and cues.has(&"hurt"))
+    assert(g.life<g.max_life and g.remaining("counter")==0. and cues.has(&"hurt"))
 
 func collisions(facing:int)->void:
  reset(facing)
@@ -132,7 +134,7 @@ func collisions(facing:int)->void:
  g.energy=50.
  g.request_parry()
  advance(.04)
- assert(g.life==100 and first.spent and second.spent and g.energy==50.)
+ assert(g.life==g.max_life and first.spent and second.spent and g.energy==50.)
  assert(is_same(g.duel.target,first) and cues.count(&"perfect")==1)
  var at:float=first.x
  advance(.35)
@@ -142,12 +144,12 @@ func collisions(facing:int)->void:
  incoming(10,Move.RUSH,.02,-1.6)
  g.request_parry()
  advance(.04)
- assert(g.life<100 and g.remaining("counter")==0. and not g.parrying())
+ assert(g.life<g.max_life and g.remaining("counter")==0. and not g.parrying())
  reset(facing)
  var miss:Dictionary=incoming(0,Move.CUT,.03,2.)
  g.request_parry()
  advance(.18)
- assert(not miss.spent and g.life==100 and g.remaining("counter")==0.)
+ assert(not miss.spent and g.life==g.max_life and g.remaining("counter")==0.)
  reset(facing)
  incoming(15,Move.THRUST,.02)
  g.profile={"look":Game.BASE_LOOK.duplicate()}
@@ -167,7 +169,7 @@ func controls()->void:
   elif press is InputEventJoypadButton: press.pressed=true
   else: continue
   g._unhandled_input(press)
-  assert(g.guarding and g.energy==78.)
+  assert(g.guarding and g.energy==g.effect(4)-22)
   assert(g.using_pad==(press is InputEventJoypadButton))
   g.panel="pause"
   advance(.5)
@@ -181,9 +183,9 @@ func controls()->void:
   assert(g.remaining("parry_buffer")==0.)
   advance(g.remaining("parry_cd")-.06)
   g.request_parry()
-  assert(g.remaining("parry_buffer")>0. and g.energy==78.)
+  assert(g.remaining("parry_buffer")>0. and g.energy==g.effect(4)-22)
   advance(.07)
-  assert(g.guarding and g.energy==56. and cues.count(&"guard")==2)
+  assert(g.guarding and g.energy==g.effect(4)-44 and cues.count(&"guard")==2)
   advance(.6)
   if press is InputEventKey:
    press.echo=true
@@ -193,10 +195,10 @@ func controls()->void:
  g.energy=21.
  g.request_parry()
  assert(g.energy==21. and not g.parrying())
- g.energy=100.
+ g.energy=g.effect(4)
  g.grounded=false
  g.request_parry()
- assert(g.energy==100. and not g.parrying())
+ assert(g.energy==g.effect(4) and not g.parrying())
 
 func recovery()->void:
  for lead:float in [.099,.101]:
@@ -206,14 +208,14 @@ func recovery()->void:
   g._physics_process(dt)
   incoming(10,Move.RUSH,lead)
   advance(.4)
-  assert((g.life==100)==(lead<.1) and cues.count(&"perfect")==1)
+  assert((g.life==g.max_life)==(lead<.1) and cues.count(&"perfect")==1)
  for timer:String in ["dash","land","attack"]:
   reset()
   g.timers[timer]=.055
   g.request_parry()
-  assert(g.energy==100. and g.remaining("parry_buffer")>0.)
+  assert(g.energy==g.effect(4) and g.remaining("parry_buffer")>0.)
   advance(.08)
-  assert(g.guarding and g.energy==78.)
+  assert(g.guarding and g.energy==g.effect(4)-22)
   assert(is_equal_approx(g.remaining("parry"),Game.PARRY_WINDOW+.055-ceili(.08/dt)*dt))
  for before:bool in [true,false]:
   reset()
@@ -221,8 +223,8 @@ func recovery()->void:
   incoming(15,Move.THRUST,dt*(.25 if before else .75))
   g.request_parry()
   g._physics_process(dt)
-  assert((g.life<100)==before and (g.remaining("precision")>0.)!=before)
-  assert(g.energy==100. and cues.count(&"guard")==int(not before))
+  assert((g.life<g.max_life)==before and (g.remaining("precision")>0.)!=before)
+  assert(g.energy==g.effect(4) and cues.count(&"guard")==int(not before))
  reset()
  incoming(15,Move.THRUST,.01)
  g.request_parry()
@@ -235,8 +237,8 @@ func recovery()->void:
  assert(g.guarding and g.remaining("counter")==0. and g.duel.target.is_empty())
  var next:Dictionary=incoming(10,Move.RUSH,.02)
  advance(.06)
- assert(g.life==100 and is_same(g.duel.target,next) and cues.count(&"perfect")==2)
+ assert(g.life==g.max_life and is_same(g.duel.target,next) and cues.count(&"perfect")==2)
  g.request_parry()
  g.spawn()
  advance(.3)
- assert(g.energy==100. and not g.parrying() and g.duel.target.is_empty())
+ assert(g.energy==g.effect(4) and not g.parrying() and g.duel.target.is_empty())

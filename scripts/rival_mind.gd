@@ -59,6 +59,9 @@ func judge(e:Dictionary)->void:
   Outcome.ROLL,Outcome.JUMP: odds*=1.35
  if wounded(e): odds+=.24 if concept.blood in [Blood.FRENZY,Blood.DOOM] else .08
  linking=e.move not in HEAVY and not Tactics.ranged(e.move) and chain<longest_chain(e) and rng.randf()<odds
+ # Una caída o una cuchillada al vacío deja tiempo para el contragolpe.
+ if id==Tactics.THIEF and (outcome!=Outcome.HIT or e.move==Move.POUNCE): linking=false
+ if id==Tactics.RODENT and (outcome!=Outcome.HIT or e.move in [Move.POUNCE,Move.RUSH]): linking=false
  # Encadenar recoge antes el arma, nunca más deprisa de lo que pesa.
  if linking: e.recovery=minf(e.recovery,LINK_RECOVERY+.12*Tactics.TEMPO[id].y)
  else: rest(e)
@@ -78,6 +81,7 @@ func within(move:int,far:float)->bool:
 
 func fits(e:Dictionary,move:int,far:float)->bool:
  if move==e.move or move not in kit or not within(move,far): return false
+ if id==Tactics.RODENT and Tactics.closing(move): return far>=POINT_BLANK
  return not closing(move) or far>=POINT_BLANK
 
 func pick(e:Dictionary,far:float,wanted:Array)->int:
@@ -123,18 +127,42 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
   linking=false
   var next:int=respond(e,far)
   if next!=NONE: return next
+ if id==Tactics.RODENT:
+  if air_seen>=reaction and fits(e,Move.SWEEP,far): return Move.SWEEP
+  if heal_seen>=reaction and not answered_heal:
+   var chase:=pick(e,far,[Move.RUSH,Move.POUNCE])
+   if chase!=NONE:
+    answered_heal=true
+    return chase
+ if id==Tactics.THIEF:
+  if air_seen>=reaction and fits(e,Move.RISE,far): return Move.RISE
+  if heal_seen>=reaction and not answered_heal:
+   var punish:=pick(e,far,[Move.THRUST,Move.POUNCE])
+   if punish!=NONE:
+    answered_heal=true
+    return punish
  if patience>0.:
   if air_seen>=reaction and rng.randf()<.5*skill*concept.eager.z and Move.RISE in kit and e.move!=Move.RISE and within(Move.RISE,far):
    return Move.RISE
   if not provoked(e,far,cornered): return NONE
   patience=0.
- return Tactics.choose(id,e,far,healing,airborne,drift,cornered)
+ var choice:=Tactics.choose(id,e,far,healing,airborne,drift,cornered)
+ # Si ya tiene el tobillo al alcance, no iniciar una carrera sin recorrido.
+ if id==Tactics.RODENT and far<POINT_BLANK and Tactics.closing(choice):
+  if airborne: return Move.SWEEP
+  var close:int=Move.CUT
+  for bite:int in [Move.LOW,Move.SWEEP]:
+   if e.history.get(bite,0)<e.history.get(close,0): close=bite
+  return close
+ return choice
 
 # Espera a su manera. Positivo hacia el jugador.
 func prowl(e:Dictionary,far:float,approach:float,time:float,cornered:bool)->float:
  var hold:float=maxf(concept.temper.z,approach+.25)
  if charge_seen>=reaction or pain>=2: hold+=.45*skill
  if concept.blood==Blood.WARY and wounded(e): hold+=.45
+ if id in [Tactics.THIEF,Tactics.RODENT] and outcome in [Outcome.ROLL,Outcome.MISS,Outcome.JUMP]:
+  hold+=.54*smoothstep(0.,.28,patience)
  var clock:float=time+e.base
  var travel:float=far-hold
  match concept.stalk:
@@ -156,4 +184,11 @@ func hesitate(e:Dictionary)->void:
 # Los rivales de poco rango se lanzan a donde estabas, no a donde vas.
 func track(e:Dictionary,far:float,approach:float,dt:float)->void:
  if e.bait>0. or Tactics.ranged(e.move): return
+ if id==Tactics.RODENT:
+  # Con rango cero el seguimiento genérico siempre daba cero. Corregir
+  # sólo el tramo previo al impulso, sin buscar al jugador en el aire.
+  var advanced:float=(e.x-e.origin)*e.side
+  var goal:float=clampf(advanced+far-approach,e.plant,Tactics.BITE_SHAPE[e.move].w)
+  e.lunge=move_toward(e.lunge,goal,dt*2.36)
+  return
  super(e,far,approach,dt*skill)

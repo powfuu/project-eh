@@ -122,7 +122,7 @@ func special_cases()->void:
  g.energy=0.
  g.request_attack(true)
  assert(g.remaining("attack")==0.)
- g.energy=100.
+ g.energy=g.effect(4)
  g.female=false
  g.request_attack(false)
  assert(g.remaining("attack")==0.)

@@ -525,6 +525,27 @@ func spark(p:Vector2,r:float,wave:float,alpha:float,heat:float)->void:
   stamp(Art.COMET,p-axis*10.*r,24.*r,4.*r,angle,Color("ff9533",.62*alpha))
  stamp(Art.COAL,p,12.*r,7.*r,angle+.6*sin(wave),Color(Color.WHITE,alpha))
 
+func refuge_embers(canvas:Node2D,wood:Vector2,unit:float)->void:
+ # Trayectorias independientes y estelas orientadas según la velocidad local.
+ for i:int in range(7):
+  var seed:Vector4=bank[820+i]
+  var cycle:float=time*(.48+.65*seed.x)+seed.y
+  var b:Vector4=sample_at(820+i,floori(cycle))
+  var age:float=fposmod(cycle,1.)
+  var wave:float=b.y*TAU+age*7.
+  var lift:float=1.05+1.68*b.z
+  var drift_x:float=(b.x-.5)*.57+pressure*.65
+  var x:float=(b.w-.5)*.61+age*(drift_x+.14*sin(wave))
+  var p:Vector2=wood+unit*Vector2(x,-.045-lift*age*(1.34-.34*age))
+  var angle:float=atan2(-lift*(1.34-.68*age),drift_x+.14*sin(wave)+.98*age*cos(wave))
+  var alpha:float=smoothstep(0.,.09,age)*(1.-smoothstep(.38,1.,age))*(.81+.19*sin(3.*wave))
+  var size:float=unit*(.018+.035*seed.w)*(1.-.52*age)
+  stamp(Art.HALO,p,size*6.,size*6.,0.,Color("e47639",alpha*.65))
+  if seed.w>.54:
+   stamp(Art.COMET,p-Vector2.from_angle(angle)*size,size*2.5,size*.48,angle,Color("faac61",alpha*.8))
+  stamp(Art.COAL,p,size*1.3,size*.82,angle+.45*sin(wave),Color(1.,.79-.44*age,.36,alpha*.8))
+ flush(canvas)
+
 func hearth(canvas:Node2D,core:Vector2,unit:float)->void:
  for i:int in range(18):
   var a:=bank[820+i]

@@ -159,6 +159,9 @@ func play_cue(cue:StringName,pitch:float)->void:
     voice(WEAPONS[arm][CONTACT],-10.,.86)
    dip=1. if perfect else .65
   &"step": voice(&"step",lerpf(-20.,-15.,game.run_blend),pitch)
+  &"bite":
+   voice(&"air",-16.,pitch*1.35)
+   voice(&"bonehit",-10.,pitch*1.48)
   &"enemy_blade": voice(&"blade",-10.,pitch*.88)
   &"enemy_magic": voice(&"arcane",-11.,pitch*.79)
   _: voice(cue,LEVELS[cue],pitch)

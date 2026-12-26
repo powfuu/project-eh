@@ -150,8 +150,8 @@ func duel(id:int)->void:
  for tick:int in range(1200):
   var toward:int=1 if foe.x>game.x else -1
   var far:float=absf(foe.x-game.x)
-  game.energy=100.
-  game.life=100
+  game.energy=game.effect(4)
+  game.life=game.max_life
   game.auto_move=toward if far>2.2 else 0
   if game.remaining("dash")<=0.: game.side=toward
   if tick%97==0 and far<2.4: game.request_attack(false)

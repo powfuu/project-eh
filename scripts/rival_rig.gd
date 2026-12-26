@@ -10,6 +10,10 @@ const Art=preload("res://scripts/rival_art.gd")
 var dynamics:Dynamics
 const HomunculusSkin=preload("res://scripts/homunculus_skin.gd")
 var homunculus_skin:HomunculusSkin
+const RateroSkin=preload("res://scripts/ratero_skin.gd")
+var ratero_skin:RateroSkin
+const RoedorSkin=preload("res://scripts/roedor_skin.gd")
+var roedor_skin:RoedorSkin
 var stride:Stride
 var paths:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
 var wing:Flight
@@ -592,7 +596,15 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
  elif wing!=null:
   wing.update(posed,dynamics.skin,m)
  # El tajo se dibuja desde la punta real del arma.
- if staged and m.live!=null and POINTS.has(rival): m.live.edge=weapon_tip(layer,rival)
+ if rival==Motion.Tactics.RODENT:
+  if roedor_skin==null: roedor_skin=RoedorSkin.new()
+  roedor_skin.position_skin(m)
+  if m.live!=null: m.live.edge=roedor_skin.tooth
+ elif stride!=null and stride.rival==Motion.Repertoire.THIEF:
+  if ratero_skin==null: ratero_skin=RateroSkin.new()
+  ratero_skin.position_skin(stride,m)
+  if m.live!=null: m.live.edge=ratero_skin.tip
+ elif staged and m.live!=null and POINTS.has(rival): m.live.edge=weapon_tip(layer,rival)
 
 # Girar la piel entera alrededor de la cadera conserva todas las distancias
 # del dibujo. Las piernas resuelven después su apoyo desde el nuevo anclaje.
@@ -636,7 +648,13 @@ func gleam(canvas:Node2D,mount:Transform2D,mesh:MeshLayer,id:int)->void:
 
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)
+ if roedor_skin!=null:
+  roedor_skin.draw(canvas,tint)
+  return
  if stride!=null and stride.active:
+  if ratero_skin!=null:
+   ratero_skin.draw(canvas,tint)
+   return
   if homunculus_skin!=null:
    homunculus_skin.draw(canvas,tint)
    return
@@ -653,6 +671,12 @@ func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
 
 func shadow(canvas:Node2D,mount:Transform2D,projection:Transform2D,opacity:float)->void:
  canvas.draw_set_transform_matrix(projection*mount)
+ if roedor_skin!=null:
+  roedor_skin.draw(canvas,Color(Color.WHITE,opacity),true)
+  return
+ if ratero_skin!=null:
+  ratero_skin.draw(canvas,Color(Color.WHITE,opacity),true)
+  return
  if homunculus_skin!=null:
   homunculus_skin.draw(canvas,Color(Color.WHITE,opacity),true)
   return
@@ -836,21 +860,50 @@ func guide_pose(flow:Motion.Flow)->void:
 
 # Conservar el dibujo del último apoyo al iniciarse la desintegración.
 # El material de ceniza recibe vértices en coordenadas 0..1 del dibujo.
-func ash(canvas:Node2D,foot:Vector2,scale_px:Vector2,ink:Color,age:float,rank:int)->void:
+func ash(canvas:Node2D,foot:Vector2,scale_px:Vector2,ink:Color,age:float,rank:int,forming:bool=false)->void:
  var extent:Vector2=points[points.size()-1]-offset
  var mesh:MeshLayer=stride if stride!=null else wing
  var articulated:bool=mesh!=null and mesh.active
  var vertices:PackedVector2Array=mesh.posed if articulated else posed
  var atlas:PackedVector2Array=mesh.uv if articulated else uv
  var triangles:PackedInt32Array=mesh.indices if articulated else indices
+ var texture:Texture2D=source
+ var tone:=Color(ink,maxf(.004,age))
+ var pigment:PackedColorArray
+ var start:=offset
+ if roedor_skin!=null:
+  mesh=roedor_skin.visible_mesh()
+  vertices=mesh.posed
+  atlas=mesh.uv
+  triangles=mesh.indices
+  texture=roedor_skin.visible_sheet()
+  start=mesh.origin
+  extent=mesh.size
+ elif ratero_skin!=null and articulated:
+  vertices=ratero_skin.vertices
+  atlas=ratero_skin.uv
+  triangles=ratero_skin.faces
+  texture=RateroSkin.ART
+  if forming: pigment=ratero_skin.palette(tone)
+ elif homunculus_skin!=null and mesh==stride and articulated:
+  vertices=homunculus_skin.vertices
+  atlas=homunculus_skin.uv
+  triangles=homunculus_skin.faces
+  texture=HomunculusSkin.ART
+  if forming: pigment=homunculus_skin.palette(tone)
+ elif forming and articulated:
+  pigment=stride.palette(tone) if stride!=null else wing.palette(tone)
+ if pigment.is_empty(): pigment=PackedColorArray([tone])
+ # Las bandas 16–31 conservan la disolución y 32–47 llevan la tinta de aparición.
+ var tag:=Vector2(0,(32 if forming else 16)+2*rank)
  var normalized:=PackedVector2Array()
  var tagged:=PackedVector2Array()
  normalized.resize(vertices.size())
  tagged.resize(vertices.size())
  for i:int in range(vertices.size()):
-  normalized[i]=(vertices[i]-offset)/extent
-  tagged[i]=atlas[i]+Vector2(0,16+2*rank)
- canvas.draw_set_transform(foot+offset*scale_px,0.,extent*scale_px)
+  normalized[i]=(vertices[i]-start)/extent
+  tagged[i]=atlas[i]+tag
+ canvas.draw_set_transform(foot+start*scale_px,0.,extent*scale_px)
  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),triangles,normalized,
-  PackedColorArray([Color(ink,maxf(.004,age))]),tagged,PackedInt32Array(),PackedFloat32Array(),source.get_rid())
+  pigment,tagged,PackedInt32Array(),PackedFloat32Array(),texture.get_rid())
  canvas.draw_set_transform(Vector2.ZERO)

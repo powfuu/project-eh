@@ -12,6 +12,7 @@ const Homunculus=preload("res://scripts/homunculus_motion.gd")
 const Smear=preload("res://scripts/homunculus_smear.gd")
 const Grip=preload("res://scripts/homunculus_grip.gd")
 const Concept=preload("res://scripts/rival_concept.gd")
+const Ratero=preload("res://scripts/ratero_motion.gd")
 const Repertoire=preload("res://scripts/rival_repertoire.gd")
 const Move=Tactics.Move
 const FRAMES:=48
@@ -135,7 +136,14 @@ static func phase_at(time:float)->Vector4:
 
 var clips:Dictionary[int,Clip]={}
 var frame:=0.
+var knife:=Vector4.ZERO
 var hunt_move:int=-1
+var bite_frame:float=0.
+var bite_distance:float=0.
+var bite_progress:float=0.
+var paw_phase:float=0.
+var paw_weight:float=0.
+var paw_stride:float=0.
 var state:=State.IDLE
 var cel:=Cel.REST
 var body:=Vector4.ZERO
@@ -464,7 +472,11 @@ static func warning(e:Dictionary)->float:
 
 func solve(e:Dictionary,id:int,time:float)->void:
  var move:int=e.move
- hunt_move=move if id==Tactics.HOMUNCULUS else -1
+ knife=Vector4.ZERO
+ paw_phase=e.get("paw_phase",0.)
+ paw_weight=e.get("paw_weight",0.)
+ paw_stride=e.get("paw_stride",0.)
+ hunt_move=move if id in [Tactics.THIEF,Tactics.HOMUNCULUS,Tactics.RODENT] else -1
  var read:Tactics.Read=e.read
  cel=Cel.REST
  pivot=0.
@@ -584,6 +596,16 @@ func solve(e:Dictionary,id:int,time:float)->void:
   if frame>9. and frame<29.: cel=Cel.READY
  elif e.clock>0.:
   sample(id,State.ATTACK,move,attack_frame(e.clock,e.wind,id,move))
+  # El despegue, los apoyos y el cierre usan el mismo reloj que la física.
+  if id==Tactics.RODENT:
+   var launch:=Tactics.bite_launch(move,e.wind,Game.CLAW_START)
+   var start:float=12. if move==Move.POUNCE else (9. if move==Move.RUSH else 14.)
+   bite_frame=frame
+   bite_distance=maxf(0.,e.lunge-e.plant)
+   bite_progress=smoothstep(launch,Game.CLAW_START,e.clock)
+   if e.clock<Game.CLAW_START:
+    if e.clock<launch: bite_frame=start*e.clock/launch
+    else: bite_frame=lerpf(start,CONTACT,inverse_lerp(launch,Game.CLAW_START,e.clock))
   # El paso ya frena con la velocidad real. Cortarlo de nuevo con el
   # reloj de la carga hacía que un pie cruzado recorriese la zancada
   # restante en dos poses al empezar los ataques rápidos.
@@ -623,6 +645,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
    # Las rodillas se recogen al despegar y se abren antes del contacto.
    var jump:float=clampf((e.clock-.22)/.54,0.,1.)
    effort.x=sin(PI*jump)**2
+   if id in [Tactics.THIEF,Tactics.RODENT]: effort.x=clampf(e.lift/Tactics.strike_shape(id,move).z,0.,1.)
    if id==Tactics.HOMUNCULUS: effort.x=e.lift/Tactics.HUNT_SHAPE[move].z
   effort.w=(windup*(1.-swing)-.86*follow)
   if id>=CryptMotion.Atlas.FIRST:
@@ -637,8 +660,15 @@ func solve(e:Dictionary,id:int,time:float)->void:
    detail.x+=snarl.x
    effort.w=snarl.y
   elif Repertoire.has(id):
-   articulation=Repertoire.arms(id,move,frame)+Repertoire.strain(id,frame,seconds)
-   lean(Repertoire.trunk(id,move,frame))
+   if id==Tactics.THIEF: knife=Ratero.at(move,frame)-Ratero.REST
+   var key:float=bite_frame if id==Tactics.RODENT else frame
+   if id==Tactics.RODENT:
+    var bite:=Repertoire.track(id,move)
+    articulation=Homunculus.strike_pose(bite.arms,key)
+    lean(Homunculus.strike_pose(bite.trunk,key))
+   else:
+    articulation=Repertoire.arms(id,move,key)+Repertoire.strain(id,key,seconds)
+    lean(Repertoire.trunk(id,move,key))
   elif id==7:
    articulation=Scythe.swing(move,frame)
    body.x+=articulation.w
@@ -796,6 +826,8 @@ class Flow:
  var stroke:=Vector4.ZERO
  var start_stroke:=Vector4.ZERO
  var articulation:=Vector4.ZERO
+ var knife:=Vector4.ZERO
+ var start_knife:=Vector4.ZERO
  var start_articulation:=Vector4.ZERO
  var balance:Vector3=Vector3.ZERO
  var start_balance:Vector3=Vector3.ZERO
@@ -831,6 +863,7 @@ class Flow:
  var effort:Vector4=Vector4.ZERO
  var start_effort:Vector4=Vector4.ZERO
  var seconds:float=0.
+ var paws:=Vector3.ZERO
  var duration:=.18
  var arm_time:=.18
  var age:=1.
@@ -1045,6 +1078,7 @@ func present(e:Dictionary,id:int,time:float)->void:
   flow.origin=flow.core
   flow.fabric=flow.cloth
   flow.start_stroke=flow.stroke
+  flow.start_knife=flow.knife
   flow.start_articulation=flow.articulation
   flow.start_balance=flow.balance
   # El impacto detiene el avance. La mano y el extremo del arma aún
@@ -1067,6 +1101,7 @@ func present(e:Dictionary,id:int,time:float)->void:
  # desde la altura a la que se interrumpió el golpe.
  if flow.age<flow.arm_time:
   var reach:float=smoothstep(0.,flow.arm_time,flow.age)
+  if id==Tactics.THIEF: knife=flow.start_knife.lerp(knife,reach)
   # La carga ya arranca con velocidad nula. Evitar una segunda aceleración
   # sobre la trayectoria al entrar desde un apoyo con el brazo en reposo.
   if state!=State.ATTACK or flow.start_articulation!=Vector4.ZERO or flow.age==0.:
@@ -1135,11 +1170,13 @@ func present(e:Dictionary,id:int,time:float)->void:
  flow.gait=gait
  flow.foot_lock=foot_lock
  flow.stroke=stroke
+ flow.knife=knife
  flow.articulation=articulation
  flow.balance=balance
  flow.intensity=intensity
  flow.vital=vital
  flow.effort=effort
+ flow.paws=Vector3(paw_phase,paw_weight,paw_stride)
  flow.seconds=seconds
  flow.state=state
  flow.frame=frame
@@ -1206,6 +1243,9 @@ func present(e:Dictionary,id:int,time:float)->void:
    var share:float=.88 if id==0 else lerpf(.72,.88,high)
    flow.turn_span=minf(available*share,span)
    flow.fold=smoothstep(.12,span,available)
+  if id==Tactics.RODENT:
+   # El apoyo delantero absorbe 115 ms de frenada antes de salir.
+   flow.turn_span=minf(flow.turn_span,.238+.012*weight)
  var turn:float=flow.turn_span
  if state==State.ATTACK and flow.fold==0. and flow.heading*e.side<0.:
   # El juego resuelve el cruce antes de soltar el golpe. Incluso si el
@@ -1245,6 +1285,7 @@ func arriving(e:Dictionary,id:int,time:float)->void:
  flow.cloth=detail
  flow.vital=vital
  flow.effort=effort
+ flow.paws=Vector3(paw_phase,paw_weight,paw_stride)
  flow.seconds=seconds
  flow.opening=opening
  flow.wing=wing
@@ -1265,6 +1306,7 @@ func last_pose(flow:Flow,id:int,t:float)->void:
  foot_lock=flow.foot_lock
  footwork=flow.footwork
  stroke=flow.stroke
+ knife=flow.knife
  articulation=flow.articulation
  balance=flow.balance
  grips=flow.grips
@@ -1275,6 +1317,9 @@ func last_pose(flow:Flow,id:int,t:float)->void:
  wing_lag=flow.wing_lag
  vital=flow.vital
  effort=flow.effort
+ paw_phase=flow.paws.x
+ paw_weight=flow.paws.y
+ paw_stride=flow.paws.z
  seconds=flow.seconds
  step=Gait.stride(id,run)
  turn_pose(flow.heading,flow.fold)

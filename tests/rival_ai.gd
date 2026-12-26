@@ -55,7 +55,7 @@ func reset(id:int,facing:int,distance:float=1.52)->void:
 
 func start(id:int,move:int,facing:int,distance:float=1.52)->void:
  reset(id,facing,distance)
- Tactics.begin(foe,id,move,game.x,Game.body_gap(foe.kind)+.22)
+ Tactics.begin(foe,id,move,game.x,Game.creature_gap(foe)+.22)
 
 func pursuit(id:int,facing:int)->void:
  reset(id,facing)
@@ -91,7 +91,7 @@ func pursuit(id:int,facing:int)->void:
    assert(foe.lift>=launch-.001,"Pérdida de altura antes del picado %d"%id)
   if foe.spent: break
  assert(foe.spent and warnings==1,"Impacto tras carrera %d"%id)
- assert(absf(game.x-foe.x)>=Game.body_gap(foe.kind)-.001)
+ assert(absf(game.x-foe.x)>=Game.creature_gap(foe)-.001)
  assert(foe.flight==0.)
 
 func bull(facing:int)->void:
@@ -137,7 +137,7 @@ func pressure()->void:
     physical=0
     casts+=1
    else: physical+=1
-   Tactics.begin(foe,id,move,game.x,Game.body_gap(foe.kind)+.22)
+   Tactics.begin(foe,id,move,game.x,Game.creature_gap(foe)+.22)
    assert(foe.volley<=2)
   if Tactics.STYLE[id]==Tactics.Style.CAST: assert(casts>16)
   elif Tactics.STYLE[id]!=Tactics.Style.HYBRID: assert(casts<=11)
@@ -157,14 +157,14 @@ func repertoire(id:int,facing:int)->void:
    game.update_enemy(foe,dt)
    if id in [20,22]: assert(foe.lift==0.,"Reptil en el aire %d, ataque %d"%[id,move])
    if foe.spent: break
-   assert(game.life==100)
+   assert(game.life==game.max_life)
   var power:int=Game.ENEMY_POWER[foe.kind]
   if Tactics.charged(move): power+=ceili(power*.4)
-  assert(foe.spent and warnings==1 and game.life==100-power)
+  assert(foe.spent and warnings==1 and game.life==game.max_life-power)
   assert(foe.clock>=Game.CLAW_START and foe.clock<=Game.CLAW_END)
   game.timers.clear()
   for tick:int in range(ceili(.4/dt)): game.update_enemy(foe,dt)
-  assert(game.life==100-power)
+  assert(game.life==game.max_life-power)
 
 func decisions()->void:
  for id:int in range(Game.CREATURES.size()):
@@ -176,7 +176,7 @@ func decisions()->void:
    var move:int=Tactics.choose(id,foe,distance,false)
    if move<0: continue
    choices[move]=true
-   Tactics.begin(foe,id,move,foe.x+distance,Game.body_gap(foe.kind)+.22)
+   Tactics.begin(foe,id,move,foe.x+distance,Game.creature_gap(foe)+.22)
   assert(choices.size()==Tactics.EXTRA[id].size()+2,"Repertorio incompleto %d %s"%[id,choices.keys()])
   reset(id,1)
   for frame:int in range(ceili(42./dt)):
@@ -213,14 +213,14 @@ func fencing(id:int,facing:int)->void:
   game._physics_process(dt)
  game.request_attack(false)
  for tick:int in range(ceili(.32/dt)): game._physics_process(dt)
- assert(foe.hp==foe.max and game.life==100 and not game.duel.connected)
+ assert(foe.hp==foe.max and game.life==game.max_life and not game.duel.connected)
  assert(foe.fence_cd>0. and foe.move==Move.THRUST and foe.clock>0.)
  for tick:int in range(ceili(.65/dt)):
   if foe.wind*(1.-foe.clock/Game.CLAW_START)<.075: break
   game._physics_process(dt)
  game.request_parry()
  for tick:int in range(ceili(.1/dt)): game._physics_process(dt)
- assert(foe.opened>0. and game.life==100)
+ assert(foe.opened>0. and game.life==game.max_life)
  for scenario:int in range(6):
   reset(id,facing)
   foe.fence=[.4,.1,.25,.25,.25,.25][scenario]
@@ -242,7 +242,7 @@ func flight(move:int,facing:int)->void:
   for tick:int in range(ceili(1./dt)):
    if foe.clock>=Game.CLAW_START: break
    game.update_enemy(foe,dt)
-  assert(foe.clock>=Game.CLAW_START and game.life==100 and not foe.spent)
+  assert(foe.clock>=Game.CLAW_START and game.life==game.max_life and not foe.spent)
   var release:float=foe.clock
   game.panel="pause"
   game._physics_process(.8)
@@ -267,10 +267,10 @@ func flight(move:int,facing:int)->void:
      game._physics_process(dt)
     game.request_parry()
     for tick:int in range(ceili(.15/dt)): game._physics_process(dt)
-    assert(game.life==100 and foe.opened>0.)
+    assert(game.life==game.max_life and foe.opened>0.)
     continue
   for tick:int in range(ceili(.96/dt)): game.update_enemy(foe,dt)
-  assert(game.life==100 and not foe.spent)
+  assert(game.life==game.max_life and not foe.spent)
  start(8,move,facing,3.6)
  foe.clock=lerpf(Game.CLAW_START,Game.CLAW_END,.48)
  var tip:float=Tactics.shot_x(foe,.48)
@@ -278,13 +278,13 @@ func flight(move:int,facing:int)->void:
  game.timers.inv=.26
  game.timers.dash=.4
  game.update_enemy(foe,dt,-1.,tip+.35*facing)
- assert(foe.evaded and game.remaining("perfect")>0. and game.life==100)
+ assert(foe.evaded and game.remaining("perfect")>0. and game.life==game.max_life)
  assert(is_equal_approx(foe.read.rolls,.4))
  start(8,move,facing,3.6)
  foe.clock=Game.CLAW_END
  game.x=Tactics.shot_x(foe,1.)
  game.update_enemy(foe,dt)
- assert(game.life==100 and not foe.spent)
+ assert(game.life==game.max_life and not foe.spent)
 
 func roll_past_bull(facing:int)->void:
  # Tanto el dash como la rodada pueden cruzar la embestida antes del impacto.
@@ -296,7 +296,7 @@ func roll_past_bull(facing:int)->void:
    game._physics_process(dt)
    if foe.clock>=Game.CLAW_END: break
   assert(foe.read.dodge_cross and foe.step==1 and not foe.spent)
-  assert(warnings==1 and game.life==100)
+  assert(warnings==1 and game.life==game.max_life)
  # Una rodada tardía aún permite superar el impacto y desviar la respuesta.
  start(10,Move.RUSH,facing,3.1)
  var rolled:=false
@@ -306,7 +306,7 @@ func roll_past_bull(facing:int)->void:
    rolled=true
   game._physics_process(dt)
   if foe.step>1: break
- assert(rolled and game.life==100 and foe.step==2)
+ assert(rolled and game.life==game.max_life and foe.step==2)
  assert(foe.side==-facing and foe.read.rear>0.)
  assert(foe.move in [Move.SWEEP,Move.REAP] and warnings==1)
  # El contragolpe conserva su aviso y se puede desviar de frente.
@@ -315,7 +315,7 @@ func roll_past_bull(facing:int)->void:
   if foe.wind*(1.-foe.clock/Game.CLAW_START)<.06: game.request_parry()
   game._physics_process(dt)
   if foe.dazed>0.: break
- assert(warnings==2 and game.life==100 and foe.dazed>0.)
+ assert(warnings==2 and game.life==game.max_life and foe.dazed>0.)
 
 func cross_during_cut(facing:int)->void:
  var saved:Dictionary=game.profile
@@ -336,7 +336,7 @@ func cross_during_cut(facing:int)->void:
   for tick:int in range(ceili(1./dt)):
    game._physics_process(dt)
    if foe.clock>=Game.CLAW_END: break
-  assert(foe.read.dodge_cross and game.life==100 and not foe.spent)
+  assert(foe.read.dodge_cross and game.life==game.max_life and not foe.spent)
   assert((game.x-foe.x)*facing<0. and game.remaining("inv")==0.)
   Tactics.begin(foe,0,Move.CUT,game.x,Game.body_gap(0))
   assert(not foe.read.dodge_cross)
@@ -351,14 +351,14 @@ func rear_turn(id:int,facing:int)->void:
  var mark:float=foe.mark
  var read:Tactics.Read=foe.read
  game.update_enemy(foe,dt)
- # Con las fauces ya lanzadas, la presa puede cruzar la espalda.
- var locked:bool=id==Tactics.HOMUNCULUS
+ # Con la daga o las fauces ya lanzadas, la presa puede cruzar la espalda.
+ var locked:bool=id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT]
  assert(foe.side==(facing if locked else -facing) and read.crosses==1.)
  if locked or Tactics.marked(foe.move): assert(foe.mark==mark)
  else: assert(foe.mark==game.x)
  while foe.clock<Game.CLAW_END: game.update_enemy(foe,dt)
- if locked: assert(not foe.spent and game.life==100 and foe.side==facing)
- elif not Tactics.marked(foe.move): assert(foe.spent and game.life<100)
+ if locked: assert(not foe.spent and game.life==game.max_life and foe.side==facing)
+ elif not Tactics.marked(foe.move): assert(foe.spent and game.life<game.max_life)
  var duration:float=read.turn_time(id,foe.move)
  while foe.clock>0.: game.update_enemy(foe,dt)
  assert(read.settle>0. and read.crossed and foe.side==-facing)
@@ -387,13 +387,13 @@ func area_and_bait(facing:int)->void:
  for tick:int in range(ceili(.5/dt)):
   if foe.bait<=0.: break
   game.update_enemy(foe,dt)
-  assert(warnings==0 and game.life==100)
+  assert(warnings==0 and game.life==game.max_life)
  assert((at-foe.x)*facing>.3)
  game.x=foe.x-facing*1.52
  for tick:int in range(ceili(1./dt)):
   game.update_enemy(foe,dt)
   assert(foe.side==-facing)
- assert(game.life<100 and warnings==1)
+ assert(game.life<game.max_life and warnings==1)
 
 func intercept(facing:int)->void:
  reset(0,facing,3.2)

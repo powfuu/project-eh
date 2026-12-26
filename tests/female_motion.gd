@@ -95,15 +95,16 @@ func actions()->void:
 func _init()->void:
  g.female=true
  g.grounded=true
- g.life=25
+ var threshold:int=floori(g.max_life*0.25)
+ g.life=threshold
  solve()
  assert(model.wound>0. and model.pitch>.1)
  model.solve(g,look,true,-1.,true,0.,Vector2.ZERO,.35,Stage.TRAVEL_SOLE)
  assert(model.inhale>20.)
  g.life=1
  solve()
- assert(model.wound>.95)
- for hp:int in [0,26,100]:
+ assert(is_equal_approx(model.wound,1.0-0.88/g.max_life))
+ for hp:int in [0,threshold+1,g.max_life]:
   g.life=hp
   solve()
   assert(model.wound==0.)

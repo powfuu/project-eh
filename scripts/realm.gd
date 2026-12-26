@@ -478,13 +478,10 @@ func interact(g:Node)->bool:
    if not stones.has(p.key): p["lit_at"]=soul_clock
    stones[p.key]=true
    p.action="Descansar"
-   home=p.key
-   g.seated=true
    g.side=1 if g.x<p.x else -1
    g.settle()
    g.guarding=false
-   g.camp_menu()
-   g.save_progress()
+   g.sit_at_camp(p.key)
   "lost_soul":
    if g.charge_held or g.statue_flight()!=null: return true
    if p.value==3 and not id in cleared:

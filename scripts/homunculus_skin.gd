@@ -165,11 +165,14 @@ func position_skin(s:Stride,head:Transform2D,m:Motion)->void:
   beat=fire*(1.+.54*cos(m.frame*1.2))+smoothstep(17.,23.,m.frame)*(1.-smoothstep(23.,32.,m.frame))
   fire*=.34
 
-func draw(c:Node2D,tint:Color,shadow:bool=false)->void:
+func palette(tint:Color,shadow:bool=false)->PackedColorArray:
  for i:int in range(vertices.size()):
   if shadow: dark[i]=Color(clampf(.25-.5*vertices[i].y,0.,1.),0,0,tint.a)
   else: colors[i]=tint*masks[i]
- RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(),faces,vertices,dark if shadow else colors,
+ return dark if shadow else colors
+
+func draw(c:Node2D,tint:Color,shadow:bool=false)->void:
+ RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(),faces,vertices,palette(tint,shadow),
   shade if shadow else uv,PackedInt32Array(),PackedFloat32Array(),ART.get_rid())
  if shadow: return
  for i:int in range(2):

@@ -108,7 +108,7 @@ func check_rhythm(g:Game,stage:Stage)->void:
  for move:int in Choreography.KEYS:
   var e:=fresh(g)
   g.x=e.x+2.6
-  g.life=100
+  g.life=g.max_life
   g.timers.inv=5.
   for tick:int in range(30): motion.present(e,ID,tick*DT)
   Tactics.begin(e,ID,move,g.x,Game.body_gap(e.kind)+.22)
@@ -143,7 +143,7 @@ func check_attacks(g:Game,stage:Stage)->void:
  for move:int in Choreography.KEYS:
   var e:=fresh(g)
   g.x=e.x+2.2
-  g.life=100
+  g.life=g.max_life
   g.timers.inv=5.
   Tactics.begin(e,ID,move,g.x,Game.body_gap(e.kind)+.22)
   e.bait=0.
@@ -293,7 +293,7 @@ func check_effects(g:Game,stage:Stage)->void:
  for move:int in Choreography.KEYS:
   var e:=fresh(g)
   g.x=e.x+2.2
-  g.life=100
+  g.life=g.max_life
   g.timers.inv=5.
   Tactics.begin(e,ID,move,g.x,Game.body_gap(e.kind)+.22)
   e.bait=0.

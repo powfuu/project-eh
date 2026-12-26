@@ -73,12 +73,42 @@ var outgoing_prompt_alpha:float=0.0
 const ROW_STAGGER:=0.055
 var menu_amount:float=0.0
 var last_touch:int=-1000
+var skip_menu:bool=false
+
+func _dev_options()->Dictionary:
+ const OPTIONS:String="res://.lemon/dev_options.json"
+ if not OS.has_feature("editor") or get_tree().has_meta(&"return_to_title") or "--verify" in OS.get_cmdline_user_args():
+  return {}
+ const PANEL:String="res://dev_options.command"
+ if OS.has_feature("macos") and FileAccess.file_exists(PANEL):
+  for argument:String in OS.get_cmdline_user_args():
+   if argument.begins_with("--lemon-port="):
+    OS.create_process("/usr/bin/env",["python3",ProjectSettings.globalize_path(PANEL),"--auto"])
+    break
+ if not FileAccess.file_exists(OPTIONS): return {}
+ var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(OPTIONS))
+ if data is Dictionary and data.get("skip_intro") is bool and data.get("skip_menu") is bool:
+  return data
+ return {}
+
+func _start_first_slot()->bool:
+ for index:int in SaveSlot.PATHS.size():
+  if SaveSlot.read(ConfigFile.new(),index):
+   get_tree().set_meta(&"save_index",index)
+   return true
+ var free_slot:int=SaveSlot.free_index()
+ if free_slot<0: return false
+ get_tree().set_meta(&"save_index",free_slot)
+ get_tree().set_meta(&"new_game",true)
+ return true
 
 func _ready() -> void:
  _prepare_menu()
  if "--verify" not in OS.get_cmdline_user_args(): Settings.apply_saved(get_window())
  ResourceLoader.load_threaded_request(GAME_SCENE,"PackedScene")
- ResourceLoader.load_threaded_request(TITLE)
+ var options:Dictionary=_dev_options()
+ skip_menu=options.get("skip_menu",false)
+ if not skip_menu: ResourceLoader.load_threaded_request(TITLE)
  curtain.color=Color.BLACK
  curtain.mouse_filter=Control.MOUSE_FILTER_IGNORE
  curtain.modulate.a=0.0
@@ -89,7 +119,7 @@ func _ready() -> void:
   get_tree().remove_meta(&"return_to_title")
   _show_title()
   return
- if ResourceLoader.exists(INTRO):
+ if not options.get("skip_intro",false) and ResourceLoader.exists(INTRO):
   var clip: Resource = load(INTRO)
   if clip:
    frames.assign(clip.get_meta("frames",[]))
@@ -237,6 +267,11 @@ func _show_title() -> void:
  if "--verify" in OS.get_cmdline_user_args():
   _finish()
   return
+ if skip_menu:
+  if _start_first_slot():
+   _finish()
+   return
+  ResourceLoader.load_threaded_request(TITLE)
  var clip:Resource=ResourceLoader.load_threaded_get(TITLE)
  if not clip:
   _finish()
@@ -263,11 +298,12 @@ func _show_title() -> void:
  _display(Page.PROMPT,0)
 
 func _lemon_hot_reload()->void:
- portraits.clear()
+ _clear_portraits()
  _prepare_menu()
  if title_active:
   _prime_title()
   _display(page,selection)
+  if page in [Page.CONFIRM,Page.DELETE]: _prepare_portraits()
 
 func _bind_button(action:StringName,button:JoyButton)->void:
  if InputMap.has_action(action): return
@@ -340,6 +376,41 @@ func _game_scene()->PackedScene:
   prepared_game=ResourceLoader.load_threaded_get(GAME_SCENE) as PackedScene
  return prepared_game
 
+func _clear_portraits()->void:
+ for slot:Dictionary in slots: slot.erase("portrait")
+ for view:Variant in portraits.values():
+  if view is SubViewport: view.queue_free()
+ portraits.clear()
+
+func _save_figure(stage:GDScript,game:GDScript,look:Array)->SubViewport:
+ var view:=SubViewport.new()
+ view.name="SaveFigure%d"%portraits.size()
+ view.size=Vector2i(256,256)
+ view.transparent_bg=true
+ view.disable_3d=true
+ view.gui_disable_input=true
+ view.render_target_update_mode=SubViewport.UPDATE_ONCE
+ add_child(view)
+ if look[0]==1:
+  var figure:Sprite2D=stage.CreatorPortrait.new()
+  view.add_child(figure)
+  stage.apply_front_details(look,figure,{})
+  figure.present(look,true,game.VALUES)
+  # Misma escala y centro de ojos que el retrato de la barra de vida.
+  var unit:float=.11*view.size.x/80.
+  figure.scale=Vector2.ONE*unit*Vector2(2222,3333)/figure.texture.get_size()
+  figure.position=Vector2(view.size)*.5-Vector2(415,456)*unit
+ else:
+  var figure:=Sprite2D.new()
+  figure.name="Cayn"
+  figure.texture=stage.CAYN_ICON
+  figure.region_enabled=true
+  figure.region_rect=Rect2(854,72,540,540)
+  figure.position=Vector2(128,128)
+  figure.scale=Vector2(view.size)/figure.region_rect.size
+  view.add_child(figure)
+ return view
+
 func _prepare_portraits()->void:
  if not available: return
  while not prepared_game and ResourceLoader.load_threaded_get_status(GAME_SCENE)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -357,16 +428,14 @@ func _prepare_portraits()->void:
    look=game.design_look(2,look)
   else:
    look=game.upgrade(look)
-  var key:String=str(look)
-  var mfu:bool=slot.has("mfu_hair") and game.beta_model(slot)
-  if mfu:
-   key="MFU/%d/%d"%[slot.mfu_hair,look[5]]
+  var hair:int=int(slot.mfu_hair) if slot.has("mfu_hair") and game.beta_model(slot) else -1
+  var key:String=str([look,hair])
   if not portraits.has(key):
-   var face:Image=stage.mfu_portrait(slot.mfu_hair,look[5]) if mfu else stage.initial_portrait(look,1,false,true)
-   face.fix_alpha_edges()
-   face.generate_mipmaps()
-   portraits[key]=ImageTexture.create_from_image(face)
-  slot.portrait=portraits[key]
+   if hair>=0:
+    portraits[key]=ImageTexture.create_from_image(stage.mfu_portrait(hair,look[5]))
+   else:
+    portraits[key]=_save_figure(stage,game,look)
+  slot.portrait=portraits[key] if hair>=0 else portraits[key].get_texture()
  menu_layer.queue_redraw()
 
 func _display(next:Page,index:int)->void:
@@ -784,7 +853,7 @@ func _activate()->void:
     notice=tr("No se pudo borrar la partida.")
     menu_layer.queue_redraw()
     return
-   portraits.clear()
+   _clear_portraits()
    if previous_list==Page.REPLACE:
     _display(Page.MAIN,2)
    else:

@@ -23,12 +23,18 @@ func check_entry(game:Game,stage:Stage)->void:
     assert(stage.book_ash_age()<=before)
     if stage.portrait_layer.visible and stage.book_ash_age()>0.: mixed=true
    assert(mixed and stage.book_ash_age()==0. and stage.portrait_layer.self_modulate.a==1.)
- game.folio=0
- for first:int in [18,36,0]:
+ game.folio=5
+ game.turn_folio(-1)
+ assert(game.folio==5)
+ for first:int in [18,36]:
   game.turn_folio(1)
   assert(game.folio==first)
- game.turn_folio(-1)
- assert(game.folio==36)
+ game.folio=Game.CREATURES.size()-1
+ game.turn_folio(1)
+ assert(game.folio==Game.CREATURES.size()-1)
+ for first:int in [18,0,0]:
+  game.turn_folio(-1)
+  assert(game.folio==first)
  game.close_pause_panel()
  stage.advance_menu(.016)
  assert(not stage.portrait_layer.visible)
@@ -64,7 +70,11 @@ func run()->void:
    assert(pose.layer.active)
    var thumb:Transform2D=stage.book_mount(pose.id,base,Stage.THUMB_UNIT)
    var portrait:Transform2D=stage.book_mount(pose.id,Stage.BOOK_BASE,Stage.BOOK_UNIT)
-   assert(is_equal_approx(portrait.y.y,Game.ENEMY_HEIGHT[pose.id/3]*Stage.BOOK_UNIT))
+   if pose.id==Game.Tactics.RODENT:
+    for vertex:Vector2 in pose.rig.roedor_skin.posed:
+     assert(slot.has_point(thumb*vertex))
+   else:
+    assert(is_equal_approx(portrait.y.y,Game.ENEMY_HEIGHT[pose.id/3]*Stage.BOOK_UNIT))
    assert(thumb.get_scale().is_equal_approx(portrait.get_scale()*.25))
    # Los voladores conservan su altura sobre la misma línea de apoyo.
    assert(is_equal_approx(thumb.origin.y+pose.motion.float_height*thumb.y.y,base.y))

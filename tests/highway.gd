@@ -91,6 +91,7 @@ func run()->void:
  g.realm.travel(g,0)
  g.camp_menu()
  g.choose(0)
+ await g.camp_rest.finished
  assert(g.realm.world[1].foes.front().hp==patrol.max)
  if "--traverse" in OS.get_cmdline_user_args(): traverse(g)
  print("Instancia · ",setup," µs · ",memory," bytes · proceso ",Performance.get_monitor(Performance.TIME_PROCESS)," s")

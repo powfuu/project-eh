@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vigilia · Opciones de desarrollo</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111412;color:#ecede6;font:14px/1.45 system-ui,sans-serif;color-scheme:dark}
+main{width:min(920px,94%);margin:clamp(12px,4vh,40px) auto}
+header,footer,label{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header,footer{flex-wrap:wrap}
+h1{font:500 24px Georgia,serif;margin:0}
+small{font:600 11px monospace;letter-spacing:2px;color:#c5b287}
+output{color:#abd2ad;font-size:13px}
+output::before{content:"";display:inline-block;background:currentColor;padding:4px;border-radius:50%;margin-right:8px}
+output.error{color:#f3a98f}
+fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px;padding:0;border:0;margin:16px 0}
+label{cursor:pointer;background:#1b201d;border:1px solid #333c35;border-radius:10px;padding:17px}
+label:has(:checked){background:#1c2921;border-color:#587a61}
+strong{font-size:15px;font-weight:550}
+p,footer{color:#a8b2a9;font-size:13px}
+p{margin:5px 0 0}
+input{appearance:none;flex:none;width:40px;height:23px;border-radius:20px;background:#464e48;margin:0;cursor:pointer;padding:4px}
+input:before{content:"";display:block;width:15px;height:15px;border-radius:50%;background:#eef1e8}
+input:checked{background:#9dcda5}
+input:checked:before{transform:translateX(17px);background:#16251a}
+button{color:#d8dfd7;font:inherit;background:transparent;border:1px solid #465148;border-radius:7px;padding:6px 12px;cursor:pointer}
+button:hover,label:hover{border-color:#90ab94}
+:focus-visible{outline:2px solid #e8ce93;outline-offset:4px}
+</style>
+<main>
+<header>
+<div><small>VIGILIA / DESARROLLO</small><h1>Opciones de arranque</h1></div>
+<output id="state" aria-live="polite">Conectando…</output>
+<a hidden style="color:#abd2ad" href="http://127.0.0.1:47834/" target="_blank" rel="noopener">Abrir panel local</a>
+</header>
+<form>
+<fieldset disabled aria-label="Inicio del juego">
+<label><span><strong>Omitir presentación de Lemon Studio</strong><p>Salta el vídeo del estudio al iniciar Vigilia.</p></span><input type="checkbox" name="skip_intro"></label>
+<label><span><strong>Omitir menú de inicio</strong><p>Carga la primera partida válida. Si no hay ninguna, crea una en la primera ranura libre.</p></span><input type="checkbox" name="skip_menu"></label>
+</fieldset>
+<footer><span>Se aplica al volver a ejecutar el juego desde el editor.</span><button type="button" disabled>Restablecer</button></footer>
+</form>
+</main>
+<script>
+const statusLine = document.querySelector('output')
+const group = document.querySelector('fieldset')
+const reset = document.querySelector('button')
+const inputs = [...group.querySelectorAll('input')]
+const server = 'http://127.0.0.1:47834'
+const key = 'c63287df7d4a2dcc6382a8a45178c882'
+const fallback = document.querySelector('a')
+function viaFrame(body) {
+  return new Promise((resolve, reject) => {
+    const frame = document.createElement('iframe')
+    const channel = new MessageChannel()
+    const timer = setTimeout(() => finish(null), 3000)
+    function finish(data) {
+      clearTimeout(timer)
+      channel.port1.close()
+      frame.remove()
+      if (data) resolve(data)
+      else reject(new Error())
+    }
+    frame.hidden = true
+    channel.port1.onmessage = event => finish(event.data)
+    frame.onload = () => frame.contentWindow.postMessage({key, body}, server, [channel.port2])
+    frame.src = server + '/bridge'
+    document.body.append(frame)
+  })
+}
+async function requestOptions(body) {
+  try {
+    const response = await fetch(server + '/options', body ? {
+      method:'POST', headers:{'Content-Type':'application/json','X-Vigilia-Panel':key}, body
+    } : {})
+    if (!response.ok) throw Error()
+    return await response.json()
+  } catch {
+    return viaFrame(body)
+  }
+}
+let retry
+let saved
+async function sync(write = false) {
+  clearTimeout(retry)
+  group.disabled = reset.disabled = true
+  if (write) statusLine.textContent = 'Guardando…'
+  try {
+    const body = write ? JSON.stringify(Object.fromEntries(inputs.map(i => [i.name,i.checked]))) : null
+    saved = await requestOptions(body)
+    fallback.hidden = true
+    statusLine.className = ''
+    statusLine.textContent = write ? 'Guardado' : 'Conectado'
+  } catch {
+    statusLine.className = 'error'
+    fallback.hidden = false
+    statusLine.textContent = write ? 'No se pudo confirmar el guardado' : 'Sin conexión desde Web'
+    if (saved) inputs.forEach(i => i.checked = saved[i.name])
+    saved = null
+    retry = setTimeout(() => sync(), 2500)
+  }
+  if (saved) inputs.forEach(i => i.checked = saved[i.name])
+  group.disabled = !saved
+  reset.disabled = false
+  reset.textContent = saved ? 'Restablecer' : 'Reconectar'
+}
+group.onchange = () => sync(true)
+reset.onclick = () => {
+  if (!saved) return sync()
+  inputs.forEach(i => i.checked = false)
+  return sync(true)
+}
+sync()
+</script>
+</html>

@@ -2,7 +2,7 @@ extends RefCounted
 
 # Coreografía de los primeros cazadores de la cripta. Como en el Homúnculo,
 # cada golpe se arma con todo el cuerpo y cada criatura tiene los suyos: el
-# Ratero pincha y se encoge, el Roedor cae con la cuchilla, el Vigía cumple
+# Ratero pincha y se encoge, el Roedor cierra los incisivos, el Vigía cumple
 # su instrucción, el Lobo se abalanza y el Murciélago se deja caer.
 # El dibujo, los huesos, los daños y el instante del contacto no cambian.
 const Tactics=preload("res://scripts/rival_tactics.gd")
@@ -18,7 +18,7 @@ const BAT:=5
 # Guardia en grados de elevación: brazo, antebrazo, arma y mano libre. En el
 # Lobo, uñas y zarpa del fondo. Se miden contra el suelo, no contra el pecho.
 const GUARD:={
- THIEF:Vector4(6,26,20,10),RODENT:Vector4(4,14,14,4),WATCHMAN:Vector4(2,44,40,16),
+ THIEF:Vector4(6,26,20,10),RODENT:Vector4.ZERO,WATCHMAN:Vector4(2,44,40,16),
  WOLF:Vector4(0,11,7,8),BAT:Vector4.ZERO}
 # Giro del tronco sobre la cadera (radianes), avance y descenso (alturas) y
 # corrección del cuello.
@@ -71,42 +71,55 @@ const KEYS:={
    [29.,Vector4(128,150,128,-26),Vector4(-.2,.055,-.03,.14)],
    [34.,Vector4(122,142,124,-22),Vector4(-.17,.045,-.02,.12)],
    [40.,Vector4(60,84,76,-6),Vector4(-.04,.02,.0,.02)],[46.]]},
+ # Roedor V16. Hocico en centésimas de altura, inclinación en grados,
+ # apertura de mandíbula y repliegue de oreja. Las patas llevan su propio ciclo.
  RODENT:{
-  # Barre los tobillos con el vientre pegado al suelo.
+  # Rasante: esconde el mentón entre las patas, estira el lomo.
   Move.LOW:[
-   [7.,Vector4(-12,6,10,-14),Vector4(.1,-.05,.06,-.1)],
-   [13.,Vector4(-26,-10,36,-30),Vector4(.1,-.1,.09,-.1)],
-   [23.,Vector4(62,50,38,14),Vector4(.2,.06,.045,-.22)],
-   [29.,Vector4(88,66,40,26),Vector4(.22,.09,.05,-.25)],
-   [35.,Vector4(78,62,44,20),Vector4(.15,.05,.051,-.17)],[45.]],
-  # Salta detrás de la cuchilla y deja que el peso la clave.
-  Move.POUNCE:[
-   [3.,Vector4(18,39,32,-20),Vector4(.2,-.04,.11,-.2)],
-   [13.5,Vector4(84,140,118,40),Vector4(-.2,-.01,-.03,.17)],
-   [23.,Vector4(92,84,50,-10),Vector4(.14,.05,.02,-.18)],
-   [29.,Vector4(70,34,8,-24),Vector4(.26,.06,.1,-.3)],
-   [36.,Vector4(52,26,8,-16),Vector4(.22,.03,.11,-.25)],[46.]],
-  # Tajo de carnicero: arquea el lomo y lo descarga sobre el tajo.
+   [8.,Vector4(-6,3,-4,8),Vector4(.12,-.03,.04,0)],
+   [14.,Vector4(-9,-7,15,22),Vector4(.19,-.06,.06,0)],
+   [20.,Vector4(5,-5,22,24),Vector4(.08,.02,.02,0)],
+   [23.,Vector4(9,4,-14,18),Vector4(.05,.06,.02,0)],
+   [32.,Vector4(8,4,-14,12),Vector4(.08,.04,.04,0)],
+   [39.,Vector4(2,-4,-7,4),Vector4(-.05,.01,.0,0)],[46.]],
+  # Chasquido corto: cabeza atrás, cierre de frente y rebote de nuca.
   Move.CUT:[
-   [3.,Vector4(17,38,35,8),Vector4(.13,.0,.06,-.12)],
-   [13.,Vector4(76,138,120,-26),Vector4(-.2,-.06,-.01,.17)],
-   [23.,Vector4(92,86,56,22),Vector4(.13,.055,.04,-.17)],
-   [29.,Vector4(68,34,12,34),Vector4(.24,.07,.085,-.28)],
-   [36.,Vector4(54,24,6,26),Vector4(.2,.05,.08,-.23)],[46.]],
-  # La hoja sale de detrás de la cadera y arrastra al cuerpo.
+   [9.,Vector4(-4,-6,6,-9),Vector4(-.03,-.01,0,0)],
+   [15.,Vector4(-10,-13,19,4),Vector4(-.09,-.05,-.02,0)],
+   [20.,Vector4(4,-11,25,20),Vector4(.07,.01,0,0)],
+   [23.,Vector4(8,-5,-14,26),Vector4(.12,.05,.01,0)],
+   [32.,Vector4(7,-6,-14,12),Vector4(.05,.03,.02,0)],
+   [37.,Vector4(-4,-11,-6,3),Vector4(-.08,-.02,0,0)],[45.]],
+  # Mordida ascendente: parte del suelo y se sostiene sobre las ancas.
   Move.SWEEP:[
-   [6.,Vector4(-6,30,30,16),Vector4(.04,-.04,.03,-.02)],
-   [13.,Vector4(-20,70,110,34),Vector4(-.1,-.09,.03,.08)],
-   [23.,Vector4(96,80,50,-20),Vector4(.14,.07,.045,-.18)],
-   [29.,Vector4(112,74,24,-38),Vector4(.18,.1,.055,-.22)],
-   [36.,Vector4(80,50,20,-24),Vector4(.12,.05,.045,-.15)],[46.]],
-  # Corre con la cuchilla a rastras y la levanta al llegar.
+   [8.,Vector4(-5,5,-4,7),Vector4(.16,-.02,.04,0)],
+   [14.,Vector4(-10,1,12,22),Vector4(.22,-.06,.06,0)],
+   [20.,Vector4(2,-13,25,27),Vector4(-.09,0,-.08,0)],
+   [23.,Vector4(6,-17,-14,24),Vector4(-.23,.04,-.14,0)],
+   [32.,Vector4(6,-15,-14,16),Vector4(-.20,.04,-.12,0)],
+   [38.,Vector4(1,1,-1,4),Vector4(.1,.02,.03,0)],[46.]],
+  # Salto: compresión, vuelo, caída con los dientes por delante.
+  Move.POUNCE:[
+   [4.,Vector4(-3,-8,2,2),Vector4(-.08,-.01,-.02,0)],
+   [9.,Vector4(-13,3,-6,26),Vector4(.19,-.09,.07,0)],
+   [10.5,Vector4(-13,2,-5,30),Vector4(.2,-.09,.07,0)],
+   [12.,Vector4(-3,-12,6,34),Vector4(-.05,0,-.015,0)],
+   [14.5,Vector4(6,-18,11,32),Vector4(-.16,.04,-.045,0)],
+   [17.5,Vector4(9,-9,18,29),Vector4(-.06,.04,-.02,0)],
+   [21.,Vector4(11,5,25,26),Vector4(.1,.06,.01,0)],
+   [23.,Vector4(12,0,-14,24),Vector4(.17,.08,.04,0)],
+   [28.,Vector4(11,0,-14,15),Vector4(.2,.06,.065,0)],
+   [32.,Vector4(10,0,-13,13),Vector4(.11,.04,.03,0)],
+   [36.,Vector4(-3,-12,3,5),Vector4(-.08,-.02,-.01,0)],
+   [41.,Vector4(-2,1,-3,0),Vector4(.03,0,.01,0)],[46.]],
+  # Persecución: apunta, galopa con la boca abierta y clava las patas.
   Move.RUSH:[
-   [6.,Vector4(-14,0,-2,-10),Vector4(.16,-.03,.05,-.17)],
-   [13.,Vector4(-28,-14,-14,-26),Vector4(.22,-.03,.06,-.27)],
-   [23.,Vector4(84,84,56,20),Vector4(.17,.07,.05,-.22)],
-   [28.,Vector4(102,82,44,26),Vector4(.2,.085,.055,-.25)],
-   [35.,Vector4(70,50,26,14),Vector4(.14,.045,.05,-.17)],[45.]]},
+   [6.,Vector4(-5,1,-2,14),Vector4(.09,-.04,.04,0)],
+   [12.,Vector4(1,-3,8,24),Vector4(.15,.02,.02,0)],
+   [20.,Vector4(8,-7,22,30),Vector4(.1,.04,.01,0)],
+   [23.,Vector4(15,-2,-14,27),Vector4(.16,.09,.03,0)],
+   [32.,Vector4(14,-2,-14,15),Vector4(.09,.07,.02,0)],
+   [39.,Vector4(-3,-8,3,7),Vector4(-.09,0,0,0)],[46.]]},
  WATCHMAN:{
   # Estocada de manual: retira el codo, fondo largo, vuelve a la línea.
   Move.THRUST:[
@@ -260,7 +273,7 @@ static func track(id:int,move:int)->Homunculus.Track:
  var keys:Array=[[0.]+rest]
  for row:Array in KEYS[id].get(move,KEYS[id][Move.CUT]): keys.append(row if row.size()>1 else row+rest)
  if keys[-1][0]<FRAMES-1.: keys.append([FRAMES-1.]+rest)
- var lag:Vector4=Vector4.ZERO if id==BAT else Homunculus.LAG
+ var lag:Vector4=Vector4.ZERO if id in [BAT,RODENT] else Homunculus.LAG
  found.arms=smooth(Homunculus.chain(Homunculus.curve(keys,1),lag))
  found.trunk=smooth(Homunculus.chain(Homunculus.curve(keys,2),-Homunculus.LEAD*Vector4.ONE))
  tracks[key]=found
@@ -308,10 +321,10 @@ const STEP:={
 # Al correr, inclinación añadida, y brazos: hombro, codo, arma y mano libre.
 const SPRINT:={THIEF:.12,RODENT:.14,WATCHMAN:.07,WOLF:.15,BAT:.16}
 const CHASE:={
- THIEF:Vector4(-4,-8,-14,-8),RODENT:Vector4(-14,-14,-16,-10),WATCHMAN:Vector4(-4,8,14,6),
+ THIEF:Vector4(-4,-8,-14,-8),RODENT:Vector4(5,1,6,9),WATCHMAN:Vector4(-4,8,14,6),
  WOLF:Vector4.ZERO,BAT:Vector4.ZERO}
 const RETREAT:={
- THIEF:Vector4(8,30,34,20),RODENT:Vector4(8,22,26,14),WATCHMAN:Vector4(6,26,30,14),
+ THIEF:Vector4(8,30,34,20),RODENT:Vector4(-8,-4,4,12),WATCHMAN:Vector4(6,26,30,14),
  WOLF:Vector4(10,20,16,14),BAT:Vector4.ZERO}
 
 # Amenaza del Lobo mientras te mide: gruñido largo y dentellada seca.
@@ -351,8 +364,8 @@ static func poise(id:int,alert:float,vital:Vector4,seconds:float,weight:float,ru
    var flip:float=Homunculus.pulse(seconds,every,.18,.27)
    pose+=(Vector4(1,4,14,0)*flip+Vector4(0,0,0,14)*Homunculus.pulse(seconds,every*1.3,.55,.2))*calm
   RODENT:
-   # Sopesa la cuchilla: la levanta un poco y la deja caer.
-   pose+=Vector4(2,9,16,0)*Homunculus.pulse(seconds,every*1.4,.4,.22)*calm
+   # Ráfagas de olfato y escucha independiente de las orejas.
+   pose+=Vector4(5,3,7,0)*Homunculus.pulse(seconds,every*1.4,.4,.22)*calm
    pose.w+=11.*Homunculus.pulse(seconds,every,.05,.16)*calm
   WATCHMAN:
    # Se cuadra: la hoja vuelve a la vertical y baja a la línea.

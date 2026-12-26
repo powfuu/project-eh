@@ -312,6 +312,7 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
  if Tactics.projectile(move):
   projectile(canvas,e,p,unit,wind,travel,ink)
   return
+ if id in [Tactics.THIEF,Tactics.RODENT]: return # La malla ya dibuja el filo y su estela.
  if Motion.Repertoire.has(id):
   blade_slash(canvas,e,id,p,unit,ink)
   return

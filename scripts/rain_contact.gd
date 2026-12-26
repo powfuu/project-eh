@@ -140,7 +140,8 @@ func figure(pose:int,frame:int,cell:Vector2,mount:Transform2D,bend:Transform2D,l
 func creature(rig:RefCounted,mask:BitMap,mount:Transform2D)->void:
  clear()
  var mesh:RefCounted=rig
- if rig.stride!=null and rig.stride.active: mesh=rig.stride
+ if rig.roedor_skin!=null: mesh=rig.roedor_skin.visible_mesh()
+ elif rig.stride!=null and rig.stride.active: mesh=rig.stride
  elif rig.wing!=null and rig.wing.active: mesh=rig.wing
  var skin:Binding=skins.get(mesh)
  if skin==null:
@@ -148,10 +149,17 @@ func creature(rig:RefCounted,mask:BitMap,mount:Transform2D)->void:
   var sheet:Vector2=rig.source.get_size()
   var start:Vector2=(rig.uv[0]-Vector2(6,0))*sheet
   var extent:Vector2=(rig.uv[-1]-Vector2(6,0))*sheet-start
+  var offset:Vector2=rig.offset
+  var height:float=rig.height
+  if rig.roedor_skin!=null:
+   start=mesh.cell.position
+   extent=mesh.cell.size
+   offset=mesh.origin
+   height=mesh.cell.size.y/mesh.size.y
   var targets:=PackedVector2Array()
   for p:Vector2 in trace(mask,Rect2i(start.round(),extent.round())):
    # Infinito marca las salidas vacías.
-   targets.append(rig.offset+p*extent/rig.height if p!=Vector2.ZERO else Vector2.INF)
+   targets.append(offset+p*extent/height if p!=Vector2.ZERO else Vector2.INF)
   skin.bind(mesh.points,mesh.indices,targets)
   skins[mesh]=skin
  for i:int in skin.weights.size():

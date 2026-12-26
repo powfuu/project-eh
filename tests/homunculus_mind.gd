@@ -142,7 +142,7 @@ func tracking(facing:int)->void:
  var fixed:float=foe.lunge
  game.x+=facing*.7
  while foe.clock<Game.CLAW_END: game.update_enemy(foe,dt)
- assert(foe.lunge==fixed and not foe.spent and game.life==100)
+ assert(foe.lunge==fixed and not foe.spent and game.life==game.max_life)
 
 # El último golpe de una serie concede tiempo para responder.
 func punish_window(facing:int)->void:
@@ -170,8 +170,8 @@ func duel(style:int)->void:
   var toward:int=1 if foe.x>game.x else -1
   var far:float=absf(foe.x-game.x)
   var left:float=foe.wind*(1.-foe.clock/Game.CLAW_START) if foe.clock>0. else INF
-  game.energy=100.
-  game.life=100
+  game.energy=game.effect(4)
+  game.life=game.max_life
   game.auto_move=toward if far>1.8 else 0
   if far<=1.8 and game.remaining("dash")<=0.: game.side=toward
   match style:
@@ -228,14 +228,14 @@ func hunt_contact(facing:int)->void:
   [hunt.HEART,1.25,0.,false], [hunt.HEART,2.31,0.,true],
   [hunt.GAZE,4.52,0.,true], [hunt.GAZE,4.52,1.5,false]]:
   reset(facing,check[1])
-  game.life=100
+  game.life=game.max_life
   game.timers.clear()
   game.y=check[2]
   Tactics.begin(foe,Tactics.HOMUNCULUS,check[0],game.x,Game.body_gap(1)+.22)
   for i:int in range(ceili(2./dt)):
    game.update_enemy(foe,dt)
    if foe.spent or foe.clock>=Game.CLAW_END: break
-  assert((game.life<100)==check[3],"Zona de daño %s a %s Hz"%[check,1./dt])
+  assert((game.life<game.max_life)==check[3],"Zona de daño %s a %s Hz"%[check,1./dt])
   if check[0]==hunt.RIFT and foe.spent: assert(foe.clock>Game.CLAW_START+.15)
   if check[0]==hunt.GAZE and foe.spent:
    var hit_time:float=(foe.clock-Game.CLAW_START)/(Game.CLAW_END-Game.CLAW_START)
@@ -245,7 +245,7 @@ func hunt_contact(facing:int)->void:
   game.y=0.
  for move:int in [hunt.GAZE,hunt.HEART]:
   reset(facing,2.25)
-  game.life=100
+  game.life=game.max_life
   game.timers.clear()
   Tactics.begin(foe,Tactics.HOMUNCULUS,move,game.x,Game.body_gap(1)+.22)
   while foe.clock<.5: game.update_enemy(foe,dt)

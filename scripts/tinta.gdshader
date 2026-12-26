@@ -37,6 +37,7 @@ uniform float airflow;
 uniform vec4 give = vec4(1.);
 uniform float sheet_light;
 uniform float fire_x;
+uniform float hearth_heat;
 uniform float twilight;
 uniform sampler2D air_noise : filter_linear, repeat_enable;
 uniform sampler2D masonry : source_color, filter_linear, repeat_disable;
@@ -48,8 +49,8 @@ varying vec4 layer_flags;
 varying flat float air_pass;
 varying float ash_age;
 varying vec2 ash_uv;
-varying float ash_rank;
 varying vec3 ash_color;
+uniform vec3 ash_palette[8];
 uniform sampler2D paving_art : source_color, filter_linear, repeat_disable;
 
 // Bandas de UV de impact_art.gd, separadas de los atlas de personajes.
@@ -110,11 +111,16 @@ void vertex() {
  UV.x += 2.0 * floor_shadow;
  ash_age = -1.0;
  if (UV.y >= 15.9) {
-  ash_rank = floor((UV.y-16.0)*0.5);
+  float ash_rank = floor((UV.y-16.0)*0.5);
   UV.y -= 16.0+2.0*ash_rank;
   ash_uv = VERTEX;
-  ash_color = COLOR.rgb;
-  COLOR.rgb = vec3(1.0);
+  if (ash_rank >= 8.0) {
+   // Al aparecer, el rango colorea solo la ceniza. El cuerpo ya trae su sombreado.
+   ash_color = ash_palette[clamp(int(ash_rank)-8,0,7)];
+  } else {
+   ash_color = COLOR.rgb;
+   COLOR.rgb = vec3(1.0);
+  }
   ash_age = COLOR.a;
   COLOR.a = 1.0;
  }
@@ -320,7 +326,7 @@ vec3 paving(vec2 pixel) {
  stone += vec3(0.89,0.93,1.0)*(light*stone.g*0.28+ridge*(0.065+0.085*light));
  stone += vec3(1.0,0.58,0.26)*glow*(0.092+0.009*sin(TIME*5.2));
  vec2 ground = vec2(pixel.x,depth-51.0);
- vec3 reflection = vec3(1.0,0.48,0.19)*candle_pulse*
+ vec3 reflection = vec3(.46,.22,.09)*hearth_heat*candle_pulse*
      reflected_band(ground,vec2(fire_x,-49.0),ridge);
  if (combat_light.z>0.001) {
   vec2 hit = combat_light.xy-vec2(0.0,contact_y());
@@ -564,13 +570,82 @@ vec3 weather_light(vec3 result, vec2 pos, float top, vec3 paint, vec2 surface, f
 
 // Keep authored scenery and Eva's illustrations untouched. Apply ink to
 // equipment, articulated character pieces and their recoloured variants.
-// Curved flame silhouettes taper as the hot gases rise.
-float flame(vec2 p, float height, float width, float phase, float bend) {
- float h = clamp(p.y/height,0.0,1.0);
- float wave = sin(phase-7.0*h)+0.4*sin(1.7*phase-12.0*h);
- float axis = h*(bend+0.078*wave);
- float radius = width*(1.0-h)*(1.0+0.23*sin(phase-10.0*h));
- return min(radius-abs(p.x-axis),height-p.y);
+// Distancia al canto superior de cada tronco delantero en el atlas de 540.
+float log_edge(vec2 p, vec2 a, vec2 b) {
+ vec2 axis=b-a;
+ vec2 local=p-a;
+ float along=clamp(dot(local,axis)/dot(axis,axis),0.,1.);
+ return length(local-along*axis);
+}
+
+vec4 refuge_flame(vec2 uv) {
+ float t=weather_time;
+ float y=.76-uv.y;
+ float h=max(y,0.);
+ float x=uv.x-.5;
+ // Dos escalas de turbulencia suben con el aire. La raíz permanece fija.
+ vec2 flow=vec2(x*1.12,h*.58-t*.32);
+ float roll=texture(air_noise,flow).r-.5;
+ float curl=texture(air_noise,flow*2.35+vec2(.31,.18*t)).r-.5;
+ float drift=h*(.19*wind_pressure+.14*sin(4.1*t-13.*h)+.38*roll);
+ float u=x-drift-(.026+.13*h)*curl;
+ float vapor=abs(u+.055*sin(18.*h-3.1*t)+.08*curl);
+ float mist=(1.-smoothstep(.006,.095+.12*h,vapor))*smoothstep(.14,.31,h)
+           *(1.-smoothstep(.34,.74,h))*clamp(.10+.23*roll+.13*curl,0.,.21);
+ // El frente de combustión se abre, se corta y vuelve a unirse al ascender.
+ float lift=h*(1.+.21*sin(5.3*t-10.*h)+.5*roll);
+ float blade=.132-.244*lift-abs(u+.052-.21*h);
+ float fork=.104-.221*lift-abs(u-.161+.16*h+.028*sin(6.7*t-17.*h));
+ float lick=.087-.215*lift-abs(u+.222-.28*h);
+ // Las llamas exteriores arden desde los extremos de la pila y convergen al subir.
+ float left=.058-.202*lift-abs(u+.292-.37*h+.027*sin(5.1*t-19.*h));
+ float right=.069-.197*lift-abs(u-.278+.31*h+.032*sin(7.4*t-15.*h));
+ float field=max(max(blade,max(fork,lick)),max(left,right))+.043*curl+.028*roll;
+ field=min(field,.68-h-.35*abs(u));
+ float aa=clamp(.58*fwidth(field),.004,.016);
+ float flame=smoothstep(-aa,aa,field)*smoothstep(-.012,.052,y+.05*roll);
+ float heat=field-.058*h+.019*curl;
+ vec3 tint=mix(vec3(.94,.28,.065),vec3(1.,.57,.14),smoothstep(-.009,.012,heat));
+ tint=mix(tint,vec3(1.,.81,.36),smoothstep(.013,.023,heat));
+ tint=mix(tint,vec3(1.,.95,.72),smoothstep(.038,.052,heat));
+ float alpha=flame*(.62+.38*smoothstep(-.009,.018,heat));
+ // La leña tapa el pie del fuego. Solo sus aristas reciben el reflejo.
+ vec2 p=vec2(124.2,498.96)+vec2(x*1.34,-y*1.88)*133.17*hearth_heat;
+ float diagonal=log_edge(p,vec2(99.,500.),vec2(123.,474.));
+ float base=log_edge(p,vec2(112.,503.),vec2(149.,494.));
+ float front=min(diagonal,base);
+ float facing=diagonal<base ? p.x+p.y-598. : 503.-p.y-.243*(p.x-112.);
+ float rim=(1.-smoothstep(.35,2.1,abs(front-4.6)))*smoothstep(0.,3.,facing);
+ rim*=smoothstep(.43,.88,hearth_heat);
+ alpha*=smoothstep(3.2,5.7,front);
+ float cinder=texture(air_noise,p*.041).r+.13*sin(t*4.8+p.x*.39);
+ float ember=smoothstep(.36,.69,cinder)*rim*.92;
+ float bed=(1.-smoothstep(.008,.045,abs(y-.013+.034*roll)))
+          *(1.-smoothstep(.10,.29,abs(x)))*smoothstep(.33,.64,cinder)*smoothstep(4.,6.,front);
+ float coal=max(ember,bed)*hearth_heat;
+ vec3 glow=mix(vec3(.88,.19,.04),vec3(1.,.68,.22),smoothstep(.55,.82,cinder));
+ float halo=.31*(1.-smoothstep(.0,.072,abs(field)))*smoothstep(.02,.08,h)
+           *(1.-smoothstep(.31,.60,h))*smoothstep(4.,8.,front);
+ float light=max(max(alpha,coal),halo);
+ vec3 fire=mix(coal>halo ? glow : vec3(.96,.36,.09),tint,smoothstep(.0,.32,alpha));
+ return vec4(mix(vec3(.63,.59,.56),fire,smoothstep(.0,.14,light)),max(mist,light));
+}
+
+// Canal tallado en el mismo plano que el zócalo de la diosa.
+vec3 hearth_stone(vec3 stone, vec3 timber, vec2 p, float wood) {
+ vec2 q = p-vec2(124.,498.);
+ float soot = 1.-smoothstep(32.,82.,length((q+vec2(0.,17.))*vec2(1.,.79)));
+ stone *= 1.-.53*soot;
+ vec3 charred = mix(timber,vec3(dot(timber,vec3(.3,.57,.13)))*vec3(.93,.92,1.08),.53);
+ stone = mix(stone,charred*.71,wood);
+ float x = abs(q.x);
+ float ledge = q.y-9.+max(0.,x-36.)*.39;
+ float edge = max(x-59.+max(ledge,0.)*.6,max(-ledge,ledge-10.));
+ float seam = abs(mod(q.x+.34*ledge+13.,29.)-14.5);
+ float top = 1.-smoothstep(1.8,3.2,ledge);
+ vec3 lip = vec3(.115,.111,.14)+vec3(.106,.098,.113)*top;
+ lip *= (.82+.18*step(x,36.))*(.55+.45*smoothstep(.15,1.6,seam));
+ return mix(stone,lip,1.-smoothstep(-.45,.65,edge));
 }
 
 #include "res://scripts/impact.gdshaderinc"
@@ -1110,21 +1185,7 @@ void fragment() {
   amber = mix(amber,vec3(1.,.97,.72),smoothstep(.64,.99,light));
   COLOR.rgb = mix(glass,amber,liquid)*paint_tint.rgb;
  }
- if (hearth > 0.5) {
-  float t = weather_time*5.2;
-  vec2 p = vec2(UV.x-0.5,0.76-UV.y);
-  p.x -= 0.21*wind_pressure*max(p.y,0.0);
-  float body = flame(p,0.62+0.075*sin(t)+0.04*sin(1.8*t),0.205,t,0.12);
-  float left = flame(p+vec2(0.13,0.0),0.36+0.08*sin(t*1.3),0.112,t+2.1,0.035);
-  float right = flame(p-vec2(0.12,0.0),0.44+0.09*cos(t*1.1),0.115,t+4.0,0.085);
-  float d = max(body,max(left,right));
-  float aa = max(fwidth(d),0.004);
-  float mask = smoothstep(-aa,aa,d)*smoothstep(-0.02,0.065,p.y);
-  vec3 fire = mix(vec3(0.85,0.22,0.075),vec3(1.0,0.55,0.13),smoothstep(0.012,0.012+aa,d));
-  fire = mix(fire,vec3(1.0,0.88,0.48),smoothstep(0.043,0.043+aa,d-0.10*p.y));
-  fire = mix(fire,vec3(1.0,0.97,0.81),smoothstep(0.08,0.08+aa,d-0.18*p.y));
-  COLOR = vec4(fire,mask);
- }
+ if (hearth > 0.5) COLOR = refuge_flame(UV);
  if (floor_shadow < 0.5 && sprite && hearth<0.5 && eva<0.5 && travel_piece<0.5 && COLOR.a > 0.01) {
   vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);
   vec2 dy = vec2(0.0, TEXTURE_PIXEL_SIZE.y);
@@ -1172,7 +1233,8 @@ void fragment() {
    vec2 p=UV*540.;
    float damage=mod(camp_variant,5.);
    float wood=step(p.x,182.)*step(449.,p.y)*smoothstep(.02,.07,ink.r-ink.b);
-   stone.rgb=mix(stone.rgb*vec3(1.11,1.19,1.08),ink.rgb,wood);
+   stone.rgb*=vec3(1.11,1.19,1.08);
+   if (p.x<210. && p.y>375.) stone.rgb=hearth_stone(stone.rgb,ink.rgb,p,wood);
    float cut=camp_break(p.x,damage);
    if (p.y<cut) discard;
    if (cut>0.) stone.rgb*=1.+.38*(1.-smoothstep(2.,7.,p.y-cut));
@@ -1353,30 +1415,15 @@ void fragment() {
   }
  }
  if (ash_age >= 0.0) {
-  vec2 d = ash_uv-vec2(0.5,0.42);
-  float wave = 0.1+0.62*abs(length(d)-0.34);
-  if (ash_rank<0.5) wave = 0.09+0.43*ash_uv.y;
-  else if (ash_rank<1.5) wave = 0.1+0.69*length(d);
-  else if (ash_rank<2.5) wave = 0.08+0.47*(1.0-ash_uv.y);
-  else if (ash_rank<3.5) wave = 0.08+0.47*abs(d.x+d.y);
-  else if (ash_rank<4.5) wave = 0.1+0.46*abs(d.y-d.x);
-  else if (ash_rank<5.5) wave = 0.08+0.8*min(abs(d.x),abs(d.y));
-  else if (ash_rank<6.5) wave = 0.1+0.78*max(abs(d.x),abs(d.y));
-  vec2 local = UV*size;
-  // Octavas giradas entre sí para que el borde no revele la cuadrícula del ruido.
-  float powder = 0.44*grain(local*0.055)
-               + 0.33*grain(mat2(vec2(0.105,0.078),vec2(-0.078,0.105))*local+17.0)
-               + 0.23*grain(mat2(vec2(0.125,0.285),vec2(-0.285,0.125))*local+43.0);
-  float edge_time = wave+(powder-0.5)*0.27-ash_age;
-  float soft = clamp(fwidth(edge_time),0.006,0.03);
-  float rim = 1.0-smoothstep(0.0,0.105,abs(edge_time));
-  float charge = smoothstep(0.0,0.1,ash_age);
-  float relief = clamp(dot(COLOR.rgb,vec3(0.3,0.59,0.11))*1.6,0.0,1.0);
-  vec3 imprint = ash_color*(0.30+0.65*relief);
-  COLOR.rgb = mix(COLOR.rgb,imprint,charge*0.86);
-  COLOR.rgb = mix(COLOR.rgb,ash_color,rim);
-  COLOR.rgb = mix(COLOR.rgb,mix(ash_color,vec3(1.0),0.5),charge*0.7*(1.0-smoothstep(0.0,0.03,edge_time)));
-  COLOR.a *= smoothstep(-soft,soft,edge_time);
+  // Mismo frente ascendente que title_burn, en coordenadas de la criatura.
+  vec2 p = ash_uv * vec2(16.0,9.0);
+  float powder = 0.22*grain(p) + 0.09*grain(p*3.7) + 0.035*grain(p*13.0);
+  float d = (1.0-ash_uv.y)*0.65 + powder - mix(-0.06,1.02,ash_age/0.82);
+  float rim = 1.0-smoothstep(0.0,0.046,abs(d));
+  vec3 coal = mix(ash_color*0.075,COLOR.rgb,smoothstep(0.012,0.061,d));
+  vec3 fire = mix(ash_color,mix(ash_color,vec3(1.0),0.66),rim*rim);
+  COLOR.rgb = mix(coal,fire,rim);
+  COLOR.a *= smoothstep(-0.015,0.002,d);
  }
  // El cuerpo conserva el contorno incluso en el punto de máxima transparencia.
  if ((mfu_cell.x==6. || mfu_hair>1.5) && actor>.5 && paint_tint.a<.999) {

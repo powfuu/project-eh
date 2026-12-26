@@ -73,6 +73,11 @@ func add(move:int,id:int,x:float,side:float,span:float,power:float,fractures:boo
 # Los mismos metros y el mismo origen que in_arc. En los ataques direccionales
 # el centro del área queda a medio camino entre el pie y el límite de alcance.
 func release(e:Dictionary,id:int)->void:
+ if id==Tactics.RODENT:
+  # Polvo en el apoyo, sin grietas ni golpe mágico a distancia.
+  var landing:bool=e.move in [Move.POUNCE,Move.RUSH]
+  add(e.move,id,e.x+e.side*Tactics.RAT_SCALE*(-.36 if e.move==Move.SWEEP else .28),e.side,.30,.32 if landing else .14)
+  return
  if id==Tactics.HOMUNCULUS:
   var reach_h:float=Tactics.HUNT_SHAPE[e.move].x
   match e.move:

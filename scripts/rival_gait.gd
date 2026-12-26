@@ -58,7 +58,7 @@ const WINGED:=[5,19]
 const HOVER:={5:2.24,19:1.27,23:.82}
 const SHORT_STEP:=[6,7,8,19,20,23]
 # Largo del ciclo al andar y al correr de los cazadores de la cripta.
-const PACE:={0:Vector2(.6,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.7,1.14)}
+const PACE:={0:Vector2(.71,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.7,1.14)}
 # Parte de su paso normal que conservan al acechar de cerca o retirarse.
 const STALK:={0:.66,1:.72,2:.74,4:.62,5:.68}
 
@@ -238,8 +238,10 @@ static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float
  var inertia:float=STEP[id].z
  var accel:float=top/(.325+.36*inertia)
  if top<=walk: accel=top/(.14+.23*inertia)
+ if id==1: accel=top/.43
  if absf(target)<absf(e.velocity) or target*e.velocity<0.:
   accel=maxf(top,absf(e.velocity))/(.105+.14*inertia)
+  if id==1: accel=maxf(top,absf(e.velocity))/.115
   if e.velocity*target<0.: target=0.
  e.velocity=move_toward(e.velocity,target,accel*dt)
  var dx:float=e.velocity*dt
@@ -280,12 +282,22 @@ static func stride(id:int,run:float)->Vector4:
    # Paso de depredador: zancada larga y rodilla alta antes de posar la garra.
    step.x+=.17+.1*run
    step.y*=1.34
+  # Paso bajo de acecho. Conservar el despeje en carrera.
+  if id==0: step.y*=lerpf(.76,1.,run)
   step.y*=.89+.72*run
   step.z=lerpf(roundf(clampf(step.z,.54,.60)*48.)/48.,.50,run)
  return step
 
 static func advance(e:Dictionary,id:int,walking:float,speed:float,height:float,dt:float)->void:
  var ratio:float=absf(walking)/(maxf(dt,.00001)*speed)
+ if id==1:
+  # Un par diagonal sostiene el cuerpo, el contrario recoge las patas.
+  # Acumular metros y conservar la fase al parar, incluso durante la carga.
+  var length:float=lerpf(.44,.94,smoothstep(.35,1.15,ratio))
+  var moving:float=smoothstep(.01,.38,ratio)
+  e.paw_stride=move_toward(e.get("paw_stride",.44),length,dt*2.2)
+  e.paw_weight=move_toward(e.get("paw_weight",0.),moving,dt*9.)
+  e.paw_phase=fposmod(e.get("paw_phase",0.)+walking/e.paw_stride,1.)
  var previous:=stride(id,e.run)
  e.run=move_toward(e.run,haste(id,ratio),dt*5.2)
  var stride_speed:float=clampf(walking/(maxf(dt,.00001)*speed),-1.,1.)

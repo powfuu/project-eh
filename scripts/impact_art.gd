@@ -143,6 +143,7 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
 static func foreground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
  if tr.source==Tactics.HOMUNCULUS and tr.move!=Tactics.Hunt.PIN: return
  var shot:bool=Tactics.projectile(tr.move)
+ if tr.source==Tactics.RODENT: return
  if not shot: debris(c,p,u,tr,ink)
  if tr.age>1.23: return
  var tall:bool=Tactics.marked(tr.move)

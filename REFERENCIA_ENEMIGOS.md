@@ -1,0 +1,578 @@
+# Vigilia · Guía de enemigos
+
+**3 de 54 enemigos aprobados** · Fantasía oscura de estética anime
+
+| Referencia | Diseño aprobado | Movimiento y combate aprobados | Qué estudiar primero |
+|---|---|---|---|
+| Homúnculo · ID 3 | [V1 · Garras, fauces y gema](art/conceptos/Homunculo_Enemigo_v1.png) | Seis ataques, tres desviables | Cuello, impulso, energía y fractura de la losa |
+| Ratero de la Cripta · Goblin · ID 0 | [V5 · Daga invertida](art/conceptos/Ratero_de_la_Cripta_Enemigo_v5.png) | Tercera pasada de movimiento y cinco ataques desviables | Escucha, paso corto, proporción de brazos y manejo de la daga |
+| Roedor del Osario · ID 1 | [V16 · Rata cuadrúpeda](art/conceptos/Roedor_del_Osario_Enemigo_v16.png) | Marcha corregida y cinco mordidas desviables | Cuatro apoyos, giro frontal, estabilidad del vientre y alcance de los incisivos |
+
+### Antes de abrir el siguiente enemigo
+
+**Trabajar en un solo enemigo cuando el equipo lo indique.** Empezar por los apartados 13 y 14. Elegir la referencia que mejor explique su anatomía y otra que ayude a resolver un problema concreto. Guardar una captura del original en la sala y anotar tres rasgos que deben conservarse.
+
+1. **Primera entrega · Arte.** Comparar la propuesta con el original, BETA MFU y, para EVA, únicamente `eva full body (2).png`. Mostrarla junto a la protagonista a escala jugable. Esperar la aprobación del diseño antes de modificar animaciones, ataques o IA.
+2. **Segunda entrega · Movimiento y combate.** Completar la ficha corporal. Revisar primero reposo, desplazamiento y giro. Después coreografiar los ataques y comprobar el alcance, la defensa y la respuesta del entorno en el juego.
+3. **Cierre · Referencia aprobada.** Tras la aprobación en movimiento, registrar el resultado, los descartes útiles y la prueba que detectaría cada fallo. Actualizar el contador y la comparación. Los otros 51 enemigos quedan pendientes de indicación.
+
+**Mapa de la guía.** Los apartados 1 a 10 reúnen el trabajo del Homúnculo, el 11 recoge al Ratero y el 12 al Roedor. El 13 explica cómo trasladar sus soluciones a otras anatomías. El 14 es la ficha de trabajo.
+
+### Homúnculo
+
+**Enemigo base · ID 3 · 6 ataques · 3 admiten parry · 3 exigen evasión o posición segura**
+
+Esta ficha reúne las decisiones tomadas desde la revisión artística del Homúnculo hasta el último ajuste de fluidez. El objetivo para los 54 enemigos es que el jugador pueda leer en el cuerpo qué prepara el rival, de dónde saldrá el peligro, cómo defenderse y cuándo responder.
+
+## Del dibujo antiguo al resultado aprobado
+
+El Homúnculo antiguo ya tenía crestas, garras, ojos rojos, una gema y seis movimientos. La primera imagen del atlas mostraba un monstruo alto, con los brazos colgando casi en paralelo. A la escala del combate, la cara y las manos competían con el contorno del cuerpo. Además, varios ataques se leían como variaciones de un mismo zarpazo. La transformación tuvo dos partes decisivas. **Primero cambiamos cómo se veía la criatura quieta. Después cambiamos qué hacía con cada parte de su cuerpo.**
+
+### Qué cambió a simple vista
+
+| Mirar | Antes | Resultado que aprobamos |
+|---|---|---|
+| Silueta | Peso alto, manos bajas y cercanas entre sí. | Espalda arqueada, cuello hacia delante, piernas flexionadas y espacio entre las garras. Parece capaz de saltar. |
+| Cabeza | La cresta dominaba el perfil y el rostro ocupaba poco espacio. | El ojo carmesí, el hocico y el recorte de los dientes orientan la mirada hacia la víctima. |
+| Cuerpo | Predominaban masas grises oscuras. | Planos violetas profundos, sombras recortadas, músculos y antebrazos más claros. La mano trasera queda en segundo plano. |
+| Manos | Las uñas se perdían entre los brazos y las piernas. | Dedos separados y uñas largas con curvas distintas. Se distingue qué mano amenaza y cuál protege. |
+| Centro de atención | La gema y el ojo eran detalles pequeños del diseño. | Cada uno anuncia una acción diferente. La gema prepara el ataque bilateral y el ojo concentra el disparo. |
+| Actitud | El dibujo de partida comunicaba principalmente tamaño y ferocidad. | La pose, el acecho, la pausa y el retroceso cuentan qué piensa hacer, incluso sin partículas. |
+
+La comparación visual es una lectura de los dibujos y las capturas. El atlas anterior ya tenía animación y articulaciones. Se mantuvo la base que funcionaba y se sustituyó el arte visible, la coreografía y el comportamiento que dependía de cada ataque.
+
+### Orden de trabajo que seguimos en este chat
+
+| Paso | Qué hicimos con el Homúnculo | Cómo decidir si el siguiente enemigo está listo para avanzar |
+|---|---|---|
+| 01 · Observar | Estudiamos cómo anticipan, ejecutan y recuperan sus golpes los referentes 2D. Elegimos un único enemigo piloto. | Poder describir dos o tres cualidades de movimiento que le beneficiarían. |
+| 02 · Conservar | Identificamos qué debía sobrevivir al cambio de arte. En este caso, la cresta, las garras, la gema, la boca y la forma de acechar. | Reconocer al personaje por su silueta y sus rasgos propios. |
+| 03 · Redibujar | Trabajamos una ilustración anime de cuerpo completo con BETA MFU y la referencia concreta de EVA. Ajustamos pose, proporciones, anatomía, contrastes y expresión. | Aprobar el dibujo quieto, ampliado y a tamaño de juego, antes de cambiar el combate. |
+| 04 · Articular | Separamos las partes móviles, colocamos pivotes y conectamos el nuevo dibujo al esqueleto. | Girar, agachar y estirar al personaje sin abrir huecos ni deformar sus rasgos. |
+| 05 · Dar vida | Animamos respiración, mirada, mandíbula, manos, gesto de alerta y pequeñas reacciones. | Distinguir reposo, peligro y cansancio sin mostrar ningún ataque. |
+| 06 · Replantear los golpes | La primera mejora de animación seguía dejando ataques genéricos. Rehicimos los seis a partir de las capacidades de la criatura. | Identificar una función, un origen corporal y una respuesta del jugador para cada acción. |
+| 07 · Corregir el peso | Repetimos el salto en varias pasadas. Corregimos el cuello, los brazos, el apoyo, la pausa, el vuelo y la caída. | Poder congelar el despegue, el punto más alto y el impacto y entender dónde está el peso. |
+| 08 · Dar origen a la energía | Rehicimos el ojo, el pulso del pecho, los dos proyectiles y el desgarro desde las uñas. | Seguir cada efecto desde la parte del cuerpo que lo crea hasta la superficie que toca. |
+| 09 · Limpiar | Redujimos la subida de cabeza después de ver la grabación. Integramos las fracturas en el piso y retiramos rocas y líneas superpuestas. | Ver al rival y la zona peligrosa con claridad en el escenario real. |
+| 10 · Definir defensas | Separamos contacto físico, energía y suelo. Lo probamos con parry normal, perfecto, choque simultáneo y esquiva. | La reacción esperada coincide con lo que muestra la animación. |
+| 11 · Revisar el desplazamiento | Comparamos carrera, frenada y retirada. Corregimos dos errores de mezcla que anulaban la transferencia de peso. | Distinguir persecución y retirada en la misma silueta. |
+| 12 · Pulir cada impacto | Medimos el movimiento de ojo y garra, corregimos el reloj de contacto e interpolamos las poses. Grabamos el antes y el después. | Revisar a velocidad real y lenta, en ambos sentidos, y conservar las partes ya aprobadas. |
+
+**La lección principal para los demás enemigos.** Si un rival se distingue por una maza, una máscara o unas alas, el primer trabajo es decidir cómo se ve ese rasgo a distancia y qué acciones permite. Una maza puede arrastrar el hombro y exigir recuperación. Unas alas pueden plegarse antes de impulsarlo. Estos son ejemplos para diseñar en el futuro. Las garras, la paleta violeta, el láser y los seis ataques pertenecen al Homúnculo.
+
+## 1. Dirección artística e identidad
+
+- Se trabajó primero el diseño y después la animación, los ataques y la respuesta del escenario. Se mantuvo la identidad del enemigo base.
+- Se tomó como guía de estilo a BETA MFU y, para EVA, exclusivamente la imagen indicada por el equipo, `eva full body (2).png`. El objetivo fue un acabado anime coherente con las protagonistas.
+- Se conservó la silueta encorvada, con cabeza proyectada hacia delante, crestas largas, brazos desproporcionados, espalda arqueada, piernas flexionadas, mandíbula dentada y garras de gran tamaño.
+- Se diferencian los planos con contorno oscuro, sombras violetas, zonas claras en las extremidades y profundidad entre la mano cercana y la lejana. El ojo y la gema carmesí concentran los acentos de luz.
+- Se integró la ilustración aprobada como piel articulada. El archivo inicial `Homunculo_MFU_v1.png` figura hoy como [Homunculo_Enemigo_v1.png](art/conceptos/Homunculo_Enemigo_v1.png). Es el recurso que carga el juego.
+- De Silksong se tomó como criterio la lectura previa de la intención, de Ori el peso y la continuidad entre movimientos, y de Castlevania la diferenciación entre patrones y zonas de peligro. Son criterios de evaluación usados en esta revisión.
+
+## 2. Anatomía, montaje y expresión
+
+**Integración nueva**
+
+- Se separó la ilustración en piezas de cabeza, cuello, mandíbula, tronco, cadera, muslos, piernas, pies, brazos, manos y dedos. Se preparó una malla reutilizable por esqueleto.
+- Se colocaron las piezas entre articulaciones reales. La distancia entre dos articulaciones regula el largo de la pieza y conserva su grosor.
+- Se corrigió la separación de la cabeza en las poses extremas. El cuello enlaza el tronco y el cráneo mediante una banda deformable que conserva ambos extremos unidos.
+- Se separó el giro del cráneo del movimiento del pecho. El cuello compensa la inclinación durante la marcha y acompaña el golpe.
+- Se articuló la mandíbula para respirar, abrir las fauces y cerrarlas. La mordida tiene apertura adicional. Los dientes visibles acompañan la mandíbula.
+- Se anclaron al dibujo el ojo, la articulación de la mandíbula y la gema. El brillo y el origen de la energía siguen la pose animada.
+- El ojo se enciende al preparar ataques. La gema palpita en reposo y gana protagonismo en Sístole, donde se reduce el brillo ocular.
+- Se añadieron movimientos secundarios en las piezas sueltas de la cintura. El dibujo y la sombra comparten pose para mantener la silueta y los apoyos.
+
+**Base existente que se conservó y se conectó al nuevo arte**
+
+- Cada mano tiene tres dedos. La carne flexiona desde el nudillo y cada uña gira desde la raíz como pieza rígida. La muñeca del fondo y el pulgar tienen comportamiento propio.
+- Los dedos responden mediante muelles con pasos de integración de hasta 1/240 s. Se abren, tensan, arrastran, cierran o quedan flojos según el gesto y reaccionan a la velocidad del brazo.
+- Se usaron las puntas animadas para las estelas y la proximidad al suelo. El codo corrige la altura de la muñeca para mantener las uñas sobre la losa. En la última revisión se suavizó la extensión casi vertical que provocaba un tirón.
+- Se conservaron los gestos de guardia, amago, impacto, pérdida de fuerza, aturdimiento y recuperación. Esta revisión no incorporó una muerte nueva.
+
+## 3. Reposo, actitud y desplazamiento
+
+1. **Reposo.** Respiración con desfase entre hombros, codos y dedos. Una mano tantea la distancia y la otra queda preparada. Hay pequeños gestos de escucha y tensión.
+2. **Altura de la cabeza.** Se amortiguó únicamente la extensión alta del cuello respecto al hombro. En la medición de 600 poses de reposo, el recorrido vertical del ojo se redujo aproximadamente un 45 %. Se preservaron el punto bajo, el giro y la respiración. La corrección entra y sale gradualmente.
+3. **Alerta.** Al detectar al jugador, adelanta las garras y adopta una guardia de depredador. La transición se mezcla con la postura previa.
+4. **Acecho.** Puede medir distancia, acercarse despacio, retroceder y volver a acelerar. La orientación del cuerpo comunica la intención.
+5. **Carrera.** El torso se inclina con el impulso, la pelvis acompaña cada apoyo y el brazo se opone a la pierna. El hombro inicia el movimiento, el codo sigue y las uñas llegan al final.
+6. **Frenada.** Se conserva la fase de la pisada al enlazar carrera, parada y golpe. Los pies vuelven a la guardia mientras el cuerpo absorbe el impulso.
+7. **Retroceso.** Se corrigió un cálculo que confundía dos valores negativos con una persecución. Al retirarse, el peso va atrás y las garras protegen el frente.
+8. **Fatiga.** El jadeo se suma a la postura. Antes sustituía el cálculo de la zancada incluso en un personaje descansado. Se conserva la respiración más intensa al estar malherido y después de una serie.
+9. **Enlaces.** Se comprobaron los giros, cruces del jugador, entradas desde carrera, interrupciones y recuperación para evitar cambios repentinos de postura.
+
+## 4. Sustitución completa del repertorio
+
+Se conservaron los identificadores compartidos por el bestiario para mantener la compatibilidad. El Homúnculo recibió seis coreografías, zonas de daño, efectos y decisiones de uso propias.
+
+| Acción anterior | Ataque actual | Preparación | Fase activa | Recuperación | Parry |
+|---|---|---:|---:|---:|---|
+| Tajo diagonal · SWEEP | Mordida · BITE | 440 ms | 105 ms | 480 ms | Sí |
+| Salto · POUNCE | Cepo aéreo · PIN | 1.040 ms | 135 ms | 760 ms | Sí |
+| Zarpazo bajo · LOW | Desgarro del suelo · RIFT | 590 ms | 380 ms | 520 ms | No |
+| Gancho · RISE | Pinza ascendente · SCISSORS | 440 ms | 140 ms | 590 ms | Sí |
+| Aplastamiento · SLAM | Sístole · HEART | 960 ms | 480 ms | 890 ms | No |
+| Embestida · RUSH | Mirada perforante · GAZE | 870 ms | 460 ms | 740 ms | No |
+
+Son tiempos base. La IA puede demorar la descarga o acortar la recuperación al enlazar una serie. En los ataques de propagación, el peligro llega a cada posición en un instante diferente. Las distancias siguientes se expresan en unidades del juego y se miden desde el apoyo del enemigo, en la dirección del ataque salvo donde se indica.
+
+### 4.1. Mordida
+
+- Retrae el pecho y abre los brazos para despejar la mandíbula. El cuello adelanta el cráneo y las fauces se cierran con dos filos opuestos.
+- El ojo deja un rastro breve. El destello final cae en la boca. Se afinó el frenado para que la cabeza no se detenga de golpe.
+- Cubre de 0,05 a 1,63 por delante, hasta 1,29 de altura. El avance físico puede añadir hasta 0,69 antes del contacto.
+- **Respuesta.** Parry frontal, esquiva o retroceso antes del cierre. Puede castigar a quien rueda a su espalda si ha logrado reorientarse antes del compromiso.
+
+### 4.2. Cepo aéreo
+
+- Sustituyó el salto de aspecto flotante por una secuencia de contramovimiento, flexión, retención, extensión, vuelo, caída y absorción del peso.
+- La preparación base reserva unos 560 ms en tierra y 480 ms de vuelo. La breve retención ocurre con los pies apoyados. Si duda, prolonga el apoyo.
+- Lleva el brazo cercano atrás, adelanta el otro, impulsa el cuerpo con la pierna trasera y levanta primero la rodilla delantera. Las dos piernas se recogen y se extienden en momentos distintos.
+- Se sincronizaron brazos, tronco, pies y estelas con el despegue real. El avance queda fijado al abandonar el suelo. La altura sigue una parábola de 1,05, con avance máximo de 1,70.
+- Las garras se abren en vuelo, caen sobre el área marcada y cierran el cepo. Las piernas flexionan al recibir el peso. El polvo del despegue permanece en el origen y el impacto deja una rotura localizada.
+- El golpe cubre de 0,78 a 1,77 desde la posición de aterrizaje, hasta 1,64 de altura.
+- **Respuesta.** Parry en el cierre o abandonar la zona tras el despegue. El vuelo sirve de aviso.
+
+### 4.3. Desgarro del suelo
+
+- La garra se carga, desciende y araña la losa. La energía conecta la punta de la uña con el punto de contacto. Una cresta baja viaja por el piso y arrastra chispas.
+- El centro de la onda va de 0,76 a 3,06, con radio 0,36. El recorrido total afectado va de 0,40 a 3,42, hasta 0,49 de altura.
+- El cálculo de daño considera el espacio barrido entre dos actualizaciones de física. La losa se abre a medida que llega el frente.
+- Queda una fractura continua en toda la línea. Se eliminaron la hilera de rocas, las esquirlas añadidas y el trazo negro superpuesto.
+- **Respuesta.** Saltar cuando llegue la onda, esquivar o salir del recorrido. Atraviesa el parry.
+
+### 4.4. Pinza ascendente
+
+- Una garra espera arriba y la otra se arma abajo. El torso carga la subida y los brazos cierran en sentidos opuestos. Las estelas de ambas manos muestran el cruce.
+- Se suavizó el arco de elevación, se retrasó el gesto de las uñas respecto al hombro y se redondeó la frenada.
+- Cubre de 0,12 a 1,83 por delante, hasta 2,52 de altura. Avanza hasta 0,39. En la zona cercana, antes de 1,34, deja libre la franja baja hasta 0,19 de altura.
+- **Respuesta.** Parry frontal, esquiva, salir del arco o aprovechar el hueco bajo cercano. Es la respuesta principal ante saltos previsibles.
+
+### 4.5. Sístole
+
+- El monstruo recoge los brazos alrededor de la gema. Dos pulsaciones preparan la salida. El pecho se abre y las manos acompañan la separación de la energía.
+- Dos proyectiles nacen en el pecho y describen arcos simétricos hacia ambos lados. Sus colas siguen la curva. Al separarse dejan de seguir el retroceso del torso.
+- El suelo anticipa los bordes. Al tocarlo, la energía se abre por las losas y dos filos curvos ascienden y se cierran en cada lado. Se afinó la apertura de los brazos y la disipación.
+- Los centros están a 2,23 a izquierda y derecha. Cada banda peligrosa va de 1,52 a 2,94 del centro y alcanza 1,70 de altura. El peligro se activa entre el 17 % y el 71 % de la fase activa, aproximadamente de 82 a 341 ms después de iniciarse esa fase.
+- Quedan dos roturas separadas. El corredor central permanece sin fractura causada por esta habilidad. Se retiraron las rocas y las líneas negras añadidas.
+- **Respuesta.** Acercarse al núcleo, salir de ambas bandas o esquivar el estallido. Los proyectiles en vuelo anticipan la zona de daño. No admite parry.
+
+### 4.6. Mirada perforante
+
+- Oculta el ojo tras la muñeca, descubre la cara, concentra partículas hacia la pupila, contrae el foco y señala brevemente la dirección.
+- La descarga nace en el ojo animado y se mantiene alineada con él. Tiene núcleo claro, bordes carmesí, pulsos de luz, estelas laterales y dispersión en el extremo.
+- El cuello absorbe el retroceso. Al agotarse la emisión, la cola se afila, se despega del ojo y libera primero la distancia corta. Se eliminaron las vibraciones excesivas y el corte plano.
+- El alcance frontal va de 1,06 a 4,72, hasta 1,21 de altura. El frente completa su recorrido en el 43 % de la fase activa, la cola sale en el 57 % y termina en el 92 %. Equivale a unos 198, 262 y 423 ms desde el comienzo de la descarga.
+- **Respuesta.** Cruzar a su espalda durante la carga, superar la altura, salir del alcance o esquivar el frente. El aviso no hace daño. Atraviesa el parry y no rompe el suelo.
+
+### Cómo reconocer los seis ataques antes del impacto
+
+Revisar la preparación sin destellos ni estelas. Congelar la imagen antes de la descarga y predecir la dirección del peligro. Estas diferencias importan especialmente cuando dos acciones comparten duración o parte del cuerpo.
+
+| Ataque | Qué decisión plantea al jugador | Qué debe seguir leyéndose al reproducirlo despacio |
+|---|---|---|
+| Mordida | Decidir pronto si ceder terreno o desviar a corta distancia. | Las manos despejan el espacio frente a la boca. El cuello sigue unido al pecho hasta el final de la frenada. |
+| Cepo aéreo | Esperar a que fije el destino y aprovechar el vuelo para salir. | El peso baja antes de subir. La pierna empuja mientras todavía toca la losa. Al caer, la flexión recoge el peso y las garras cierran delante. |
+| Desgarro | Calcular el salto según la distancia al frente. | La uña toca primero. Después avanzan juntos la cresta, el daño y la rotura. Una grieta que aparece entera de golpe delata el destino antes de tiempo. |
+| Pinza ascendente | Evitar el salto automático ante una carga corta. | A los mismos 440 ms de preparación de la mordida, las manos a dos alturas anuncian el cruce vertical. Conservar el hueco bajo cercano. |
+| Sístole | Reconocer que acercarse también puede ser una salida. | La dirección de las manos separa las dos trayectorias. La apertura de los filos marca el peligro. El centro permanece limpio incluso después del impacto. |
+| Mirada perforante | Elegir entre cruzar durante la carga o sortear el frente a distancia. | La pupila anticipa la dirección. El haz acompaña el retroceso hasta soltarse. La cola deja pasar al jugador a medida que se retira. |
+
+## 5. Fluidez y sincronización
+
+- Se conservaron las 48 poses de referencia de cada acción. Son posiciones en una curva de animación, independientes de los FPS de pantalla. Se puede mostrar una pose intermedia en cualquier instante.
+- Las poses parten de la guardia, alcanzan el contacto en la posición 23, cierran la fase activa en la 32 y vuelven a la guardia en la 47. El salto usa un reloj especial hasta tocar el suelo.
+- Se distribuyó el esfuerzo por el cuerpo. La cadera inicia el gesto, el hombro arrastra el brazo, el codo sigue y la muñeca y las uñas terminan el arco.
+- Se sustituyó la interpolación lineal de los ataques por curvas cúbicas con pendientes limitadas. Se conserva el recorrido entre claves y se evita que una articulación sobrepase su pose extrema.
+- Se igualó la velocidad de entrada y salida del contacto en segundos reales. Se corrigió el tiempo sobrante del paso de física cuando la preparación termina entre dos cuadros.
+- El salto usa la misma fase para cuerpo, pies y estela. La caída mantiene su impulso hasta tocar la losa y el cuerpo absorbe el impacto después.
+- Se mantuvieron los tiempos base de combate. La acción final empieza antes dentro de la preparación para repartir el movimiento sobre más imágenes.
+
+| Gesto final antes del contacto | Duración | Imágenes aproximadas a 60 FPS |
+|---|---:|---:|
+| Mordida y Pinza | 134 ms | 8 |
+| Desgarro | 145 ms | 9 |
+| Sístole y Mirada | 163 ms | 10 |
+| Cepo, último 24 % del vuelo | 115 ms | 7 |
+
+Antes se usaba un tramo común de 115 ms para las descargas. El beneficio se aprecia especialmente en la mano que descubre el ojo, la apertura del pecho y el frenado del ataque ascendente.
+
+## 6. Efectos, sonido y contacto con el escenario
+
+- Se aprovecharon las estelas existentes y se asignaron por ataque. Cepo, Desgarro y Pinza siguen las uñas. Cepo y Pinza utilizan ambas manos. Mordida y Cepo también dejan una estela del ojo.
+- Se conserva una historia breve de las puntas, con 20 muestras y 170 ms de vida de la estela. Las trayectorias discontinuas se cortan para evitar tajos falsos. Durante la pausa de impacto se congela el gesto.
+- Se vincularon brasas, chispas y roces a la velocidad y la proximidad de la garra al piso. Los filos de luz se afinan en los extremos y se disipan.
+- Los efectos de energía usan geometría animada, gradientes, frentes, colas, contracción y dispersión. Se redujeron las partículas que ocultaban la pose y los bordes dentados del brillo.
+- Se conservaron los avisos del juego. El destello se concentra alrededor de 200 ms antes del contacto y el sonido de advertencia se activa unos 210 ms antes. Se asignaron sonidos existentes de garra, golpe pesado y magia según la acción.
+- El piso usa el mismo sistema de huellas que los impactos pesados. Cepo deja una marca en la zona de cierre, Desgarro una superficie continua y Sístole dos áreas independientes. La fractura queda en el mundo aunque el enemigo se mueva.
+- La duración nominal de una huella es de 16 s, incluidos los últimos 2,2 s de reparación. El sistema admite 12 huellas activas y puede cerrar antes las antiguas si se llena. La rotura es visual y conserva la colisión del suelo.
+- Se retiraron los montones de piedra, fragmentos extra, ramas negras y línea oscura de los dos ataques terrestres. Se preservaron la textura natural de la losa rota, el breve calor del impacto y el polvo y gravilla propios del salto.
+
+## 7. Combate y decisiones del enemigo
+
+**Cambios de esta revisión**
+
+- Se conectaron las seis acciones al sistema de decisiones. La selección considera alcance, altura, distancia mínima, repetición reciente y defensas observadas.
+- La mordida gana prioridad cerca. El salto y la mirada cubren distancia. La mirada se favorece especialmente más allá de 3,2 unidades. La pinza responde al aire y Sístole evita lanzarse con el jugador dentro del centro seguro.
+- Se adaptaron las continuaciones. Puede responder a un salto con la pinza, a una rodada con el desgarro o a un cruce por detrás con la mordida. Mirada y Sístole cierran la serie.
+- El avance se ajusta durante la preparación dentro de los límites propios de cada ataque. Al despegar se fija el destino del salto. Los ataques comprometidos evitan perseguir de forma instantánea al jugador que cruza por detrás.
+- El contacto usa la zona propia de cada movimiento y su altura. El rayo y la grieta comprueban cuándo alcanza el frente al jugador. El ataque bilateral espera a la apertura de los filos.
+- La mordida, el cepo y la pinza permiten parry frontal. Mirada, Sístole y Desgarro lo atraviesan, incluso con precisión perfecta o durante la breve protección de un choque simultáneo. Un intento fallido no concede aturdimiento, recompensa ni contraataque.
+- Se conservan la esquiva y la esquiva perfecta frente a los seis ataques. Entre las tres referencias aprobadas hay trece golpes físicos desviables y tres ataques que exigen evasión o posición segura. Clasificar cada acción futura según lo que realmente alcanza al jugador. El Desgarro empieza con una garra, pero lo que viaja hasta el jugador es la onda del suelo.
+
+**Capacidades previas que se conservaron al adaptar la IA**
+
+- Observa acciones visibles con una referencia de reacción de 170 ms. Reconoce curación, carga, salto, proximidad y ataques fallidos. No necesita consultar qué botón se pulsó.
+- Mide distancia, se repliega cuando recibe presión, tiene memoria reciente del daño y puede castigar una apertura. Varía la elección y evita repetir siempre la última acción.
+- Las series llegan hasta dos ataques en estado normal y hasta tres con la mitad de vida o menos. La recuperación de enlace puede bajar a 310 ms y la pausa a 90 ms. El último golpe deja una oportunidad de respuesta.
+- Puede retener la carga entre 140 y 300 ms ante defensas repetidas. La advertencia sigue vinculada al contacto. Un desvío o rotura de postura puede cortar la serie.
+
+## 8. Decisiones que descartamos después de verlas en movimiento
+
+| Problema que señaló el equipo | Decisión final |
+|---|---|
+| El arte seguía sin encajar con la protagonista. | Aprobar primero el nuevo dibujo y comprobarlo en el juego. |
+| Los ataques parecían variantes de un golpe genérico. | Dar a mandíbula, manos, ojo y gema usos diferentes. |
+| La cabeza se separaba o subía demasiado. | Cuello articulado y amortiguación localizada en reposo. |
+| El salto parecía suspendido y ambos pies se recogían juntos. | Retención en tierra, empuje trasero, piernas desfasadas y caída continua. |
+| El rayo parecía una imagen fija o un disparo instantáneo. | Crear una carga visible, frente móvil, retroceso y cola que se extingue. |
+| Los dos proyectiles parecían marcas que aparecían en el piso. | Mostrar su origen, arco, llegada, apertura y apagado. |
+| El desgarro dejaba pequeños cráteres aislados. | Abrir una única superficie a lo largo de toda la trayectoria. |
+| El suelo se reparaba al terminar el gesto. | Mantener la huella en el mundo con su propio reloj. |
+| Las rocas y líneas añadidas ensuciaban el piso. | Dejar visible la fractura integrada en la textura. |
+| Se podía desviar cualquier habilidad. | Clasificar la defensa por la naturaleza del golpe. |
+| La retirada parecía una persecución y el cuerpo corría rígido. | Separar dirección y velocidad, sumar el jadeo y recuperar el balance del paso. |
+| La mano se frenaba o aceleraba al cambiar de fase. | Mantener la continuidad de velocidad y conservar el tiempo entre cuadros. |
+
+## 9. Qué transferir del Homúnculo al resto del bestiario
+
+**Conservar como método**
+
+1. Capturar al rival anterior y acordar qué rasgos lo hacen reconocible.
+2. Aprobar primero su ilustración, su silueta jugable y su expresión.
+3. Elegir las partes que cuentan la intención y darles articulaciones, peso y límites.
+4. Definir cómo respira, mira, se acerca, duda, se retira, ataca y se recupera.
+5. Diseñar cada golpe alrededor de una acción física o una fuente de energía reconocible. Darle un uso táctico y una respuesta justa.
+6. Compartir el reloj entre gesto, señal, sonido, desplazamiento, efecto y contacto. Revisar la lectura a distancia real de juego.
+7. Decidir qué altera el entorno y cuánto dura. Eliminar adornos que oculten la zona peligrosa.
+8. Comparar capturas equivalentes y corregir únicamente lo que mejore el resultado. Revisar por separado las transiciones y la lógica de defensa.
+
+**Decidir de nuevo por enemigo**
+
+La postura, los colores, la cantidad de ataques, las articulaciones, la velocidad, los avisos, las distancias, las debilidades y el tipo de huella. Un rival sin ojos puede anticipar con el arma, las alas o la postura. Un rival pesado puede necesitar más tiempo para frenar. El criterio compartido es que el jugador entienda qué ha visto y por qué recibió o evitó el golpe.
+
+## 10. Evidencia y mantenimiento
+
+### Qué se comprobó durante el trabajo
+
+| Prueba | Cobertura registrada |
+|---|---|
+| Reposo | Comparación de 600 poses del ojo y hombro. |
+| Anatomía y animación | Apoyos, contacto con la losa, cuello, amplitud de brazos, dedos, estelas, guardia y fatiga. |
+| Desplazamiento | Carrera, cambio de dirección, retroceso, detención y entrada al ataque, con salud normal y baja. |
+| Coreografía | Recorrido creciente, continuidad de velocidad en el impacto, tiempo sobrante, arco de salto y caída de ambos proyectiles. |
+| IA | Lectura, acecho, castigo, alcance y series a 30, 60 y 120 Hz. |
+| Defensa | Los seis ataques a izquierda y derecha. Parry, choque simultáneo y evasión a 30, 60, 120 y 144 Hz. |
+| Continuidad focalizada | 12 ejecuciones y 30 transiciones del Homúnculo. |
+| Integración | 2.508 casos de impacto del conjunto del bestiario. La cifra incluye otros rivales. |
+| Revisión visual | Grabaciones de Godot en fondo neutro y capilla, a velocidad normal y lenta. |
+
+Los resultados corresponden a las revisiones realizadas. Cada cambio posterior necesita su propia comprobación. La prueba visual completa lo que los números no pueden decidir, como la claridad de una silueta o el carácter de un gesto.
+
+### Dónde está cada parte en el proyecto
+
+| Área | Archivos |
+|---|---|
+| Arte y montaje | `art/conceptos/Homunculo_Enemigo_v1.png`, `scripts/homunculus_skin.gd`, `scripts/rival_rig.gd` |
+| Poses, desplazamiento y mezcla | `scripts/homunculus_motion.gd`, `scripts/rival_motion.gd`, `scripts/rival_stride.gd`, `scripts/rival_gait.gd`, `scripts/rival_footwork.gd` |
+| Manos y estelas | `scripts/homunculus_grip.gd`, `scripts/homunculus_talons.gd`, `scripts/homunculus_smear.gd` |
+| Ataques y efectos | `scripts/homunculus_hunt.gd`, `scripts/rival_art.gd`, `scripts/stage.gd` |
+| IA, contacto y defensa | `scripts/homunculus_mind.gd`, `scripts/rival_tactics.gd`, `scripts/game.gd`, `scripts/duel.gd` |
+| Piso y restauración | `scripts/impact_field.gd`, `scripts/impact_art.gd`, `scripts/impact.gdshaderinc` |
+| Verificación | `tests/homunculus_motion.gd`, `tests/homunculus_mind.gd`, `tests/parry.gd`, `tests/impact_field.gd`, `tests/rival_continuity.gd` |
+
+Para rastrear la evolución en Git, `c8d0d12` aporta el punto de comparación anterior, `49b8af1` contiene la integración del nuevo arte y el repertorio, `08f7eab` recoge el pulido posterior y `5f84194` registra el nombre actual de la ilustración. Estos cambios de proyecto incluyen también trabajo ajeno al Homúnculo.
+
+## 11. Ratero de la Cripta · ID 0
+
+**Goblin · Arte V5, tercera pasada de movimiento y combate aprobados.** El Ratero mide 1,72 unidades. Es un ladrón de tumbas que calcula cuándo entrar, muestra el filo tarde y necesita recuperar el equilibrio si falla. Conserva cinco ataques y los cinco admiten parry.
+
+### Cómo llegamos a la V5
+
+| Versión | Qué vimos | Decisión para la siguiente pasada |
+|---|---|---|
+| Original | Duende oliva, orejas largas, nariz ganchuda, capucha marrón, bolsa y daga curva. | Conservar el oficio, la especie y la silueta encorvada. |
+| V1 | La anatomía ganó intención. El ojo encendido y la dentadura completa daban una expresión genérica. | Trabajar el gesto de la cara. |
+| V2 | Ojo blanco grande, ceja humana, sonrisa y colmillo aislado. El equipo lo percibió infantil. | Eliminar la sonrisa y esconder la mirada. |
+| V3 | Las arrugas y la cara modelada con sombras suaves chocaban con los planos grandes de la ropa. | Comparar el tratamiento de piel, telas y cara en el dibujo entero. |
+| V4 | El acabado era más uniforme. Las proporciones y las botas aún recordaban a una caricatura. | Revisar las masas y la postura desde cero. |
+| V5 | Cuerpo fibroso, brazos largos, dedos huesudos, capucha profunda y un ojo ámbar apenas visible. Piel ceniza, paños oscuros y faja granate. | El equipo aprobó esta versión. La daga invertida y la mano libre baja dirigen el movimiento. |
+
+**Prueba de dirección artística.** Reducir el dibujo al tamaño de combate y tapar el rostro. Si el resto del cuerpo sigue contando una historia demasiado amable para la cripta, revisar proporciones, apoyos, desgaste y contraste. Mantener el tono adulto de fantasía oscura en todos los enemigos. El tratamiento concreto de la piel y los colores pertenece a cada criatura.
+
+### Movimiento y lectura
+
+- Durante el acecho, la mano libre busca el suelo, el pecho oscila poco y el ojo queda en la sombra. El puño y la hoja respiran juntos. Los dedos se cierran durante la preparación.
+- Al correr, el brazo armado y la mano abierta se compensan. Los pies usan el sistema de apoyos del juego con una separación de reposo mayor. La capa y la faja responden con distinto giro al paso, el vuelo y la frenada.
+- La malla articula la V5 por partes. La sombra y la disolución usan los mismos vértices. La hoja y la empuñadura se mueven como una sola pieza. El impacto conserva la pose del arma durante la pausa.
+- Las curvas de 48 poses se interpolan entre claves. El filo tiene un canal angular propio para conservar el sentido del arco. La clave 23 marca la entrada en contacto y la 32 cierra la fase activa. La estela reconstruye el recorrido reciente de la punta en el espacio del hombro.
+- La carga real lleva aviso sonoro y destello en el filo. La daga produce una estela fría y breve. El contacto levanta polvo. Ninguno de estos cinco golpes abre una fractura persistente en la losa.
+
+### Segunda pasada de animación · V5
+
+**Gesto propio.** El Homúnculo amenaza con las fauces. El Ratero se queda escuchando. Primero levanta la oreja, luego orienta el hocico y recoge la daga. El gesto de escucha es una animación de reposo. No añade detección de sonidos a la IA.
+
+- **Rostro.** La mandíbula pivota bajo los dientes superiores. La respiración se vuelve más marcada tras un esfuerzo o con poca vida. El párpado cubre el brillo ámbar y la oreja se repliega durante la descarga. La expresión mantiene la tensión de la V5.
+- **Apoyos.** Las botas se articulan desde los tobillos. El talón de atrás se recoge en el salto y la rodilla delantera sube para proteger el vientre. Al aterrizar se limita el descenso de la rodilla de atrás antes de tocar la losa.
+- **Desplazamiento.** La pelvis se desplaza sobre el apoyo. Hombro, codo y muñeca invierten el sentido en momentos distintos. Al retirarse, el Ratero retrasa la cadera y recoge el arma. El extremo de la capa conserva el impulso del paso.
+- **Ataques.** El revés abre el codo antes de acelerar. El desjarrete esconde el brazo antes de barrer. La estocada retiene la punta alineada con el objetivo. La caída alterna compresión, elevación y recepción. El gancho ascendente describe un arco de vuelta al costado. Se conservaron las ventanas de daño y parry.
+- **Revisión ampliada.** Comprobar la boca abierta, la zona detrás de la oreja y la unión de tibia y bota. En esta pasada se corrigieron un recorte del mentón y una rodilla que descendía demasiado al caer. La prueba de reposo toma 480 muestras a 60 Hz en coordenadas relativas al ojo para distinguir los gestos faciales de la oscilación del cuerpo.
+
+### Tercera pasada · Caminar con la daga recogida
+
+En la segunda pasada, la mano libre bajaba hasta la losa al caminar y el brazo armado se plegaba sobre sí mismo al preparar el revés. En la tercera se revisó el paso lento al mismo tiempo que el golpe.
+
+- **Proporciones en movimiento.** El brazo armado pasa de 0,553 a 0,462 alturas de personaje entre hombro y puño. El brazo libre pasa de 0,458 a 0,376 hasta la muñeca. Se conserva la ilustración V5. El codo libre queda cerca de las costillas y la muñeca sube al entrar en marcha.
+- **Apoyo.** El ciclo de dos pasos lentos recorre 0,71 alturas en lugar de 0,60. La elevación del pie baja un 24 % a paso lento. La altura de la pelvis aumenta al pasar sobre el apoyo y el hombro opuesto sigue la separación real de las plantas. La velocidad de avance y la zancada máxima de carrera se conservan.
+- **Golpe.** El hombro y la cadera aportan el avance que antes daban los brazos. El revés y la caída recuperan la daga por un arco más corto. Para no rozar la losa, el antebrazo gira alrededor del codo sin cambiar de longitud. Se mantienen los cinco tiempos de contacto y la defensa de cada golpe.
+- **Prueba reutilizable.** Grabar un ciclo lento completo, con frenada y retirada, antes de juzgar la carrera. Medir ambas muñecas, la longitud del antebrazo y la distancia al filo al resolver el daño. Comparar las versiones con la misma velocidad, orientación y cámara.
+
+### Cinco ataques de daga
+
+Nombres de trabajo para reconocer los gestos en la grabación. Tiempos base en milisegundos. Las tres últimas columnas espaciales se expresan en unidades del juego y miden distancia al centro del jugador, altura máxima de sus pies y avance máximo del atacante.
+
+| Gesto | Señal, acción y respuesta | Preparación | Activo | Salida | Alcance | Altura | Avance |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Corte de revés · CUT | Recoge el codo y sube la muñeca. Cruza de arriba abajo. Parry al abrir el brazo o cruce tras el compromiso. | 430 | 110 | 390 | 1,60 | 1,20 | 0,68 |
+| Desjarrete · LOW | Baja el pecho y esconde el filo atrás. Barre a la altura de las piernas. Se puede saltar o desviar. | 530 | 130 | 470 | 1,61 | 0,50 | 0,51 |
+| Estocada de costilla · THRUST | Ofrece la mano vacía y alinea la punta junto al costado. Es el ataque de mayor alcance desde el apoyo final. Esquiva lateral o parry. | 470 | 95 | 460 | 1,91 | 1,18 | 0,84 |
+| Caída de la cripta · POUNCE | Flexiona, despega, recoge los pies y cae con la punta inclinada. Cruzar por debajo tras el despegue o desviar al aterrizar. | 760 | 125 | 670 | 1,64 | 1,18 | 1,70 |
+| Gancho ascendente · RISE | Carga junto a la rodilla y levanta el filo por delante de la cara. Castiga el salto. Retroceder o desviar desde el suelo. | 490 | 150 | 540 | 1,53 | 2,36 | 0,54 |
+
+La preparación puede variar por el historial de defensas o un giro anticipado. La parte final de la descarga dura 130 ms. En el salto, los últimos 380 ms de la preparación corresponden al vuelo, con una altura máxima de 0,49 unidades. Los demás ataques fijan su orientación al llegar a 0,40 del reloj interno, antes del contacto en 0,655. La espalda queda fuera del área de daño. Cada golpe solo puede consumir un contacto.
+
+### Por qué conservar cinco golpes con una sola daga
+
+El Ratero puede cambiar de táctica sin cambiar de arma. Para distinguir los golpes, mirar primero el pecho, el codo y el apoyo. La punta confirma la dirección al salir. Esta lectura permite reaccionar incluso cuando la hoja se pierde un instante contra el fondo.
+
+| Gesto | Función y contraste más importante | Qué revisar al fallar |
+|---|---|---|
+| Revés | Presiona de cerca. La muñeca alta anuncia el corte descendente y lo diferencia del gancho. | El hombro frena, el codo se pliega y la hoja vuelve cerca del cuerpo. Un círculo amplio al volver sugeriría un segundo ataque. |
+| Desjarrete | Obliga a levantar los pies o desviar. El pecho bajo y el filo retrasado distinguen el barrido de una estocada. | La punta pasa junto a la losa. Vigilar que el antebrazo conserve su longitud durante el giro y que el polvo deje ver la bota. |
+| Estocada | Castiga a quien se cura a media distancia. La mano libre ocupa el frente mientras la punta se alinea al costado. | El paso y el giro del torso dan alcance. Comprobar la distancia al filo en el primer contacto posible para evitar daño en el aire. |
+| Caída | Cierra distancia y deja una oportunidad de castigo al cruzar bajo el salto. | Las rodillas amortiguan la recepción. La daga vuelve por el arco corto y la serie termina. La salida de 670 ms es la mayor de los cinco golpes. |
+| Gancho | Cubre el aire que deja libre el desjarrete. El filo junto a la rodilla anticipa la subida frente a la cara. | La vuelta al costado deja libre la espalda. La trayectoria de regreso no debe producir otro contacto. |
+
+El parry frontal se conserva en las cinco acciones porque siempre golpea la hoja. Incluso en la caída, la amenaza termina en la punta. El polvo de la recepción comunica peso sin insinuar una onda expansiva.
+
+### Conducta y oportunidades
+
+- Aprovecha las señales percibidas por su IA. Ante una cura intenta la estocada o el salto si caben a esa distancia. Ante un salto observado puede responder con el gancho. El tiempo de reacción de este rango es de 270 ms.
+- Puede enlazar después de acertar. Un fallo, una evasión o la caída de la cripta cortan la serie. Al fallar busca más distancia durante la pausa si no está acorralado.
+- Un fallo o una evasión prolongan la salida. Los tiempos de la tabla son la base y pueden cambiar al enlazar o al girarse durante la recuperación.
+- El alcance se calcula con zonas de combate y una tolerancia para el cuerpo del jugador. La estocada anterior llegaba a 2,29 unidades y la hoja visible rondaba 1,70. El nuevo límite es 1,91. Comprobar la distancia en el primer instante de daño y en ambos sentidos.
+
+### Comprobaciones y archivos
+
+| Área | Referencia |
+|---|---|
+| Arte | Primera pose de `art/GoblinAnime.png` y `art/conceptos/Ratero_de_la_Cripta_Enemigo_v5.png` |
+| Concepto y apoyos | `scripts/rival_concept.gd`, `scripts/rival_gait.gd` y `scripts/rival_footwork.gd` |
+| Malla y postura | `scripts/ratero_skin.gd`, `scripts/rival_rig.gd` y `scripts/rival_stride.gd` |
+| Trayectoria, reloj y estela | `scripts/ratero_motion.gd`, `scripts/rival_motion.gd`, `scripts/rival_repertoire.gd` y `scripts/rival_art.gd` |
+| Decisión y contacto | `scripts/rival_mind.gd`, `scripts/rival_tactics.gd` y `scripts/game.gd` |
+| Pruebas | `tests/ratero.gd`, `tests/rival_ai.gd`, `tests/rival_patterns.gd`, `tests/rival_mind.gd`, `tests/rival_repertoire.gd`, `tests/rival_continuity.gd` y `tests/parry.gd` |
+
+En las capturas se corrigieron una rodilla invertida y huecos bajo el brazo al descubrir la capa. La prueba específica comprueba 40 combinaciones de ataque, orientación y frecuencia, incluyendo longitud rígida de la daga, contacto, pausa y altura de salto. Revisar visualmente también la silueta en movimiento, el giro y las superposiciones de mano, tela y rodilla.
+
+### Cómo reproducir las comprobaciones del Goblin
+
+Los límites siguientes pertenecen a la malla V5 y a las escenas controladas de `tests/ratero.gd`. Sirven para detectar si reaparece un defecto. Cada nueva anatomía necesita sus propias medidas.
+
+| Prueba | Medición | Por qué se mide así |
+|---|---|---|
+| Escucha | 480 muestras a 60 Hz. Recorrido vertical de oreja superior a 0,05 y de mentón superior a 0,003, medidos desde el ojo y corrigiendo el giro. Recorrido del párpado superior a 0,9. | Si se mide desde el suelo, el balanceo del cuerpo puede simular una cara animada aunque todos sus rasgos estén inmóviles. |
+| Paso lento | 330 muestras por orientación a 60 Hz. Acelerar, frenar, retroceder y parar. Desplazamiento de cada muñeca inferior a 0,07 entre muestras y longitud de antebrazo constante. | La transición al paso lento revelaba el exceso de brazo que la carrera disimulaba. Revisar también el pie que sostiene el peso. |
+| Primer contacto | Cinco golpes en dos sentidos a 30, 60, 120 y 144 Hz. Separación frontal restante inferior a 0,39 unidades en la prueba de alcance. | Detecta daño adelantado, alcance invisible y diferencias al invertir la orientación. La tolerancia incluye el volumen del jugador. |
+| Pausa y suelo | Repetir la misma pose durante el impacto y comparar vértices. Rodillas por encima de la losa, punta con tolerancia vertical de 0,001 y distancia del puño a la punta constante. | Una hoja que cambia de longitud, una rodilla hundida o una tela que salta durante la pausa rompen la sensación de contacto. |
+
+## 12. Roedor del Osario · ID 1
+
+**Diseño V16, movimiento y combate aprobados.** Mantener el pelaje oscuro, el ojo rojo y la silueta horizontal. Las versiones bípedas con capucha y cuchilla se confundían con el Ratero. La V16 se reconoce por el hocico adelantado, la cola larga y la distancia entre las cuatro patas. A escala de juego mide 1,1492 unidades, un 30 % más que la versión de 0,884. Comprobar la escala en el patio antes de juzgarla por la ilustración del bestiario.
+
+### Actitud, escala y giro
+
+En reposo respira, olfatea, mueve la oreja y ondula la cola. El paso sigue la distancia recorrida, también al retroceder, para que las patas apoyadas conserven su sitio. La velocidad base subió un 40 % de 2,36 a 3,304 unidades por segundo. En persecución alcanza 3,7996 unidades por segundo. En una recta con espacio, la aceleración hasta el máximo tarda unos 430 ms. La zancada se alarga de 0,44 a 0,94 al correr para repartir el aumento de velocidad entre la amplitud y la frecuencia del paso. Al girar desde la carrera, frena en 115 ms y completa el giro en unos 250 ms.
+
+Intercalar las [tres vistas de giro](art/conceptos/Roedor_giro.png) entre ambos perfiles. El hocico cruza el eje en la vista frontal y la punta de la cola pasa por detrás de la pelvis. Invertir el perfil directamente producía un salto visible, sobre todo al aumentar la escala. Al cargar, las ancas recogen el peso y las orejas se repliegan. Leer la apertura de la boca y el ojo incluso a cámara normal. El destello de contacto sigue al incisivo.
+
+### Cinco ataques con los incisivos
+
+Tiempos base de `BITE_TEMPO`. La distancia y la postura de la presa determinan la elección. La carrera necesita espacio para ganar velocidad y el salto necesita espacio para aterrizar.
+
+| Mordida | Señal y trayectoria | Preparación | Contacto | Recuperación |
+|---|---|---:|---:|---:|
+| Chasquido | Recoge la cabeza, muerde de frente y rebota de nuca. | 380 ms | 90 ms | 400 ms |
+| Rasante | Baja el mentón y empuja desde las ancas para alcanzar el tobillo. | 460 ms | 95 ms | 460 ms |
+| Ascendente | Carga las ancas y despega las patas delanteras para morder más alto. | 550 ms | 120 ms | 580 ms |
+| Salto | Carga las ancas durante 420 ms, vuela 400 ms y muerde al apoyar las delanteras. Las traseras terminan de recoger el peso. | 820 ms | 115 ms | 720 ms |
+| Persecución | Fija el rumbo, galopa con la boca abierta y planta las patas al cerrar. | 720 ms | 105 ms | 690 ms |
+
+| Acción | Clave del motor | Alcance al contacto | Altura máxima de los pies de la presa | Avance máximo |
+|---|---|---:|---:|---:|
+| Chasquido | `CUT` | 1,74 | 0,64 | 0,52 |
+| Rasante | `LOW` | 1,75 | 0,40 | 0,69 |
+| Ascendente | `SWEEP` | 1,74 | 1,05 | 0,61 |
+| Salto | `POUNCE` | 1,82 | 0,56 | 1,70 |
+| Persecución | `RUSH` | 1,89 | 0,47 | 1,82 |
+
+Valores en unidades de juego de `BITE_SHAPE`. El alcance se mide entre centros al cerrar la boca. El avance es el máximo que puede recorrer antes del cierre. Una pared o el límite del patio pueden reducirlo. La altura de los pies de la presa determina si logra saltar por encima de los dientes. La elevación máxima del propio Roedor en el salto es 0,68.
+
+**Regla de combate.** Las cinco mordidas admiten parry. Solo el cierre frontal puede dañar, una vez por ataque. Atravesar al objetivo durante la carrera o el vuelo no cuenta como mordida. La recepción de una rata pequeña deja el suelo intacto.
+
+**Proporciones durante las mordidas.** Una versión anterior desplazaba por separado la pelvis y el pecho. En la ascendente alargaba el tronco y en los ataques cortos llegaban a despegarse las cuatro patas. Ahora una misma rotación y traslación mueve el tórax y la pelvis. El cuello gira desde el hombro. Las patas absorben el desplazamiento del cuerpo y se recogen por turnos. En la carrera, alternar los apoyos diagonales hasta terminar la frenada. Al aterrizar, cargar primero las delanteras. Medir las 15 distancias entre seis puntos de la grupa, el hombro y el vientre durante las mordidas y comprobar que las patas en apoyo mantienen la posición en el suelo.
+
+### Marcha y carrera
+
+Aplicar la misma comprobación en reposo, avance, retroceso y carrera de perfil. El rebote del lomo se sumaba al movimiento de las patas y el vientre bajaba con ellas. Mover el tronco con una sola oscilación y una inclinación leve alrededor del centro. Mantener el vientre fuera de la zona de influencia de las patas. Dibujar las dos patas lejanas detrás de las cercanas y sujetar su raíz bajo el pelo. Revisar a cámara lenta el cruce de los tobillos y la frenada. Al cambiar de vista durante el giro, comprobar la secuencia de perfiles por separado.
+
+### Distancia de ataque
+
+Los límites del patio dejaban al Roedor fuera de alcance en ambos extremos. Calcular su recorrido desde los bordes de la zona de combate, descontando el espacio del cuerpo y el margen de aproximación. Antes de iniciar la mordida, comprobar que el avance disponible basta para llegar. Corregir el impulso durante la preparación y mantener el rumbo al despegar. El jugador puede seguir esquivando. A distancia corta, priorizar una mordida directa. Aprovechar la pausa para recuperar espacio antes de volver a correr o saltar.
+
+**Verificación.** `tests/roedor.gd` comprueba reposo, escala, apoyos, frenada, giro en ambas direcciones y 80 casos de alcance con cinco ataques, dos orientaciones, justo dentro y fuera del límite a 30, 60, 120 y 144 Hz. También exige que la IA alcance con la primera mordida a un jugador inmóvil en seis posiciones del patio a esas cuatro frecuencias. La revisión visual final incluyó marcha, retirada, carrera, giro, frenada y las cinco mordidas. La comparación a media velocidad permitió distinguir el movimiento del vientre del paso de cada pata.
+
+### Dónde comprobar el Roedor
+
+| Pieza | Archivos y función |
+|---|---|
+| Dibujo y giro | `art/conceptos/Roedor_del_Osario_Enemigo_v16.png` y `art/conceptos/Roedor_giro.png`. El segundo contiene las tres vistas intermedias. |
+| Cuerpo | `scripts/roedor_skin.gd` sitúa el tronco, el cráneo, la mandíbula y las cuatro patas. `scripts/rival_rig.gd` comunica la posición del incisivo. |
+| Paso y ataque | `scripts/rival_gait.gd` acumula distancia. `scripts/rival_motion.gd` sincroniza el impulso. `scripts/rival_repertoire.gd` contiene las poses de cada mordida. |
+| Decisión y contacto | `scripts/rival_mind.gd`, `scripts/rival_tactics.gd` y `scripts/game.gd` resuelven distancia, límites, avance y contacto. |
+| Pruebas | `tests/roedor.gd`, `tests/rival_ai.gd` y `tests/parry.gd`. Revisar las aserciones del registro incluso cuando el proceso termine con código cero. |
+
+## 13. Cómo dirigir al siguiente enemigo
+
+### Elegir qué estudiar en cada referencia
+
+| Decisión | Homúnculo | Ratero de la Cripta | Roedor del Osario |
+|---|---|---|---|
+| Silueta a distancia | Crestas, brazos abiertos, garras y fauces | Capucha baja, mano libre y daga invertida | Lomo horizontal, hocico proyectado y cola larga |
+| Expresión | Mandíbula y tensión de los dedos | Oreja que escucha antes de orientar la cabeza | Olfateo breve y orejas que se repliegan |
+| Fuente del impulso | Cadera, piernas y torsión del tronco | Paso corto, hombro, codo y muñeca | Ancas que cargan y apoyos diagonales |
+| Qué debe conservar su forma | Enlace del cuello, raíz de las uñas | Antebrazo, empuñadura y hoja | Distancias entre grupa, pecho y vientre |
+| Punto que amenaza | Dientes, uñas, ojo o gema | Punta y filo de la daga | Incisivos al cerrar |
+| Respuesta del suelo | Fractura en la zona que recibe el impacto pesado | Polvo breve al apoyar | Polvo de recepción y losa intacta |
+| Defensa | Tres contactos desviables y tres ataques de energía o suelo que exigen evasión | Cinco golpes físicos desviables | Cinco mordidas desviables |
+
+**Cómo combinar las referencias.** Para un bípedo armado, estudiar el agarre del Ratero y la transferencia de peso del Homúnculo. Para una bestia baja, partir de los apoyos del Roedor y observar cómo el Homúnculo mantiene unida la mandíbula al cuello. Si la criatura emite energía, seguir la preparación del ojo o del pecho del Homúnculo aunque camine como el Roedor. Las cantidades de ataques, las alturas, los colores y los tiempos se deciden según cada criatura.
+
+### Arte antes de animar
+
+- **Especie y función.** Dibujar primero la línea de la columna, el volumen del cráneo, las articulaciones y la postura que sostiene el peso. Tapar cara y accesorios. Si se confunde con otro rival, revisar la silueta. La rata perdió la capucha y la cuchilla cuando el equipo decidió que atacaría únicamente con los dientes.
+- **Rostro de fantasía oscura.** Dar forma a la órbita, el párpado, el hocico y la mordida según la especie. Revisar la cara junto al cuello y la ropa. En el Ratero, la mirada hundida y la sombra de la capucha resolvieron el tono infantil. En la rata, funcionaron el perfil animal y la cabeza baja.
+- **Acabado anime.** Comparar con las protagonistas el grosor de línea, los cortes de sombra, la separación de planos y el contraste en el foco principal. Reservar los acentos para lo que el jugador debe seguir. Al reducir la imagen, retirar arañazos y adornos que se confundan con ojos, articulaciones o filos.
+- **Prueba de escala.** Ver la figura sobre fondo neutro y dentro de la sala, de frente al jugador y mirando en sentido contrario. Separar visualmente la extremidad cercana de la lejana. Comprobar qué parte de la protagonista alcanza de forma natural antes de fijar la distancia de ataque.
+
+### Qué animar en cada zona
+
+Elegir solo las zonas que existan en esa anatomía. Para cada una, anotar qué la sostiene, qué inicia su movimiento, qué parte se retrasa y cómo vuelve a descansar. En reposo, dejar intervalos de quietud entre gestos.
+
+| Zona | Movimiento y función | Comprobación en pantalla |
+|---|---|---|
+| Ojos y párpados | Dirigen la atención antes del ataque. Un brillo puntual puede anunciar la descarga. | El ojo sigue al cráneo. Con el brillo apagado todavía se reconoce la intención. |
+| Orejas, crestas y antenas | Orientar al escuchar, replegar al acelerar y dejar que se asienten al frenar. | Medir el movimiento respecto al cráneo para distinguirlo del balanceo de la cabeza. |
+| Hocico, mandíbula y dientes | Olfatear o respirar con poca amplitud. Abrir desde la articulación y cerrar sobre el objetivo. | La mandíbula conserva su bisagra. Dientes, destello y contacto coinciden. |
+| Cabeza y cuello | Mirar, recoger y proyectar la cabeza desde un punto unido al hombro. | Revisar el reposo más alto, la extensión máxima y la vuelta tras un fallo. |
+| Pecho, espalda y vientre | Trasladar e inclinar el tronco desde el centro de masa. Dar a la respiración una sola fuente. | Medir ancho, alto y diagonales con el cuerpo de perfil. Una pata levantada deja estable el vientre. |
+| Pelvis y ancas | Recibir el peso, cargar el impulso y frenar antes de invertir la marcha. | Identificar qué apoyo sostiene cada fase y dónde se libera. |
+| Hombros, brazos y codos | Acercar el cuerpo con un paso, girar el hombro y desplegar el codo según el alcance. | Seguir hombro, codo y muñeca. Vigilar el largo aparente del brazo y los huecos en la axila. |
+| Manos, dedos, garras y arma | Ajustar el agarre y tensar dedos antes de extender. Mantener uñas y hoja rígidas. | La empuñadura permanece en la palma. El filo o la punta guía la estela y llega al contacto. |
+| Piernas, rodillas y pies | Alternar apoyo y vuelo, flexionar al recibir peso y despegar el talón al salir. | Seguir la planta respecto a la losa. Revisar cruces de piernas y rodillas invertidas. |
+| Cuatro patas | Coordinar pares, ocultar las patas lejanas detrás de las cercanas y repartir la recepción. | Comprobar cada tobillo por separado. Todo tramo sin apoyo debe corresponder a un vuelo intencional. |
+| Cola, pelo, capa y correas | Seguir el giro con retraso desde la raíz y perder energía al detenerse. | Verificar superposiciones, extremos y uniones al invertir el perfil y al recibir un golpe. |
+| Alas o apéndices especiales | Para futuras criaturas, definir pivote, fase de impulso, planeo y recogida según su función. | Comprobar que la raíz sigue al tronco y que la elevación corresponde al esfuerzo visible. |
+
+### Cómo distinguir los ataques
+
+Escribir qué situación resuelve cada acción. Si dos preparaciones se distinguen únicamente por el color del efecto, cambiar el apoyo inicial, la altura, la trayectoria o el momento de compromiso. El Ratero y el Roedor demuestran cómo obtener cinco acciones legibles con una sola fuente de daño.
+
+**Prueba de lectura.** Ocultar temporalmente las partículas y detener el vídeo justo antes del impulso. Identificar dónde caerá el golpe, de qué parte nace y cómo responder. Al reanudar, comprobar la trayectoria hasta el primer daño, el último instante peligroso y la ventana de respuesta. Un golpe físico directo admite parry. Una onda de suelo o un rayo exige esquiva o posición segura, aunque lo inicie una garra.
+
+**Prueba de conducta.** Dejar que la IA elija y ejecute el ataque contra un jugador inmóvil en el centro y en ambos extremos de la sala. Después probar retirada, salto, cruce por detrás e interrupción. Si falla ante un blanco quieto, comparar distancia inicial, recorrido disponible, separación entre cuerpos y alcance visible antes de ampliar la zona de daño.
+
+### Orden de revisión para el siguiente enemigo
+
+1. **Dibujo.** Colocar el original y la propuesta a igual altura, primero en silueta y después a color. Comprobar especie, edad aparente, oficio y amenaza. Si falla la cara, revisar la relación entre cráneo, mirada, mandíbula y vestuario antes de añadir detalle.
+2. **Reposo.** Elegir qué parte del cuerpo revela la intención. Seguir un punto estable del torso y otro del rostro. Si ambos suben por igual, revisar el apoyo. Si solo se aleja la cabeza, revisar el cuello. Conservar la expresión al respirar.
+3. **Marcha.** Comparar ida, parada y retirada a velocidad idéntica. Si un brazo parece largo, observar por separado la distancia hombro–puño, la apertura del codo y la trayectoria de la mano. Verificar el alcance al golpear tras cualquier cambio de proporción.
+4. **Ataque.** Guardar cinco imágenes por acción con la guardia, la primera señal inequívoca, el instante en que fija el rumbo, el primer daño y la recuperación. Añadir despegue y recepción si salta, o nacimiento, avance y extinción si emite energía.
+5. **Defensa.** Repetir de frente, por detrás y al límite del alcance. Probar acierto, fallo, parry y esquiva. Verificar si el rival puede enlazar y cuándo queda expuesto. En ataques de área, recorrer también los huecos seguros.
+6. **Escena final.** Comparar en fondo neutro y en la sala real con idéntica cámara. Ver primero a velocidad normal para juzgar intención y ritmo. Usar cámara lenta para localizar la causa de cada defecto. Volver a velocidad normal antes de aprobar.
+
+**Cómo conservar una corrección.** Anotar el síntoma visto en pantalla, el cambio concreto, lo que se decidió mantener y la prueba que detectaría una recaída. En el Homúnculo se limitó la subida de la cabeza conservando la respiración. En el Goblin se recogieron los brazos y se redistribuyó el alcance hacia el cuerpo conservando los tiempos de golpe. En el Roedor se aisló el vientre del movimiento de las patas y se conservó la velocidad de persecución.
+
+## 14. Ficha para copiar al empezar cada enemigo
+
+- **Nombre e ID** ____________________
+- **Papel en el combate** ____________________
+- **Personalidad y forma de moverse** ____________________
+- **Tres rasgos que deben sobrevivir al redibujo** ____________________
+- **Referencia visual aprobada y captura anterior** ____________________
+- **Referencias elegidas y motivo** ____________________
+- **Escala junto a la protagonista y origen del daño** ____________________
+- **Qué se conserva y qué cambio de concepto se ha autorizado** ____________________
+
+### Mapa corporal para completar antes de animar
+
+Repetir una fila por cada zona relevante del apartado 13. Incluir la parte lejana si se cruza con la cercana.
+
+| Zona y pivote | Gesto en reposo | Marcha, giro y frenada | Carga, golpe y recuperación | Qué debe permanecer estable | Cómo comprobarlo |
+|---|---|---|---|---|---|
+| | | | | | |
+
+### Registro de revisiones
+
+| Etapa | Defecto observado y causa | Cambio y motivo | Qué se conserva | Prueba o vídeo | Aprobación |
+|---|---|---|---|---|---|
+| Diseño y rostro | | | | | |
+| Reposo y expresión | | | | | |
+| Marcha y apoyos | | | | | |
+| Ataques y defensa | | | | | |
+| Efectos y escenario | | | | | |
+| Integración final | | | | | |
+
+### Repetir esta tabla por ataque
+
+| Decisión | Completar |
+|---|---|
+| Nombre y propósito | ¿Qué situación resuelve y qué lo diferencia del resto? |
+| Origen | ¿Qué parte del cuerpo, arma o fuente de energía lo produce? |
+| Preparación | ¿Qué ve y oye el jugador? ¿Dónde se concentra el peso? |
+| Compromiso | ¿Cuándo deja de seguir al objetivo? |
+| Ejecución | ¿Qué articulación inicia el movimiento y cuál termina? |
+| Tiempos | Preparación, tramo final, fase activa, daño efectivo y recuperación en ms. |
+| Espacio | Avance, altura, alcance interior y exterior, trayectoria y huecos seguros. |
+| Defensa | ¿Admite parry? ¿Se salta, esquiva o evita por posición? |
+| Consecuencias | Impacto, reacción si falla, suelo, persistencia, disipación y posibles enlaces. |
+| Evidencia | Grabación normal y lenta, pruebas en ambos sentidos y resultado aprobado. |
+
+### Revisión antes de darlo por terminado
+
+- [ ] Se reconoce en reposo y en silueta a la escala real del juego.
+- [ ] La nueva ilustración tiene aprobación antes de rehacer los ataques.
+- [ ] Cuello, manos, pies, arma y sombra siguen unidos en las poses extremas.
+- [ ] Se distinguen reposo, alerta, avance, frenada, retirada y recuperación.
+- [ ] Al caminar y frenar, el pecho y el vientre conservan su volumen. Las plantas apoyadas se mantienen en el mismo punto de la losa.
+- [ ] El giro funciona de izquierda a derecha y de derecha a izquierda, incluida la cola, la ropa o el arma.
+- [ ] Si salta, se entiende qué pie empuja, cómo viaja y cómo recibe el peso.
+- [ ] Los ataques tienen funciones distintas y señales previas reconocibles.
+- [ ] El jugador puede identificar el origen del peligro y una respuesta válida.
+- [ ] El daño llega con el efecto visible y termina al desaparecer el peligro.
+- [ ] El escenario responde en el área correcta sin tapar la acción.
+- [ ] Se comprueban giros, cruces, golpes recibidos, interrupciones y pausas.
+- [ ] Se verifican el tiempo de contacto y las defensas a distintas frecuencias.
+- [ ] La IA logra alcanzar a un blanco inmóvil en el centro y en los límites del escenario.
+- [ ] El antes y el después se comparan en condiciones equivalentes.
+- [ ] El equipo aprueba el resultado antes de pasar al siguiente enemigo.

@@ -4,7 +4,7 @@ enum Move { CUT, LOW, THRUST, POUNCE, SWEEP, SLAM, SIGIL, FROST, DIVE, ERUPTION,
  RISE, FEINT, CRUSH, QUAKE, BOLT, WAVE }
 # Orden del bestiario. Velocidad, anticipación, contacto y recuperación en segundos.
 const TEMPO:Array[Vector4]=[
- Vector4(2.36,.39,.14,.67), Vector4(2.08,.52,.17,.81), Vector4(1.66,.68,.15,.57),
+ Vector4(2.36,.39,.14,.67), Vector4(3.304,.52,.17,.81), Vector4(1.66,.68,.15,.57),
  Vector4(2.84,.61,.22,.59), Vector4(2.92,.47,.16,.68), Vector4(3.12,.55,.13,.48),
  Vector4(2.49,.79,.19,.54), Vector4(3.18,.74,.24,.71), Vector4(2.21,.93,.21,.65),
  Vector4(2.34,.88,.19,.76), Vector4(3.05,.81,.26,.88), Vector4(2.67,.97,.18,.84),
@@ -104,6 +104,42 @@ const SHAPE:Array[Vector4]=[
  Vector4(.96,2.1,0,0),Vector4(2.22,1.06,0,.18),Vector4(1.87,1.42,0,2.02),
  Vector4(1.72,2.36,.27,.54),Vector4(1.94,.72,0,1.13),Vector4(2.13,1.84,0,.61),
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
+const THIEF:=0
+const RODENT:=1
+const RAT_SCALE:=1.69
+# Cinco cierres de incisivos. El alcance se mide tras el último apoyo.
+# Distancia al centro de la presa, altura de sus pies, salto, avance máximo.
+const BITE_SHAPE:={
+ Move.LOW:Vector4(1.75,.40,0,.69), Move.CUT:Vector4(1.74,.64,0,.52),
+ Move.SWEEP:Vector4(1.74,1.05,0,.61), Move.POUNCE:Vector4(1.82,.56,.68,1.7),
+ Move.RUSH:Vector4(1.89,.47,0,1.82)}
+const BITE_TEMPO:={
+ Move.LOW:Vector3(.46,.095,.46), Move.CUT:Vector3(.38,.09,.4),
+ Move.SWEEP:Vector3(.55,.12,.58), Move.POUNCE:Vector3(.82,.115,.72),
+ Move.RUSH:Vector3(.72,.105,.69)}
+const RAT_FLIGHT:=.40
+
+static func bite_launch(move:int,wind:float,impact:float)->float:
+ var drive:float=RAT_FLIGHT if move==Move.POUNCE else (.49 if move==Move.RUSH else .15)
+ return impact*maxf(.32,1.-drive/wind)
+
+static func strike_shape(id:int,move:int)->Vector4:
+ if id==RODENT and BITE_SHAPE.has(move): return BITE_SHAPE[move]
+ if id==HOMUNCULUS and HUNT_SHAPE.has(move): return HUNT_SHAPE[move]
+ return SHAPE[move]
+# Preparación, contacto y salida. El salto consume los últimos 380 ms
+# de preparación, incluso cuando el Ratero retiene el golpe.
+const KNIFE_TEMPO:={
+ Move.CUT:Vector3(.43,.11,.39), Move.LOW:Vector3(.53,.13,.47),
+ Move.THRUST:Vector3(.47,.095,.46), Move.POUNCE:Vector3(.76,.125,.67),
+ Move.RISE:Vector3(.49,.15,.54)}
+
+# Hasta el centro del blanco, con margen para el ancho del cuerpo.
+const KNIFE_RANGE:={Move.CUT:1.60,Move.LOW:1.61,Move.THRUST:1.91,Move.POUNCE:1.64,Move.RISE:1.53}
+
+static func thief_takeoff(wind:float,impact:float)->float:
+ return impact*maxf(.32,1.-.38/wind)
+
 const HOMUNCULUS:=3
 # El libro y la memoria guardan las seis casillas comunes. El Homúnculo
 # les asigna ataques propios, con su geometría, recorrido y tiempo de defensa.
@@ -376,6 +412,7 @@ static func can_cast(id:int,e:Dictionary,healing:bool)->bool:
  return e.step-e.last_cast>=int(PROFILE[id].w)
 
 static func spacing(id:int,e:Dictionary)->float:
+ if id==RODENT: return 1.86
  if STYLE[id]==Style.CAST and e.volley>=2: return 1.94
  if STYLE[id]==Style.HYBRID and e.volley>0: return 1.82
  return PROFILE[id].x
@@ -429,7 +466,8 @@ static func signature(id:int,e:Dictionary,distance:float,healing:bool)->int:
  var follow:bool=e.step%2==1
  var wounded:bool=e.hp*2<=e.max
  match id:
-  0,1,2: follow=distance<1.46 and e.step>0
+  RODENT: follow=distance>1.7 or healing
+  0,2: follow=distance<1.46 and e.step>0
   3,11: follow=distance>2.1 or healing
   4,5,16: follow=distance<1.85
   6,8,20: follow=distance<1.75 and not healing
@@ -450,18 +488,19 @@ static func signature(id:int,e:Dictionary,distance:float,healing:bool)->int:
  return SECONDARY[id] if follow else PRIMARY[id]
 
 static func span(move:int,id:int)->float:
- if id==HOMUNCULUS and HUNT_SHAPE.has(move): return HUNT_SHAPE[move].x
- return SHAPE[move].x+(CLAW_EXTENSION if id==WOLF and not ranged(move) else 0.)
+ if id==THIEF and KNIFE_RANGE.has(move): return KNIFE_RANGE[move]
+ return strike_shape(id,move).x+(CLAW_EXTENSION if id==WOLF and not ranged(move) else 0.)
 
 static func reach(move:int,id:int)->float:
- if id==HOMUNCULUS and HUNT_SHAPE.has(move): return span(move,id)+HUNT_SHAPE[move].w
- return 4.65 if marked(move) else span(move,id)+SHAPE[move].w
+ if id!=HOMUNCULUS and marked(move): return 4.65
+ return span(move,id)+strike_shape(id,move).w
 
 # La técnica se decide una vez. La orientación sigue al jugador durante el gesto.
 static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool=false,drift:float=0.,blocked:bool=false)->int:
  var preferred:int=signature(id,e,distance,healing)
  if e.retort: return Move.THRUST if e.kind==5 else preferred
  # El Draco repite la primera erupción fallida si aún le dejan espacio.
+ if id==RODENT and e.step==0 and distance>reach(Move.LOW,id): preferred=Move.POUNCE
  if not healing and not airborne:
   # Ante una retirada, buscar desde la apertura una técnica que cierre distancia.
   if e.step==0 and not blocked and drift<=.4 and not (projectile(preferred) and distance<2.25):
@@ -490,7 +529,9 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
   score+=read.adaptation(move)
   if move==preferred: score+=1.35
   if e.step>0 and move==e.move: score-=5.
-  if airborne:
+  if airborne and id==RODENT:
+   score+=5. if move==Move.SWEEP else -1.
+  elif airborne:
    score+=6. if move==Move.RISE else (2. if SHAPE[move].y>=1.65 else -3.)
   if drift>.4 and not ranged(move):
    # Penalizar golpes que agotarían su avance antes de alcanzar al objetivo.
@@ -515,7 +556,9 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
 const HOMUNCULUS_LUNGE:=.15
 const HUNTER_LUNGE:=.21
 static func lunge_start(e:Dictionary,usual:float,impact:float)->float:
+ if e.kind*3+e.form==RODENT: return bite_launch(e.move,e.wind,impact)
  if e.kind*3+e.form==HOMUNCULUS and e.move==Hunt.PIN: return pin_launch(e.wind,impact)
+ if e.kind*3+e.form==THIEF and e.move==Move.POUNCE: return thief_takeoff(e.wind,impact)
  if closing(e.move): return usual
  var span:float=HOMUNCULUS_LUNGE if e.kind*3+e.form==HOMUNCULUS else HUNTER_LUNGE
  return maxf(usual,impact*(1.-span/e.wind))
@@ -562,8 +605,13 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  if not charged(move): e.wind=minf(e.wind,maxf(.61,e.wind*.76))
  e.wind*=COMPASS[move].x
  e.recovery*=COMPASS[move].y
- if id==HOMUNCULUS:
-  var tempo:Vector3=HOMUNCULUS_TEMPO[move]
+ if id==RODENT and BITE_TEMPO.has(move):
+  var bite:Vector3=BITE_TEMPO[move]
+  e.wind=bite.x
+  e.active=bite.y
+  e.recovery=bite.z
+ elif id==HOMUNCULUS or (id==THIEF and KNIFE_TEMPO.has(move)):
+  var tempo:Vector3=HOMUNCULUS_TEMPO[move] if id==HOMUNCULUS else KNIFE_TEMPO[move]
   e.wind=tempo.x
   e.active=tempo.y
   e.recovery=tempo.z
@@ -580,7 +628,7 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  var lead:float=minf(read.lead(),maxf(0.,reach(move,id)-absf(target-e.x)))
  e.mark=target+signf(target-e.x)*lead if marked(move) else target
  e.origin=e.x
- var stride_limit:float=HUNT_SHAPE[move].w if id==HOMUNCULUS else SHAPE[move].w
+ var stride_limit:float=strike_shape(id,move).w
  e.lunge=clampf(absf(target-e.x)+lead-gap,0.,stride_limit)
  # Absorber la carrera en el primer apoyo sin añadir alcance.
  e.plant=minf(e.lunge*.36,maxf(0.,e.velocity*e.side)*e.wind*.11) if move!=Move.FEINT else 0.
@@ -613,7 +661,7 @@ static func in_arc(e:Dictionary,player:float,height:float)->bool:
  if e.kind*3+e.form==HOMUNCULUS and HUNT_SHAPE.has(e.move):
   var shape_h:Vector4=HUNT_SHAPE[e.move]
   return height<=shape_h.y and absf(player-e.x)<=shape_h.x and (e.move==Hunt.HEART or (player-e.x)*e.side>=0.)
- var shape:Vector4=SHAPE[e.move]
+ var shape:Vector4=strike_shape(e.kind*3+e.form,e.move)
  if height>shape.y or projectile(e.move): return false
  if marked(e.move): return absf(player-e.mark)<=shape.x
  var ahead:float=(player-e.x)*e.side
@@ -623,5 +671,5 @@ static func in_arc(e:Dictionary,player:float,height:float)->bool:
  # Al deshacer el paso de la finta, la suma de avances puede dejar la
  # garra a unas milmillonésimas del límite exacto.
  if id==WOLF: limit+=1e-9
- if ahead<0. and e.read.dodge_cross: return false
+ if ahead<0. and (id in [THIEF,RODENT] or e.read.dodge_cross): return false
  return ahead>=-.24 and ahead<=limit

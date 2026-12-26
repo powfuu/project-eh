@@ -40,7 +40,7 @@ func run()->void:
  var saved_life:=game.life
  game.hero=0
  game.panel=""
- game.life=25
+ game.life=floori(game.max_life*0.25)
  sound.update_pant()
  assert(sound.pant_id!=AudioStreamPlaybackPolyphonic.INVALID_ID)
  game.panel="pause"
@@ -50,7 +50,7 @@ func run()->void:
  game.life=1
  sound.update_pant()
  assert(sound.pant_id!=AudioStreamPlaybackPolyphonic.INVALID_ID)
- game.life=26
+ game.life=floori(game.max_life*0.25)+1
  sound.update_pant()
  assert(sound.pant_id==AudioStreamPlaybackPolyphonic.INVALID_ID)
  game.life=saved_life

@@ -1,4 +1,5 @@
 extends Node
+signal camp_saved(result:Error)
 signal combat_sound(cue:StringName,pitch:float)
 const Duel=preload("res://scripts/duel.gd")
 var duel:=Duel.new()
@@ -6,6 +7,8 @@ const Book = preload("res://scripts/content.gd")
 const SaveSlot=preload("res://scripts/save_slot.gd")
 const Settings=preload("res://scripts/menu_settings.gd")
 var save_index:int=0
+const DEFAULT_PRACTICE_ID:int=Tactics.THIEF
+var practice_id:int=DEFAULT_PRACTICE_ID
 const NAMES := ["Errante","La Enmascarada","Eva","Sélene","Nara","Cayn"]
 const ENEMY := ["Ratero de la cripta","Homúnculo","Viuda del velo","Verdugo de hierro","Devorador de escarcha","Caballero del ocaso","Serafín caído","Rey de las cenizas",
  "Soldado del umbral", "Salteador de nichos", "Fosero de la peste",
@@ -14,7 +17,7 @@ const ENEMY := ["Ratero de la cripta","Homúnculo","Viuda del velo","Verdugo de 
  "Sol insepulto"]
 const CREATURES:=[
  [ENEMY[0],"Roía los sellos de las tumbas hasta que aprendió a abrirlas con su daga."],
- ["Roedor del osario","Lleva al cinto la cuchilla del sepulturero. Aún vuelve a afilarla contra su lápida."],
+ ["Roedor del osario","Roía los huesos bajo las lápidas. Ahora espera, vientre en tierra, el sonido de unos pasos."],
  ["Vigía sin carne","La mortaja verde es lo último que queda de la guardia del camino."],
  [ENEMY[1],"Le dieron un corazón de vidrio. Cada latido abre un poco más la grieta de su pecho."],
  ["Lobo de la vigilia","Aprendió a seguir el repique de las campanas hasta las puertas de los refugios."],
@@ -74,6 +77,10 @@ const BOOK_COLUMNS:=6
 const BOOK_PAGE:=BOOK_COLUMNS*3
 var folio:int=0
 
+# La rata comparte rango con el Ratero, pero su lomo queda a ras de la rodilla.
+static func creature_height(e:Dictionary)->float:
+ return .68*Tactics.RAT_SCALE if creature_id(e)==Tactics.RODENT else ENEMY_HEIGHT[e.kind]
+
 static func creature_id(foe:Dictionary)->int:
  return foe.kind*3+foe.form
 
@@ -108,6 +115,8 @@ const BLESSING_COLUMNS:int=3
 const LEGACY_GEAR_COUNT:int=6
 const ATTRIBUTES:=["Vitalidad","Fuerza","Destreza","Inteligencia","Resistencia"]
 const EFFECTS:=["Vida máxima","Daño adicional del golpe fuerte","Energía recuperada por segundo","Curación por bebida","Energía máxima"]
+const BASE_LIFE: int = 75
+const BASE_ENERGY: int = 60
 const STAT_CAP:=99
 const LEVEL_BUTTON:=Rect2(988,745,578,62)
 var souls:int=START_SOULS
@@ -161,7 +170,6 @@ var pending_ranks:PackedInt32Array=ranks.duplicate()
 var preview_steps:int=0
 var preview_cost:int=0
 var item_hint:bool=false
-var reviewing:bool=false
 var save_failed:bool=false
 
 func level()->int:
@@ -180,11 +188,11 @@ func effect(index:int,extra:int=0)->int:
  var rank:int=mini(STAT_CAP,ranks[index]+extra)
  var power:int=mini(rank,30)*2+maxi(0,rank-30)
  match index:
-  0: return 100+power*2
+  0: return BASE_LIFE+power*2
   1: return ceili(power/6.0)
   2: return 35+rank+item(hero,3)*2+2*arm_points().w
   3: return 50+power
-  4: return 100+power
+  4: return BASE_ENERGY+power
  return 0
 
 func set_bag_page(page:int)->void:
@@ -193,7 +201,6 @@ func set_bag_page(page:int)->void:
  pending_ranks.fill(0)
  preview_steps=0
  preview_cost=0
- reviewing=false
  save_failed=false
  boxes.clear()
 
@@ -265,7 +272,6 @@ static func stat_step(index:int,step:int)->Rect2:
 func preview_rank(index:int,step:int)->void:
  if not seated or panel!="camp_stats": return
  stat_cursor=index
- reviewing=false
  save_failed=false
  if step>0 and ranks[index]+pending_ranks[index]<STAT_CAP:
   var next_price:int=level_price(preview_steps)
@@ -280,13 +286,7 @@ func preview_rank(index:int,step:int)->void:
 
 func confirm_level()->void:
  if not seated or panel!="camp_stats": return
- if preview_steps==0: preview_rank(stat_cursor,1)
  if preview_steps==0 or souls<preview_cost: return
- if not reviewing:
-  reviewing=true
-  save_failed=false
-  return
- reviewing=false
  if not pay(preview_cost): return
  for i:int in range(ranks.size()): ranks[i]+=pending_ranks[i]
  save_failed=save_progress()!=OK
@@ -387,10 +387,10 @@ func pay(price:int)->bool:
  souls-=price
  return true
 
-var max_life:=100
+var max_life: int = BASE_LIFE
 var life:=max_life
 var drinks := 3
-var energy := 100.0
+var energy: float = BASE_ENERGY
 var x := -1.53
 var y := 0.0
 var vy := 0.0
@@ -665,6 +665,9 @@ func deflect(e:Dictionary,precise:bool)->void:
  # El choque se sitúa dentro del arco antes de que la interrupción anule el salto.
  var height:float=minf(y+1.23,e.lift+Tactics.SHAPE[e.move].y*.8)
  var contact_x:float=x+side*minf(.78,absf(e.x-x)*.55)
+ if creature_id(e)==Tactics.RODENT:
+  height=minf(y+1.23,e.lift+Tactics.strike_shape(Tactics.RODENT,e.move).y*.8)
+  contact_x=x+side*.21
  if Tactics.projectile(e.move):
   contact_x=x+side*Tactics.SHOT_RADIUS
   height=.22 if e.move==Tactics.Move.WAVE else 1.08
@@ -984,8 +987,6 @@ func _ready() -> void:
  if test_mode:
   call_deferred("verify")
 
-const AUTOSAVE_INTERVAL:float=15.0
-var autosave_left:float=AUTOSAVE_INTERVAL
 var resume_state:Dictionary={}
 
 func _resume_position()->bool:
@@ -1010,7 +1011,6 @@ func _resume_position()->bool:
  return false
 
 func _autosave()->void:
- autosave_left=AUTOSAVE_INTERVAL
  if not test_mode and life>0 and save_progress()!=OK:
   notify(tr("No se pudo guardar la partida."))
 
@@ -1027,6 +1027,7 @@ func save_progress() -> Error:
  cfg.set_value("vigilia","ranks",ranks)
  cfg.set_value("vigilia","blessings",equipped_blessings)
  cfg.set_value("vigilia","realm",realm.state())
+ cfg.set_value("vigilia","practice_id",practice_id)
  if life>0 and not realm.world.is_empty():
   var region:int=realm.area_at(x)
   cfg.set_value("vigilia","resume",{"region":region,"offset":x-realm.world[region].origin,
@@ -1046,6 +1047,8 @@ func restore() -> bool:
  restore_ranks(cfg)
  restore_blessings(cfg)
  realm.read(cfg)
+ var rival:Variant=cfg.get_value("vigilia","practice_id",DEFAULT_PRACTICE_ID)
+ practice_id=rival if rival is int and rival>=0 and rival<CREATURES.size() else DEFAULT_PRACTICE_ID
  var saved:Variant=cfg.get_value("vigilia","resume",{})
  if saved is Dictionary: resume_state=saved
  return true
@@ -1169,8 +1172,19 @@ func add_creature(id:int,loc:int,start:float,arena:Vector2=Vector2.ZERO)->void:
   assert(arena.x<arena.y and start>=arena.x and start<=arena.y)
   foe.arena=arena
 
+const PRACTICE_EXIT:=-8.
+
+# Los límites clásicos dejan más de dos unidades sin cubrir junto a la
+# salida. Permitir que el hocico alcance ambos bordes sin salir del patio.
+static func pursuit_bounds(e:Dictionary)->Vector2:
+ if e.has("arena"): return e.arena
+ if creature_id(e)==Tactics.RODENT:
+  var inset:float=creature_gap(e)+FOE_APPROACH_MARGIN
+  return Vector2(Atlas.WEST_EDGE+inset,PRACTICE_EXIT-inset)
+ return Vector2(PRACTICE_WEST,PRACTICE_EAST)
+
 func in_combat_area(e:Dictionary)->bool:
- if not e.has("arena"): return x< -8.
+ if not e.has("arena"): return x<PRACTICE_EXIT
  var arena:Vector2=e.arena
  return x>=arena.x and x<=arena.y
 
@@ -1209,7 +1223,8 @@ func next_rival(change_form:bool=false)->void:
  var locked:bool=is_same(old,focus_enemy)
  var kind:int=old.kind if change_form else (old.kind+1)%ENEMY.size()
  foes.pop_front()
- add_creature(kind*3+((old.form+1)%3 if change_form else old.form),tile,old.base)
+ practice_id=kind*3+((old.form+1)%3 if change_form else old.form)
+ add_creature(practice_id,tile,old.base)
  foes.push_front(foes.pop_back())
  if not realm.world.is_empty():
   realm.world[0].foes[0]=foes[0]
@@ -1219,7 +1234,8 @@ func next_rival(change_form:bool=false)->void:
  if locked:
   focus_enemy=foes[0]
   lock_blend=0.0
- notify("%s  ·  %s"%[tr(CREATURES[creature_id(foes[0])][0]),RANKS[GRADE[kind]]])
+ notify("%s  ·  %s"%[tr(CREATURES[practice_id][0]),RANKS[GRADE[kind]]])
+ if is_inside_tree(): _autosave()
 
 func spawn()->void:
  realm.hero_entry=realm.soul_clock
@@ -1262,7 +1278,7 @@ func spawn()->void:
  fx.clear()
  focus_enemy={}
  foes.clear()
- add_minion(1,0,PRACTICE_WEST)
+ add_creature(practice_id,0,PRACTICE_WEST)
  if not realm.world.is_empty():
   realm.world[0].foes[0]=foes[0]
   realm.population[0]=foes[0]
@@ -1373,8 +1389,51 @@ func near_fire()->bool:
   if absf(x-PEOPLE[i])<minf(distance,1.49): return false
  return true
 
+func sit_at_camp(key:String)->void:
+ seated=true
+ realm.home=key
+ camp_menu()
+
+func save_camp()->void:
+ if not test_mode:
+  camp_saved.emit(save_progress())
+
+var camp_rest:Tween
+
+func _start_camp_rest()->void:
+ var overlay:CanvasLayer=CanvasLayer.new()
+ overlay.name="CampRest"
+ overlay.layer=100
+ add_child(overlay)
+ var veil:ColorRect=ColorRect.new()
+ veil.name="Fade"
+ veil.color=Color.BLACK
+ veil.modulate.a=0.0
+ overlay.add_child(veil)
+ veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ camp_rest=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ camp_rest.tween_property(veil,"modulate:a",1.0,0.8)
+ camp_rest.tween_callback(_apply_camp_rest)
+ camp_rest.tween_interval(0.9)
+ camp_rest.tween_property(veil,"modulate:a",0.0,1.1)
+ camp_rest.tween_callback(overlay.queue_free)
+ camp_rest.finished.connect(func()->void: camp_rest=null)
+
+func _apply_camp_rest()->void:
+ day_offset=fposmod(day_offset+6.0*60.0,DAY_LENGTH)
+ realm.rest_world(self)
+ life=max_life
+ energy=effect(4)
+ refill_stamina()
+ drinks=maxi(drinks,3)
+ vitals.demo=-1.
+ save_camp()
+ combat_sound.emit(&"heal",1.)
+ line=tr("Vida, energía y frascos restaurados")
+
 func camp_menu()->void:
  menu("camp",realm.nearest(x).get("label","Hoguera") if tile else tr("Hoguera del refugio"),"",[tr("Descansar"),tr("Subir de nivel"),tr("Esperar hasta…"),tr("Levantarse")])
+ save_camp()
 
 func interact()->void:
  if not action_ready(): return
@@ -1388,7 +1447,6 @@ func interact()->void:
  if realm.interact(self): return
  if near_fire():
   if remaining("attack")+remaining("dash")+remaining("heal")+remaining("flinch")+remaining("draw")+remaining("broken")>0: return
-  seated=true
   side=1 if x<=CAMP_X else -1
   moving=0
   settle()
@@ -1397,7 +1455,7 @@ func interact()->void:
   timers.riposte=0.
   timers.guard_raise=0.
   timers.buffer=0.
-  camp_menu()
+  sit_at_camp("0/0")
   return
  if person(): conversation(person())
  elif x < -5:
@@ -1474,6 +1532,9 @@ func pause_game()->void:
  menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Ajustes"),tr("Volver a la pantalla de título")])
 
 func _lemon_hot_reload()->void:
+ max_life=effect(0)
+ life=mini(life,max_life)
+ energy=minf(energy,effect(4))
  pause_stage=get_node("Stage")
  _sync_pause()
  # Las partidas abiertas antes del cambio solo tenían Start en esta acción.
@@ -1541,6 +1602,7 @@ func close_pause_panel()->void:
 
 var answer:=0
 func choose(n:int)->void:
+ if camp_rest: return
  if n<0 or n>=options.size(): return
  match panel:
   "visit": realm.visit(self,n)
@@ -1586,17 +1648,7 @@ func choose(n:int)->void:
   "camp":
    match n:
     0:
-     realm.rest_world(self)
-     if not tile:
-      realm.home="0/0"
-      save_progress()
-     life=max_life
-     energy=effect(4)
-     refill_stamina()
-     drinks=maxi(drinks,3)
-     vitals.demo=-1.
-     combat_sound.emit(&"heal",1.)
-     line=tr("Vida, energía y frascos restaurados")
+     _start_camp_rest()
     1:
      menu("camp_stats",tr("Atributos"),"",[])
      set_bag_page(BagPage.ATTRIBUTES)
@@ -1709,6 +1761,7 @@ func perform_action(action: StringName)->void:
 const SETTINGS_BACK:=Rect2(58,826,142,56)
 
 func _unhandled_input(event:InputEvent)->void:
+ if camp_rest: return
  if panel in ["weather","wheel"]:
   if WeatherWheel.handle(self,event): get_viewport().set_input_as_handled()
   return
@@ -1747,10 +1800,10 @@ func _unhandled_input(event:InputEvent)->void:
   get_viewport().set_input_as_handled()
   return
  if panel=="bestiary":
-  if event.is_action_pressed(&"ui_left"): folio=posmod(folio-1,CREATURES.size())
-  elif event.is_action_pressed(&"ui_right"): folio=posmod(folio+1,CREATURES.size())
-  elif event.is_action_pressed(&"ui_up"): folio=posmod(folio-BOOK_COLUMNS,CREATURES.size())
-  elif event.is_action_pressed(&"ui_down"): folio=posmod(folio+BOOK_COLUMNS,CREATURES.size())
+  if event.is_action_pressed(&"ui_left"): _select_folio(folio-1)
+  elif event.is_action_pressed(&"ui_right"): _select_folio(folio+1)
+  elif event.is_action_pressed(&"ui_up"): _select_folio(folio-BOOK_COLUMNS)
+  elif event.is_action_pressed(&"ui_down"): _select_folio(folio+BOOK_COLUMNS)
   elif event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"): close_pause_panel()
   else: return
   get_viewport().set_input_as_handled()
@@ -1881,8 +1934,7 @@ func bag_input(event:InputEvent)->bool:
   if event is InputEventMouseMotion or click: item_hint=false
   return false
  if event.is_action_pressed(&"equipment_cancel") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"):
-  if reviewing: reviewing=false
-  else: close_pause_panel()
+  close_pause_panel()
  elif bag_page==BagPage.BLESSINGS:
   for step:int in [-1,1]:
    var binding:StringName=&"filter_prev" if step<0 else &"filter_next"
@@ -1930,14 +1982,19 @@ const BESTIARY_BACK:=Rect2(64,814,176,56)
 static func book_arrow(step:int)->Rect2:
  return Rect2(706 if step<0 else 894,817,60,48)
 
+func _select_folio(index:int)->void:
+ if index>=0 and index<CREATURES.size(): folio=index
+
 func turn_folio(step:int)->void:
- var pages:int=ceili(float(CREATURES.size())/BOOK_PAGE)
- folio=posmod(folio/BOOK_PAGE+step,pages)*BOOK_PAGE
+ _select_folio((folio/BOOK_PAGE+step)*BOOK_PAGE)
 
 static func creature_slot(id:int)->Rect2:
  return Rect2(71+150*(id%BOOK_COLUMNS),191+200*int((id%BOOK_PAGE)/BOOK_COLUMNS),134,134)
 
 func _input(event:InputEvent)->void:
+ if camp_rest:
+  get_viewport().set_input_as_handled()
+  return
  if wheel_axis_held and event is InputEventJoypadMotion and event.is_action_released(&"action_wheel"):
   wheel_axis_held=false
  if panel in ["pause","wheel","shortcuts","weather","settings"]:
@@ -2100,7 +2157,7 @@ func dash_gait_ready()->bool:
  # El contacto corta el trote. Permitir la salida en ambas direcciones desde parado.
  if charge_held: return false
  for foe: Dictionary in foes:
-  if solid_foe(foe) and absf(foe.x-x)<=body_gap(foe.kind)+FOE_APPROACH_MARGIN+0.000001:
+  if solid_foe(foe) and absf(foe.x-x)<=creature_gap(foe)+FOE_APPROACH_MARGIN+0.000001:
    return true
  return false
 
@@ -2137,7 +2194,7 @@ func dodge_roll(eva_dash: bool = false)->void:
    for foe:Dictionary in foes:
     var ahead:float=(foe.x-x)*side
     if ahead<0.0 or ahead>=nearest or not solid_foe(foe): continue
-    var gap:float=body_gap(foe.kind)
+    var gap:float=creature_gap(foe)
     if ahead<=gap+FOE_APPROACH_MARGIN+0.000001:
      nearest=ahead
      roll_clearance=ahead+gap
@@ -2294,7 +2351,7 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
  e.flash=0.16
  e.hit_side=side
  e.hit_power=1.36 if critical or final_hit else (1.14 if heavy else .84)
- var height:float=ENEMY_HEIGHT[e.kind]
+ var height:float=creature_height(e)
  var contact:=Vector2(e.x-side*.24,e.lift+height*.52)
  if duel.aerial and not echo:
   if duel.ranged:
@@ -2331,11 +2388,14 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
    push_warning("No se pudo guardar la recompensa de almas.")
 
 # El cuerpo bloquea el avance, pero las armas conservan su propio alcance.
+static func creature_gap(e:Dictionary)->float:
+ return .78*Tactics.RAT_SCALE if creature_id(e)==Tactics.RODENT else body_gap(e.kind)
+
 static func body_gap(kind:int)->float:
  return .63+.21*ENEMY_HEIGHT[kind]
 
 func solid_foe(e:Dictionary)->bool:
- return e.tile==tile and e.hp>0 and e.arrival<=0. and remaining("dash")<=0. and y-e.lift<ENEMY_HEIGHT[e.kind]*.78
+ return e.tile==tile and e.hp>0 and e.arrival<=0. and remaining("dash")<=0. and y-e.lift<creature_height(e)*.78
 
 func vaulting()->bool:
  return not vault_foe.is_empty()
@@ -2350,8 +2410,8 @@ func cancel_vault()->void:
 
 func start_vault(e:Dictionary)->bool:
  if e.tile!=tile or e.hp<=0 or e.arrival>0.0 or remaining("dash")>0.0 or statue_flight()!=null: return false
- var height:float=ENEMY_HEIGHT[e.kind]
- var distance:float=absf(x-e.x)/body_gap(e.kind)
+ var height:float=creature_height(e)
+ var distance:float=absf(x-e.x)/creature_gap(e)
  # Desde el borde del cuerpo solo se busca el apoyo si el personaje avanza hacia el rival.
  if distance>(1.04 if (e.x-x)*moving>0.0 else 0.55): return false
  var clearance:float=y+realm.elevation(x)-e.lift-realm.elevation(e.x)
@@ -2367,8 +2427,8 @@ func start_vault(e:Dictionary)->bool:
 
 func advance_vault()->void:
  var e:Dictionary=vault_foe
- var height:float=ENEMY_HEIGHT[e.kind]
- if remaining("dash")>0.0 or absf(x-e.x)>body_gap(e.kind)*1.6:
+ var height:float=creature_height(e)
+ if remaining("dash")>0.0 or absf(x-e.x)>creature_gap(e)*1.6:
   cancel_vault()
   return
  var weight:float=smoothstep(0.0,VAULT_REACH_SECONDS,vault_elapsed())
@@ -2390,7 +2450,7 @@ func free_distance(axis:float)->float:
  for e:Dictionary in foes:
   var ahead:float=(e.x-x)*axis
   if ahead>0. and solid_foe(e):
-   space=minf(space,maxf(0.,ahead-body_gap(e.kind)))
+   space=minf(space,maxf(0.,ahead-creature_gap(e)))
  return space
 
 static func approach_step(space:float,dt:float)->float:
@@ -2399,13 +2459,14 @@ static func approach_step(space:float,dt:float)->float:
 func separate_foe(e:Dictionary,start_x:float,dt:float)->void:
  if not solid_foe(e): return
  var direction_x:float=1. if x>=start_x else -1.
- var gap:float=body_gap(e.kind)
+ var gap:float=creature_gap(e)
  if (x-e.x)*direction_x>=gap: return
  # Recuperar la distancia al aterrizar o terminar una esquiva sin teletransportar.
  var current:float=absf(x-start_x)
  var spacing:float=gap if current>=gap-.01 else current+approach_step(gap-current,dt)
- var west:float=e.arena.x if e.has("arena") else PRACTICE_WEST
- var east:float=e.arena.y if e.has("arena") else PRACTICE_EAST
+ var bounds:=pursuit_bounds(e)
+ var west:float=bounds.x
+ var east:float=bounds.y
  e.x=clampf(x-direction_x*spacing,west,east)
  if (x-e.x)*direction_x<spacing and statue_flight()==null:
   x=clampf(e.x+direction_x*spacing,realm.limits.x,realm.limits.y)
@@ -2425,7 +2486,7 @@ func aim_shot()->Dictionary:
   distance=ahead
  duel.endpoint=Vector2(x+side*distance,1.33 if duel.aerial else y+1.33)
  if not target.is_empty():
-  duel.endpoint=Vector2(target.x,target.lift+ENEMY_HEIGHT[target.kind]*.52)
+  duel.endpoint=Vector2(target.x,target.lift+creature_height(target)*.52)
  if duel.aerial:
   var shoulder:float=1.65*(profile.look[13]/175. if profile else 1.)
   duel.aim=clampf(atan2(y+shoulder-duel.endpoint.y,maxf(.01,distance)),-.62,1.46)
@@ -2509,7 +2570,7 @@ func resolve_cut(e:Dictionary,dist:float)->void:
   else: damage+=2
  strike(e,damage,critical)
  if shattered and e.hp>0:
-  pulse(e.x,ENEMY_HEIGHT[e.kind]*.54,Color.GOLD,Feedback.SHATTER)
+  pulse(e.x,creature_height(e)*.54,Color.GOLD,Feedback.SHATTER)
   timers.freeze=.082
   combat_sound.emit(&"break",1.)
 
@@ -2549,6 +2610,9 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.motion=0.0
    e.drive=0.
    e.stride=0.
+   e.erase("paw_phase")
+   e.erase("paw_weight")
+   e.erase("paw_stride")
    e.foot_lock=Vector2.ZERO
    e.erase("footfalls")
    e.erase("_flow")
@@ -2586,8 +2650,9 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  var far:=absf(dist)
  var id:int=creature_id(e)
  var speed:float=Tactics.TEMPO[id].x
- var west:float=e.arena.x if e.has("arena") else PRACTICE_WEST
- var east:float=e.arena.y if e.has("arena") else PRACTICE_EAST
+ var bounds:=pursuit_bounds(e)
+ var west:float=bounds.x
+ var east:float=bounds.y
  var ready:bool=e.stun<=0 and e.tile==tile and far<LOCK_RANGE and in_combat_area(e)
  var read:Tactics.Read=e.read
  if ready:
@@ -2601,7 +2666,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  var start_x:float=e.x
  var released:=false
  var expired:=false
- var approach:float=body_gap(e.kind)+FOE_APPROACH_MARGIN
+ var approach:float=creature_gap(e)+FOE_APPROACH_MARGIN
  var travel:=0.
  var stalk:=1.
  e.fence_cd=maxf(0.,e.fence_cd-dt)
@@ -2645,12 +2710,20 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    if e.cool<=0.:
     var blocked:bool=e.x>=(east-.001) if e.side>0 else e.x<=(west+.001)
     move=brain.select(e,far,healing,not grounded,pace*e.side,blocked)
+   if id==Tactics.RODENT and move>=0:
+    # Comprobar la posición real de llegada antes de comprometer la mordida.
+    var runway:float=east-e.x if e.side>0. else e.x-west
+    var needed:float=far-Tactics.span(move,id)
+    if needed>minf(runway,Tactics.BITE_SHAPE[move].w)+.00001: move=-1
    if move>=0 and far<=Tactics.reach(move,id):
     Tactics.begin(e,id,move,x,approach)
     if e.retort:
      e.wind=clampf(e.wind*.7,.42,.55)
      e.retort=false
     else: brain.hesitate(e)
+   elif id==Tactics.RODENT and e.step>0 and not Tactics.closing(e.move) and not brain.linking and e.x!=retreat_limit and far<2.58 and (e.cool>0. or brain.patience>0.):
+    # Recobrar distancia durante la pausa después de una mordida corta.
+    travel=far-2.58
    elif e.cool<=0. and brain.patience>0.:
     travel=brain.prowl(e,far,approach,elapsed,e.x==retreat_limit)
     stalk=brain.pace(travel)
@@ -2688,7 +2761,11 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  # Al fijar la presa, el rayo y la grieta ya no giran con ella.
  var pin_jump:bool=id==Tactics.HOMUNCULUS and e.move==Tactics.Hunt.PIN and e.clock>0.
  var lock_at:float=Tactics.pin_launch(e.wind,CLAW_START) if pin_jump else .4
- var committed:bool=id==Tactics.HOMUNCULUS and e.clock>=lock_at and e.clock<CLAW_END
+ var knife_jump:bool=id==Tactics.THIEF and e.move==Tactics.Move.POUNCE and e.clock>0.
+ if knife_jump: lock_at=Tactics.thief_takeoff(e.wind,CLAW_START)
+ var biting:bool=id==Tactics.RODENT and e.clock>0.
+ if biting: lock_at=minf(.4,Tactics.bite_launch(e.move,e.wind,CLAW_START))
+ var committed:bool=id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT] and e.clock>=lock_at and e.clock<CLAW_END
  if committed and ready and dist*e.side<-.09: read.crossed=true
  if not committed and ready and e.clock>0. and dist*e.side<-.09 and (not read.dodge_cross or e.clock>=CLAW_END):
   e.side=signf(dist)
@@ -2725,7 +2802,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   else:
    mind.judge(e)
    var recovery:float=e.recovery
-   if read.crossed and id!=Tactics.HOMUNCULUS: recovery=minf(recovery,read.turn_time(id,e.move))
+   if read.crossed and id not in [Tactics.HOMUNCULUS,Tactics.RODENT]: recovery=minf(recovery,read.turn_time(id,e.move))
    e.clock+=dt*.26/recovery
   var warn_at:float=CLAW_START*(1.-Duel.WARNING/e.wind)
   if old<warn_at and e.clock>=warn_at: combat_sound.emit(&"warn",1.)
@@ -2737,7 +2814,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     read.shot_side=e.side
    # Después del contacto, la fracción de paso que queda ya pertenece
    # al reloj activo. Evita repetir o saltar una pose en el cambio.
-   if id==Tactics.HOMUNCULUS or Tactics.projectile(e.move):
+   if id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT] or Tactics.projectile(e.move):
     e.clock=CLAW_START+contact_lag*(CLAW_END-CLAW_START)/e.active
    var sound:StringName=&"enemy_blade"
    match e.move:
@@ -2751,6 +2828,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
       read.shot_side=e.side
       sound=&"maul"
      Tactics.Hunt.HEART,Tactics.Hunt.GAZE: sound=&"enemy_magic"
+   if biting: sound=&"bite"
    combat_sound.emit(sound,clampf(1.33-ENEMY_HEIGHT[e.kind]*.17,.79,1.08))
   if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
    expired=not e.spent
@@ -2758,10 +2836,12 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w*.8)+.12
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
   if Tactics.charged(e.move): launch=.54
-  if pin_jump: launch=lock_at
+  if pin_jump or knife_jump or biting: launch=lock_at
   if old<launch and not read.crossed: mind.track(e,far,approach,dt)
   if id==Tactics.HOMUNCULUS or Repertoire.has(id): launch=Tactics.lunge_start(e,launch,CLAW_START)
   var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
+  if knife_jump or (biting and e.move==Tactics.Move.POUNCE):
+   push=clampf((minf(e.clock,CLAW_START)-maxf(old,launch))/(CLAW_START-launch),0.,1.)
   if pin_jump:
    push=Tactics.pin_progress(e.clock,e.wind,CLAW_START)-Tactics.pin_progress(old,e.wind,CLAW_START)
   # Tactics.begin arranca en .001. Incluir el apoyo entero incluso
@@ -2769,7 +2849,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   var braking:float=clampf((.15-old)/.149,0.,1.)
   var left:float=clampf((.15-e.clock)/.149,0.,1.)
   var advance:float=(e.lunge-e.plant)*push+e.plant*(braking*braking-left*left)
-  if read.crossed:
+  if read.crossed and not biting:
    # Usar sólo el tramo pendiente y frenar al llegar al nuevo apoyo.
    advance=minf(advance,maxf(0.,dist*e.side-approach))
   e.x+=e.side*advance
@@ -2790,6 +2870,9 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    if pin_jump and e.clock>0.:
     var air:float=Tactics.pin_progress(e.clock,e.wind,CLAW_START)
     e.lift+=Tactics.HUNT_SHAPE[e.move].z*4.*air*(1.-air)
+  elif knife_jump or (biting and e.move==Tactics.Move.POUNCE):
+   var arc:float=clampf(inverse_lerp(lock_at,CLAW_START,e.clock),0.,1.)
+   e.lift+=4.*arc*(1.-arc)*Tactics.strike_shape(id,e.move).z
   else: e.lift+=sin(PI*leap)**2*Tactics.SHAPE[e.move].z
  separate_foe(e,start_x,dt)
  # La carrera continúa durante la preparación de una embestida a ras del suelo.
@@ -2800,7 +2883,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  if released and e.tile==tile: impacts.release(e,id)
  dist=x-e.x
  if not duel.ranged and e.last!=serial and phase()>=Duel.impact(strong) and phase()<.65:
-  if duel.in_melee_arc(-dist*side,y-e.lift,ENEMY_HEIGHT[e.kind],strong):
+  if duel.in_melee_arc(-dist*side,y-e.lift,creature_height(e),strong):
    resolve_cut(e,dist)
  if e.tile!=tile or e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or recovering or not in_combat_area(e): return
  # El último tramo del proyectil aún puede conectar al caducar.
@@ -2853,7 +2936,7 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
   # El desvío cancela el reloj. Guardar la coordenada barrida antes de resolverlo.
   collision_x=Tactics.shot_x(e,flight-contact_lag/e.active)
  elif e.clock>CLAW_END or not Tactics.in_arc(e,x,0.): return
- elif y>Tactics.SHAPE[e.move].y:
+ elif y>Tactics.strike_shape(id,e.move).y:
   read.jumped=true
   return
  var roll_age:float=roll_duration(remaining("eva_dash")>0.0)-remaining("dash")-contact_lag
@@ -2908,14 +2991,13 @@ func world_running()->bool:
  return panel!="pause" and (panel!="settings" or quick_settings)
 
 func _physics_process(dt:float)->void:
+ if camp_rest: return
  if panel=="creator" and not typing and not get_viewport().gui_get_focus_owner() is LineEdit:
   var magnify:float=Input.get_axis(&"preview_out",&"preview_in")
   var shift:float=Input.get_axis(&"preview_down",&"preview_up")
   if magnify!=0. or shift!=0.: move_preview(exp(magnify*dt*1.35),380.,shift*dt*760.)
  if not world_running(): return
  if realm.advance(self,dt): return
- autosave_left-=dt
- if autosave_left<=0.0 and grounded and not vaulting(): _autosave()
  var world_dt:float=dt
  var absorbing:bool=statue_flight()!=null
  running=panel.is_empty() and Input.is_action_pressed(TOGGLE_GAIT)
@@ -3419,7 +3501,7 @@ func verify_action_windows()->void:
    spawn()
    var blocker: Dictionary = foes[0]
    blocker.arrival=0.0
-   blocker.x=x+axis*body_gap(blocker.kind)
+   blocker.x=x+axis*creature_gap(blocker)
    auto_move=axis
    assert(not stride_visible() and is_zero_approx(free_distance(axis)))
    for pressed: bool in [true,false,true,false]:
@@ -3612,7 +3694,7 @@ func verify_action_windows()->void:
  equipped_blessings.fill(-1)
 
 func verify()->void:
- assert(tile==0 and is_mfu() and life==max_life and max_life==100)
+ assert(tile==0 and is_mfu() and life==max_life and max_life==BASE_LIFE)
  var original_time:float=elapsed
  var original_panel:String=panel
  for minute:int in [300,480,720,900,1200]:
@@ -3729,16 +3811,16 @@ func verify()->void:
   if i==70: assert(vitals.hit>0 and vitals.trail>vitals.hp)
   if i==155: assert(vitals.hp<0.2 and vitals.stamina<0.15)
   if i==259: assert(vitals.heal>0 and vitals.hp>0.5)
- assert(vitals.demo<0 and vitals.hp>0.99 and life==100 and energy==100)
+ assert(vitals.demo<0 and vitals.hp>0.99 and life==max_life and energy==BASE_ENERGY)
  hurt(3)
- assert(life==97)
+ assert(life==max_life-3)
  hurt(max_life)
  hurt(2)
  assert(life==1)
  for tick:int in range(120):
   _physics_process(1./60.)
   vitals.advance(1./60.,float(life)/max_life,1.)
- assert(life==1 and vitals.hp<.02 and vitals.heal==0.)
+ assert(life==1 and is_equal_approx(vitals.hp,1.0/max_life) and vitals.heal==0.)
  var flask_event:=InputEventAction.new()
  flask_event.action=&"use_flask"
  flask_event.pressed=true
@@ -3746,7 +3828,7 @@ func verify()->void:
  drink()
  assert(drinks==2 and life==1)
  for tick:int in range(60): _physics_process(1./60.)
- assert(life==51)
+ assert(life==mini(max_life,1+effect(3)))
  drink()
  for tick:int in range(60): _physics_process(1./60.)
  assert(life==max_life and drinks==1)
@@ -3762,7 +3844,7 @@ func verify()->void:
  print("PASS HUD animado, daño persistente, mínimo de 1 HP, frascos y F6")
  key.keycode=KEY_M
  _input(key)
- assert(panel=="map" and life==100)
+ assert(panel=="map" and life==max_life)
  await get_tree().process_frame
  var click:=InputEventMouseButton.new()
  var eva_x: float = PEOPLE[EVA_SLOT]
@@ -3976,37 +4058,41 @@ func verify()->void:
  _input(key)
  preview_rank(0,1)
  confirm_level()
- assert(not reviewing and level()==1 and souls==wallet and preview_cost==0 and preview_steps==0)
+ assert(effect(4)==BASE_ENERGY and effect(4,1)==BASE_ENERGY+2)
+ assert(level()==1 and souls==wallet and preview_cost==0 and preview_steps==0)
  await get_tree().process_frame
  set_bag_page(BagPage.ATTRIBUTES)
  assert(preview_steps==0 and preview_cost==0)
  seated=true
  panel="camp_stats"
  confirm_level()
- assert(reviewing and souls==wallet)
- confirm_level()
- assert(level()==2 and max_life==104 and souls==wallet-price and level_price()>price)
+ assert(level()==1 and souls==wallet)
+ preview_rank(0,1)
+ shop_pad.button_index=JOY_BUTTON_A
+ _input(shop_pad)
+ assert(level()==2 and max_life==BASE_LIFE+4 and souls==wallet-price and level_price()>price)
  var record:=ConfigFile.new()
  record.set_value("vigilia","ranks",ranks.duplicate())
  var decoded:=ConfigFile.new()
  assert(decoded.parse(record.encode_to_text())==OK)
  ranks.fill(0)
  restore_ranks(decoded)
- assert(level()==2 and max_life==104)
+ assert(level()==2 and max_life==BASE_LIFE+4)
  ranks.fill(STAT_CAP)
  confirm_level()
- assert(not reviewing and souls==wallet-price)
+ assert(souls==wallet-price)
  restore_ranks(record)
- confirm_level()
- assert(reviewing)
+ preview_rank(0,1)
  var cancel_event:=InputEventJoypadButton.new()
  cancel_event.pressed=true
  cancel_event.button_index=JOY_BUTTON_B
  _input(cancel_event)
- assert(not reviewing and souls==wallet-price and panel=="camp_stats")
+ assert(souls==wallet-price and panel=="camp" and preview_steps==0)
+ choose(1)
  souls=0
+ preview_rank(0,1)
  confirm_level()
- assert(not reviewing and level()==2)
+ assert(level()==2)
  restore_ranks(record)
  assert(souls==0 and level()==2)
  restore_ranks(ConfigFile.new())
@@ -4076,7 +4162,13 @@ func verify()->void:
  interact()
  assert(seated and panel=="camp" and world_running())
  await get_tree().process_frame
+ day_offset=22.0*60.0-DAY_START-elapsed
  choose(0)
+ choose(0)
+ choose(3)
+ assert(camp_rest and seated and life==1)
+ await camp_rest.finished
+ assert(not camp_rest and is_equal_approx(day_minutes(),4.0*60.0))
  hurt(10)
  assert(life==max_life and drinks==3)
  choose(1)
@@ -4096,9 +4188,11 @@ func verify()->void:
  var before_level:int=level()
  var before_souls:int=souls
  var before_ranks:PackedInt32Array=ranks.duplicate()
- confirm_level()
- assert(reviewing and souls==before_souls)
- confirm_level()
+ var upgrade_event:=InputEventAction.new()
+ upgrade_event.action=&"equipment_confirm"
+ upgrade_event.pressed=true
+ _input(upgrade_event)
+ _input(upgrade_event)
  assert(bag_page==BagPage.ATTRIBUTES)
  assert(level()==before_level+12 and souls==before_souls-total_price)
  assert(ranks[0]==before_ranks[0]+3 and ranks[2]==before_ranks[2]+9 and preview_steps==0)
@@ -4147,7 +4241,7 @@ func verify()->void:
  interact()
  assert(panel.is_empty())
  spawn()
- assert(foes.size()==1)
+ assert(foes.size()==1 and creature_id(foes[0])==Tactics.THIEF)
  for i:int in range(120): _physics_process(1.0/120)
  var before_practice:float=x
  var body:Dictionary=foes[0].duplicate()
@@ -4190,11 +4284,11 @@ func verify()->void:
  cycle_rival.pressed=true
  for rival:int in range(ENEMY.size()):
   _unhandled_input(cycle_rival)
-  assert(foes.size()==1 and foes[0].kind==(rival+2)%ENEMY.size())
+  assert(foes.size()==1 and foes[0].kind==(rival+1)%ENEMY.size())
   assert(is_same(focus_enemy,foes[0]))
   for form:int in [1,2,0]:
    next_rival(true)
-   assert(foes[0].form==form and foes[0].kind==(rival+2)%ENEMY.size())
+   assert(foes[0].form==form and foes[0].kind==(rival+1)%ENEMY.size())
    if form!=0:
     update_enemy(foes[0],ARRIVAL_SECONDS*.5)
     await get_tree().process_frame
@@ -4266,13 +4360,15 @@ func verify()->void:
   assert(folio==i and not creature_slot(i).intersects(BESTIARY_BACK))
   await get_tree().process_frame
   _unhandled_input(nav)
-  assert(folio==(i+1)%CREATURES.size())
+  assert(folio==mini(i+1,CREATURES.size()-1))
  nav.action=&"ui_up"
  _unhandled_input(nav)
- assert(folio==CREATURES.size()-6)
+ assert(folio==CREATURES.size()-1-BOOK_COLUMNS)
  nav.action=&"ui_down"
  _unhandled_input(nav)
- assert(folio==0)
+ assert(folio==CREATURES.size()-1)
+ _unhandled_input(nav)
+ assert(folio==CREATURES.size()-1)
  nav.action=&"ui_cancel"
  _unhandled_input(nav)
  assert(panel=="wheel" and focus==2)

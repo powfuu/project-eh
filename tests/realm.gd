@@ -107,6 +107,7 @@ func run()->void:
  g.interact()
  assert(r.home=="1/0" and g.panel=="camp")
  g.choose(0)
+ await g.camp_rest.finished
  g.choose(3)
  assert(not g.seated)
  g.x=r.origin+11.

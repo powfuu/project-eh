@@ -27,13 +27,13 @@ func _init()->void:
    for id:int in range(Game.CREATURES.size()):
     duel(id,facing)
     parry_at(.033)
-    assert(g.remaining("precision")>0. and g.energy==100.)
+    assert(g.remaining("precision")>0. and g.energy==g.effect(4))
     assert(cues.count(&"perfect")==1 and cues.count(&"warn")==1)
-    assert(foe.clock==0. and foe.opened>0. and g.life==100)
+    assert(foe.clock==0. and foe.opened>0. and g.life==g.max_life)
     g.request_attack(true)
     assert(g.remaining("buffer")>0.)
     tick(hz*2)
-    assert(g.duel.cut==Duel.Cut.ECLIPSE and g.energy<=100.)
+    assert(g.duel.cut==Duel.Cut.ECLIPSE and g.energy<=g.effect(4))
     assert(foe.hp==maxi(0,foe.max-12))
     assert(g.hits==(1 if foe.max<=9 else 2))
    for hero:int in range(Game.FORMS.size()):
@@ -123,7 +123,7 @@ func parry_at(seconds:float)->void:
  g.start_parry()
  for i:int in range(30):
   tick()
-  if g.life<100 or g.remaining("counter")>0.: return
+  if g.life<g.max_life or g.remaining("counter")>0.: return
  assert(false,"El rival no ha llegado al contacto")
 
 func contact(big:bool)->void:
@@ -142,6 +142,7 @@ func routes(facing:int)->void:
   assert(foe.guard==0. and foe.break_flash>0. and foe.opened>0.)
   Duel.tick(foe,.5)
   assert(foe.break_flash==0.)
+ g.ranks[4]=25
  duel(21,facing)
  foe.guard=Duel.POISE[foe.kind]-6.5
  foe.cool=8.
@@ -152,10 +153,11 @@ func routes(facing:int)->void:
  contact(true)
  assert(g.duel.cut==Duel.Cut.SUNDER and foe.hp==48 and foe.opened>0.)
  assert(foe.guard==0. and foe.clock==0. and cues.count(&"break")==1)
- assert(is_equal_approx(g.energy,44.))
+ assert(is_equal_approx(g.energy,g.effect(4)-56.))
  tick(ceili(.54/dt))
  contact(false)
  assert(foe.hp==42 and foe.opened==0.)
+ g.ranks[4]=0
  duel(21,facing)
  foe.cool=8.
  contact(false)
@@ -174,14 +176,14 @@ func routes(facing:int)->void:
 func responses()->void:
  duel()
  parry_at(.128)
- assert(g.life==100 and g.remaining("precision")==0. and g.energy==90.)
+ assert(g.life==g.max_life and g.remaining("precision")==0. and g.energy==g.effect(4)-10)
  contact(false)
  assert(g.duel.cut==Duel.Cut.REPLY and foe.hp==30)
  contact(false)
  assert(g.combo==2 and foe.hp==27)
  duel()
  parry_at(.2)
- assert(g.life<100 and g.remaining("counter")==0.)
+ assert(g.life<g.max_life and g.remaining("counter")==0.)
  duel()
  g.target_lock(dt)
  assert(g.focus_enemy.is_empty())
@@ -191,7 +193,7 @@ func responses()->void:
  g.side=1
  parry_at(.055)
  assert(g.focus_enemy.is_empty())
- assert(g.life<100 and foe.stun==0.)
+ assert(g.life<g.max_life and foe.stun==0.)
  duel()
  foe.cool=4.
  contact(false)
@@ -233,7 +235,7 @@ func defenses()->void:
   foe.clock=Game.CLAW_START
   g.update_enemy(foe,dt)
   assert(foe.evaded==(age<Game.ROLL_SECONDS) and g.remaining("perfect")==0.)
-  assert((g.life<100)==(age>=Game.ROLL_SECONDS))
+  assert((g.life<g.max_life)==(age>=Game.ROLL_SECONDS))
  duel()
  foe.cool=4.
  contact(false)
@@ -286,7 +288,7 @@ func weapons()->void:
   if arm==7:
    duel()
    g.start_parry()
-   assert(g.energy==84.)
+   assert(g.energy==g.effect(4)-16)
  g.profile.look[Game.INITIAL_WEAPON_INDEX]=5
  duel()
  foe.x=-15.82

@@ -28,8 +28,8 @@ const TABLE:={
   [[Move.CUT,Move.THRUST],[Move.LOW,Move.CUT],[Move.POUNCE,Move.LOW]],
   Vector4(.055,.022,.12,-.04),Vector4(.012,1.7,.06,.030),Vector4(.05,.07,.02,.004)],
  # Roedor: husmea agachado y muerde los tobillos.
- 1:[Vector4(.34,.74,2.30,.50),Stalk.DART,Blood.FRENZY,Vector4(.9,.9,.4,1.),
-  [[Move.LOW,Move.CUT,Move.SWEEP],[Move.POUNCE,Move.LOW]],
+ 1:[Vector4(.34,.74,1.66,.50),Stalk.DART,Blood.FRENZY,Vector4(.9,.9,.4,1.),
+  [[Move.LOW,Move.CUT,Move.SWEEP],[Move.SWEEP,Move.LOW]],
   Vector4(.045,.030,.05,-.03),Vector4(.008,2.1,.05,.012),Vector4(.04,.05,.03,.003)],
  # Vigía sin carne: la guardia de siempre, dos pasos y estocada.
  2:[Vector4(.44,.78,2.50,.40),Stalk.BEAT,Blood.STEADY,Vector4(.8,1.,.9,.8),

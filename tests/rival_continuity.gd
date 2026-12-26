@@ -147,7 +147,7 @@ func check_lunge(g:Game,rig:Rig,id:int,move:int,start:int)->void:
  e.arrival=0.
  e.cool=5.
  e.side=1.
- g.life=100
+ g.life=g.max_life
  g.x=-9.62
  g.timers.inv=5.
  var height:float=Game.ENEMY_HEIGHT[e.kind]
@@ -211,7 +211,7 @@ func check_release(g:Game,id:int,move:int)->void:
    var e:Dictionary=g.foes[0]
    e.arrival=0.
    e.side=1.
-   g.life=100
+   g.life=g.max_life
    g.timers.inv=5.
    Tactics.begin(e,id,move,e.x+1.6,Game.body_gap(e.kind)+.22)
    e.bait=0.
@@ -244,7 +244,7 @@ func check_transition(g:Game,rig:Rig,id:int,move:int,transition:Transition)->voi
  var e:Dictionary=g.foes[0]
  e.arrival=0.
  e.side=1.
- g.life=100
+ g.life=g.max_life
  g.x=-10.64
  g.timers.inv=5.
  Tactics.begin(e,id,move,g.x,Game.body_gap(e.kind)+.22)

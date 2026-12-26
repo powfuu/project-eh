@@ -21,7 +21,7 @@ func start(id:int,move:int,side:int)->Dictionary:
    T.Hunt.SCISSORS:1.76,T.Hunt.HEART:2.31,T.Hunt.GAZE:4.52}
   game.x=e.x+side*ranges[move]
  game.side=-side
- T.begin(e,id,move,game.x,Game.body_gap(e.kind)+.22)
+ T.begin(e,id,move,game.x,Game.creature_gap(e)+.22)
  return e
 
 func attack(id:int,move:int,side:int,dt:float)->void:

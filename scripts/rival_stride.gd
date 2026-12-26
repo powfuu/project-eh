@@ -265,6 +265,8 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
   boot.ankle=local(ankle)
   boot.sole=local(sole)
   boot.rest=Vector2(home.x+extent.x*stance[3+side]*.01,0.)
+  # La V5 abre los pies desde el apoyo, también al frenar y girar.
+  if rival==Motion.Repertoire.THIEF: boot.rest.x+=.128 if side==1 else -.142
   boot.root=Vector2(stance[2]*(2*side-1),-h)
   if kind==4: boot.root.x-=.034
   if kind==13: boot.root.x+=.016
@@ -791,9 +793,12 @@ func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,ges
   return
  for j:int in range(claw_start,posed.size()): posed[j]=hinge+(points[j]-wrist).rotated(curl)
 
-func draw(canvas:Node2D,tint:Color,texture:RID)->void:
+func palette(tint:Color)->PackedColorArray:
  ink.fill(tint)
  var far:Color=tint.darkened(.24)
  for i:int in range(boots[1].thigh_start,boots[0].thigh_start): ink[i]=far
- RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,posed,ink,
+ return ink
+
+func draw(canvas:Node2D,tint:Color,texture:RID)->void:
+ RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,posed,palette(tint),
   uv,PackedInt32Array(),PackedFloat32Array(),texture)

@@ -34,7 +34,16 @@ func _init() -> void:
   stage.update_sun(1.0)
   if game.phase_progress(game.day_phase()) > 0.05:
    assert(stage.climate() == [0,2,0,2,1][game.day_phase()])
+ assert(stage.seconds_to_phase(0) == 301)
+ game.elapsed = game.DAY_LENGTH - game.DAY_START
+ assert(stage.seconds_to_phase(0) == 300)
  game.weather = 4
+ for phase:int in game.PHASE_STARTS.size():
+  game.elapsed = game.DAY_LENGTH - game.DAY_START + game.PHASE_STARTS[phase] - 0.25
+  assert(stage.seconds_to_phase(phase) == 1)
+  game.elapsed += 0.25
+  assert(game.day_phase() == phase)
+  assert(stage.seconds_to_phase((phase + 1) % game.PHASE_STARTS.size()) == [180,240,180,300,540][phase])
  stage.advance_weather(5.0)
  stage.advance_weather(5.0)
  game.day_offset = 361.0
