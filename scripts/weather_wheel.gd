@@ -5,6 +5,7 @@ const CENTER:=Vector2(1190,435)
 const RADIUS:=194.
 const INNER: float = 128.0
 const OUTER: float = 260.0
+const EXTENSION:float=26.0
 const SECTOR: float = TAU/8.0
 const BACK:=Rect2(1310,806,174,58)
 const APPLY:=Rect2(1110,806,170,58)
@@ -12,10 +13,12 @@ const APPLY:=Rect2(1110,806,170,58)
 static func position_of(i:int)->Vector2:
  return CENTER+Vector2.UP.rotated(i*SECTOR)*RADIUS
 
-static func hit(p:Vector2)->int:
+static func hit(p:Vector2,focus:int=-1)->int:
  var offset: Vector2 = p-CENTER
- if offset.length_squared()<INNER*INNER or offset.length_squared()>OUTER*OUTER: return -1
- return posmod(roundi(Vector2.UP.angle_to(offset)/SECTOR),8)
+ var index:int=posmod(roundi(Vector2.UP.angle_to(offset)/SECTOR),8)
+ var limit:float=OUTER+EXTENSION if index==focus else OUTER
+ if offset.length_squared()<INNER*INNER or offset.length_squared()>limit*limit: return -1
+ return index
 
 const DIRECTIONS:Array[StringName]=[&"ui_up",&"ui_right",&"ui_down",&"ui_left"]
 const WHEEL_KEYS:Array[StringName]=[&"wheel_up",&"wheel_right",&"wheel_down",&"wheel_left"]
@@ -42,14 +45,14 @@ static func neighbor(current:int,target:int)->int:
 
 static func handle(g:Node,event:InputEvent)->bool:
  if event is InputEventMouseMotion:
-  var index:int=hit(event.position)
+  var index:int=hit(event.position,g.focus)
   if index>=0: g.focus=index
   return true
  if event is InputEventMouseButton:
   if not event.pressed: return true
   match event.button_index:
    MOUSE_BUTTON_LEFT:
-    var index:int=hit(event.position)
+    var index:int=hit(event.position,g.focus)
     if BACK.has_point(event.position): g.close_pause_panel()
     elif index>=0:
      g.focus=index
@@ -89,6 +92,37 @@ static func handle(g:Node,event:InputEvent)->bool:
   return false
  return true
 
+const UIAnimation=preload("res://scripts/ui_motion.gd")
+
+static func selection_angle(ui:UIAnimation,focus:int)->float:
+ var target:float=focus*SECTOR
+ var track:UIAnimation.Slide=ui.slides.get(&"wheel_arc")
+ if track!=null:
+  # Al invertir el giro, partir del punto visible y tomar el arco más corto.
+  if ui.values[&"wheel_sector"]==focus:
+   return track.sample(ui.time).position.x
+  var current:float=track.sample(ui.time).position.x
+  target=current+angle_difference(current,target)
+ ui.values[&"wheel_sector"]=focus
+ return ui.slide(&"wheel_arc",Rect2(target,0,0,0),.19).position.x
+
+static func selection_lift(ui:UIAnimation,focus:int)->float:
+ if ui.instant: return 1.0
+ # Si cambia de dirección a mitad del despliegue, conservar la altura visible.
+ if ui.values.get(&"rim_focus",-1)!=focus:
+  ui.values[&"rim_origin"]=ui.values.get(&"rim_height",0.0)
+ var elapsed:float=ui.age(&"rim_focus",focus)
+ if elapsed>=.33:
+  ui.values[&"rim_height"]=1.0
+  return 1.0
+ var origin:float=ui.values[&"rim_origin"]
+ var low:float=minf(origin,.38)
+ var height:float=lerpf(origin,low,smoothstep(0.,.08,elapsed))
+ height=lerpf(height,1.075,smoothstep(.08,.215,elapsed))
+ height=lerpf(height,1.,smoothstep(.215,.33,elapsed))
+ ui.values[&"rim_height"]=height
+ return height
+
 static func draw(s: Node2D)->void:
  var g: Node = s.game
  var focus: int = g.focus
@@ -102,26 +136,35 @@ static func draw(s: Node2D)->void:
  s.inscription(s.tr("Acciones") if general else s.tr("Clima"),Vector2(971,62),438,32)
  s.middle(g.title,Vector2(1190,112),21,s.SILVER,true)
  c.draw_circle(CENTER,OUTER,Color(s.OBSIDIAN,0.70),true,-1,true)
- c.draw_arc(CENTER,OUTER,0,TAU,192,edge,1.2,true)
  c.draw_arc(CENTER,INNER,0,TAU,128,edge,1.2,true)
+ var angle:float=selection_angle(s.ui,focus)
+ var leading:float=angle-PI/2-SECTOR*.5
+ var direction:Vector2=Vector2.UP.rotated(angle)
+ var lift:float=selection_lift(s.ui,focus)
+ var extra:float=EXTENSION*lift
+ var rim:float=OUTER+extra
+ c.draw_arc(CENTER,OUTER,leading+SECTOR,leading+TAU,169,edge,1.2,true)
+ if extra>0.01:
+  c.draw_arc(CENTER,OUTER+extra*.5,leading,leading+SECTOR,32,Color(s.OBSIDIAN,.70),extra,true)
+  for side:int in 2:
+   var ray:Vector2=Vector2.from_angle(leading+side*SECTOR)
+   c.draw_line(CENTER+ray*OUTER,CENTER+ray*rim,edge,1.2,true)
+ c.draw_arc(CENTER,(INNER+rim)*.5,leading,leading+SECTOR,32,Color(accent,.09),rim-INNER,true)
+ c.draw_arc(CENTER,rim,leading,leading+SECTOR,32,accent,2.5,true)
+ s.diamond(CENTER+direction*rim,6.,accent)
  for i: int in range(8):
   var start: float = (i-0.5)*SECTOR-PI/2
   var axis: Vector2 = Vector2.from_angle(start)
   c.draw_line(CENTER+axis*INNER,CENTER+axis*OUTER,Color(s.SILVER,0.20),1.0,true)
-  var p: Vector2 = position_of(i)
-  var selected: bool = i==focus
-  var amount: float = s.ui.weight(800+i,selected)
-  if amount>0.001:
-   c.draw_arc(CENTER,RADIUS,start,start+SECTOR,32,Color(accent,0.09*amount),OUTER-INNER,true)
-   c.draw_arc(CENTER,OUTER,start+0.012,start+SECTOR-0.012,32,Color(accent,amount),2.5,true)
-   s.shine(p,94.0,Color(accent,0.13*amount))
-  if selected: s.diamond(CENTER+(p-CENTER).normalized()*OUTER,6.0,accent)
-  var ink: Color = accent if selected else s.WHITE
-  var tint:Color=accent if selected else s.SILVER
+  var weight:float=s.ui.slide(800+i,Rect2(float(i==focus),0,0,0),.32 if i==focus else .16,true).position.x
+  var amount:float=smoothstep(0.,1.,weight)
+  var p:Vector2=CENTER+Vector2.UP.rotated(i*SECTOR)*(RADIUS+EXTENSION*.5*amount)
+  var ink:Color=s.WHITE.lerp(accent,amount)
+  var tint:Color=s.SILVER.lerp(accent,amount)
   var column:int=8 if general and i==3 and AudioServer.is_bus_mute(0) else i
   var source:Rect2=Rect2(column*128,0 if general else 128,128,128)
-  var size:Vector2=Vector2.ONE*(42.0+4.0*amount)
-  c.draw_texture_rect_region(ICONS,Rect2(p-Vector2(0,12)-size*0.5,size),source,tint)
+  var size:Vector2=Vector2.ONE*(42.0+16.0*amount)
+  c.draw_texture_rect_region(ICONS,Rect2(p-Vector2(0,12+3*amount)-size*0.5,size),source,tint)
   var label:String=s.tr(g.options[i])
   if general:
    match i:
@@ -131,9 +174,9 @@ static func draw(s: Node2D)->void:
     4: label=s.tr("Clima")
     5: label=s.tr("Hora")
     6: label=s.tr("Accesos")
-  var font_size: int = 20
-  while font_size>14 and s.serif.get_string_size(label,0,-1,font_size).x>106.0: font_size-=1
-  s.middle(label,p+Vector2(0,31),font_size,ink,true)
+  var font_size:int=roundi(20+3*amount)
+  while font_size>14 and s.serif.get_string_size(label,0,-1,font_size).x>106.0+8*amount: font_size-=1
+  s.middle(label,p+Vector2(0,31+4*amount),font_size,ink,true)
  var reveal: float = s.ui.reveal(&"weather_lens",focus,0.18)
  s.heading(s.tr(g.options[focus]),CENTER+Vector2(-109,-12+5*(1.0-reveal)),30,s.WHITE,218,1)
  s.rule(CENTER+Vector2(0,10),180,Color(accent,0.54))

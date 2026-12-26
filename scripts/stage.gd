@@ -2040,27 +2040,51 @@ func direction_hint(text:String,at:Vector2,size:int,ink:Color,book:bool=false)->
  if start==0: middle(text,at,size,ink,book)
  elif start<text.length(): txt(text.substr(start),Vector2(x,at.y),size,ink,0,-1,book)
 
+func draw_key_label(right:Vector2,key:String,centered:bool=false)->float:
+ if key==OS.get_keycode_string(KEY_ESCAPE): key=tr("Esc")
+ var pt:int=14
+ var side:float=24.0 if key.length()==1 else 30.0
+ if key.length()>3: side=36.0
+ while pt>10 and font.get_string_size(key,0,-1,pt).x>side-4.0:
+  pt-=1
+ side=maxf(side,ceilf(font.get_string_size(key,0,-1,pt).x)+4.0)
+ side+=4.0
+ if centered: right.x+=side*0.5
+ item_style.draw_keycap(canvas,right-Vector2(side*0.5,0),side)
+ txt(key,right+Vector2(-side,roundf(pt*0.36)),pt,IVORY,1,side)
+ return side
+
 func key_hint(at:Vector2,key:String,label:String,size:int,centered:bool=false)->float:
  var name_width:float=ceilf(serif.get_string_size(label,0,-1,size).x)
  var arrows:String=key.replace(" ","") if key in ["↑ ↓","← →","← ↑ ↓ →"] else ""
  var key_width:float=clampf(font.get_string_size(key,0,-1,14).x+12.,22.,126.)
- if arrows: key_width=arrows.length()*15.+9.
+ const ARROW_SIDE:=24.0
+ if arrows:
+  key_width=arrows.length()*(ARROW_SIDE+2.0)-2.0
+ elif hud_device<0:
+  key_width+=8.0 if key.contains(" / ") else 4.0
  var width:float=name_width+(0. if key.is_empty() else key_width+9.)
  var end:=at+Vector2(width*.5 if centered else 0.,0.)
  txt(label,end-Vector2(name_width,0),size,WHITE,0,-1,true)
  if not key.is_empty():
   var origin:=end-Vector2(name_width+9.+key_width,16)
   var plate:=Rect2(origin,Vector2(key_width,22))
-  if hud_device>=0 and key_width<=24.:
+  var right:=Vector2(plate.end.x,plate.get_center().y)
+  var round_button:bool=hud_device>=0 and (key_width<=24. or key=="≡" or key=="▣")
+  if round_button:
    canvas.draw_circle(plate.get_center(),11.5,OBSIDIAN,true,-1,true)
    canvas.draw_arc(plate.get_center(),11.5,0.,TAU,32,SILVER,1.,true)
-  else:
-   box(plate,Color(OBSIDIAN,.88),Color(SILVER,.84))
   if arrows:
    for index:int in range(arrows.length()):
     var axis:Vector2=[Vector2.LEFT,Vector2.UP,Vector2.DOWN,Vector2.RIGHT]["←↑↓→".find(arrows[index])]
-    var mid:=plate.get_center()+Vector2((index-(arrows.length()-1)*.5)*15.,0)
+    var mid:=right-Vector2(ARROW_SIDE*.5+(arrows.length()-1-index)*(ARROW_SIDE+2.0),0)
+    item_style.draw_keycap(canvas,mid,ARROW_SIDE)
     direction_arrow(mid,axis,IVORY)
+  elif key.contains(" / "):
+   var last_side:float=draw_key_label(right,key.get_slice(" / ",1))
+   draw_key_label(right-Vector2(last_side+3.0,0),key.get_slice(" / ",0))
+  elif not round_button:
+   draw_key_label(right,key)
   elif key=="≡":
    for row:int in range(-1,2):
     var mid:=plate.get_center()+Vector2(0,row*3.5)
@@ -5287,6 +5311,9 @@ func tab_key(rect:Rect2,action:StringName,mouse:Vector2)->void:
  var label:String=hud_binding(action)
  var size:=Vector2(32 if label.length()>1 else 22,22)
  if push+warmth>0.: shine(at,26.,Color(UI_ACCENT,.23*warmth+.37*push))
+ if hud_device<0:
+  draw_key_label(at,label,true)
+  return
  box(Rect2(at-size*.5,size).grow(warmth-push),Color("c7c2b8").lerp(UI_ACCENT,warmth).lerp(WHITE,push))
  canvas.draw_string(font,at+Vector2(-size.x*.5,5),label,HORIZONTAL_ALIGNMENT_CENTER,size.x,15,Color("101011"))
 

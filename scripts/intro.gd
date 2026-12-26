@@ -60,6 +60,7 @@ var transition:Tween
 var page_entered:float=0.0
 var opening_menu:bool=false
 var outgoing_prompt_alpha:float=0.0
+var prompt_material:ShaderMaterial
 const ROW_STAGGER:=0.055
 var menu_amount:float=0.0
 var last_touch:int=-1000
@@ -216,6 +217,9 @@ func _bind_button(action:StringName,button:JoyButton)->void:
  InputMap.action_add_event(action,event)
 
 func _prepare_menu()->void:
+ if not prompt_material:
+  prompt_material=ShaderMaterial.new()
+ prompt_material.shader=preload("res://scripts/start_prompt.gdshader")
  _bind_button(&"title_accept",JOY_BUTTON_A)
  _bind_button(&"title_cancel",JOY_BUTTON_B)
  if not InputMap.has_action(DELETE_ACTION):
@@ -457,10 +461,23 @@ func _draw_delete_hint()->void:
  var c:=r.position+Vector2(26,28)
  var progress:float=_delete_progress()
  var ink:=Color("b5b5b7").lerp(item_style.GOLD,progress)
- menu_layer.draw_circle(c,17,Color("090709a0"),true,-1,true)
- menu_layer.draw_arc(c,17,0,TAU,48,Color("857b68"),1,true)
- if progress>0.0:
-  menu_layer.draw_arc(c,17,-PI*0.5,TAU*progress-PI*0.5,48,item_style.GOLD,2,true)
+ if hint_device<0:
+  item_style.draw_keycap(menu_layer,c,28.0)
+  ink=item_style.WHITE.lerp(item_style.GOLD,progress)
+  if progress>0.0:
+   const CORNERS:=[Vector2(0,-14),Vector2(14,-14),Vector2(14,14),Vector2(-14,14),Vector2(-14,-14),Vector2(0,-14)]
+   var left:float=112.0*progress
+   for i:int in range(5):
+    var start:Vector2=c+CORNERS[i]
+    var end:Vector2=c+CORNERS[i+1]
+    menu_layer.draw_line(start,start.move_toward(end,left),item_style.GOLD,2,true)
+    left-=start.distance_to(end)
+    if left<=0.0: break
+ else:
+  menu_layer.draw_circle(c,17,Color("090709a0"),true,-1,true)
+  menu_layer.draw_arc(c,17,0,TAU,48,Color("857b68"),1,true)
+  if progress>0.0:
+   menu_layer.draw_arc(c,17,-PI*0.5,TAU*progress-PI*0.5,48,item_style.GOLD,2,true)
  menu_layer.draw_string(ThemeDB.fallback_font,c+Vector2(-16,6),_hint_key(DELETE_ACTION),HORIZONTAL_ALIGNMENT_CENTER,32,16,ink)
  menu_layer.draw_string(serif,r.position+Vector2(55,35),tr("Mantener para borrar · %02d")%(selection+1),HORIZONTAL_ALIGNMENT_LEFT,237,18,ink)
 
@@ -592,11 +609,17 @@ func _draw_title_choices()->void:
  var pt:int=MAIN_PT if page==Page.MAIN else item_style.TITLE_PT
  var prompt:bool=page==Page.PROMPT
  var age:float=motion.time-page_entered
+ if prompt:
+  if menu_layer.material!=prompt_material: menu_layer.material=prompt_material
+  var phase:float=clampf(fposmod(age,4.6)/3.2,0.0,1.0)
+  prompt_material.set_shader_parameter(&"sweep",lerpf(.14,.86,phase))
+ elif menu_layer.material==prompt_material and (not opening_menu or age>=.16):
+  menu_layer.material=null
  if opening_menu and age<0.16:
   var fade:float=smoothstep(0.0,0.16,age)
   var rect:Rect2=_prompt_rect()
   var color:=Color(item_style.WHITE,outgoing_prompt_alpha*(1.0-fade))
-  item_style.draw_title_text(menu_layer,serif,rect.get_center()+Vector2.UP*9.0*fade,tr("Pulsa cualquier botón para iniciar"),rect.size.x,color,0.0,1.0)
+  item_style.draw_title_text(menu_layer,serif,rect.get_center()+Vector2.UP*9.0*fade,tr("Pulsa cualquier botón para iniciar"),rect.size.x,color,0.0,1.0,item_style.TITLE_PT,true)
  if not prompt:
   var target:Rect2=_row(selection)
   var width:float=minf(target.size.x-70.0,serif.get_string_size(rows[selection],HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x)
@@ -615,7 +638,7 @@ func _draw_title_choices()->void:
   elif page==Page.SETTINGS: reveal*=0.45+0.55*motion.reveal(&"sound",rows[i])
   ink.a*=reveal
   var center:Vector2=row.get_center()+_choice_lift(reveal)
-  item_style.draw_title_text(menu_layer,serif,center,rows[i],row.size.x,ink,amount,reveal,pt)
+  item_style.draw_title_text(menu_layer,serif,center,rows[i],row.size.x,ink,amount,reveal,pt,prompt)
 
 func _unhandled_input(event:InputEvent) -> void:
  if not title_active or leaving or event.is_echo(): return

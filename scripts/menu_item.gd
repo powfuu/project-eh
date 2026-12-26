@@ -13,10 +13,6 @@ var halo:=GradientTexture2D.new()
 var escape_key:=StyleBoxFlat.new()
 
 func _init()->void:
- escape_key.bg_color=Color("090709a0")
- escape_key.border_color=Color("857b68")
- escape_key.set_border_width_all(1)
- escape_key.set_corner_radius_all(5)
  var gradient:=Gradient.new()
  gradient.offsets=PackedFloat32Array([0.0,0.5,1.0])
  gradient.colors=PackedColorArray([Color(1,1,1,0),Color.WHITE,Color(1,1,1,0)])
@@ -61,12 +57,30 @@ func draw_selection(canvas:CanvasItem,center:Vector2,baseline_y:float,width:floa
   var line:=Rect2(center.x-span*0.5,baseline_y+roundf(pt*0.93),span,1)
   canvas.draw_texture_rect(stroke,line,false,Color(GOLD,0.82*amount))
 
+func draw_keycap(canvas:CanvasItem,center:Vector2,side:float)->void:
+ var plate:=Rect2(center-Vector2.ONE*side*0.5,Vector2.ONE*side)
+ if escape_key.border_width_bottom!=2:
+  escape_key.bg_color=Color("090709ed")
+  escape_key.border_color=Color("857b68")
+  escape_key.set_border_width_all(1)
+  escape_key.corner_detail=1
+  escape_key.border_width_bottom=2
+ if escape_key.corner_radius_top_left!=0:
+  escape_key.set_corner_radius_all(0)
+ canvas.draw_style_box(escape_key,plate)
+ var edge:=Rect2(plate.position+Vector2(3,0),Vector2(plate.size.x-6,1))
+ canvas.draw_texture_rect(stroke,edge,false,Color(GOLD,0.86))
+ var face:=plate.grow(-2.0)
+ draw_warmth(canvas,face.get_center(),face.size,0.10)
+ edge.position.y=plate.end.y-3.0
+ canvas.draw_texture_rect(stroke,edge,false,Color(STAMINA_GOLD,0.48))
+
 func draw_back_hint(canvas:CanvasItem,font:Font,r:Rect2,label:String,pad_key:String)->void:
  var c:=r.position+Vector2(26,28)
  var ink:=Color("b5b5b7")
  if pad_key.is_empty():
-  canvas.draw_style_box(escape_key,Rect2(c-Vector2(23,15),Vector2(46,30)))
-  canvas.draw_string(ThemeDB.fallback_font,c+Vector2(-23,5),TranslationServer.translate("ESC"),HORIZONTAL_ALIGNMENT_CENTER,46,14,ink)
+  draw_keycap(canvas,c,34.0)
+  canvas.draw_string(ThemeDB.fallback_font,c+Vector2(-17,5),TranslationServer.translate("Esc"),HORIZONTAL_ALIGNMENT_CENTER,34,14,WHITE)
  else:
   canvas.draw_circle(c,17,Color("090709a0"),true,-1,true)
   canvas.draw_arc(c,17,0,TAU,48,Color("857b68"),1,true)
@@ -74,13 +88,16 @@ func draw_back_hint(canvas:CanvasItem,font:Font,r:Rect2,label:String,pad_key:Str
  canvas.draw_string(font,r.position+Vector2(55,35),label,HORIZONTAL_ALIGNMENT_LEFT,r.size.x-55,20,ink)
 
 # El texto se transforma como una sola línea para conservar ligaduras y acentos.
-func draw_title_text(canvas:CanvasItem,font:Font,center:Vector2,label:String,limit:float,ink:Color,amount:float,reveal:float,pt:int=TITLE_PT)->void:
+func draw_title_text(canvas:CanvasItem,font:Font,center:Vector2,label:String,limit:float,ink:Color,amount:float,reveal:float,pt:int=TITLE_PT,prompt:bool=false)->void:
  var width:float=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x
  var scale:float=minf(0.875+amount*0.125,(limit-70.0)/maxf(1.0,width))
  var stretch:=Vector2(scale*(1.0+0.12*(1.0-reveal)),scale)
  canvas.draw_set_transform(center,0,stretch)
  var baseline:=Vector2(-width*0.5,roundf(pt*0.28))
  canvas.draw_string(font,baseline+Vector2.DOWN*2,label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,Color(SHADOW,SHADOW.a*ink.a))
+ if prompt:
+  canvas.draw_string_outline(font,baseline,label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,5,Color(STAMINA_GOLD,.12*ink.a))
+  canvas.draw_string_outline(font,baseline,label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,2,Color(GOLD,.32*ink.a))
  canvas.draw_string(font,baseline,label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,ink)
  canvas.draw_set_transform(Vector2.ZERO)
 
