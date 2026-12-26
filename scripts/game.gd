@@ -694,6 +694,7 @@ func riposte_locked(contact_lag:float=0.)->bool:
  return left>0. and RIPOSTE_MOTION-left-contact_lag<PARRY_REARM-PARRY_EPSILON
 
 func try_deflect(e:Dictionary,contact_lag:float)->bool:
+ if not Tactics.can_deflect(creature_id(e),e.move): return false
  if (e.x-x)*side<0.: return false
  # La postura sigue corriendo tras expirar la ventana activa. Medir en el
  # instante del contacto conserva el último paso de física a cualquier frecuencia.
@@ -825,6 +826,7 @@ var panel := "":
    get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND if value=="map" else Window.CONTENT_SCALE_ASPECT_KEEP
   if not value.is_empty(): charge_held=false
   panel=value
+  if is_node_ready(): _sync_pause()
   if not value.is_empty():
    timers.erase("run_tap")
    timers.erase("run_released")
@@ -884,6 +886,7 @@ func _init()->void:
  bind_equipment_button(&"creator_beta",JOY_BUTTON_RIGHT_STICK,KEY_B)
 
 func _ready() -> void:
+ set_process(false)
  WeatherWheel.bind_keys()
  _bind_preview(&"action_wheel",KEY_V,JOY_AXIS_RIGHT_Y,-1.)
  bind_equipment_button(&"wait_until_night",JOY_BUTTON_RIGHT_SHOULDER,KEY_5)
@@ -942,11 +945,7 @@ func _ready() -> void:
   var turn_pad:=InputEventJoypadButton.new()
   turn_pad.button_index=JOY_BUTTON_RIGHT_SHOULDER
   InputMap.action_add_event(&"rotate_creator",turn_pad)
- if not InputMap.has_action(&"pause_game"):
-  InputMap.add_action(&"pause_game")
-  var start:=InputEventJoypadButton.new()
-  start.button_index=JOY_BUTTON_START
-  InputMap.action_add_event(&"pause_game",start)
+ bind_equipment_button(&"pause_game",JOY_BUTTON_START,KEY_ESCAPE)
  _bind_direction(&"move_left",KEY_A,KEY_LEFT,JOY_BUTTON_DPAD_LEFT,-1.0)
  _bind_direction(&"move_right",KEY_D,KEY_RIGHT,JOY_BUTTON_DPAD_RIGHT,1.0)
  var window:Window=get_window()
@@ -1424,6 +1423,36 @@ func open_weather()->void:
  menu("weather",realm.data[0] if tile else tr("Refugio"),"",CLIMATES.duplicate())
  focus=weather
 
+var pause_active:bool=false
+var previous_time_scale:float=1.0
+
+func _sync_pause()->void:
+ var paused:bool=not world_running()
+ if paused==pause_active: return
+ pause_active=paused
+ if paused:
+  previous_time_scale=Engine.time_scale
+ # TIME también anima la iluminación del escenario.
+ Engine.time_scale=0.0 if paused else previous_time_scale
+ pause_stage.set_process(not paused)
+ pause_stage.ui.instant=paused
+ set_process(paused)
+ var mode:ProcessMode=PROCESS_MODE_DISABLED if paused else PROCESS_MODE_INHERIT
+ get_node("CombatAudio").process_mode=mode
+ get_node("RefugeMusic").process_mode=mode
+ if paused:
+  pause_stage.hud_face.hide()
+  pause_stage.queue_redraw()
+
+func _process(_delta:float)->void:
+ if pause_active:
+  pause_stage.advance_menu(pause_stage.OPEN_SECONDS)
+
+@onready var pause_stage:Node=$Stage
+
+func _exit_tree()->void:
+ if pause_active: Engine.time_scale=previous_time_scale
+
 func pause_game()->void:
  after_stand=&""
  timers.erase("landing_jump")
@@ -1433,6 +1462,14 @@ func pause_game()->void:
  menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Ajustes"),tr("Volver a la pantalla de título")])
 
 func _lemon_hot_reload()->void:
+ pause_stage=get_node("Stage")
+ _sync_pause()
+ # Las partidas abiertas antes del cambio solo tenían Start en esta acción.
+ var bindings:Array[InputEvent]=InputMap.action_get_events(&"pause_game")
+ if bindings.size()==1 and bindings[0] is InputEventJoypadButton and bindings[0].button_index==JOY_BUTTON_START:
+  var escape:=InputEventKey.new()
+  escape.keycode=KEY_ESCAPE
+  InputMap.action_add_event(&"pause_game",escape)
  WeatherWheel.bind_keys()
  _bind_preview(&"action_wheel",KEY_V,JOY_AXIS_RIGHT_Y,-1.)
  if panel=="settings":
@@ -1984,7 +2021,7 @@ func _input(event:InputEvent)->void:
   DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
   return
  if panel!="":
-  if key==KEY_ESCAPE or key==KEY_P:
+  if event.is_action_pressed(&"pause_game") or event.is_action_pressed(&"wheel_back"):
    close_pause_panel()
    get_viewport().set_input_as_handled()
   elif panel=="shop" and hero==0 and profile.is_empty() and key==KEY_B:
@@ -2006,9 +2043,6 @@ func _input(event:InputEvent)->void:
   elif panel!="inventory" and key>=KEY_1 and key<=KEY_4:
    var first:int=focus-focus%SHOP_ROWS if panel=="shop" else 0
    choose(first+key-KEY_1)
-  return
- if key in [KEY_P,KEY_ESCAPE]:
-  pause_game()
   return
  if statue_flight()!=null: return
  if key in [KEY_H,KEY_E] and not action_ready(): return
@@ -2082,7 +2116,7 @@ func dodge_roll(eva_dash: bool = false)->void:
 
 func direction()->int:
  if statue_flight()!=null: return 0
- if panel=="inventory": return 0
+ if not panel.is_empty(): return 0
  if test_mode: return auto_move
  return int(Input.is_action_pressed(&"move_right"))-int(Input.is_action_pressed(&"move_left"))
 
@@ -2662,6 +2696,9 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    if Tactics.projectile(e.move):
     e.origin=e.x
     read.shot_side=e.side
+   # Después del contacto, la fracción de paso que queda ya pertenece
+   # al reloj activo. Evita repetir o saltar una pose en el cambio.
+   if id==Tactics.HOMUNCULUS or Tactics.projectile(e.move):
     e.clock=CLAW_START+contact_lag*(CLAW_END-CLAW_START)/e.active
    var sound:StringName=&"enemy_blade"
    match e.move:
@@ -2828,7 +2865,7 @@ func consume_attack(e:Dictionary,id:int,collision_x:float)->void:
  if is_finite(collision_x): impacts.add(e.move,id,collision_x,Tactics.shot_direction(e),.8,.58)
 
 func world_running()->bool:
- return not seated and (panel.is_empty() or panel=="inventory")
+ return panel!="pause" and (panel!="settings" or quick_settings)
 
 func _physics_process(dt:float)->void:
  if panel=="creator" and not typing and not get_viewport().gui_get_focus_owner() is LineEdit:
@@ -2926,7 +2963,7 @@ func _physics_process(dt:float)->void:
  if not absorbing: target_lock(dt)
  else: moving=0
  if playing_beta() and grounded and focus_enemy.is_empty() and action_ready() and not charge_held:
-  if moving==0 and not test_mode and panel!="inventory" and (stride_visible() or remaining("mfu_turn")>0.0):
+  if moving==0 and not test_mode and panel.is_empty() and (stride_visible() or remaining("mfu_turn")>0.0):
    if Input.is_action_pressed(&"move_left") and Input.is_action_pressed(&"move_right"):
     moving=int(Input.is_action_just_pressed(&"move_right"))-int(Input.is_action_just_pressed(&"move_left"))
     if moving==0 and remaining("mfu_turn")>0.0: moving=side
@@ -3512,9 +3549,10 @@ func verify()->void:
   assert(day_phase()==[300,480,720,900,1200].find(minute))
  elapsed=DAY_LENGTH-DAY_START
  panel="map"
- _physics_process(1.0)
  assert(is_equal_approx(phase_progress(day_phase()),4.0/9.0))
  assert(day_minutes()==0.0 and day_phase()==4)
+ _physics_process(1.0)
+ assert(day_minutes()==1.0 and day_phase()==4)
  panel=original_panel
  elapsed=original_time
  seated=true
@@ -3964,13 +4002,13 @@ func verify()->void:
  life=1
  drinks=0
  interact()
- assert(seated and panel=="camp" and not world_running())
+ assert(seated and panel=="camp" and world_running())
  await get_tree().process_frame
  choose(0)
  hurt(10)
  assert(life==max_life and drinks==3)
  choose(1)
- assert(panel=="camp_stats" and bag_page==BagPage.ATTRIBUTES and not world_running())
+ assert(panel=="camp_stats" and bag_page==BagPage.ATTRIBUTES and world_running())
  await get_tree().process_frame
  shop_pad.button_index=JOY_BUTTON_RIGHT_SHOULDER
  _input(shop_pad)

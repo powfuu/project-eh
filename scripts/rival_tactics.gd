@@ -405,6 +405,12 @@ static func projectile(move:int)->bool:
  return move==Move.BOLT or move==Move.WAVE
 
 # El peso depende del gesto. Una finta o un disparo siguen siendo ligeros.
+# El Homúnculo comparte índices de movimiento con otros rivales.
+# Sólo la mordida y los dos golpes de garra chocan contra la guardia.
+static func can_deflect(id:int,move:int)->bool:
+ if id==HOMUNCULUS: return move in [Hunt.BITE,Hunt.PIN,Hunt.SCISSORS]
+ return true
+
 static func heavy_contact(id:int,move:int)->bool:
  if charged(move) or move in [Move.SLAM,Move.ERUPTION]: return true
  return STYLE[id]==Style.HEAVY and move in [Move.SWEEP,Move.REAP,Move.RUSH,Move.DIVE]

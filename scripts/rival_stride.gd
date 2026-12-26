@@ -767,7 +767,14 @@ func swing_claw(skin:PackedVector2Array,phase:float,weight:float,speed:float,ges
   # justo para arañar la losa sin atravesarla.
   var drop:float=0.
   for i:int in range(Talons.FINGERS): drop=maxf(drop,(near_talons.tip(i)-wrist).rotated(curl).y)
-  bend=clear_floor(turn,wrist-elbow,-shoulder.y-drop-FLOOR_GAP)
+  # Al pasar bajo el codo la tangente de asin se hace vertical.
+  # Redondear el último tramo de la extensión sin atravesar la losa.
+  var span:float=wrist.distance_to(elbow)
+  var room:float=-shoulder.y-drop-FLOOR_GAP
+  var margin:float=span*.085
+  if room>span-margin:
+   room=span-margin*exp(-(room-span+margin)/margin)
+  bend=clear_floor(turn,wrist-elbow,room)
   hinge=shoulder+(wrist-elbow).rotated(bend)
  elif rival==Motion.Tactics.WOLF:
   # Apoya las uñas sin hundirlas: primero cede el codo, después la muñeca.

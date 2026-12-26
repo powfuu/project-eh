@@ -64,14 +64,36 @@ func run()->void:
  g.realm.build(0)
  g.spawn()
  g.weather=0
+ key(g,KEY_P)
+ assert(g.panel.is_empty())
+ var stage:Node=g.get_node("Stage")
+ var music:AudioStreamPlayer=g.get_node("RefugeMusic")
+ var speed:float=Engine.time_scale
+ var clock:float=stage.clock
  key(g,KEY_ESCAPE)
+ await process_frame
+ await process_frame
+ assert(not g.world_running() and Engine.time_scale==0.0)
+ assert(stage.clock==clock and stage.menu_layer.modulate.a==1.0)
+ assert(music.stream_paused and g.boxes.size()==3)
  assert(g.options==[g.tr("Continuar"),g.tr("Ajustes"),g.tr("Volver a la pantalla de título")])
  g.choose(1)
+ await process_frame
+ assert(not g.world_running() and stage.clock==clock)
  g.close_pause_panel()
  assert(g.panel=="pause" and g.focus==1)
- g.choose(0)
+ key(g,KEY_ESCAPE)
+ assert(g.panel.is_empty())
+ await process_frame
+ await process_frame
+ assert(stage.clock>clock and Engine.time_scale==speed and not music.stream_paused)
  key(g,KEY_V)
  assert(g.panel=="wheel" and g.options.size()==8)
+ var before:float=g.elapsed
+ g.auto_move=1
+ g._physics_process(1.0/60.0)
+ assert(g.elapsed>before and g.moving==0)
+ g.auto_move=0
  check_directions(g)
  await process_frame
  click(g,Wheel.position_of(0))
@@ -93,6 +115,7 @@ func run()->void:
  for i:int in 4:
   assert(g.panel=="shortcuts")
   g.choose(i)
+  assert(g.world_running())
   if i==3: assert(g.panel=="settings")
   else: assert(g.panel=="inventory" and g.bag_page==i+1)
   g.close_pause_panel()
@@ -150,7 +173,12 @@ func run()->void:
  key(g,KEY_DOWN)
  key(g,KEY_E)
  assert(g.weather==3 and g.panel.is_empty())
+ pad(g,JOY_BUTTON_START)
+ assert(g.panel=="pause" and Engine.time_scale==0.0)
  g.queue_free()
  await process_frame
+ assert(Engine.time_scale==speed)
+ # Dejar que el mezclador libere la pista al cerrar la escena en pausa.
+ await create_timer(0.1,true,false,true).timeout
  print("PASS Ruedas de acciones y clima · navegación espacial, ratón, teclado y mando")
  quit()

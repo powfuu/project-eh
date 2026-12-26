@@ -187,10 +187,11 @@ const COILED:=11.7
 # La guadaña barre el doble de arco que cualquier otra arma.
 const SCYTHE_SNAP:=.29
 
-static func attack_frame(clock:float,wind:float=0.,id:int=-1)->float:
+static func attack_frame(clock:float,wind:float=0.,id:int=-1,move:int=-1)->float:
  if id==Tactics.HOMUNCULUS:
-  if clock<Game.CLAW_START: return Homunculus.windup_frame(wind*(1.-clock/Game.CLAW_START),wind)
-  if clock<Game.CLAW_END: return Homunculus.follow_frame(inverse_lerp(Game.CLAW_START,Game.CLAW_END,clock))
+  if move==Tactics.Hunt.PIN and clock<Game.CLAW_START: return Homunculus.pin_frame(clock,wind,Game.CLAW_START)
+  if clock<Game.CLAW_START: return Homunculus.windup_frame(wind*(1.-clock/Game.CLAW_START),wind,move)
+  if clock<Game.CLAW_END: return Homunculus.follow_frame(inverse_lerp(Game.CLAW_START,Game.CLAW_END,clock),move)
   return Homunculus.return_frame(clampf((clock-Game.CLAW_END)/.26,0.,1.))
  if Repertoire.has(id):
   if clock<Game.CLAW_START: return Repertoire.windup_frame(id,wind*(1.-clock/Game.CLAW_START),wind)
@@ -582,10 +583,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
    lean(Homunculus.sample(shown.trunk,at))
   if frame>9. and frame<29.: cel=Cel.READY
  elif e.clock>0.:
-  var attack_pose:float=attack_frame(e.clock,e.wind,id)
-  if id==Tactics.HOMUNCULUS and move==Tactics.Hunt.PIN and e.clock<Game.CLAW_START:
-   attack_pose=Homunculus.pin_frame(e.clock,e.wind,Game.CLAW_START)
-  sample(id,State.ATTACK,move,attack_pose)
+  sample(id,State.ATTACK,move,attack_frame(e.clock,e.wind,id,move))
   # El paso ya frena con la velocidad real. Cortarlo de nuevo con el
   # reloj de la carga hacía que un pie cruzado recorriese la zancada
   # restante en dos poses al empezar los ataques rápidos.
@@ -632,8 +630,8 @@ func solve(e:Dictionary,id:int,time:float)->void:
    balance=CryptMotion.balance(id,move,frame)
   elif id==Tactics.HOMUNCULUS:
    var strike:Homunculus.Track=Homunculus.track(move)
-   articulation=Homunculus.sample(strike.arms,frame)+Homunculus.strain(frame,seconds)
-   lean(Homunculus.sample(strike.trunk,frame))
+   articulation=Homunculus.strike_pose(strike.arms,frame)+Homunculus.strain(frame,seconds)
+   lean(Homunculus.strike_pose(strike.trunk,frame))
    # Las fauces se abren con la carga y muerden al descargar.
    var snarl:=Homunculus.snarl(move,frame)
    detail.x+=snarl.x
@@ -881,13 +879,14 @@ func prowl(flow:Flow,e:Dictionary,dt:float)->void:
  var retreat:float=maxf(0.,-flow.momentum)
  # Acecha erguido. Cuando se lanza a por la presa se inclina sobre el paso
  # y barre los brazos hacia atrás, aunque todavía no haya roto a correr.
- var chase:float=smoothstep(.72,1.1,e.velocity*e.side*flow.momentum/Tactics.TEMPO[Tactics.HOMUNCULUS].x)
- var hunt:float=maxf(run,.6*chase)
+ var forward:float=maxf(0.,e.velocity*e.side)
+ var chase:float=smoothstep(.72,1.1,forward*flow.momentum/Tactics.TEMPO[Tactics.HOMUNCULUS].x)
+ var hunt:float=maxf(run*(1.-retreat),.6*chase)
  articulation+=Homunculus.arms(flow.alert,vital,seconds,gait,weight,hunt,retreat)
- lean(Homunculus.trunk(flow.alert,vital,seconds,gait,weight,hunt,retreat))
+ var posture:=Homunculus.trunk(flow.alert,vital,seconds,gait,weight,hunt,retreat)
  var puff:float=Homunculus.pant(seconds)*flow.fatigue
  articulation+=Vector4(2.4,4.6,6.8,4.4)*puff
- lean(Vector4(-.026*puff,0.,-.006*puff,.027*puff))
+ lean(posture+Vector4(-.026*puff,0.,-.006*puff,.027*puff))
  effort.w+=.34*flow.fatigue+.3*puff
 
 # El resto del bestiario pone el cuerpo según su concepto: guardia propia al

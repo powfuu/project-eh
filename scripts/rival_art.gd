@@ -210,9 +210,7 @@ static func weapon_light(c:Node2D,rig:Stride,mount:Transform2D,id:int,e:Dictiona
 # Las uñas del Homúnculo dibujan su propio tajo. La estela sigue el recorrido
 # real de cada punta, así que alcance, dirección y ritmo se leen en la garra.
 static func talon_track(e:Dictionary,stride:Stride,brow:Transform2D)->void:
- var at:float=Motion.attack_frame(e.clock,e.wind,Tactics.HOMUNCULUS)
- if e.move==Tactics.Hunt.PIN and e.clock<Motion.Game.CLAW_START:
-  at=Motion.Homunculus.pin_frame(e.clock,e.wind,Motion.Game.CLAW_START)
+ var at:float=Motion.attack_frame(e.clock,e.wind,Tactics.HOMUNCULUS,e.move)
  if at<Smear.FIRST_FRAME: return
  var flow:Motion.Flow=e._flow
  if flow.smear==null: flow.smear=Smear.new()

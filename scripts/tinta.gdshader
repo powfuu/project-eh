@@ -180,6 +180,37 @@ vec4 atmosphere(vec2 pixel) {
  return vec4(mix(sun,hue,weather_strength),alpha);
 }
 
+float ivy_leaf(vec2 p) {
+ vec3 c=texture(masonry,p/vec2(1672.,941.)).rgb;
+ return smoothstep(.055,.095,min(c.r,c.g)-c.b);
+}
+
+bool ivy(vec2 p, bool west) {
+ // Los tallos en sombra son casi negros. Incluirlos junto al contorno de tinta.
+ float stem=west ? mix(579.,550.,smoothstep(362.,435.,p.y)) : mix(1331.,1346.,smoothstep(201.,327.,p.y));
+ if (west) stem+=5.*smoothstep(435.,452.,p.y);
+ if (p.y<(west ? 456. : 350.) && abs(p.x-stem)<4.) return true;
+ float m=max(ivy_leaf(p),max(ivy_leaf(p+vec2(2.,0.)),ivy_leaf(p-vec2(2.,0.))));
+ return max(m,max(ivy_leaf(p+vec2(0.,2.)),ivy_leaf(p-vec2(0.,2.))))>.5;
+}
+
+// Una sola muestra para la silueta, su relieve y el clima. La piedra descubierta
+// procede de la misma hilada, fuera de la hiedra pintada en Muro.png.
+vec2 hanging_ivy(vec2 p, out bool leaf) {
+ leaf=false;
+ bool west=p.x>529. && p.x<608. && p.y>324. && p.y<462.;
+ bool east=p.x>1305. && p.x<1366. && p.y>191. && p.y<354.;
+ if (!west && !east) return p;
+ float hang=west ? smoothstep(328.,450.,p.y) : smoothstep(194.,347.,p.y);
+ float wave=sin(weather_time*1.9-p.y*.035)+.32*sin(weather_time*4.3-p.y*.065);
+ vec2 offset=vec2(wave*1.35+wind_pressure*1.6,.38*sin(weather_time*2.7-p.y*.04))*give.x*hang;
+ vec2 q=p-clamp(offset,vec2(-7.),vec2(7.));
+ leaf=ivy(q,west);
+ if (leaf) return q;
+ if (!ivy(p,west)) return p;
+ return vec2((west ? 605. : 1359.)+mod(p.x,4.),p.y);
+}
+
 vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
  if (weather==0) return stone;
  vec3 dry = stone;
@@ -196,6 +227,8 @@ vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
   if (x<0.0) x+=1236.0;
   if (x>1672.0) x-=1184.0;
   vec2 coord = vec2(x,728.0-p.y*1.85+wobble);
+  bool reflected_leaf;
+  coord=hanging_ivy(coord,reflected_leaf);
   vec3 reflected = texture(masonry,coord/vec2(1672,941)).rgb;
   float window = smoothstep(0.08,0.65,reflected.g-reflected.r);
   reflected = mix(reflected,texture(sky_art,vec2(screen_x/1600.0,coord.y/850.0)).rgb,window);
@@ -406,43 +439,6 @@ vec3 frozen_leaf(vec3 c, vec2 p, float light) {
  if (weather==4) ice=mix(ice,vec3(.87,.92,.98),light*.7);
  float cover=smoothstep(.30,.62,bank+.30*light);
  return mix(c,ice,weather_strength*cover*(weather==6 ? .72 : .62));
-}
-
-float ivy_leaf(vec2 p) {
- vec3 c=texture(masonry,p/vec2(1672.,941.)).rgb;
- return smoothstep(.10,.17,min(c.r,c.g)-c.b);
-}
-
-float ivy(vec2 p) {
- float m=max(ivy_leaf(p),max(ivy_leaf(p+vec2(3.,0.)),ivy_leaf(p-vec2(3.,0.))));
- return max(m,max(ivy_leaf(p+vec2(0.,3.)),ivy_leaf(p-vec2(0.,3.))));
-}
-
-// La hiedra está pintada en Muro.png. Mover solo sus hojas y rehacer la piedra que descubren.
-vec3 hanging_ivy(vec3 wall, vec2 p) {
- bool west=p.x>522. && p.x<618. && p.y>318. && p.y<468.;
- bool east=p.x>1298. && p.x<1372. && p.y>186. && p.y<364.;
- if (!west && !east) return wall;
- float hang=west ? (p.y-318.)/150. : (p.y-186.)/178.;
- float wave=sin(weather_time*1.9+p.y*.05)+.45*sin(weather_time*4.3+p.y*.11+p.x*.07);
- vec2 offset=vec2(wave*1.35+wind_pressure*1.6,.4*sin(weather_time*2.7+p.x*.13))*give.x*(.22+.78*hang);
- vec2 q=p-clamp(offset,vec2(-9.),vec2(9.));
- float home=ivy(p);
- float leaf=ivy(q);
- if (home+leaf<=0.) return wall;
- vec3 stone=vec3(.17,.16,.18)*.6;
- float weight=.6;
- for (int i=0;i<4;i++) {
-  vec2 tap=p+vec2[](vec2(-15.,3.),vec2(15.,-3.),vec2(4.,19.),vec2(-4.,-19.))[i];
-  float clear=1.-ivy(tap);
-  stone+=min(texture(masonry,tap/vec2(1672.,941.)).rgb,vec3(.34))*clear;
-  weight+=clear;
- }
- vec3 art=texture(masonry,q/vec2(1672.,941.)).rgb;
- float light=smoothstep(.02,.14,art.g-texture(masonry,(q-vec2(1.,4.))/vec2(1672.,941.)).g);
- if (weather==1) art=mix(art,art*vec3(.74,.84,.86)+vec3(.30,.38,.42)*light,weather_strength);
- art=frozen_leaf(art,q*3.,light);
- return mix(mix(wall,stone/weight,home),art,leaf);
 }
 
 // Horizontes: el agua apaga el color, la nieve cuaja y el hielo vela sin tapar el dibujo.
@@ -697,6 +693,31 @@ void fragment() {
    COLOR.rgb=mfu_marks(COLOR.rgb,marks,face,mfu_damage,sample_pos);
   }
  }
+ vec2 art_uv=UV;
+ if (landscape_pass>.5 || statue>4.5) {
+  // Interpolar el movimiento entre zonas, no según el color de cada píxel.
+  // Así la tinta y el interior de la hoja viajan juntos incluso con vendaval.
+  vec2 p=UV*size;
+  vec2 grid=p/12.;
+  vec2 f=smoothstep(vec2(0.),vec2(1.),fract(grid));
+  vec2 cell=floor(grid)*12.+.5;
+  float a=living(texture(TEXTURE,cell/size).rgb);
+  float b=living(texture(TEXTURE,(cell+vec2(12.,0.))/size).rgb);
+  float c=living(texture(TEXTURE,(cell+vec2(0.,12.))/size).rgb);
+  float d=living(texture(TEXTURE,(cell+12.)/size).rgb);
+  float weight=mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+  if (weight>0.) {
+   float amplitude=landscape_pass>.5 ? .00085 : .0007;
+   vec2 shift=sway(p,give.x*size.y*amplitude);
+   // Limitar la pendiente para que el dibujo no se pliegue sobre sí mismo.
+   shift*=3.5/sqrt(12.25+dot(shift,shift));
+   // Desvanecer el desplazamiento antes de entrar en la fila vecina del atlas.
+   int row_profile=landscape_pass>1.5 && landscape_pass<2.5 ? east_profile : west_profile;
+   float rows=landscape_pass>.5 ? (row_profile>=24 ? 1. : 2.) : (size.x>3000. ? 1. : 4.);
+   vec2 border=(.5-abs(fract(UV*vec2(1.,rows))-.5))*size/vec2(1.,rows);
+   art_uv+=shift*weight*smoothstep(vec2(0.),vec2(9.),border)/size;
+  }
+ }
  // Lower the black point of the masonry without dimming the windows.
  if (landscape_pass>0.5) {
   // Moving light follows the distant terrain. Keep architectural edges still.
@@ -704,6 +725,8 @@ void fragment() {
   float shaft=p.x+0.38*p.y;
   float veil=texture(air_noise,vec2(shaft*0.00094-weather_time*0.014,0.42+weather_time*0.009)).r;
   float sun=smoothstep(0.52,0.57,veil)+0.4*smoothstep(0.68,0.70,veil);
+  vec4 landscape_sample=texture(TEXTURE,art_uv);
+  COLOR=paint_tint*landscape_sample;
   bool east = landscape_pass>1.5 && landscape_pass<2.5;
   if (landscape_pass>1.5) {
    float border=impact_point.x-land_edge;
@@ -711,22 +734,16 @@ void fragment() {
    float cover=refuge_edge ? step(0.,border) : smoothstep(-8.,8.,border);
    COLOR.a*=east ? cover : 1.-step(8.,border);
   }
+  vec3 art=landscape_sample.rgb;
   int profile=east ? east_profile : west_profile;
   if (profile>0) {
    vec2 dims=vec2(textureSize(horizons,0));
-   float ridge=texture(horizons,(vec2(UV.x*(dims.x-1.),float(profile))+.5)/dims).r;
-   float height=profile>=24 ? UV.y : fract(UV.y*2.);
+   float ridge=texture(horizons,(vec2(art_uv.x*(dims.x-1.),float(profile))+.5)/dims).r;
+   float height=profile>=24 ? art_uv.y : fract(art_uv.y*2.);
    float haze=profile>=24 ? .018 : .055;
-   float light=dot(texture(TEXTURE,UV).rgb,vec3(.299,.587,.114));
+   float light=dot(art,vec3(.299,.587,.114));
    if (ridge>0.) COLOR.a*=smoothstep(-haze,haze,height-ridge+haze*(.65-light));
    sun*=1.-twilight;
-  }
-  vec3 art=texture(TEXTURE,UV).rgb;
-  float alive=living(art);
-  if (alive>0.) {
-   vec2 breeze_uv=sway(UV*size,give.x*size.y*.00085*alive)*TEXTURE_PIXEL_SIZE;
-   art=texture(TEXTURE,UV+breeze_uv).rgb;
-   COLOR.rgb=paint_tint.rgb*art;
   }
   vec3 base=COLOR.rgb;
   float luma=dot(base,vec3(0.299,0.587,0.114));
@@ -734,7 +751,7 @@ void fragment() {
   float planes=0.84+0.10*smoothstep(0.21,0.25,luma)+0.10*smoothstep(0.52,0.56,luma);
   vec3 ink=mix(vec3(luma),base,0.79)*planes;
   vec2 d=TEXTURE_PIXEL_SIZE*0.85;
-  vec3 around=texture(TEXTURE,UV+d).rgb+texture(TEXTURE,UV-d).rgb;
+  vec3 around=texture(TEXTURE,art_uv+d).rgb+texture(TEXTURE,art_uv-d).rgb;
   vec3 edge=clamp(base*2.-around*paint_tint.rgb,vec3(-0.15),vec3(0.15));
   COLOR.rgb=ink+0.24*edge+hue*sun*(0.025+0.11*luma);
   if (weather==1) {
@@ -744,7 +761,7 @@ void fragment() {
    float crest=smoothstep(.04,.14,edge.g)*smoothstep(.36,.66,veil);
    COLOR.rgb+=vec3(.12,.16,.19)*crest*weather_strength*(weather==4 ? 1. : .45);
   }
-  if (weather==1 || weather==4 || weather==6) COLOR.rgb=horizon_weather(COLOR.rgb,art,UV*size*(724./min(size.y,1312.)),smoothstep(.02,.13,edge.g),alive);
+  if (weather==1 || weather==4 || weather==6) COLOR.rgb=horizon_weather(COLOR.rgb,art,art_uv*size*(724./min(size.y,1312.)),smoothstep(.02,.13,edge.g),living(art));
  } else if (mfu_hair>0.5) {
   vec2 hair_coord=UV;
   if (mfu_cell.x<=-3.) {
@@ -805,24 +822,32 @@ void fragment() {
   if (pixel.y >= 728.0) {
    COLOR = paint_tint*vec4(paving(pixel),1.0);
   } else {
-   vec3 facade = texture(TEXTURE,UV).rgb;
-   vec3 grown = hanging_ivy(facade,pixel);
-   COLOR.rgb += paint_tint.rgb*(grown-facade);
-   facade = grown;
+   bool leaf;
+   pixel=hanging_ivy(pixel,leaf);
+   vec2 wall_uv=pixel*TEXTURE_PIXEL_SIZE;
+   vec4 wall_sample=texture(TEXTURE,wall_uv);
+   COLOR=paint_tint*wall_sample;
+   vec3 facade=wall_sample.rgb;
+   if (leaf && (weather==1 || weather==4 || weather==6)) {
+    float light=smoothstep(.02,.14,facade.g-texture(TEXTURE,wall_uv-vec2(1.,4.)*TEXTURE_PIXEL_SIZE).g);
+    if (weather==1) facade=mix(facade,facade*vec3(.74,.84,.86)+vec3(.30,.38,.42)*light,weather_strength);
+    facade=frozen_leaf(facade,pixel*3.,light);
+    COLOR.rgb=paint_tint.rgb*facade;
+   }
    float green = max(0.0,facade.g-max(facade.r,facade.b));
    COLOR.a *= 1.0-smoothstep(0.025,0.85,green);
    COLOR.g = min(COLOR.g,max(COLOR.r,COLOR.b)+0.012);
    if (green < 0.012 && pixel.y < 726.0) {
     vec2 step_uv = TEXTURE_PIXEL_SIZE * 1.35;
-    float detail = masonry_detail(facade, texture(TEXTURE, UV + vec2(step_uv.x, 0.0)).rgb)
-                 + masonry_detail(facade, texture(TEXTURE, UV - vec2(step_uv.x, 0.0)).rgb)
-                 + masonry_detail(facade, texture(TEXTURE, UV + vec2(0.0, step_uv.y)).rgb)
-                 + masonry_detail(facade, texture(TEXTURE, UV - vec2(0.0, step_uv.y)).rgb);
+    float detail = masonry_detail(facade, texture(TEXTURE, wall_uv + vec2(step_uv.x, 0.0)).rgb)
+                 + masonry_detail(facade, texture(TEXTURE, wall_uv - vec2(step_uv.x, 0.0)).rgb)
+                 + masonry_detail(facade, texture(TEXTURE, wall_uv + vec2(0.0, step_uv.y)).rgb)
+                 + masonry_detail(facade, texture(TEXTURE, wall_uv - vec2(0.0, step_uv.y)).rgb);
     COLOR.rgb += paint_tint.rgb * clamp(detail * 0.21, -0.035, 0.035);
    }
    COLOR.rgb += vec3(0.21,0.29,0.39)*sheet_light*(0.14+facade.r);
    if (weather==1 && COLOR.a>.01) {
-    vec4 previous=texture(TEXTURE,UV-vec2(0.,2.)*TEXTURE_PIXEL_SIZE);
+    vec4 previous=texture(TEXTURE,wall_uv-vec2(0.,2.)*TEXTURE_PIXEL_SIZE);
     float lip=max(1.-previous.a,smoothstep(.035,.21,facade.g-previous.g));
     float film=texture(air_noise,pixel*vec2(.009,.0016)-vec2(0.,weather_time*.009)).r;
     float shine=smoothstep(.43,.74,film);
@@ -830,7 +855,7 @@ void fragment() {
     COLOR.rgb=mix(COLOR.rgb,COLOR.rgb*vec3(.79,.84,.9)+vec3(.64,.82,1.)*water,weather_strength);
    }
    if (weather==4 || weather==6) {
-    vec3 above = texture(TEXTURE,UV-vec2(0.0,0.004)).rgb;
+    vec3 above = texture(TEXTURE,wall_uv-vec2(0.0,0.004)).rgb;
     float lip = smoothstep(0.08,0.32,max(facade.r-above.r,above.g-above.r));
     vec3 cold= winter_surface(COLOR.rgb,pixel,lip,0.,.32);
     COLOR.rgb=mix(COLOR.rgb,cold,weather_strength*(.36+.64*lip));
@@ -889,12 +914,12 @@ void fragment() {
  }
  if (statue>4.5) {
   bool valley=size.x>3000.;
-  vec3 stone=texture(TEXTURE,UV).rgb;
-  float alive=living(stone);
-  if (alive>0.) stone=texture(TEXTURE,UV+sway(UV*size,give.x*size.y*.0007*alive)*TEXTURE_PIXEL_SIZE).rgb;
-  float ridge=smoothstep(.03,.14,stone.g-texture(TEXTURE,UV-vec2(0.,3.)*TEXTURE_PIXEL_SIZE).g);
+  vec4 road_sample=texture(TEXTURE,art_uv);
+  COLOR.a=paint_tint.a*road_sample.a;
+  vec3 stone=road_sample.rgb;
+  float ridge=smoothstep(.03,.14,stone.g-texture(TEXTURE,art_uv-vec2(0.,3.)*TEXTURE_PIXEL_SIZE).g);
   // La calzada se repite en espejo. El clima sigue el terreno para no delatar la unión.
-  vec2 ground=vec2(mod(impact_point.x+floor_scroll,134000.),valley ? UV.y*583. : fract(UV.y*4.)*544.);
+  vec2 ground=vec2(mod(impact_point.x+floor_scroll,134000.),valley ? art_uv.y*583. : fract(art_uv.y*4.)*544.);
   COLOR.rgb=paint_tint.rgb*road_weather(stone,ground,ridge);
   if (weather==4) COLOR.rgb=road_snow(COLOR.rgb,stone,ground,ridge);
  } else if (statue>3.5) {

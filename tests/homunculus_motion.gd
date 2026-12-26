@@ -76,6 +76,24 @@ func check_tracks()->void:
   # El codo nunca se dobla al revés: brazo y antebrazo comparten el giro.
   for pose:Vector4 in track.arms: assert(pose.y-pose.x>-50. and pose.y-pose.x<95.)
 
+# Comparar derivadas en segundos reales. Los relojes de carga y
+# contacto tienen escalas distintas incluso dentro del mismo ataque.
+func check_contact_speed()->void:
+ const EPS:=.0001
+ for move:int in Choreography.KEYS:
+  var tempo:Vector3=Tactics.HOMUNCULUS_TEMPO[move]
+  for extra:float in [0.,.18]:
+   var wind:float=tempo.x+extra
+   var contact:float=Game.CLAW_START
+   var before:float=Motion.attack_frame(contact-EPS*contact/wind,wind,ID,move)
+   var after:float=Motion.attack_frame(contact+EPS*(Game.CLAW_END-contact)/tempo.y,wind,ID,move)
+   assert(absf((Motion.CONTACT-before)-(after-Motion.CONTACT))<EPS*.3,"Frenazo en el contacto %d"%move)
+   var last:float=-1.
+   for i:int in range(481):
+    var at:float=Motion.attack_frame(1.16*i/480.,wind,ID,move)
+    assert(at>last,"Reloj detenido en el ataque %d"%move)
+    last=at
+
 # Se arma, aguanta y descarga. El pico de velocidad pertenece al golpe,
 # nunca a la carga, y antes de soltarlo el cuerpo queda casi inmóvil.
 func check_rhythm(g:Game,stage:Stage)->void:
@@ -101,8 +119,12 @@ func check_rhythm(g:Game,stage:Stage)->void:
   var still:float=INF
   var strike:float=0.
   for tick:int in range(150):
+   var left_before:float=e.wind*(1.-e.clock/Game.CLAW_START)
    g.update_enemy(e,DT)
    if e.clock==0.: break
+   if left_before>0. and e.clock>=Game.CLAW_START:
+    var elapsed:float=e.active*inverse_lerp(Game.CLAW_START,Game.CLAW_END,e.clock)
+    assert(absf(elapsed-(DT-left_before))<.00001,"Tiempo perdido al soltar el golpe")
    motion.present(e,ID,(30+tick)*DT)
    var mesh:Rig.Stride=stage.posed_rival(ID,motion).stride
    var next:Vector2=mesh.claw_pose*mesh.near_talons.tip(1)
@@ -295,6 +317,25 @@ func check_effects(g:Game,stage:Stage)->void:
   if move==Move.LOW: assert(scraped>0,"El zarpazo bajo no araña la losa")
 
 # Encajar un golpe no baja los brazos y el jadeo se pasa con el descanso.
+# El jadeo no debe sustituir la inclinación de la carrera.
+func check_stride(g:Game)->void:
+ for worn:bool in [false,true]:
+  var e:=fresh(g)
+  e.read.side=1.
+  if worn: e.hp=1
+  var speed:float=Tactics.TEMPO[ID].x
+  var sprint:float=Tactics.pursuit_speed(ID)
+  var height:float=Game.ENEMY_HEIGHT[e.kind]
+  for tick:int in range(255):
+   var space:float=5.1 if tick<95 else (-2.22 if tick<185 else 0.)
+   var dx:float=Game.Gait.travel(e,ID,space,speed,sprint,DT)
+   e.x+=dx
+   Game.Gait.advance(e,ID,dx,speed,height,DT)
+   motion.present(e,ID,tick*DT)
+   if tick in range(65,95): assert(motion.balance.x>.066,"Carrera sin impulso")
+   if tick in range(155,185): assert(motion.balance.x<0.,"Retroceso sin contrapeso")
+   if tick>235 and not worn: assert(motion.balance.is_zero_approx())
+
 func check_reactions(g:Game)->void:
  var e:=fresh(g)
  e.read.side=1.
@@ -320,6 +361,7 @@ func run()->void:
  var stage:Stage=g.get_node("Stage")
  check_tracks()
  check_launch()
+ check_contact_speed()
  check_rhythm(g,stage)
  check_attacks(g,stage)
  check_poise(g,stage)
@@ -327,6 +369,7 @@ func run()->void:
  check_hands(g,stage)
  check_smear(stage,g)
  check_effects(g,stage)
+ check_stride(g)
  check_reactions(g)
  g.queue_free()
  await process_frame

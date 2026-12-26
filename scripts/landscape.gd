@@ -232,6 +232,7 @@ func trail(s:Node2D,tone:Color)->void:
  var r:RefCounted=s.game.realm
  var index:int=floori(s.game.cam.x-r.THRESHOLD)
  var tint:Color=tone*Color("e4dfe2")
+ s.stage_ink.set_shader_parameter(&"road_floor_tint",tint)
  for i:int in range(maxi(-1,index-13),index+14):
   var x:float=r.THRESHOLD+i
   var a:Vector2=s.pos(x,0.)

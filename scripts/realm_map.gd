@@ -90,6 +90,10 @@ func draw_site(s:Node2D,dx:float,kind:String,tint:Color)->void:
  else:
   s.diamond(at,5.5,Color(tint,alpha))
 
+static var _threat_border:=PackedVector2Array([Vector2(-7,-5),Vector2(0,-2),Vector2(7,-5),Vector2(0,6)])
+static var _threat_left:=PackedVector2Array([Vector2(-5,-3),Vector2(0,-0.75),Vector2(0,4.5)])
+static var _threat_right:=PackedVector2Array([Vector2(5,-3),Vector2(0,-0.75),Vector2(0,4.5)])
+
 func draw_threat(s:Node2D,enemy:Dictionary,dx:float)->void:
  var alpha:float=edge_alpha(dx)
  if enemy.hp<=0 or alpha<=0.0: return
@@ -97,19 +101,16 @@ func draw_threat(s:Node2D,enemy:Dictionary,dx:float)->void:
  var locked:bool=is_same(enemy,s.game.focus_enemy)
  var at:=HUB+Vector2(dx,12)
  var pulse:float=0.5+0.5*sin(s.clock*5.0)
- var width:float=5.0+1.5*close+(1.5 if locked else 0.0)
+ var size:float=0.85+0.15*close+(0.18 if locked else 0.0)
  s.shine(at,14,Color(INK,0.62*alpha))
  s.shine(at,13+5*close,Color(RED,alpha*close*(0.24+0.32*pulse)))
- var ink:Color=RED.lerp(PEARL,0.5 if locked else 0.0)
- var height:float=3.0+(0.75 if locked else 0.0)
- var eye:=PackedVector2Array([
-  at+Vector2(-width,-0.5),at+Vector2(-width*0.42,-height*0.86),
-  at+Vector2(0,-height),at+Vector2(width*0.42,-height*0.86),
-  at+Vector2(width,-0.5),at+Vector2(width*0.42,height*0.8),
-  at+Vector2(0,height),at+Vector2(-width*0.42,height*0.8)
- ])
- s.canvas.draw_colored_polygon(eye,Color(ink,alpha*(0.85+0.15*close)))
- s.diamond(at,height*0.76,Color(INK,alpha))
+ var tint:Color=RED.lerp(PEARL,0.5 if locked else 0.0)
+ var c:Node2D=s.canvas
+ c.draw_set_transform(at,0.0,Vector2.ONE*size)
+ c.draw_colored_polygon(_threat_border,Color(INK,alpha))
+ c.draw_colored_polygon(_threat_left,Color(tint,alpha))
+ c.draw_colored_polygon(_threat_right,Color(tint.darkened(0.25),alpha))
+ c.draw_set_transform(Vector2.ZERO)
 
 func compass(s:Node2D)->void:
  var g:Node=s.game

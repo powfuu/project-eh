@@ -89,21 +89,44 @@ const KEYS:={
   [39.,Vector4(13,17,3,7),Vector4(.04,-.022,.028,.09)],
   [47.,GUARD,CROUCH]]}
 
-# Ritmo del golpe. Se arma, aguanta en tensión y lo descarga todo en SNAP
-# segundos. La aceleración llega al máximo en el contacto y el peso del
-# brazo lo frena después. El instante del contacto no cambia.
+# La descarga empieza dentro del aviso existente. Su velocidad al
+# contacto se expresa en poses por segundo, también para la salida.
 const SNAP:=.115
 const COILED:=14.5
 const CONTACT:=23.
 const RELEASE:=32.
+const DIVE_START:=.76
+const DIVE_POSE:=19.
+const DIVE_POWER:=1.55
 
-static func windup_frame(left:float,wind:float)->float:
- if left<=SNAP: return COILED+(CONTACT-COILED)*pow(1.-maxf(0.,left)/SNAP,1.6)
- var t:float=(wind-left)/(wind-SNAP)
+static func snap_time(move:int)->float:
+ match move:
+  Hunt.HEART,Hunt.GAZE: return .163
+  Hunt.RIFT: return .145
+  Hunt.SCISSORS,Hunt.BITE: return .134
+  _: return SNAP
+
+static func contact_speed(move:int)->float:
+ match move:
+  Hunt.PIN: return (CONTACT-DIVE_POSE)*DIVE_POWER/((1.-DIVE_START)*Tactics.PIN_FLIGHT)
+  Hunt.HEART,Hunt.GAZE: return 47.
+  Hunt.RIFT: return 59.
+  Hunt.SCISSORS,Hunt.BITE: return 96.
+  _: return 119.
+
+static func windup_frame(left:float,wind:float,move:int=-1)->float:
+ var snap:float=snap_time(move)
+ if left<=snap:
+  var k:float=clampf(1.-left/snap,0.,1.)
+  return lerpf(COILED,CONTACT,smoothstep(0.,1.,k))+snap*contact_speed(move)*k*k*(k-1.)
+ var t:float=(wind-left)/(wind-snap)
  return COILED*(.8*smoothstep(0.,.89,t)+.2*t)
 
-static func follow_frame(t:float)->float:
- return CONTACT+(RELEASE-CONTACT)*(1.-pow(1.-clampf(t,0.,1.),2.4))
+static func follow_frame(t:float,move:int=-1)->float:
+ if move<0: return CONTACT+(RELEASE-CONTACT)*(1.-pow(1.-clampf(t,0.,1.),2.4))
+ var active:float=Tactics.HOMUNCULUS_TEMPO[move].y
+ var k:float=clampf(t,0.,1.)
+ return lerpf(CONTACT,RELEASE,smoothstep(0.,1.,k))+active*contact_speed(move)*k*(1.-k)*(1.-k)
 
 # Se queda clavado en el final del golpe y luego recupera la guardia.
 static func return_frame(t:float)->float:
@@ -185,6 +208,19 @@ static func sample(points:PackedVector4Array,frame:float)->Vector4:
  var index:int=int(at)
  return points[index].lerp(points[mini(index+1,FRAMES-1)],at-index)
 
+# Interpolar entre las 48 poses sin esquinas ni sobrepasar los extremos.
+static func strike_pose(points:PackedVector4Array,frame:float)->Vector4:
+ var at:float=clampf(frame,0.,FRAMES-1.)
+ var i:int=mini(int(at),FRAMES-2)
+ var t:float=at-i
+ var delta:Vector4=points[i+1]-points[i]
+ var before:Vector4=points[i]-points[maxi(i-1,0)]
+ var after:Vector4=points[mini(i+2,FRAMES-1)]-points[i+1]
+ var result:Vector4=points[i].lerp(points[i+1],smoothstep(0.,1.,t))
+ for axis:int in range(4):
+  result[axis]+=t*(1.-t)*((1.-t)*tangent(before[axis],delta[axis],1.,1.)-t*tangent(delta[axis],after[axis],1.,1.))
+ return result
+
 # El amago enseña la carga verdadera y se arrepiente a mitad de camino.
 static func feint_frame(frame:float)->float:
  return 13.*sin(PI*clampf(frame/(FRAMES-1.),0.,1.))
@@ -238,22 +274,17 @@ static func arms(alert:float,vital:Vector4,seconds:float,gait:float,weight:float
 
 static func trunk(alert:float,vital:Vector4,seconds:float,gait:float,weight:float,run:float,retreat:float)->Vector4:
  var still:float=1.-.7*weight
- var pose:Vector4=CROUCH*alert
- # El pecho se abre al inspirar. El peso viaja entre los dos pies en un
- # ciclo que no coincide con el aliento, y la mirada queda clavada.
- var shift:float=sin(.83*seconds)
- pose+=Vector4(-.046*vital.x+.017*shift,.017*shift,-.0105*vital.x,.041*vital.y-.016*shift)*still
- # Cada tanto ladea la cabeza, como si escuchara el pulso de la presa.
- pose.w+=.075*(pulse(seconds,7.1,.30,.17)-.7*pulse(seconds,7.1,.52,.24))*still
- var stalk:float=pulse(seconds,4.8,.20,.31)*alert*still
- pose+=Vector4(.047,.017,.024,-.085)*stalk
- # Cada apoyo recibe el peso: el cuerpo cae al pisar y se eleva al pasar
- # sobre el pie. El cuello compensa y la mirada avanza a la misma altura.
+ # El reposo ya recibe la respiración del esqueleto base. Mantener el
+ # gesto del cuello al arrancar y transferir el peso sólo al dar el paso.
+ var neck:float=CROUCH.w*alert+(.041*vital.y-.016*sin(.83*seconds))*still
+ neck+=.075*(pulse(seconds,7.1,.30,.17)-.7*pulse(seconds,7.1,.52,.24))*still
+ neck-=.085*pulse(seconds,4.8,.20,.31)*alert*still
  var fall:float=cos(2.*gait-.75)
  var twist:float=sin(gait-.35)
- pose+=Vector4(.085+.026*fall+.022*twist,.014*sin(2.*gait-.2),.026+.015*fall,-.07-.024*fall-.019*twist)*weight
- pose+=Vector4(.16+.03*fall,.02,.026+.008*fall,-.15-.02*fall)*run*weight
- return pose+Vector4(-.13,-.02,.006,.09)*retreat*weight
+ var step:=Vector4(.052+.016*fall+.013*twist,.011*sin(2.*gait-.2),.016+.011*fall,-.07-.024*fall-.019*twist)
+ var drive:=Vector4(.114+.017*fall,.016,.018+.006*fall,-.15-.02*fall)*run
+ var brace:=Vector4(-.116,-.024,.008,.09)*retreat
+ return Vector4(0.,0.,0.,neck)+(step+drive+brace)*weight
 
 # El cuello adelanta a los hombros en la mordida. En la descarga del
 # corazón el grito llega al abrirse el pecho y decae tras el pulso.
@@ -290,8 +321,8 @@ static func pin_frame(clock:float,wind:float,impact:float)->float:
  if load<1.: return lerpf(6.6,10.,pow((load-.81)/.19,1.52))
  var air:float=Tactics.pin_progress(clock,wind,impact)
  if air<.49: return lerpf(10.,16.,air/.49)
- if air<.76: return lerpf(16.,19.,(air-.49)/.27)
- return lerpf(19.,CONTACT,pow((air-.76)/.24,1.55))
+ if air<DIVE_START: return lerpf(16.,DIVE_POSE,(air-.49)/(DIVE_START-.49))
+ return lerpf(DIVE_POSE,CONTACT,pow((air-DIVE_START)/(1.-DIVE_START),DIVE_POWER))
 
 # La punta trasera deja la losa al final del impulso. La rodilla
 # delantera sube antes y esa pierna se estira para recibir la caída.

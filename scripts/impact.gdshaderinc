@@ -4,6 +4,9 @@ float mist(vec2 uv) {
  return texture(air_noise,uv).r - 0.5;
 }
 
+uniform vec4 chapel_floor_tint : source_color = vec4(1.);
+uniform vec4 road_floor_tint : source_color = vec4(1.);
+
 vec4 shattered(vec2 p, vec2 point, vec3 tint, float t, float key, bool rift) {
  vec2 uv = p*0.31+key;
  float rough = mist(uv)+0.4*mist(uv*4.0);
@@ -67,9 +70,14 @@ vec4 shattered(vec2 p, vec2 point, vec3 tint, float t, float key, bool rift) {
  vec2 pixel = point-offset;
  pixel.y = 728.0+(pixel.y-wall_y-728.0*1.14+1.0)*(213.0/344.0);
  float shade = (0.47+0.6*lift)*smoothstep(-0.25,0.58,r+0.22*lift);
- vec3 rock = paving(pixel)*mix(shade,1.,fit);
- rock += vec3(0.46,0.45,0.49)*bevel*(0.25+lift)*smoothstep(0.0,0.6,r)*(1.-fit);
- rock = mix(rock,vec3(0.037,0.029,0.067),seam);
+ // En el camino, dejar ver la textura y el clima de la propia calzada.
+ bool road = point.x >= chapel_edge;
+ vec3 ambient = road ? road_floor_tint.rgb : chapel_floor_tint.rgb;
+ vec3 stone = road ? vec3(0.) : paving(pixel)*ambient;
+ float rim = bevel*(0.25+lift)*smoothstep(0.0,0.6,r)*(1.-fit);
+ vec3 rock = stone*mix(shade,1.,fit);
+ rock += (stone*.65+ambient*.08)*rim;
+ rock = mix(rock,ambient*vec3(0.037,0.029,0.067),seam);
  float heat = exp(-t*6.8)*(1.-smoothstep(.38,.5,t));
  rock += tint*heat*(seam*1.65+0.4*exp(-gap*4.0)+0.42*bevel);
  // Las fisuras finas se propagan más allá de la zona hundida.
@@ -77,12 +85,19 @@ vec4 shattered(vec2 p, vec2 point, vec3 tint, float t, float key, bool rift) {
  float spoke = abs(sin(9.*angle+key+rough*3.1+sin(angle*5.0)*1.6));
  float crack = (1.-smoothstep(0.,.11+min(fwidth(spoke)*.56,.21),spoke));
  crack *= smoothstep(.34,.61,r)*(1.-smoothstep(.65*reach,reach,r));
- rock = mix(rock,vec3(.035,.024,.044)+heat*tint,crack);
+ rock = mix(rock,ambient*vec3(.035,.024,.044)+heat*tint,crack);
  // Un hilo de luz recorre la junta y se apaga al recuperar el mosaico original.
  vec3 pearl = mix(tint,vec3(1.,.86,.57),.65);
  float glint = exp(-gap*9.)+.52*crack+.18*bevel;
  rock += pearl*arch*(.14+glint*1.35);
- return vec4(rock,max(fade,crack)*(1.-smoothstep(.58,1.,fit)));
+ float coverage = max(fade,crack)*(1.-smoothstep(.58,1.,fit));
+ if (road) {
+  float shadow = max(0.,1.-shade)*(1.-fit);
+  float opacity = clamp(max(max(seam,crack),shadow)+.32*rim+heat+arch,0.,1.);
+  rock += ambient*.13*rim;
+  return vec4(rock/max(.001,opacity),coverage*opacity);
+ }
+ return vec4(rock,coverage);
 }
 
 vec4 pressure(vec2 p,vec3 ink,float t,float key,bool charge) {

@@ -12,6 +12,7 @@ class Slide:
   var t:=left*left*left
   return Rect2(target.position.lerp(origin.position,t),target.size.lerp(origin.size,t))
 
+var instant:bool=false
 var time:float=0.
 var slides:Dictionary[Variant,Slide]={}
 var values:Dictionary={}
@@ -46,6 +47,7 @@ func slide(key:Variant,target:Rect2,duration:float=.18,from_empty:bool=false)->R
  return result
 
 func weight(key:Variant,active:bool)->float:
+ if instant: return float(active)
  return slide(key,Rect2(float(active),0,0,0),.14 if active else .22,true).position.x
 
 func age(key:Variant,value:Variant)->float:
@@ -55,6 +57,7 @@ func age(key:Variant,value:Variant)->float:
  return time-starts[key]
 
 func reveal(key:Variant,value:Variant,seconds:float=.22)->float:
+ if instant: return 1.0
  var t:=clampf(age(key,value)/seconds,0.,1.)
  return 1.-pow(1.-t,3)
 

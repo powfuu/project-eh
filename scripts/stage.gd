@@ -1111,6 +1111,7 @@ func environment(offset:float=0.)->void:
  chapel.position=origin
  chapel.scale=Vector2.ONE*scale_px
  tone*=daylight
+ stage_ink.set_shader_parameter(&"chapel_floor_tint",tone)
  chapel.modulate=tone
  chapel.animate(clock,travel,climate(),breeze(),weather_strength)
  # La campana reacciona más tarde y con más inercia que las llamas y la cinta.

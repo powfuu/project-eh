@@ -174,18 +174,17 @@ static func gaze(c:Node2D,p:Vector2,x:Vector2,y:Vector2,eye:Vector2,wind:float,t
   var at:Vector2=tip+ray*u*(.32+.25*cos(i*3.1))*sqrt(burst)+dir*u*.22*burst
   FX.spike(c,at,-ray*u*(.06+.13*burst),u*.014,Color(PETAL,1.-burst))
 
-# La rotura queda en coordenadas del mundo durante el retroceso. Cada
-# fragmento tiene su propio instante de llegada del frente, en segundos.
-static func stone(c:Node2D,p:Vector2,a:Vector2,b:Vector2,heat:float,alpha:float)->void:
+# La gravilla sólo acompaña al salto. Los rayos dejan la losa agrietada.
+static func stone(c:Node2D,p:Vector2,a:Vector2,b:Vector2,alpha:float)->void:
  var l:Vector2=p-a
  var r:Vector2=p+a*.88+b*.16
  var peak:Vector2=p-a*.34+b
  var corner:Vector2=p+a*.65+b*.73
  var base:Vector2=p+a*.23-b*.35
  c.draw_colored_polygon(PackedVector2Array([l,peak,corner,r,base]),Color("100e1e",alpha))
- c.draw_colored_polygon(PackedVector2Array([l,peak,corner,r]),Color(Color("615369").lerp(Color("ff5960"),heat),alpha))
- c.draw_colored_polygon(PackedVector2Array([l,corner,r]),Color(Color("362c49").lerp(Color("851337"),heat),alpha))
- c.draw_line(peak,corner,Color(Color("a596ac").lerp(WHITE,heat),alpha),maxf(.75,a.length()*.13),true)
+ c.draw_colored_polygon(PackedVector2Array([l,peak,corner,r]),Color("615369",alpha))
+ c.draw_colored_polygon(PackedVector2Array([l,corner,r]),Color("362c49",alpha))
+ c.draw_line(peak,corner,Color("a596ac",alpha),maxf(.75,a.length()*.13),true)
 
 static func rupture(c:Node2D,p:Vector2,x:Vector2,y:Vector2,length:float,elapsed:float,duration:float,fade:float,seed_offset:int,lead:float=0.)->void:
  var count:int=ceili(length/.18)
@@ -199,8 +198,6 @@ static func rupture(c:Node2D,p:Vector2,x:Vector2,y:Vector2,length:float,elapsed:
   if age<0.: break
   var opening:float=smoothstep(0.,.047,age)
   var heat:float=1.-smoothstep(.06,.38,age)
-  var jump:float=clampf(age/(.21+.13*k),0.,1.)
-  var lift:float=4.*jump*(1.-jump)
   if opening<.001: continue
   var a:Vector2=p+x*start
   var b:Vector2=p+x*end
@@ -209,27 +206,10 @@ static func rupture(c:Node2D,p:Vector2,x:Vector2,y:Vector2,length:float,elapsed:
   var left:Vector2=a-y*(.054+.037*cos(i*8.3))*opening
   var right:Vector2=b-y*(.054+.037*cos((i+1)*8.3))*opening
   var fissure:=PackedVector2Array([left,crack,right])
-  c.draw_polyline(fissure,Color("090718",fade),u*.054,true)
   c.draw_polyline(fissure,Color(RUBY,heat*fade),u*.022,true)
-  var fork:Vector2=crack+(x*(k-.38)-y)*(.04+.09*k)*opening
-  c.draw_polyline(PackedVector2Array([crack,fork,fork-y*.045+x*.057]),Color(BLACK,fade),u*.015,true)
-  var mid:Vector2=a.lerp(b,.5)
   if heat>.01:
    c.draw_colored_polygon(PackedVector2Array([a,b,right,left]),Color("630e36",heat*fade))
    c.draw_line(a,b,Color(WHITE,heat*fade),u*.026,true)
-  var tilt:float=(k-.47)*(.85+1.6*lift)
-  var offset:Vector2=y*((.06+.19*k)*lift+.015*opening)+x*(k-.51)*.13*lift
-  stone(c,mid+offset,(x*cos(tilt)+y*sin(tilt))*.097,(y*cos(tilt)-x*sin(tilt))*(.047+.055*k)*opening,heat,fade*opening)
-  # Dos esquirlas por placa, con velocidad inicial distinta y gravedad común.
-  for j:int in range(2):
-   var vx:float=cos(seed_n*4.3+j*2.)*1.63
-   var vy:float=2.1+3.1*absf(sin(seed_n+j*5.6))
-   var h:float=age*(vy-11.*age)
-   if h<=0.: continue
-   var at:Vector2=mid+x*vx*age+y*h
-   var size:float=(.028+.027*k)*(1.-.45*j)
-   var spin:float=age*(9.+vx*6.)+seed_n
-   stone(c,at,x.rotated(spin)*size,y.rotated(spin)*size*1.54,heat,fade*smoothstep(0.,.07,h))
 
 static func ground(c:Node2D,p:Vector2,x:Vector2,y:Vector2,move:int,t:float,recovery:float)->void:
  var fade:float=1.-smoothstep(.18,.92,recovery)
@@ -395,7 +375,7 @@ static func takeoff(c:Node2D,p:Vector2,x:Vector2,y:Vector2,e:Dictionary,t:float)
   c.draw_circle(at,radius,cloud,true,-1.,true)
   FX.crescent(c,at,Vector2.ONE*radius,PI,PI*1.86,u*.012,Color("ffe2cd",fade*.61))
   if i%3==0:
-   stone(c,at+y*.12*sin(PI*age),x.rotated(age*i)*.036,y.rotated(age*i)*.052,0.,fade)
+   stone(c,at+y*.12*sin(PI*age),x.rotated(age*i)*.036,y.rotated(age*i)*.052,fade)
  for i:int in range(3):
   var start:Vector2=origin-x*(.09*i)
   var end:Vector2=start-x*(.31+.8*outward)+y*(.18+.16*i)*outward

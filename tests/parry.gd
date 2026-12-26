@@ -8,7 +8,7 @@ class Practice extends Game:
  func restore()->bool:
   return false
 
-var g:Game=Practice.new()
+var g:Game
 var dt:float
 var cues:Array[StringName]=[]
 
@@ -16,7 +16,12 @@ func _initialize()->void:
  call_deferred("run")
 
 func run()->void:
+ # La pausa coordina el escenario y los dos reproductores de la escena.
+ g=load("res://scenes/Vigilia.tscn").instantiate()
+ g.set_script(Practice)
+ g.combat_sound.disconnect(g.get_node("CombatAudio").play_cue)
  root.add_child(g)
+ g.get_node("RefugeMusic").stop()
  g.set_physics_process(false)
  g.test_mode=true
  g.night_look.clear()
@@ -27,6 +32,7 @@ func run()->void:
    for id:int in range(Game.CREATURES.size()):
     for move:int in [Tactics.PRIMARY[id],Tactics.SECONDARY[id]]:
      boundaries(id,move,facing)
+   homunculus(facing)
    collisions(facing)
   controls()
   recovery()
@@ -89,6 +95,35 @@ func boundaries(id:int,move:int,facing:int)->void:
    assert((point.x-g.x)*facing>0. and absf(point.x-g.x)<absf(e.x-g.x))
    assert(point.y<=Tactics.SHAPE[move].y+Tactics.SHAPE[move].z)
    if move!=Move.FROST: assert(e.recoil*facing>0.)
+
+func homunculus(facing:int)->void:
+ var hunt:=Tactics.Hunt
+ for move:int in [hunt.BITE,hunt.PIN,hunt.SCISSORS]:
+  boundaries(Tactics.HOMUNCULUS,move,facing)
+ # Resolver el contacto dentro de la zona activa, incluso cuando otra
+ # arma acaba de activar el breve choque compartido de la respuesta.
+ for move:int in [hunt.GAZE,hunt.HEART,hunt.RIFT]:
+  for defense:String in ["precise","normal","riposte","roll"]:
+   reset(facing)
+   var distance:float=2.23
+   var e:=incoming(Tactics.HOMUNCULUS,move,0.,distance)
+   var phase:float=.36
+   if move==hunt.RIFT:
+    phase=inverse_lerp(Tactics.rift_front(0.),Tactics.rift_front(1.),distance)
+   e.clock=lerpf(Game.CLAW_START,Game.CLAW_END,phase)
+   match defense:
+    "roll": g.timers.dash=g.roll_duration(false)-.06
+    "riposte": g.timers.riposte=Game.RIPOSTE_MOTION
+    "normal": g.start_parry(.12)
+    "precise": g.request_parry()
+   if defense in ["normal","precise"]: assert(g.guarding and g.remaining("parry")>0.)
+   g.update_enemy(e,dt)
+   assert(e.spent and e.stun==0. and e.read.parries==0.)
+   assert(not cues.has(&"perfect") and not cues.has(&"parry"))
+   if defense=="roll":
+    assert(g.life==100 and e.evaded)
+   else:
+    assert(g.life<100 and g.remaining("counter")==0. and cues.has(&"hurt"))
 
 func collisions(facing:int)->void:
  reset(facing)
