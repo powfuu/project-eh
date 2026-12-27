@@ -17,7 +17,8 @@ const INK:Array[Color]=[
  Color("e0f9f8"), Color("f5dcff"), Color("fde7e2"), Color("fff3ce"), Color("ffdbdb"), Color("e9e4ff"),
  Color("ffd5b5"), Color("d0f6ff"), Color("dcf0ff"), Color("dcfff8"), Color("f3deff"), Color("e2f4ca"),
  Color("ffdfca"), Color("fff1be"), Color("d6f3b2"), Color("ffe0d4"), Color("f4eafa"), Color("fff0cd"),
- Color("ffe2d7"), Color("cfeaff"), Color("edd3ff"), Color("fff2ca"), Color("ffd3c4"), Color("d3ffff")]
+ Color("ffe2d7"), Color("cfeaff"), Color("edd3ff"), Color("fff2ca"), Color("ffd3c4"), Color("d3ffff"),
+ Color.WHITE]
 const MARK:Array[Color]=[
  Color("e6c997"),Color("ce9676"),Color("b6ce91"),Color("df776d"),Color("b2caff"),Color("dd5359"),
  Color("9bdef0"),Color("d1b8ed"),Color("9db795"),Color("ed8962"),Color("e5ad68"),Color("be6459"),
@@ -27,7 +28,8 @@ const MARK:Array[Color]=[
  Color("8dcab8"), Color("eeb159"), Color("f48d69"), Color("e8ad51"), Color("f04d65"), Color("d3c8ff"),
  Color("ff7127"), Color("5edad0"), Color("53caff"), Color("85ffdf"), Color("ffcc40"), Color("c0da62"),
  Color("e5754b"), Color("ffde60"), Color("a8df69"), Color("ff6253"), Color("ebdbb5"), Color("e8a952"),
- Color("ff733d"), Color("8be5ff"), Color("c87bff"), Color("ffc647"), Color("ff4056"), Color("54ebda")]
+ Color("ff733d"), Color("8be5ff"), Color("c87bff"), Color("ffc647"), Color("ff4056"), Color("54ebda"),
+ Color("ffc47a")]
 const EYE:=[Vector2(168,46),Vector2(228,90),Vector2(307,57)]
 const CHARCOAL:=Color("221926")
 const IVORY:=Color("e7d4ae")
@@ -290,6 +292,7 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
  var wind:float=Motion.phase_at(e.clock/impact).z if e.clock<impact else 1.
  var travel:float=clampf((e.clock-impact)/(finish-impact),0.,1.)
  var hit:float=Motion.phase_at(travel).z
+ if id in [Tactics.SENTINEL,Tactics.WATCHMAN]: return
  if e.bait>0.:
   if id==Tactics.HOMUNCULUS:
    # El amago brilla en la uña que promete el golpe, sin el núcleo claro

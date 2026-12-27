@@ -230,7 +230,7 @@ func check_ease(g:Game,stage:Stage)->void:
 func run()->void:
  check_tracks()
  check_clock()
- var g:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ var g:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.test_mode=true
  g.panel=""

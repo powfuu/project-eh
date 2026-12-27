@@ -22,12 +22,13 @@ const STEP:Array[Vector4]=[
  Vector4(0.5396,0.0669,0.5206,0.102), Vector4(0.5843,0.0778,0.4803,-0.106), Vector4(0.5047,0.0577,0.5547,0.11),
  Vector4(0.577,0.0755,0.489,-0.114), Vector4(0.5639,0.072,0.5019,0.118), Vector4(0.5322,0.0638,0.5322,-0.122),
  Vector4(0.5493,0.0678,0.5173,0.126), Vector4(0.557,0.0695,0.511,-0.13), Vector4(0.5222,0.0605,0.5442,0.134),
- Vector4(0.5325,0.0629,0.5355,-0.138), Vector4(0.5767,0.0737,0.4957,0.142), Vector4(0.5564,0.0683,0.5154,-0.146)]
+ Vector4(0.5325,0.0629,0.5355,-0.138), Vector4(0.5767,0.0737,0.4957,0.142), Vector4(0.5564,0.0683,0.5154,-0.146),
+ Vector4(.51,.065,.51,-.08)]
 
 # Inclinación, caída al cargar el peso, contrapeso del brazo y balanceo lateral.
 const SWAY:Array[Vector4]=[
  Vector4(.091,.027,.154,.024),Vector4(.115,.023,.13,.029),Vector4(.021,.017,.07,.012),
- Vector4(.082,.036,.19,.021),Vector4(.102,.039,.127,.032),Vector4(.038,.048,.168,.026),
+ Vector4(.059,.026,.16,.017),Vector4(.102,.039,.127,.032),Vector4(.038,.048,.168,.026),
  Vector4(.029,.017,.068,.011),Vector4(.035,.011,.061,.013),Vector4(.062,.009,.128,.021),
  Vector4(.041,.032,.066,.013),Vector4(.078,.042,.083,.022),Vector4(.054,.029,.127,.025),
  Vector4(.081,.031,.18,.019),Vector4(.052,.037,.139,.017),Vector4(.037,.045,.147,.024),
@@ -43,14 +44,16 @@ const SWAY:Array[Vector4]=[
  Vector4(0.043,0.0268,0.1249,0.025), Vector4(0.0505,0.0199,0.1593,0.03), Vector4(0.0389,0.0309,0.0958,0.01),
  Vector4(0.0506,0.0201,0.1519,0.015), Vector4(0.0493,0.0226,0.1409,0.02), Vector4(0.045,0.0271,0.115,0.025),
  Vector4(0.0483,0.0262,0.1277,0.03), Vector4(0.0502,0.0242,0.1331,0.01), Vector4(0.0454,0.0304,0.1048,0.015),
- Vector4(0.0477,0.0284,0.1122,0.02), Vector4(0.0551,0.0214,0.1462,0.025), Vector4(0.0526,0.025,0.1294,0.03)]
+ Vector4(0.0477,0.0284,0.1122,0.02), Vector4(0.0551,0.0214,0.1462,0.025), Vector4(0.0526,0.025,0.1294,0.03),
+ Vector4(.032,.014,.078,.016)]
 const BREATH:=[.44,.58,.39,.61,.46,.49,.28,.34,.31,.37,.48,.42,
  .52,.285,.59,.35,.39,.29,.43,.32,.36,.30,.51,.26,
  0.3743, 0.3374, 0.3707, 0.4649, 0.35, 0.3653,
  0.3901, 0.4672, 0.3884, 0.3638, 0.4627, 0.3593,
  0.3556, 0.4203, 0.3501, 0.3806, 0.4766, 0.4064,
  0.4226, 0.5045, 0.3592, 0.4914, 0.4677, 0.4098,
- 0.4413, 0.4556, 0.3921, 0.4112, 0.492, 0.4551]
+ 0.4413, 0.4556, 0.3921, 0.4112, 0.492, 0.4551,
+ .32]
 const GLIDE:=[5,19,23]
 const FLIGHT:={5:.43,19:.47,23:.21}
 const WINGED:=[5,19]
@@ -58,9 +61,9 @@ const WINGED:=[5,19]
 const HOVER:={5:2.24,19:1.27,23:.82}
 const SHORT_STEP:=[6,7,8,19,20,23]
 # Largo del ciclo al andar y al correr de los cazadores de la cripta.
-const PACE:={0:Vector2(.71,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.7,1.14)}
+const PACE:={54:Vector2(.74,1.12),0:Vector2(.71,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.7,1.14)}
 # Parte de su paso normal que conservan al acechar de cerca o retirarse.
-const STALK:={0:.66,1:.72,2:.74,4:.62,5:.68}
+const STALK:={54:.69,0:.66,1:.72,2:.74,3:.89,4:.62,5:.68}
 
 static func hips(id:int,a:float)->Vector4:
  var step:Vector4=STEP[id]
@@ -75,7 +78,7 @@ static func hips(id:int,a:float)->Vector4:
   0,1: # Pasos cortos con un segundo tirón de la muñeca.
    drive+=.23*sin(3.*a-.4)
    arm+=.43*sin(2.*a+.9)
-  2,23: # La guardia mantiene la punta estable durante el apoyo.
+  2,23,54: # La guardia mantiene la punta estable durante el apoyo.
    drive*=.64
    arm=.72*cos(a+.35)-.18*push
   3,4,12,22: # La espalda se estira durante el impulso de la pata trasera.
@@ -222,6 +225,7 @@ static func gesture(id:int,phase:float)->Vector4:
   50: return Vector4(.041*tilt,.025*follow,-.22*tilt,.088*twitch)
   51: return Vector4(-.057*follow,-.012*tilt,-.173*follow,-.062*tilt)
   52: return Vector4(.045*twitch,.014*tilt,-.14*twitch,.11*beat)
+  54: return Vector4(-.022*tilt,.007*beat,.075*follow,-.046*twitch)
   53: return Vector4(-.056*tilt,.026*follow,-.12*beat,-.089*follow)
  return Vector4.ZERO
 
@@ -239,9 +243,11 @@ static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float
  var accel:float=top/(.325+.36*inertia)
  if top<=walk: accel=top/(.14+.23*inertia)
  if id==1: accel=top/.43
+ if id==3: accel=top/.58
  if absf(target)<absf(e.velocity) or target*e.velocity<0.:
   accel=maxf(top,absf(e.velocity))/(.105+.14*inertia)
   if id==1: accel=maxf(top,absf(e.velocity))/.115
+  if id==3: accel=maxf(top,absf(e.velocity))/.31
   if e.velocity*target<0.: target=0.
  e.velocity=move_toward(e.velocity,target,accel*dt)
  var dx:float=e.velocity*dt
@@ -279,9 +285,9 @@ static func stride(id:int,run:float)->Vector4:
   step.x=maxf(.52,step.x)+.31*run
   if PACE.has(id): step.x=lerpf(PACE[id].x,PACE[id].y,run)
   elif id==3:
-   # Paso de depredador: zancada larga y rodilla alta antes de posar la garra.
+   # El Homúnculo arrastra el peso con pasos bajos. Al correr despeja la rodilla.
    step.x+=.17+.1*run
-   step.y*=1.34
+   step.y*=lerpf(.98,1.19,run)
   # Paso bajo de acecho. Conservar el despeje en carrera.
   if id==0: step.y*=lerpf(.76,1.,run)
   step.y*=.89+.72*run

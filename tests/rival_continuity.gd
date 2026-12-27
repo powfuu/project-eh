@@ -294,7 +294,7 @@ func check_transition(g:Game,rig:Rig,id:int,move:int,transition:Transition)->voi
  assert(peak<.19*.19,"Salto en %d / %d / %d de %.4f"%[id,move,transition,sqrt(peak)])
 
 func run()->void:
- var g:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ var g:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.test_mode=true
  g.set_physics_process(false)

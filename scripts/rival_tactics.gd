@@ -5,7 +5,7 @@ enum Move { CUT, LOW, THRUST, POUNCE, SWEEP, SLAM, SIGIL, FROST, DIVE, ERUPTION,
 # Orden del bestiario. Velocidad, anticipación, contacto y recuperación en segundos.
 const TEMPO:Array[Vector4]=[
  Vector4(2.36,.39,.14,.67), Vector4(3.304,.52,.17,.81), Vector4(1.66,.68,.15,.57),
- Vector4(2.84,.61,.22,.59), Vector4(2.92,.47,.16,.68), Vector4(3.12,.55,.13,.48),
+ Vector4(2.40,.61,.22,.59), Vector4(2.92,.47,.16,.68), Vector4(3.12,.55,.13,.48),
  Vector4(2.49,.79,.19,.54), Vector4(3.18,.74,.24,.71), Vector4(2.21,.93,.21,.65),
  Vector4(2.34,.88,.19,.76), Vector4(3.05,.81,.26,.88), Vector4(2.67,.97,.18,.84),
  Vector4(3.76,.53,.2,.55), Vector4(1.96,1.08,.24,.91), Vector4(4.14,.66,.17,.69),
@@ -21,7 +21,8 @@ const TEMPO:Array[Vector4]=[
  Vector4(3.078,0.82,0.25,0.86), Vector4(3.84,0.44,0.14,0.51), Vector4(2.24,1.05,0.27,0.88),
  Vector4(4.5,0.45,0.13,0.47), Vector4(4.06,0.59,0.19,0.54), Vector4(3.02,0.84,0.23,0.65),
  Vector4(3.53,0.79,0.21,0.74), Vector4(3.375,0.68,0.19,0.53), Vector4(2.61,1.02,0.26,0.81),
- Vector4(2.9,0.91,0.2,0.59), Vector4(4.27,0.52,0.15,0.48), Vector4(3.6,0.72,0.21,0.58)]
+ Vector4(2.9,0.91,0.2,0.59), Vector4(4.27,0.52,0.15,0.48), Vector4(3.6,0.72,0.21,0.58),
+ Vector4(2.98,.52,.15,.46)]
 const PRIMARY:=[Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.POUNCE,Move.DIVE,
  Move.SIGIL,Move.REAP,Move.SIGIL,Move.SLAM,Move.RUSH,Move.SWEEP,
  Move.POUNCE,Move.FROST,Move.RUSH,Move.THRUST,Move.DIVE,Move.REAP,
@@ -30,7 +31,8 @@ const PRIMARY:=[Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.POUNCE,Move.DIVE,
  Move.REAP, Move.POUNCE, Move.BOLT, Move.SLAM, Move.THRUST, Move.SIGIL,
  Move.SLAM, Move.RUSH, Move.SWEEP, Move.SIGIL, Move.POUNCE, Move.THRUST,
  Move.RUSH, Move.DIVE, Move.SLAM, Move.CUT, Move.REAP, Move.SLAM,
- Move.RUSH, Move.THRUST, Move.SLAM, Move.ERUPTION, Move.THRUST, Move.SWEEP]
+ Move.RUSH, Move.THRUST, Move.SLAM, Move.ERUPTION, Move.THRUST, Move.SWEEP,
+ Move.THRUST]
 const SECONDARY:=[Move.LOW,Move.POUNCE,Move.CUT,Move.POUNCE,Move.LOW,Move.CUT,
  Move.SWEEP,Move.LOW,Move.FROST,Move.SWEEP,Move.SLAM,Move.RUSH,
  Move.FROST,Move.SLAM,Move.REAP,Move.CUT,Move.THRUST,Move.SLAM,
@@ -39,7 +41,8 @@ const SECONDARY:=[Move.LOW,Move.POUNCE,Move.CUT,Move.POUNCE,Move.LOW,Move.CUT,
  Move.SLAM, Move.RISE, Move.CUT, Move.LOW, Move.REAP, Move.REAP,
  Move.SWEEP, Move.REAP, Move.SLAM, Move.FROST, Move.LOW, Move.REAP,
  Move.SLAM, Move.THRUST, Move.SWEEP, Move.FEINT, Move.THRUST, Move.REAP,
- Move.SWEEP, Move.FROST, Move.REAP, Move.SWEEP, Move.FEINT, Move.THRUST]
+ Move.SWEEP, Move.FROST, Move.REAP, Move.SWEEP, Move.FEINT, Move.THRUST,
+ Move.CUT]
 # Las dos firmas de cada criatura se completan en el orden del bestiario.
 const EXTRA:Array[Array]=[
  [Move.THRUST,Move.POUNCE,Move.RISE],
@@ -95,7 +98,8 @@ const EXTRA:Array[Array]=[
  [Move.RUSH,Move.CRUSH,Move.QUAKE,Move.RISE,Move.ERUPTION,Move.SWEEP,Move.LOW],
  [Move.SIGIL,Move.BOLT,Move.QUAKE,Move.REAP,Move.RISE,Move.THRUST,Move.WAVE,Move.CRUSH],
  [Move.RISE,Move.RUSH,Move.CUT,Move.SWEEP,Move.DIVE,Move.CRUSH,Move.SLAM,Move.LOW],
- [Move.CRUSH,Move.QUAKE,Move.DIVE,Move.RUSH,Move.FEINT,Move.RISE,Move.WAVE,Move.ERUPTION,Move.BOLT]]
+ [Move.CRUSH,Move.QUAKE,Move.DIVE,Move.RUSH,Move.FEINT,Move.RISE,Move.WAVE,Move.ERUPTION,Move.BOLT],
+ [Move.LOW,Move.RISE,Move.FEINT,Move.CRUSH,Move.RUSH,Move.POUNCE,Move.SWEEP]]
 # Alcance horizontal, altura, salto del atacante y avance máximo.
 const SHAPE:Array[Vector4]=[
  Vector4(1.6,1.2,.04,.68),Vector4(1.88,.5,0,.51),Vector4(2.29,1.18,0,.84),
@@ -104,6 +108,22 @@ const SHAPE:Array[Vector4]=[
  Vector4(.96,2.1,0,0),Vector4(2.22,1.06,0,.18),Vector4(1.87,1.42,0,2.02),
  Vector4(1.72,2.36,.27,.54),Vector4(1.94,.72,0,1.13),Vector4(2.13,1.84,0,.61),
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
+const WATCHMAN:=2
+const SENTINEL:=54
+const WATCHMAN_MOVES:=[Move.THRUST,Move.CUT,Move.LOW,Move.RISE,Move.FEINT,Move.CRUSH]
+# Alcance desde la planta tras el paso, altura, elevación y fondo.
+const SWORD_SHAPE:={
+ Move.RUSH:Vector4(2.53,1.35,0,1.66), Move.POUNCE:Vector4(2.31,1.72,.87,1.53),
+ Move.SWEEP:Vector4(2.33,1.24,0,.46),
+ Move.THRUST:Vector4(2.53,1.42,0,.67), Move.CUT:Vector4(2.23,1.58,0,.41),
+ Move.LOW:Vector4(2.19,.58,0,.4), Move.RISE:Vector4(2.06,2.04,0,.39),
+ Move.FEINT:Vector4(2.32,.81,0,.63), Move.CRUSH:Vector4(2.43,1.65,0,.48)}
+const SWORD_TEMPO:={
+ Move.RUSH:Vector3(.61,.13,.58), Move.POUNCE:Vector3(.86,.16,.79),
+ Move.SWEEP:Vector3(.45,.14,.48),
+ Move.THRUST:Vector3(.51,.12,.52), Move.CUT:Vector3(.6,.15,.55),
+ Move.LOW:Vector3(.58,.14,.61), Move.RISE:Vector3(.54,.16,.63),
+ Move.FEINT:Vector3(.49,.12,.64), Move.CRUSH:Vector3(.98,.19,.95)}
 const THIEF:=0
 const RODENT:=1
 const RAT_SCALE:=1.69
@@ -124,6 +144,10 @@ static func bite_launch(move:int,wind:float,impact:float)->float:
  return impact*maxf(.32,1.-drive/wind)
 
 static func strike_shape(id:int,move:int)->Vector4:
+ if (id==SENTINEL or (id==WATCHMAN and move in WATCHMAN_MOVES)) and SWORD_SHAPE.has(move):
+  var sword:Vector4=SWORD_SHAPE[move]
+  if id==WATCHMAN: sword*=Vector4(.76,.78,1.,.81)
+  return sword
  if id==RODENT and BITE_SHAPE.has(move): return BITE_SHAPE[move]
  if id==HOMUNCULUS and HUNT_SHAPE.has(move): return HUNT_SHAPE[move]
  return SHAPE[move]
@@ -146,9 +170,9 @@ const HOMUNCULUS:=3
 enum Hunt { BITE=Move.SWEEP, PIN=Move.POUNCE, RIFT=Move.LOW,
  SCISSORS=Move.RISE, HEART=Move.SLAM, GAZE=Move.RUSH }
 const HOMUNCULUS_TEMPO:={
- Hunt.BITE:Vector3(.44,.105,.48), Hunt.PIN:Vector3(1.04,.135,.76),
- Hunt.RIFT:Vector3(.59,.38,.52), Hunt.SCISSORS:Vector3(.44,.14,.59),
- Hunt.HEART:Vector3(.96,.48,.89), Hunt.GAZE:Vector3(.87,.46,.74)}
+ Hunt.BITE:Vector3(.54,.105,.57), Hunt.PIN:Vector3(1.21,.135,.88),
+ Hunt.RIFT:Vector3(.71,.38,.62), Hunt.SCISSORS:Vector3(.56,.14,.70),
+ Hunt.HEART:Vector3(1.12,.48,1.03), Hunt.GAZE:Vector3(1.03,.46,.87)}
 # Alcance, altura, elevación del cuerpo y desplazamiento máximo.
 const HUNT_SHAPE:={
  Hunt.BITE:Vector4(1.63,1.29,0,.69), Hunt.PIN:Vector4(1.77,1.64,1.05,1.7),
@@ -214,7 +238,8 @@ const OPENING:=[2.19,2.35,2.94,2.45,3.32+CLAW_EXTENSION,3.44,3.05,2.35,3.9,3.18,
  2.39, 3.21, 4.12, 2.53, 2.95, 3.94,
  2.72, 3.28, 2.09, 4.1, 3.34, 2.96,
  3.54, 3.34, 2.49, 2.22, 2.31, 2.58,
- 2.99, 2.92, 2.77, 4.22, 2.89, 2.34]
+ 2.99, 2.92, 2.77, 4.22, 2.89, 2.34,
+ 2.76]
 
 enum Style { DUEL, HUNT, CHARGE, HEAVY, CAST, HYBRID }
 const STYLE:=[
@@ -235,11 +260,12 @@ const STYLE:=[
  Style.CHARGE, Style.HUNT, Style.HEAVY,
  Style.DUEL, Style.HYBRID, Style.HYBRID,
  Style.CHARGE, Style.HYBRID, Style.HEAVY,
- Style.CAST, Style.DUEL, Style.HYBRID]
+ Style.CAST, Style.DUEL, Style.HYBRID,
+ Style.DUEL]
 # Distancia preferida, límite para iniciar un golpe sin carrera, factor de
 # marcha rápida y acciones físicas entre dos ataques a distancia.
 const PROFILE:Array[Vector4]=[
- Vector4(1.24,1.91,1.14,0), Vector4(1.27,1.86,1.15,0), Vector4(1.79,2.48,1.11,0),
+ Vector4(1.24,1.91,1.14,0), Vector4(1.27,1.86,1.15,0), Vector4(1.26,1.8,1.11,0),
  Vector4(1.52,2.28,1.13,0), Vector4(1.42,1.94+CLAW_EXTENSION,1.15,0), Vector4(1.54,2.08,1.15,3),
  Vector4(3.13,2.36,1.09,0), Vector4(1.96,2.28,1.12,3), Vector4(3.68,2.66,1.08,0),
  Vector4(1.73,2.45,1.11,0), Vector4(1.48,2.12,1.14,4), Vector4(1.65,2.33,1.10,0),
@@ -256,15 +282,18 @@ const PROFILE:Array[Vector4]=[
  Vector4(1.5156,2.25,1.14,4), Vector4(1.6328,2.1,1.15,3), Vector4(1.6688,2.44,1.1,3),
  Vector4(1.6884,2.38,1.12,3), Vector4(2.0768,2.48,1.13,1), Vector4(2.0264,2.48,1.13,1),
  Vector4(1.5212,2.25,1.14,4), Vector4(2.0616,2.48,1.13,1), Vector4(1.6864,2.44,1.1,3),
- Vector4(3.4008,2.44,1.1,0), Vector4(1.6772,2.38,1.12,3), Vector4(2.0544,2.48,1.13,1)]
+ Vector4(3.4008,2.44,1.1,0), Vector4(1.6772,2.38,1.12,3), Vector4(2.0544,2.48,1.13,1),
+ Vector4(1.81,2.52,1.14,0)]
 
 static func pursuit_speed(id:int)->float:
  return TEMPO[id].x*PROFILE[id].z
 
 const RETREAT:=[0,4,5,6,8,16,19,20,
- 27, 29, 32, 34, 35, 39, 40, 43, 45, 46, 49, 51]
+ 27, 29, 32, 34, 35, 39, 40, 43, 45, 46, 49, 51,
+ 54]
 const CHAINS:=[4,15,19,23,
- 26, 27, 31, 34, 43, 45, 48, 52, 53]
+ 26, 27, 31, 34, 43, 45, 48, 52, 53,
+ 54]
 const FENCE_DURATION:=.56
 const FENCE_START:=.34
 const FENCE_END:=.15
@@ -456,6 +485,10 @@ static func charged(move:int)->bool:
  return move in CHARGED
 
 static func can_fence(e:Dictionary,distance:float)->bool:
+ if e.kind*3+e.form==SENTINEL:
+  # Cubrir la próxima entrada tras recibir presión o fallar una serie.
+  return e.fence_cd<=0. and not e.retort and distance<2.32 and e.opened<=0. and (
+   e.guard>0. or (e.step>0 and (e.missed or e.step%3==2)))
  return e.kind==5 and e.fence_cd<=0. and distance<2.48 and not e.retort and (
   e.guard>0. or (e.step>0 and (e.missed or e.step%3==1)))
 
@@ -467,6 +500,7 @@ static func signature(id:int,e:Dictionary,distance:float,healing:bool)->int:
  var wounded:bool=e.hp*2<=e.max
  match id:
   RODENT: follow=distance>1.7 or healing
+  SENTINEL: follow=distance<1.78 or e.evaded
   0,2: follow=distance<1.46 and e.step>0
   3,11: follow=distance>2.1 or healing
   4,5,16: follow=distance<1.85
@@ -498,6 +532,12 @@ static func reach(move:int,id:int)->float:
 # La técnica se decide una vez. La orientación sigue al jugador durante el gesto.
 static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool=false,drift:float=0.,blocked:bool=false)->int:
  var preferred:int=signature(id,e,distance,healing)
+ if id==SENTINEL:
+  if e.retort: return Move.SWEEP if distance<2.25 else Move.THRUST
+  if distance>2.65 and distance<=reach(Move.RUSH,id) and (drift>.4 or healing or e.step>0):
+   if distance<=reach(Move.POUNCE,id) and e.move!=Move.POUNCE and (e.evaded or e.history.get(Move.RUSH,0)>e.history.get(Move.POUNCE,0)):
+    return Move.POUNCE
+   return Move.RUSH
  if e.retort: return Move.THRUST if e.kind==5 else preferred
  # El Draco repite la primera erupción fallida si aún le dejan espacio.
  if id==RODENT and e.step==0 and distance>reach(Move.LOW,id): preferred=Move.POUNCE
@@ -527,6 +567,10 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
   var age:int=e.step-e.history.get(move,0)
   var score:float=minf(age,12)*.7+affinity(id,move,distance)+read.response(move,distance)
   score+=read.adaptation(move)
+  if id==SENTINEL:
+   if closing(move) and distance<2.1: continue
+   if move==Move.POUNCE and (e.evaded or read.rolls>.5): score+=3.8
+   if move==Move.SWEEP and drift<-.4: score+=3.
   if move==preferred: score+=1.35
   if e.step>0 and move==e.move: score-=5.
   if airborne and id==RODENT:
@@ -553,9 +597,11 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
 
 # Los cortes del Homúnculo avanzan de una sola zancada, a la vez que el
 # brazo. El salto y la embestida conservan su propio recorrido.
-const HOMUNCULUS_LUNGE:=.15
+const HOMUNCULUS_LUNGE:=.18
 const HUNTER_LUNGE:=.21
 static func lunge_start(e:Dictionary,usual:float,impact:float)->float:
+ if e.kind*3+e.form==SENTINEL and closing(e.move):
+  return impact*(1.-(.46 if e.move==Move.POUNCE else .29)/e.wind)
  if e.kind*3+e.form==RODENT: return bite_launch(e.move,e.wind,impact)
  if e.kind*3+e.form==HOMUNCULUS and e.move==Hunt.PIN: return pin_launch(e.wind,impact)
  if e.kind*3+e.form==THIEF and e.move==Move.POUNCE: return thief_takeoff(e.wind,impact)
@@ -605,7 +651,12 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  if not charged(move): e.wind=minf(e.wind,maxf(.61,e.wind*.76))
  e.wind*=COMPASS[move].x
  e.recovery*=COMPASS[move].y
- if id==RODENT and BITE_TEMPO.has(move):
+ if (id==SENTINEL or (id==WATCHMAN and move in WATCHMAN_MOVES)) and SWORD_TEMPO.has(move):
+  var sword:Vector3=SWORD_TEMPO[move]
+  e.wind=sword.x*(1.29 if id==WATCHMAN else (.86 if not closing(move) else 1.))
+  e.active=sword.y
+  e.recovery=sword.z*(1.45 if id==WATCHMAN else (.82 if not closing(move) else 1.))
+ elif id==RODENT and BITE_TEMPO.has(move):
   var bite:Vector3=BITE_TEMPO[move]
   e.wind=bite.x
   e.active=bite.y

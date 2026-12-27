@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Panel local de arranque de Vigilia."""
+"""Panel local de arranque de ECHOES OF DAWN."""
 import json
 import errno
 import subprocess
@@ -120,7 +120,7 @@ if __name__ == "__main__":
             raise
         sys.exit(0)
     with server:
-        print(f"Vigilia · Abre http://{ADDRESS} en Web. Ctrl+C para cerrar.")
+        print(f"ECHOES OF DAWN · Abre http://{ADDRESS} en Web. Ctrl+C para cerrar.")
         try:
             server.serve_forever()
         except KeyboardInterrupt:

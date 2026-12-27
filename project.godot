@@ -10,7 +10,13 @@ config_version=5
 
 [application]
 
-config/name="Vigilia"
+config/name="ECHOES OF DAWN"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Vigilia"
+config/custom_user_dir_name.linux="godot/app_userdata/Vigilia"
+config/icon="res://icons/EchoesOfDawn.png"
+config/macos_native_icon="res://icons/EchoesOfDawn.icns"
+config/windows_native_icon="res://icons/EchoesOfDawn.ico"
 run/main_scene="res://scenes/Intro.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 

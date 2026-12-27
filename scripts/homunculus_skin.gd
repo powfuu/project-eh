@@ -7,8 +7,13 @@ const Motion=preload("res://scripts/rival_motion.gd")
 const ART=preload("res://art/conceptos/Homunculo_Enemigo_v1.png")
 const UNIT:=1./1458.
 const EYE:=Vector2(835,340)
-const GEM:=Vector2(579,554)
+const GEM:=Vector2(577,559)
 const JAW:=Vector2(733,353)
+const NAPE:=Vector2(606,279)
+const SKULL_SCALE:=UNIT*1.05
+const NECK_LENGTH:=.068
+var neck_base:Vector2
+var nape:Vector2
 
 
 class Cut:
@@ -24,6 +29,7 @@ var colors:=PackedColorArray()
 var dark:=PackedColorArray()
 var masks:=PackedColorArray()
 var pieces:Array[Cut]=[]
+var neck_piece:Cut
 var eye:Vector2
 var heart:Vector2
 var fire:float
@@ -38,7 +44,7 @@ func cut(coords:Array,depth:float=1.)->void:
   var p:=Vector2(coords[i],coords[i+1])
   poly.append(p)
   src.append(p)
-  uv.append(p/ART.get_size()+Vector2(6,0))
+  uv.append(p/ART.get_size()+Vector2(36,0)) # Tinta propia del Homúnculo.
   shade.append(p/ART.get_size()-Vector2(2,0))
   masks.append(Color(depth,depth,depth))
  var triangles:=Geometry2D.triangulate_polygon(poly)
@@ -55,27 +61,28 @@ func leg(depth:float)->void:
 func hand(depth:float)->void:
  cut([245,889,347,902,360,943,422,1046,401,1096,274,1112],depth)
  for i:int in range(3):
-  cut([285,1024,340,1018,354,1116,357,1174,310,1199,284,1120],depth)
+  cut([282,1020,334,1020,338,1080,345,1156,337,1186,300,1190,290,1148,294,1096],depth)
  for i:int in range(3):
-  cut([300,1168,340,1158,358,1207,354,1274,326,1339,262,1395,256,1380,299,1280],depth)
+  cut([299,1173,319,1155,348,1154,365,1195,360,1272,334,1323,298,1375,256,1399,293,1310,306,1241],depth)
 
 func _init()->void:
  # Brazo lejano, piernas, tronco, faldón, cabeza y brazo cercano.
- cut([535,580,638,529,641,632,783,894,811,960,729,1002,535,784,525,680],.73)
- hand(.76)
- leg(.75)
+ cut([535,580,638,529,641,632,783,894,811,960,729,1002,535,784,525,680],.9)
+ hand(.91)
+ leg(.9)
  leg(1.)
  # La nuca se prolonga bajo la cresta y bajo el hombro. Conservar todo
  # el ancho al rotar el cuello, incluso al cerrar la mandíbula.
  cut([472,284,567,246,641,292,687,361,634,439,541,480,469,430,436,352],.9)
+ neck_piece=pieces.back()
  cut([262,431,269,339,439,261,545,212,693,291,727,404,636,543,471,685,436,802,304,737,307,674,353,555,370,461])
  # La axila queda oculta en el original. Completar la espalda con
  # la misma placa del hombro cuando se levanta el brazo.
  cut([329,458,353,372,403,287,493,348,508,407,461,461,358,510],.79)
  cut([306,721,438,790,445,718,568,884,481,830,460,1116,380,979,334,831,302,862])
  cut([15,951,244,794,268,1069,180,1183,158,1272,40,1117])
- cut([220,118,282,29,643,32,919,200,931,443,873,455,803,421,777,363,660,335,526,259,323,204,413,159,563,155,511,119])
- cut([596,287,771,344,814,415,823,469,868,408,863,510,812,532,762,426,670,369])
+ cut([193,112,283,20,643,21,919,200,930,435,866,454,826,426,799,415,783,359,660,335,526,259,323,204,413,159,563,155,511,119])
+ cut([592,282,766,344,808,408,820,433,845,431,843,457,865,446,857,501,815,525,757,427,666,367])
  cut([219,534,295,430,330,372,403,249,542,371,514,455,457,465,346,515,359,486,267,675,185,656])
  cut([112,744,174,510,253,593,317,560,319,834,356,911,353,973,271,1016,226,844,126,788])
  hand(1.)
@@ -112,6 +119,27 @@ func fingers(grip:Stride.Talons,pose:Transform2D,wrist:Vector2)->void:
   var root:Vector2=pose*grip.fold(grip.roots[i],i,Vector3.ONE)
   put(bone(Vector2(325,1179),Vector2(270,1387),root,pose*grip.tip(i),UNIT*.94))
 
+# La articulación nace en el pecho. El gesto sólo controla los ángulos,
+# nunca la distancia entre el hombro, la nuca y la base del cráneo.
+func anchor_head(s:Stride,gesture:Transform2D,m:Motion)->Transform2D:
+ var shoulder:Vector2=s.upper_arm.pose*s.upper_arm.pivot
+ var hip:Vector2=s.boots[0].hip.lerp(s.boots[1].hip,.5)
+ var lean:=Vector2.DOWN.angle_to(hip-shoulder)
+ neck_base=shoulder+Vector2(.053,-.037).rotated(lean)
+ var gait:float=m.live.gaze_weight if m.live!=null else (1. if m.state==Motion.State.IDLE else 0.)
+ var steady:=smoothstep(0.,1.,gait)
+ var cue:=gesture.get_rotation()
+ var action:=.05+.43*tanh((cue-.05)/.49)
+ var gaze:=.055+.017*tanh(cue/.11)
+ var pitch:=lerpf(action,gaze,steady)
+ # La nuca acompaña la inclinación del torso sin duplicar el vaivén
+ # de las patas. La mandíbula conserva su propio eje bajo el ojo.
+ var compensation:float=.15*tanh((shoulder.y+.737)/.06)
+ var bend:=lerpf(.36*(action-.05),-.32*(lean-.15)-compensation,steady)
+ nape=neck_base+Vector2.from_angle(-.64+bend)*NECK_LENGTH
+ var target:=nape+((EYE-NAPE)*SKULL_SCALE).rotated(pitch)
+ return Transform2D(pitch,target-s.local(Stride.HOMUNCULUS_EYE).rotated(pitch))
+
 func position_skin(s:Stride,head:Transform2D,m:Motion)->void:
  cursor=0
  var far:=s.far_claw.pose
@@ -130,17 +158,9 @@ func position_skin(s:Stride,head:Transform2D,m:Motion)->void:
  var hip:Vector2=s.boots[0].hip.lerp(s.boots[1].hip,.5)
  var body:=bone(Vector2(396,406),Vector2(392,847),shoulder,hip,UNIT*1.1)
  eye=head*s.local(Stride.HOMUNCULUS_EYE)
- var skull:=pin(EYE,eye,head.get_rotation(),UNIT*1.05)
- # Los extremos de cada sección pertenecen al hueso correspondiente.
- # Se interpolan las dos bases sin depender del ángulo entre sus centros.
- var neck:Cut=pieces[cursor]
- cursor+=1
- for i:int in range(neck.start,neck.end):
-  var v:Vector2=src[i]
-  var w:float=smoothstep(-4.,306.,v.x-v.y)
-  var base:Vector2=body*(v+Vector2(-16,18))
-  var crown:Vector2=skull*(v+Vector2(7,-38))
-  vertices[i]=base.lerp(crown,w)
+ var skull:=pin(NAPE,nape,head.get_rotation(),SKULL_SCALE)
+ # Una placa rígida solapada con el pecho y el cráneo cubre la unión.
+ put(pin(NAPE,nape,(nape-neck_base).angle()+.64,SKULL_SCALE))
  put(body)
  put(body*bone(Vector2(388,327),Vector2(404,479),Vector2(338,418),Vector2(347,606),.79))
  heart=body*GEM

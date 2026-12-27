@@ -12,22 +12,23 @@ const FRAMES:=48
 const THIEF:=0
 const RODENT:=1
 const WATCHMAN:=2
+const SENTINEL:=54
 const WOLF:=4
 const BAT:=5
 
 # Guardia en grados de elevación: brazo, antebrazo, arma y mano libre. En el
 # Lobo, uñas y zarpa del fondo. Se miden contra el suelo, no contra el pecho.
-const GUARD:={
+const GUARD:={SENTINEL:Vector4(5,36,29,13),
  THIEF:Vector4(6,26,20,10),RODENT:Vector4.ZERO,WATCHMAN:Vector4(2,44,40,16),
  WOLF:Vector4(0,11,7,8),BAT:Vector4.ZERO}
 # Giro del tronco sobre la cadera (radianes), avance y descenso (alturas) y
 # corrección del cuello.
-const CROUCH:={
+const CROUCH:={SENTINEL:Vector4(-.048,0,.006,.042),
  THIEF:Vector4(.07,.0,.022,-.05),RODENT:Vector4(.05,.0,.028,-.04),WATCHMAN:Vector4(-.022,.0,.008,.018),
  WOLF:Vector4(.085,.0,.034,-.075),BAT:Vector4(.03,.0,.0,-.03)}
 
 # Duración de la descarga en segundos. Una daga vuela, una cuchilla pesa.
-const SNAP:={THIEF:.13,RODENT:.17,WATCHMAN:.15,WOLF:.145,BAT:.16}
+const SNAP:={SENTINEL:.19,THIEF:.13,RODENT:.17,WATCHMAN:.215,WOLF:.145,BAT:.16}
 const COILED:=14.2
 
 # Claves en el reloj del ataque: 13 es la carga completa, 23 el contacto y
@@ -78,15 +79,15 @@ const KEYS:={
   Move.LOW:[
    [8.,Vector4(-6,3,-4,8),Vector4(.12,-.03,.04,0)],
    [14.,Vector4(-9,-7,15,22),Vector4(.19,-.06,.06,0)],
-   [20.,Vector4(5,-5,22,24),Vector4(.08,.02,.02,0)],
-   [23.,Vector4(9,4,-14,18),Vector4(.05,.06,.02,0)],
-   [32.,Vector4(8,4,-14,12),Vector4(.08,.04,.04,0)],
+   [20.,Vector4(8,-3,22,24),Vector4(.08,.02,.02,0)],
+   [23.,Vector4(9,0,-14,18),Vector4(.05,.06,.02,0)],
+   [32.,Vector4(8,0,-14,12),Vector4(.08,.04,.04,0)],
    [39.,Vector4(2,-4,-7,4),Vector4(-.05,.01,.0,0)],[46.]],
-  # Chasquido corto: cabeza atrás, cierre de frente y rebote de nuca.
+  # Chasquido corto: apunta con el hocico, cierra desde abajo y retira la nuca.
   Move.CUT:[
    [9.,Vector4(-4,-6,6,-9),Vector4(-.03,-.01,0,0)],
    [15.,Vector4(-10,-13,19,4),Vector4(-.09,-.05,-.02,0)],
-   [20.,Vector4(4,-11,25,20),Vector4(.07,.01,0,0)],
+   [20.,Vector4(7,-6,25,20),Vector4(.07,.01,0,0)],
    [23.,Vector4(8,-5,-14,26),Vector4(.12,.05,.01,0)],
    [32.,Vector4(7,-6,-14,12),Vector4(.05,.03,.02,0)],
    [37.,Vector4(-4,-11,-6,3),Vector4(-.08,-.02,0,0)],[45.]],
@@ -94,7 +95,7 @@ const KEYS:={
   Move.SWEEP:[
    [8.,Vector4(-5,5,-4,7),Vector4(.16,-.02,.04,0)],
    [14.,Vector4(-10,1,12,22),Vector4(.22,-.06,.06,0)],
-   [20.,Vector4(2,-13,25,27),Vector4(-.09,0,-.08,0)],
+   [20.,Vector4(5,-15,25,27),Vector4(-.09,0,-.08,0)],
    [23.,Vector4(6,-17,-14,24),Vector4(-.23,.04,-.14,0)],
    [32.,Vector4(6,-15,-14,16),Vector4(-.20,.04,-.12,0)],
    [38.,Vector4(1,1,-1,4),Vector4(.1,.02,.03,0)],[46.]],
@@ -106,7 +107,7 @@ const KEYS:={
    [12.,Vector4(-3,-12,6,34),Vector4(-.05,0,-.015,0)],
    [14.5,Vector4(6,-18,11,32),Vector4(-.16,.04,-.045,0)],
    [17.5,Vector4(9,-9,18,29),Vector4(-.06,.04,-.02,0)],
-   [21.,Vector4(11,5,25,26),Vector4(.1,.06,.01,0)],
+   [21.,Vector4(11,0,25,26),Vector4(.1,.06,.01,0)],
    [23.,Vector4(12,0,-14,24),Vector4(.17,.08,.04,0)],
    [28.,Vector4(11,0,-14,15),Vector4(.2,.06,.065,0)],
    [32.,Vector4(10,0,-13,13),Vector4(.11,.04,.03,0)],
@@ -116,7 +117,7 @@ const KEYS:={
   Move.RUSH:[
    [6.,Vector4(-5,1,-2,14),Vector4(.09,-.04,.04,0)],
    [12.,Vector4(1,-3,8,24),Vector4(.15,.02,.02,0)],
-   [20.,Vector4(8,-7,22,30),Vector4(.1,.04,.01,0)],
+   [20.,Vector4(13,-3,22,30),Vector4(.1,.04,.01,0)],
    [23.,Vector4(15,-2,-14,27),Vector4(.16,.09,.03,0)],
    [32.,Vector4(14,-2,-14,15),Vector4(.09,.07,.02,0)],
    [39.,Vector4(-3,-8,3,7),Vector4(-.09,0,0,0)],[46.]]},
@@ -124,29 +125,92 @@ const KEYS:={
   # Estocada de manual: retira el codo, fondo largo, vuelve a la línea.
   Move.THRUST:[
    [6.,Vector4(-4,64,34,28),Vector4(-.05,-.04,.02,.05)],
-   [13.,Vector4(-16,84,26,44),Vector4(-.1,-.1,.04,.09)],
-   [23.,Vector4(130,98,28,-34),Vector4(.16,.11,.055,-.17)],
-   [29.,Vector4(134,102,28,-46),Vector4(.18,.13,.065,-.19)],
+   [13.,Vector4(-16,84,26,44),Vector4(-.046,-.06,.049,.07)],
+   [23.,Vector4(118,92,27,-29),Vector4(.16,.11,.055,-.17)],
+   [29.,Vector4(125,97,26,-32),Vector4(.18,.13,.065,-.19)],
    [34.,Vector4(90,88,32,-26),Vector4(.1,.07,.04,-.11)],[44.]],
   # Tajo de parada: la hoja sube recta y baja por la misma línea.
   Move.CUT:[
    [5.,Vector4(6,70,70,10),Vector4(-.04,-.02,.0,.04)],
-   [13.,Vector4(56,160,152,-20),Vector4(-.15,-.05,-.015,.13)],
-   [23.,Vector4(104,104,54,26),Vector4(.1,.06,.03,-.13)],
+   [13.,Vector4(45,136,123,-12),Vector4(-.075,-.026,.018,.084)],
+   [23.,Vector4(98,95,37,26),Vector4(.1,.06,.03,-.13)],
+   [28.,Vector4(104,74,18,38),Vector4(.17,.08,.055,-.2)],
+   [34.,Vector4(74,56,16,28),Vector4(.11,.05,.045,-.13)],[44.]],
+  # Rodilla a tierra y corte a ras de losa.
+  Move.LOW:[
+   [6.,Vector4(-4,50,60,-8),Vector4(.05,-.03,.04,-.04)],
+   [13.,Vector4(-18,40,96,-26),Vector4(.13,-.055,.083,-.085)],
+   [23.,Vector4(82,66,14,20),Vector4(.17,.07,.045,-.2)],
+   [28.,Vector4(108,82,22,32),Vector4(.18,.09,.05,-.21)],
+   [33.,Vector4(98,82,32,26),Vector4(.12,.05,.045,-.14)],[44.]],
+  # Levanta la guardia ajena y remata mirando a la punta.
+  Move.RISE:[
+   [6.,Vector4(-8,16,10,10),Vector4(.1,-.03,.06,-.1)],
+   [13.,Vector4(-26,-4,-16,28),Vector4(.23,-.032,.094,-.19)],
+   [23.,Vector4(89,96,39,-8),Vector4(-.03,.06,.0,-.01)],
+   [29.,Vector4(132,152,132,-22),Vector4(-.2,.06,-.03,.16)],
+   [34.,Vector4(126,146,128,-18),Vector4(-.17,.05,-.02,.13)],
+   [40.,Vector4(62,94,86,.0),Vector4(-.05,.02,.0,.04)],[46.]],
+  # Tras prometer el tajo alto deja caer la hoja y entra por debajo.
+  Move.FEINT:[
+   [6.,Vector4(10,110,110,10),Vector4(-.08,-.03,.0,.07)],
+   [13.,Vector4(-4,60,70,-20),Vector4(.125,-.036,.068,-.076)],
+   [23.,Vector4(96,76,15,24),Vector4(.17,.08,.038,-.19)],
+   [28.,Vector4(118,88,22,30),Vector4(.18,.1,.041,-.2)],
+   [34.,Vector4(86,72,28,22),Vector4(.11,.05,.06,-.13)],[44.]]},
+ SENTINEL:{
+  # Paso de ruptura. Recoge la punta a la cadera y extiende el codo al plantar.
+  Move.RUSH:[
+   [6.,Vector4(-12,46,9,24),Vector4(.04,-.045,.05,-.05)],
+   [12.,Vector4(-34,66,21,55),Vector4(.08,-.095,.09,-.08)],
+   [17.,Vector4(22,82,28,12),Vector4(.17,.015,.07,-.15)],
+   [23.,Vector4(122,98,31,-48),Vector4(.19,.12,.064,-.18)],
+   [27.,Vector4(135,104,35,-52),Vector4(.2,.133,.067,-.2)],
+   [35.,Vector4(78,74,16,-14),Vector4(.09,.07,.045,-.1)],[45.]],
+  # Salto de ejecución. Comprime las piernas, recoge la hoja y amortigua la caída.
+  Move.POUNCE:[
+   [5.,Vector4(2,38,19,32),Vector4(.13,-.04,.09,-.12)],
+   [10.,Vector4(42,112,89,54),Vector4(.06,-.07,.11,-.06)],
+   [15.,Vector4(111,171,166,19),Vector4(-.18,.01,-.02,.16)],
+   [18.,Vector4(145,182,154,-9),Vector4(-.09,.04,-.01,.07)],
+   [23.,Vector4(110,94,23,29),Vector4(.19,.093,.069,-.17)],
+   [27.,Vector4(92,59,5,45),Vector4(.3,.11,.115,-.25)],
+   [32.,Vector4(84,62,7,36),Vector4(.24,.09,.093,-.21)],
+   [41.,Vector4(24,56,36,22),Vector4(.03,.01,.031,-.04)],[47.]],
+  # Revés de réplica. Cruza la guarda y abre la línea a la altura de las costillas.
+  Move.SWEEP:[
+   [6.,Vector4(48,109,91,-12),Vector4(-.04,-.016,.03,.04)],
+   [13.,Vector4(34,139,112,38),Vector4(-.08,-.06,.042,.08)],
+   [18.,Vector4(72,118,76,15),Vector4(.025,.01,.05,-.03)],
+   [23.,Vector4(107,88,26,-32),Vector4(.14,.08,.048,-.13)],
+   [29.,Vector4(132,106,13,-46),Vector4(.18,.1,.066,-.15)],
+   [36.,Vector4(74,80,40,0),Vector4(.065,.04,.03,-.05)],[45.]],
+  # Estocada de manual: retira el codo, fondo largo, vuelve a la línea.
+  Move.THRUST:[
+   [6.,Vector4(-4,64,34,28),Vector4(-.05,-.04,.02,.05)],
+   [13.,Vector4(-16,84,26,44),Vector4(-.1,-.1,.04,.09)],
+   [23.,Vector4(127,99,29,-34),Vector4(.16,.11,.055,-.17)],
+   [29.,Vector4(134,108,32,-46),Vector4(.18,.13,.065,-.19)],
+   [34.,Vector4(90,88,32,-26),Vector4(.1,.07,.04,-.11)],[44.]],
+  # Tajo de parada: la hoja sube recta y baja por la misma línea.
+  Move.CUT:[
+   [5.,Vector4(6,70,70,10),Vector4(-.04,-.02,.0,.04)],
+   [13.,Vector4(62,157,128,-20),Vector4(-.15,-.05,-.015,.13)],
+   [23.,Vector4(104,99,37,26),Vector4(.1,.06,.03,-.13)],
    [28.,Vector4(104,74,18,38),Vector4(.17,.08,.055,-.2)],
    [34.,Vector4(74,56,16,28),Vector4(.11,.05,.045,-.13)],[44.]],
   # Rodilla a tierra y corte a ras de losa.
   Move.LOW:[
    [6.,Vector4(-4,50,60,-8),Vector4(.05,-.03,.04,-.04)],
    [13.,Vector4(-18,40,96,-26),Vector4(.07,-.08,.085,-.06)],
-   [23.,Vector4(84,70,34,20),Vector4(.17,.07,.045,-.2)],
-   [28.,Vector4(108,82,22,32),Vector4(.18,.09,.05,-.21)],
+   [23.,Vector4(84,70,9,20),Vector4(.17,.07,.045,-.2)],
+   [28.,Vector4(108,82,8,32),Vector4(.18,.09,.05,-.21)],
    [33.,Vector4(98,82,32,26),Vector4(.12,.05,.045,-.14)],[44.]],
   # Levanta la guardia ajena y remata mirando a la punta.
   Move.RISE:[
    [6.,Vector4(-8,16,10,10),Vector4(.1,-.03,.06,-.1)],
    [13.,Vector4(-26,-4,-16,28),Vector4(.18,-.06,.1,-.2)],
-   [23.,Vector4(96,108,90,-8),Vector4(-.03,.06,.0,-.01)],
+   [23.,Vector4(94,94,34,-8),Vector4(-.03,.06,.0,-.01)],
    [29.,Vector4(132,152,132,-22),Vector4(-.2,.06,-.03,.16)],
    [34.,Vector4(126,146,128,-18),Vector4(-.17,.05,-.02,.13)],
    [40.,Vector4(62,94,86,.0),Vector4(-.05,.02,.0,.04)],[46.]],
@@ -154,9 +218,18 @@ const KEYS:={
   Move.FEINT:[
    [6.,Vector4(10,110,110,10),Vector4(-.08,-.03,.0,.07)],
    [13.,Vector4(-4,60,70,-20),Vector4(.08,-.07,.045,-.06)],
-   [23.,Vector4(100,80,28,24),Vector4(.17,.08,.038,-.19)],
+   [23.,Vector4(100,80,14,24),Vector4(.17,.08,.038,-.19)],
    [28.,Vector4(118,88,22,30),Vector4(.18,.1,.041,-.2)],
-   [34.,Vector4(86,72,28,22),Vector4(.11,.05,.06,-.13)],[44.]]},
+   [34.,Vector4(86,72,28,22),Vector4(.11,.05,.06,-.13)],[44.]],
+  # Suspende el filo sobre la nuca, planta el pie y hunde el hombro.
+  Move.CRUSH:[
+   [7.,Vector4(38,106,95,-5),Vector4(-.06,-.04,.04,.06)],
+   [13.,Vector4(124,186,174,-24),Vector4(-.21,-.06,-.018,.2)],
+   [17.,Vector4(146,191,165,-28),Vector4(-.11,.02,.01,.11)],
+   [23.,Vector4(108,92,18,26),Vector4(.22,.105,.07,-.2)],
+   [27.,Vector4(92,62,4,36),Vector4(.31,.1,.104,-.26)],
+   [34.,Vector4(86,61,6,28),Vector4(.28,.08,.089,-.24)],
+   [41.,Vector4(30,46,19,15),Vector4(.08,.02,.04,-.07)],[47.]]},
  WOLF:{
   # Se aplasta, se abre en el aire y cae con las dos zarpas al cuello.
   Move.POUNCE:[
@@ -311,19 +384,19 @@ static func sigh(id:int,t:float)->Vector4:
 # Parte de la animación común que conservan en reposo y en marcha.
 const ECHO:={THIEF:Vector2(.2,.2),RODENT:Vector2(1.,.45),WOLF:Vector2(.35,.2)}
 # Aliento, vaivén, ritmo del vaivén y periodo de sus manías.
-const HABIT:={
+const HABIT:={SENTINEL:Vector4(.006,.011,.64,5.1),
  THIEF:Vector4(.022,.012,.9,7.4),RODENT:Vector4(.030,.010,1.1,4.3),WATCHMAN:Vector4(.008,.018,.7,6.7),
  WOLF:Vector4(.040,.020,1.05,5.2),BAT:Vector4(.024,.012,1.3,4.7)}
 # Al andar: inclinación, caída en cada apoyo, contoneo y flexión.
-const STEP:={
+const STEP:={SENTINEL:Vector4(.034,.009,.019,.014),
  THIEF:Vector4(.09,.008,.016,.034),RODENT:Vector4(.07,.034,.020,.030),WATCHMAN:Vector4(.012,.012,.032,.012),
  WOLF:Vector4(.085,.014,.08,.045),BAT:Vector4(.05,.0,.0,.0)}
 # Al correr, inclinación añadida, y brazos: hombro, codo, arma y mano libre.
-const SPRINT:={THIEF:.12,RODENT:.14,WATCHMAN:.07,WOLF:.15,BAT:.16}
-const CHASE:={
+const SPRINT:={SENTINEL:.086,THIEF:.12,RODENT:.14,WATCHMAN:.07,WOLF:.15,BAT:.16}
+const CHASE:={SENTINEL:Vector4(-3,6,9,5),
  THIEF:Vector4(-4,-8,-14,-8),RODENT:Vector4(5,1,6,9),WATCHMAN:Vector4(-4,8,14,6),
  WOLF:Vector4.ZERO,BAT:Vector4.ZERO}
-const RETREAT:={
+const RETREAT:={SENTINEL:Vector4(2,10,12,8),
  THIEF:Vector4(8,30,34,20),RODENT:Vector4(-8,-4,4,12),WATCHMAN:Vector4(6,26,30,14),
  WOLF:Vector4(10,20,16,14),BAT:Vector4.ZERO}
 
@@ -367,7 +440,7 @@ static func poise(id:int,alert:float,vital:Vector4,seconds:float,weight:float,ru
    # Ráfagas de olfato y escucha independiente de las orejas.
    pose+=Vector4(5,3,7,0)*Homunculus.pulse(seconds,every*1.4,.4,.22)*calm
    pose.w+=11.*Homunculus.pulse(seconds,every,.05,.16)*calm
-  WATCHMAN:
+  SENTINEL:
    # Se cuadra: la hoja vuelve a la vertical y baja a la línea.
    pose+=Vector4(1,15,26,-9)*Homunculus.pulse(seconds,every*1.2,.3,.2)*alert*calm
   WOLF:
@@ -396,6 +469,8 @@ static func carriage(id:int,alert:float,vital:Vector4,seconds:float,gait:float,w
    # Husmea: el hocico baja y tiembla en ráfagas cortas.
    var sniff:float=Homunculus.pulse(seconds,every,.2,.3)
    pose+=Vector4(.045,.0,.016,.05+.035*sin(19.*seconds))*sniff*calm
+  SENTINEL:
+   pose.w-=.05*Homunculus.pulse(seconds,every,.26,.24)*calm
   WATCHMAN:
    # Se le vence el cráneo y lo recoloca de golpe. No respira: cruje.
    var nod:float=smoothstep(.5,.72,fposmod(seconds/every,1.))*(1.-smoothstep(.74,.77,fposmod(seconds/every,1.)))

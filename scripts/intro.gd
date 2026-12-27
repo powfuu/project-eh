@@ -1,6 +1,6 @@
 extends TextureRect
 
-const GAME_SCENE: String = "res://scenes/Vigilia.tscn"
+const GAME_SCENE: String = "res://scenes/EchoesOfDawn.tscn"
 const INTRO: String = "res://art/LemonStudioIntro.res"
 const TITLE: String = "res://Videos/Echoes_of_Dawn_inicio.res"
 const INTRO_SPEED: float = 1.65

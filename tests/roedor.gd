@@ -29,7 +29,7 @@ func _initialize()->void:
  call_deferred("run")
 
 func run()->void:
- var g:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ var g:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.get_node("RefugeMusic").stop()
  g.test_mode=true
@@ -153,6 +153,8 @@ func strike(g:Game,stage:Stage,move:int,side:float,hz:int,offset:float)->void:
  assert(not T.in_arc(e,e.x-.1*side,0.))
  assert(not T.in_arc(e,e.x+.8*side,T.BITE_SHAPE[move].y+.01))
  var contact:=false
+ var widest:=0.
+ var released:=false
  var peak:=0.
  var last:=PackedVector2Array()
  var last_x:float=e.x
@@ -163,6 +165,16 @@ func strike(g:Game,stage:Stage,move:int,side:float,hz:int,offset:float)->void:
   peak=maxf(peak,e.lift)
   if m.state==Motion.State.ATTACK:
    check_body(skin)
+   # Separación firmada en el eje del hocico, independiente de la
+   # inclinación del cráneo. Al cerrar, los incisivos se solapan.
+   var gap:Vector2=(skin.lower_tooth-skin.tooth).rotated(-skin.skull.get_rotation())
+   if m.bite_frame<23.:
+    widest=maxf(widest,gap.y)
+   elif m.bite_frame<=32.:
+    assert(widest>.075,"Sin apertura antes de morder %d a %d Hz"%[move,hz])
+    assert(gap.y<-.05 and absf(gap.x)<.035,"Incisivos separados %d en %.2f"%[move,m.bite_frame])
+   elif gap.y>0.:
+    released=true
    var supported:bool=e.lift>0.
    for j:int in range(4):
     if absf(skin.offsets[j].y)>.0001: continue
@@ -190,6 +202,7 @@ func strike(g:Game,stage:Stage,move:int,side:float,hz:int,offset:float)->void:
    assert(before==skin.posed)
    g.timers.clear()
   if e.clock==0.: break
+ assert(released,"Falta soltar la mordida %d"%move)
  assert(e.clock==0. and contact==(offset<0.))
  assert(g.life==g.max_life-int(contact)*Game.ENEMY_POWER[0])
  assert(absf(peak-T.BITE_SHAPE[move].z)<.012)

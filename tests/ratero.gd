@@ -9,7 +9,7 @@ func _initialize()->void:
  call_deferred("run")
 
 func run()->void:
- var g:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ var g:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.get_node("RefugeMusic").stop()
  g.test_mode=true

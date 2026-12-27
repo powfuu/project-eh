@@ -12,6 +12,8 @@ const HomunculusSkin=preload("res://scripts/homunculus_skin.gd")
 var homunculus_skin:HomunculusSkin
 const RateroSkin=preload("res://scripts/ratero_skin.gd")
 var ratero_skin:RateroSkin
+const GuardSkin=preload("res://scripts/guard_skin.gd")
+var guard_skin:GuardSkin
 const RoedorSkin=preload("res://scripts/roedor_skin.gd")
 var roedor_skin:RoedorSkin
 var stride:Stride
@@ -585,18 +587,15 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind,arm_stroke,rake,m.clearance)
   if stride.near_talons!=null:
    if homunculus_skin==null: homunculus_skin=HomunculusSkin.new()
-   if m.live!=null and m.live.idle_neck>0.:
-    # Al inspirar, amortiguar sólo la extensión del cuello respecto
-    # al hombro. Conservar el giro del cráneo y la respiración del torso.
-    var socket:Vector2=stride.upper_arm.pose*stride.upper_arm.pivot
-    var eye:Vector2=head_pose*stride.local(Stride.HOMUNCULUS_EYE)
-    var rise:float=maxf(0.,socket.y-eye.y-.052)
-    head_pose.origin.y+=(rise-.014*tanh(rise/.014))*smoothstep(0.,1.,m.live.idle_neck)
+   head_pose=homunculus_skin.anchor_head(stride,head_pose,m)
    homunculus_skin.position_skin(stride,head_pose,m)
  elif wing!=null:
   wing.update(posed,dynamics.skin,m)
  # El tajo se dibuja desde la punta real del arma.
- if rival==Motion.Tactics.RODENT:
+ if guard_skin!=null:
+  guard_skin.position_skin(stride,m)
+  if m.live!=null: m.live.edge=guard_skin.tip
+ elif rival==Motion.Tactics.RODENT:
   if roedor_skin==null: roedor_skin=RoedorSkin.new()
   roedor_skin.position_skin(m)
   if m.live!=null: m.live.edge=roedor_skin.tooth
@@ -648,6 +647,9 @@ func gleam(canvas:Node2D,mount:Transform2D,mesh:MeshLayer,id:int)->void:
 
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)
+ if guard_skin!=null:
+  guard_skin.draw(canvas,tint)
+  return
  if roedor_skin!=null:
   roedor_skin.draw(canvas,tint)
   return
@@ -671,6 +673,9 @@ func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
 
 func shadow(canvas:Node2D,mount:Transform2D,projection:Transform2D,opacity:float)->void:
  canvas.draw_set_transform_matrix(projection*mount)
+ if guard_skin!=null:
+  guard_skin.draw(canvas,Color(Color.WHITE,opacity),true)
+  return
  if roedor_skin!=null:
   roedor_skin.draw(canvas,Color(Color.WHITE,opacity),true)
   return
@@ -879,6 +884,14 @@ func ash(canvas:Node2D,foot:Vector2,scale_px:Vector2,ink:Color,age:float,rank:in
   texture=roedor_skin.visible_sheet()
   start=mesh.origin
   extent=mesh.size
+ elif guard_skin!=null and articulated:
+  vertices=guard_skin.vertices
+  atlas=guard_skin.uv
+  triangles=guard_skin.faces
+  texture=guard_skin.art
+  start=guard_skin.origin
+  extent=guard_skin.size
+  if forming: pigment=guard_skin.palette(tone)
  elif ratero_skin!=null and articulated:
   vertices=ratero_skin.vertices
   atlas=ratero_skin.uv

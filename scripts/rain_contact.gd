@@ -140,6 +140,19 @@ func figure(pose:int,frame:int,cell:Vector2,mount:Transform2D,bend:Transform2D,l
 func creature(rig:RefCounted,mask:BitMap,mount:Transform2D)->void:
  clear()
  var mesh:RefCounted=rig
+ if rig.guard_skin!=null:
+  var guard=rig.guard_skin
+  var bound:Binding=skins.get(guard)
+  if bound==null:
+   bound=Binding.new()
+   var samples:=PackedVector2Array()
+   for uv:Vector2 in trace(mask,Rect2i(Vector2i.ZERO,mask.get_size())):
+    samples.append(uv*guard.art.get_size() if uv!=Vector2.ZERO else Vector2.INF)
+   bound.bind(guard.src,guard.faces,samples)
+   skins[guard]=bound
+  for i:int in bound.weights.size():
+   (surface if i<bound.exposed else outlets).append(mount*bound.at(guard.vertices,i))
+  return
  if rig.roedor_skin!=null: mesh=rig.roedor_skin.visible_mesh()
  elif rig.stride!=null and rig.stride.active: mesh=rig.stride
  elif rig.wing!=null and rig.wing.active: mesh=rig.wing

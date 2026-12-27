@@ -1,4 +1,4 @@
-# Vigilia · Normas del mundo vivo
+# ECHOES OF DAWN · Normas del mundo vivo
 
 Nada del mundo es un decorado fijo. Todo fondo, objeto o planta reacciona al clima y se mueve con el mismo viento. Estas normas son obligatorias para cualquier arte o código nuevo del mundo.
 

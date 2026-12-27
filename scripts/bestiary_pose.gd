@@ -41,7 +41,9 @@ func sample(rest:Dictionary,time:float)->void:
  layer.posed=visible
 
 func update(rest:Dictionary,time:float,selected:bool)->void:
- if selected or layer==null:
+ # El Homúnculo dibuja su propia piel, fuera del búfer interpolado
+ # de la cuadrícula. Resolver también su miniatura al tiempo visible.
+ if selected or layer==null or rig.guard_skin!=null or id==Motion.Tactics.HOMUNCULUS:
   motion.solve(rest,id,time)
   rig.pose(motion)
   return

@@ -10,6 +10,13 @@ var hero_entry: float = 0.0
 var stone_scatter: Dictionary = {}
 var stone_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 const GATE:=-1.53
+const CAMP_X:float=1.875
+const CAMP_HEIGHT:float=4.0
+const CAMP_WOOD:=Vector2(.23,.924)
+const CAMP_SCALE:float=CAMP_HEIGHT*1254./1237.
+const WOOD_OFFSET:float=(CAMP_WOOD.x-.5)*CAMP_SCALE
+const SEAT_DISTANCE:float=1.85
+const CAMP_LEFT_REACH:float=SEAT_DISTANCE-WOOD_OFFSET+.1
 const THRESHOLD:float=preload("res://scripts/world_map.gd").REFUGE.limits.y
 const SERVICES:=["Armería","Tabernera","Alquimia","Caravana","Exploradora","Centinela"]
 const PEOPLE:=[
@@ -278,6 +285,8 @@ func nearest(x:float)->Dictionary:
  for p:Dictionary in points:
   var dx:=absf(p.x-x)
   var reach: float = 1.68 if id else 1.05
+  if p.kind=="fire" and x<p.x: reach=CAMP_LEFT_REACH
+  if not id and p.kind=="road" and x>=CAMP_X-CAMP_LEFT_REACH: continue
   if p.kind=="lost_soul": reach=1.95 if id else 1.35
   if dx<reach and dx<distance and active(p):
    result=p
@@ -478,10 +487,7 @@ func interact(g:Node)->bool:
    if not stones.has(p.key): p["lit_at"]=soul_clock
    stones[p.key]=true
    p.action="Descansar"
-   g.side=1 if g.x<p.x else -1
-   g.settle()
-   g.guarding=false
-   g.sit_at_camp(p.key)
+   g.sit_at_camp(p.key,p.x)
   "lost_soul":
    if g.charge_held or g.statue_flight()!=null: return true
    if p.value==3 and not id in cleared:

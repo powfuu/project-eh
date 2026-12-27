@@ -7,7 +7,7 @@ func _initialize() -> void:
  run.call_deferred()
 
 func run() -> void:
- var game: Stage.Game = load("res://scenes/Vigilia.tscn").instantiate()
+ var game: Stage.Game = load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(game)
  game.test_mode = true
  var stage: Stage = game.get_node("Stage")

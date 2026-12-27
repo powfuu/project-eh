@@ -23,6 +23,8 @@ var skull:Transform2D
 var jaw:Transform2D
 var eye:Vector2
 var tooth:Vector2
+var lower_tooth:Vector2
+var opening:float
 var chin:Vector2
 var shine:float
 var flick:float
@@ -222,12 +224,24 @@ func position_skin(m:Motion)->void:
  if not biting:
   shift=shift.lerp(Vector2(rest.x+8.*m.run,level*.62+3.*sin(beat-.9)),walk*(1.-m.pivot)*(1.-hurt))
   pitch=lerpf(pitch,stride_pitch*.55+.012*sin(beat-.9),walk*(1.-m.pivot)*(1.-hurt))
+ # El hocico apunta antes del contacto. La mandíbula se queda abierta
+ # durante el avance y cierra por debajo de los incisivos superiores.
+ var long_bite:=jump or move==Move.RUSH
+ var snap_start:=21.45 if long_bite else 19.65
+ var spread:=smoothstep(11. if jump else 8.,19. if long_bite else 16.,frame)
+ var lock:=smoothstep(snap_start,23.,frame)
+ var release:=smoothstep(32.,37.,frame)
+ var engage:=spread*(1.-smoothstep(37.,45.,frame))
+ opening=engage*(1.-lock+.52*release)
+ pitch-=opening*.16
  skull=Transform2D(pitch,root+shift-root.rotated(pitch))
  var gape:float=deg_to_rad(clampf(pose.z*1.55-16.+2.7*breath*calm,-32.,21.))
- # En la clave 23 los incisivos ya se encuentran, incluso a 30 Hz.
- gape=lerpf(gape,-.56,smoothstep(21. if jump else 20.,23.,frame)*(1.-smoothstep(32.,36.,frame)))
- jaw=skull*Transform2D(gape,HINGE-HINGE.rotated(gape)+Vector2(17.,0.)*smoothstep(.0,.56,-gape))
+ var slide:=17.*smoothstep(.0,.56,-gape)
+ gape=lerpf(gape,-.38,engage)+1.34*opening
+ slide=lerpf(slide,23.,engage)+28.*opening
+ jaw=skull*Transform2D(gape,HINGE-HINGE.rotated(gape)+Vector2(slide,0.))
  tooth=(skull*FANG-BASE)/SCALE
+ lower_tooth=(jaw*Vector2(1744,591)-BASE)/SCALE
  chin=(jaw*Vector2(1740,628)-BASE)/SCALE
  eye=(skull*EYE-BASE)/SCALE
  shine=m.flare
@@ -341,6 +355,14 @@ func visible_sheet()->Texture2D:
 
 func draw(c:Node2D,tint:Color,shadow:=false)->void:
  var pigment:=PackedColorArray([tint*Color(1.11,1.14,1.19)])
+ if opening>.01 and not shadow and view==null:
+  # Fondo de la mejilla entre los dos bordes independientes de la boca.
+  var corner:=(skull*Vector2(1676,574)-BASE)/SCALE
+  var palate:=(skull*Vector2(1735,562)-BASE)/SCALE
+  var gum:=(jaw*Vector2(1719,610)-BASE)/SCALE
+  var lip:=(jaw*Vector2(1689,599)-BASE)/SCALE
+  c.draw_colored_polygon(PackedVector2Array([corner,palate,palate.lerp(gum,.45)-Vector2(.023,0),gum,lip]),Color(.13,.035,.06,opening)*tint)
+  c.draw_colored_polygon(PackedVector2Array([corner,lip.lerp(gum,.65)-Vector2(0,.026),gum,lip]),Color(.49,.14,.19,opening)*tint)
  if shadow:
   for i:int in range(posed.size()): colors[i]=Color(.25-.5*posed[i].y,0,0,tint.a)
   pigment=colors

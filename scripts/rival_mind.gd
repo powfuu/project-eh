@@ -60,6 +60,7 @@ func judge(e:Dictionary)->void:
  if wounded(e): odds+=.24 if concept.blood in [Blood.FRENZY,Blood.DOOM] else .08
  linking=e.move not in HEAVY and not Tactics.ranged(e.move) and chain<longest_chain(e) and rng.randf()<odds
  # Una caída o una cuchillada al vacío deja tiempo para el contragolpe.
+ if id==Tactics.SENTINEL and (outcome==Outcome.MISS or e.move==Move.POUNCE): linking=false
  if id==Tactics.THIEF and (outcome!=Outcome.HIT or e.move==Move.POUNCE): linking=false
  if id==Tactics.RODENT and (outcome!=Outcome.HIT or e.move in [Move.POUNCE,Move.RUSH]): linking=false
  # Encadenar recoge antes el arma, nunca más deprisa de lo que pesa.
@@ -123,6 +124,16 @@ func provoked(e:Dictionary,far:float,cornered:bool)->bool:
 
 func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,cornered:bool)->int:
  if e.retort: return Tactics.choose(id,e,far,healing,airborne,drift,cornered)
+ if id==Tactics.SENTINEL:
+  if air_seen>=reaction and fits(e,Move.RISE,far):
+   linking=false
+   return Move.RISE
+  if heal_seen>=reaction and not answered_heal:
+   var answer:=pick(e,far,[Move.RUSH,Move.THRUST,Move.POUNCE])
+   if answer!=NONE:
+    answered_heal=true
+    linking=false
+    return answer
  if linking:
   linking=false
   var next:int=respond(e,far)
@@ -184,6 +195,11 @@ func hesitate(e:Dictionary)->void:
 # Los rivales de poco rango se lanzan a donde estabas, no a donde vas.
 func track(e:Dictionary,far:float,approach:float,dt:float)->void:
  if e.bait>0. or Tactics.ranged(e.move): return
+ if id==Tactics.SENTINEL:
+  var limit:=Tactics.strike_shape(id,e.move).w
+  var goal:=clampf((e.x-e.origin)*e.side+far+e.read.lead()-approach,e.plant,limit)
+  e.lunge=move_toward(e.lunge,goal,dt*3.2)
+  return
  if id==Tactics.RODENT:
   # Con rango cero el seguimiento genérico siempre daba cero. Corregir
   # sólo el tramo previo al impulso, sin buscar al jugador en el aire.

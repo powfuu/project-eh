@@ -87,11 +87,19 @@ func check_refuge_map(g:G)->void:
  key(g,KEY_ESCAPE)
  assert(g.panel.is_empty())
 
+func walk_to_camp(g:G)->void:
+ g.interact()
+ assert(not g.seated and g.panel.is_empty())
+ for tick:int in 60:
+  g._physics_process(1./60.)
+  if g.seated: break
+ assert(g.seated and g.panel=="camp" and g.side==-1)
+
 func run()->void:
  check_routes()
  check_directions()
  check_fire_discovery()
- var g:G=load("res://scenes/Vigilia.tscn").instantiate()
+ var g:G=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.test_mode=true
  g.set_physics_process(false)
@@ -104,7 +112,7 @@ func run()->void:
  g.interact()
  assert(g.tile==1 and g.x==r.origin+1.5)
  g.x=r.origin+8.
- g.interact()
+ walk_to_camp(g)
  assert(r.home=="1/0" and g.panel=="camp")
  g.choose(0)
  await g.camp_rest.finished
@@ -200,8 +208,7 @@ func run()->void:
    assert(r.nearest(g.x)==p)
    match p.kind:
     "fire":
-     g.interact()
-     assert(g.panel=="camp")
+     walk_to_camp(g)
      g.choose(3)
      camps+=1
     "stairs": paths+=int(p.value==0)

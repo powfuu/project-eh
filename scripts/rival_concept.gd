@@ -31,8 +31,12 @@ const TABLE:={
  1:[Vector4(.34,.74,1.66,.50),Stalk.DART,Blood.FRENZY,Vector4(.9,.9,.4,1.),
   [[Move.LOW,Move.CUT,Move.SWEEP],[Move.SWEEP,Move.LOW]],
   Vector4(.045,.030,.05,-.03),Vector4(.008,2.1,.05,.012),Vector4(.04,.05,.03,.003)],
+ # El centinela rompe la guardia tras obligar a bajar la hoja.
+ Tactics.SENTINEL:[Vector4(.19,.38,2.32,.78),Stalk.PRESS,Blood.DOOM,Vector4(1.15,1.,1.1,.9),
+  [[Move.THRUST,Move.CUT],[Move.LOW,Move.RISE],[Move.FEINT,Move.CRUSH],[Move.RUSH,Move.SWEEP],[Move.SWEEP,Move.LOW],[Move.RISE,Move.CRUSH]],
+  Vector4(-.018,.006,.15,.012),Vector4(.005,.73,.02,.006),Vector4(.04,.08,.02,.002)],
  # Vigía sin carne: la guardia de siempre, dos pasos y estocada.
- 2:[Vector4(.44,.78,2.50,.40),Stalk.BEAT,Blood.STEADY,Vector4(.8,1.,.9,.8),
+ 2:[Vector4(.59,.91,1.82,.18),Stalk.BEAT,Blood.STEADY,Vector4(.8,1.,.9,.8),
   [[Move.THRUST,Move.CUT],[Move.CUT,Move.THRUST],[Move.LOW,Move.RISE]],
   Vector4(-.020,.006,.20,.02),Vector4(.006,.9,.03,.008),Vector4(.05,.08,.01,.002)],
  # Lobo: rodea, prueba con las patas y se lanza al cuello.

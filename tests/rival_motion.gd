@@ -726,7 +726,7 @@ func check_phases()->void:
 
 func run()->void:
  check_phases()
- var g:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ var g:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.set_physics_process(false)
  g.test_mode=true
@@ -898,7 +898,7 @@ func run()->void:
  assert(steps.size()==Game.CREATURES.size() and gestures.size()==Game.CREATURES.size())
  print("Mayor variación de tamaño aparente %.2f%% en %s"%[100.*largest_change,worst])
  assert(largest_change<.08,worst)
- print("PASS Apoyo, avance, retroceso, vuelo y transiciones de 54 rivales a 30, 60 y 120 Hz")
+ print("PASS Apoyo, avance, retroceso, vuelo y transiciones de 55 rivales a 30, 60 y 120 Hz")
  assert(moves.size()==T.Move.size())
  print("PASS 48 poses, %d rivales, %d ataques y %d combinaciones"%[Game.CREATURES.size(),moves.size(),variants])
  g.free()

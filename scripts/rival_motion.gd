@@ -43,7 +43,8 @@ const BODY:Array[Vector4]=[
  Vector4(0.0275,0.9112,0.92,0.69), Vector4(0.0334,1.0456,0.98,0.64), Vector4(0.0225,0.7976,0.44,0.69),
  Vector4(0.0321,1.0168,0.5,0.69), Vector4(0.0302,0.9736,0.56,0.69), Vector4(0.0258,0.8728,0.62,0.69),
  Vector4(0.028,0.9224,0.68,0.69), Vector4(0.0289,0.9432,0.74,0.69), Vector4(0.0241,0.8328,0.8,0.69),
- Vector4(0.0253,0.8616,0.86,0.69), Vector4(0.0311,0.9944,0.92,0.69), Vector4(0.0283,0.9288,0.98,0.69)]
+ Vector4(0.0253,0.8616,0.86,0.69), Vector4(0.0311,0.9944,0.92,0.69), Vector4(0.0283,0.9288,0.98,0.69),
+ Vector4(.027,1.,.76,.72)]
 # Elevación en milésimas de altura, asimetría del aliento, retraso del brazo
 # en poses y giro del hombro en milirradianes. Mismo orden que BODY.
 const RESPIRATION:Array[Vector4]=[
@@ -64,7 +65,8 @@ const RESPIRATION:Array[Vector4]=[
  Vector4(14,0.19,7,63), Vector4(13,0.202,8,70), Vector4(14,0.214,4,77),
  Vector4(15,0.226,5,35), Vector4(16,0.238,6,42), Vector4(17,0.25,7,49),
  Vector4(18,0.262,8,56), Vector4(19,0.274,4,63), Vector4(20,0.286,5,70),
- Vector4(14,0.298,6,77), Vector4(13,0.31,7,35), Vector4(14,0.322,8,42)]
+ Vector4(14,0.298,6,77), Vector4(13,0.31,7,35), Vector4(14,0.322,8,42),
+ Vector4(17,.28,5,72)]
 
 # Columna (radianes), flexión de cadera (fracción de altura), giro del brazo,
 # desplazamiento de la pelvis. Orden de Tactics.Move.
@@ -476,7 +478,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
  paw_phase=e.get("paw_phase",0.)
  paw_weight=e.get("paw_weight",0.)
  paw_stride=e.get("paw_stride",0.)
- hunt_move=move if id in [Tactics.THIEF,Tactics.HOMUNCULUS,Tactics.RODENT] else -1
+ hunt_move=move if id in [Tactics.THIEF,Tactics.HOMUNCULUS,Tactics.RODENT,Tactics.WATCHMAN,Tactics.SENTINEL] else -1
  var read:Tactics.Read=e.read
  cel=Cel.REST
  pivot=0.
@@ -573,7 +575,12 @@ func solve(e:Dictionary,id:int,time:float)->void:
   sample(id,State.FENCE,move,(1.-e.fence/Tactics.FENCE_DURATION)*(FRAMES-1))
   stroke.x=.34*smoothstep(.0,12.,frame)*(1.-smoothstep(33.,47.,frame))
   effort.z=stroke.x*2.9
-  if id==7: articulation=Vector4(68,173,164,0)*stroke.x
+  if id==Tactics.SENTINEL:
+   var raised:=stroke.x/.34
+   articulation=Repertoire.GUARD[id].lerp(Vector4(49,113,99,-12),raised)
+   lean(Repertoire.CROUCH[id].lerp(Vector4(-.095,-.038,.053,.08),raised))
+   flare=smoothstep(.0,.046,minf(Tactics.FENCE_START-e.fence,e.fence-Tactics.FENCE_END))
+  elif id==7: articulation=Vector4(68,173,164,0)*stroke.x
   elif id==Tactics.HOMUNCULUS: cover(stroke.x/.34)
   elif Repertoire.has(id): shield(id,stroke.x/.34)
   if frame>8. and frame<37.: cel=Cel.READY
@@ -583,7 +590,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
   stroke.x=.43*sin(PI*frame/(FRAMES-1))
   effort.w=sin(TAU*frame/(FRAMES-1))
   if id==7: articulation=Vector4(28,158,109,0)*stroke.x
-  elif id>=CryptMotion.Atlas.FIRST: articulation=CryptMotion.feint(id,frame)
+  elif id>=CryptMotion.Atlas.FIRST and id!=Tactics.SENTINEL: articulation=CryptMotion.feint(id,frame)
   elif Repertoire.has(id):
    var at:float=Homunculus.feint_frame(frame)
    articulation=Repertoire.GUARD[id].lerp(Repertoire.arms(id,Repertoire.PROMISE,at),Repertoire.sham(id))
@@ -645,10 +652,10 @@ func solve(e:Dictionary,id:int,time:float)->void:
    # Las rodillas se recogen al despegar y se abren antes del contacto.
    var jump:float=clampf((e.clock-.22)/.54,0.,1.)
    effort.x=sin(PI*jump)**2
-   if id in [Tactics.THIEF,Tactics.RODENT]: effort.x=clampf(e.lift/Tactics.strike_shape(id,move).z,0.,1.)
+   if id in [Tactics.THIEF,Tactics.RODENT,Tactics.SENTINEL]: effort.x=clampf(e.lift/Tactics.strike_shape(id,move).z,0.,1.)
    if id==Tactics.HOMUNCULUS: effort.x=e.lift/Tactics.HUNT_SHAPE[move].z
   effort.w=(windup*(1.-swing)-.86*follow)
-  if id>=CryptMotion.Atlas.FIRST:
+  if id>=CryptMotion.Atlas.FIRST and id!=Tactics.SENTINEL:
    articulation=CryptMotion.gesture(id,move,frame)
    balance=CryptMotion.balance(id,move,frame)
   elif id==Tactics.HOMUNCULUS:
@@ -852,7 +859,7 @@ class Flow:
  var watch:Vector3=Vector3.ZERO
  # Tensión con la que el Homúnculo sostiene la guardia, de 0 a 1.
  var alert:float=0.
- var idle_neck:float=0.
+ var gaze_weight:float=0.
  # Falta de aliento, de 0 a 1.
  var fatigue:float=0.
  var smear:Smear
@@ -984,7 +991,7 @@ func present(e:Dictionary,id:int,time:float)->void:
  if flow==null or flow.id!=id or time<flow.time or time-flow.time>.25:
   flow=Flow.new()
   flow.id=id
-  if id==Tactics.HOMUNCULUS and state==State.IDLE: flow.idle_neck=1.
+  if id==Tactics.HOMUNCULUS and state in [State.IDLE,State.WALK]: flow.gaze_weight=1.
   flow.time=time
   flow.state=state
   flow.cel=cel
@@ -1157,7 +1164,7 @@ func present(e:Dictionary,id:int,time:float)->void:
   flow.cloth_velocity=flow.cloth_velocity.lerp((detail-flow.cloth)/dt,response)
  if id==Tactics.HOMUNCULUS:
   clutch(flow,dt)
-  flow.idle_neck=move_toward(flow.idle_neck,1. if state==State.IDLE else 0.,dt*8.)
+  flow.gaze_weight=move_toward(flow.gaze_weight,1. if state in [State.IDLE,State.WALK] else 0.,dt*8.)
  flow.core=body
  flow.cloth=detail
  flow.run=run

@@ -8,7 +8,7 @@ func _initialize()->void:
  call_deferred("run")
 
 func run()->void:
- var game:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ var game:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(game)
  game.set_physics_process(false)
  game.test_mode=true

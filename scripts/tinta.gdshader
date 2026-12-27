@@ -58,6 +58,9 @@ varying flat vec2 impact_pass;
 varying vec2 impact_point;
 
 void vertex() {
+ // U=36 identifica la piel del Homúnculo, también en el libro.
+ float homunculus=float(UV.x>=35.9 && UV.x<37.1);
+ UV.x-=30.0*homunculus;
  mfu_cell=vec2(-1.);
  if (UV.x>=89.9 && UV.x<121.1) {
   float frame=floor((UV.x-89.9)*.5);
@@ -139,7 +142,7 @@ void vertex() {
  UV.x -= rival*4.0;
  float eva = step(3.9,UV.x);
  UV.x -= (actor+eva)*2.0;
- actor_flags = vec3(actor, eva, rival);
+ actor_flags = vec3(actor, eva, rival+homunculus);
  layer_flags = vec4(dialogue, travel_piece, hearth, flask);
  paint_tint = COLOR;
 }
@@ -1195,7 +1198,22 @@ void fragment() {
   float light = smoothstep(0.36,0.44,lum);
   vec3 shade = mix(vec3(0.99,0.94,1.01),vec3(1.05,1.02,0.99),light);
   vec3 paint = COLOR.rgb * shade + vec3(0.025,0.009,0.018)*(1.0-light);
-  if (rival > 0.5) {
+  if (rival > 1.5) {
+   // La ilustración ya tiene sombras recortadas. Dar luz violeta a
+   // los planos oscuros sin volver a escalonarlos ni teñir la gema.
+   float violet = smoothstep(-.045,.012,COLOR.b-COLOR.r);
+   float dark = 1.-smoothstep(.10,.52,lum);
+   vec2 eye = UV*size-vec2(835.,340.);
+   float socket = 1.-smoothstep(.45,1.,length(vec2(eye.x,eye.y-.76*eye.x)/vec2(56.,29.)));
+   // Conservar la tinta del contorno y limitar el violeta a los medios tonos.
+   float plane = smoothstep(.025,.16,lum)*(1.-smoothstep(.42,.70,lum));
+   paint = COLOR.rgb + violet*(vec3(.035,.033,.057)*dark
+                         +vec3(.004,.009,.041)*plane+socket*dark*vec3(.063,.053,.088));
+   // Suavizar el esmalte de las crestas sólo por encima del ojo.
+   float crest = 1.-smoothstep(270.,302.,UV.y*size.y);
+   float glint = smoothstep(.40,.68,lum)*crest;
+   paint = mix(paint,paint*vec3(.54,.54,.69),glint);
+  } else if (rival > 0.5) {
    // Sombras frías, planos de luz limpios y reflejos reservados al filo.
    float band = 0.115 + 0.19*smoothstep(0.19,0.235,lum) + 0.31*smoothstep(0.4,0.46,lum);
    float accent = smoothstep(0.58,0.79,max(COLOR.r,max(COLOR.g,COLOR.b)));

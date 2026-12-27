@@ -1,6 +1,6 @@
-# Vigilia · Dirección visual de la interfaz
+# ECHOES OF DAWN · Dirección visual de la interfaz
 
-La [galería de Mortal Shell II](https://interfaceingame.com/games/mortal-shell-ii/) sirve de referencia para la composición, la jerarquía y el uso de la luz. Vigilia conserva su ilustración, sus retratos, su eclipse y la llama de las almas.
+La [galería de Mortal Shell II](https://interfaceingame.com/games/mortal-shell-ii/) sirve de referencia para la composición, la jerarquía y el uso de la luz. ECHOES OF DAWN conserva su ilustración, sus retratos, su eclipse y la llama de las almas.
 
 ## Composición
 
@@ -15,6 +15,8 @@ La [galería de Mortal Shell II](https://interfaceingame.com/games/mortal-shell-
 | Creación | Previsualización amplia a la izquierda. | Categorías arriba, selección y datos a la derecha, acciones al pie. |
 | Diálogo | El retrato identifica a quien habla. | Oscurecer la franja de lectura. Separar nombre, parlamento y respuestas. |
 | Atlas y bestiario | El terreno y la criatura elegida son protagonistas. | En el atlas, agrupar la leyenda al pie. En el libro, conservar la cuadrícula al cambiar de ficha. |
+
+**Libro de criaturas.** Comparar la ficha seleccionada con la misma criatura en reposo en la sala. Comprobar que la nueva paleta y el cel shading se lean bien en ambas vistas según la [guía de enemigos](REFERENCIA_ENEMIGOS.md). Observar una respiración completa. Revisar la nuca y los reflejos de las crestas del Homúnculo, el contraste entre faja y daga del Ratero y la separación entre incisivos y hocico del Roedor. Cambiar de ficha y volver para comprobar el encuadre y que la pose se recupera sin saltos.
 
 ## Material, texto y selección
 

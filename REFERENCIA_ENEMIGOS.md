@@ -1,6 +1,6 @@
-# Vigilia · Guía de enemigos
+# ECHOES OF DAWN · Guía de enemigos
 
-**3 de 54 enemigos aprobados** · Fantasía oscura de estética anime
+**3 referencias aprobadas · 2 diseños con movimiento en revisión · 55 criaturas** · Fantasía oscura de estética anime
 
 | Referencia | Diseño aprobado | Movimiento y combate aprobados | Qué estudiar primero |
 |---|---|---|---|
@@ -8,13 +8,28 @@
 | Ratero de la Cripta · Goblin · ID 0 | [V5 · Daga invertida](art/conceptos/Ratero_de_la_Cripta_Enemigo_v5.png) | Tercera pasada de movimiento y cinco ataques desviables | Escucha, paso corto, proporción de brazos y manejo de la daga |
 | Roedor del Osario · ID 1 | [V16 · Rata cuadrúpeda](art/conceptos/Roedor_del_Osario_Enemigo_v16.png) | Marcha corregida y cinco mordidas desviables | Cuatro apoyos, giro frontal, estabilidad del vientre y alcance de los incisivos |
 
+### Cel shading obligatorio para todo el bestiario
+
+El Ratero V5 con el color corregido es la referencia de acabado. Los tres enemigos de la tabla ya usan este tratamiento. Aplicarlo al resto conforme se apruebe cada diseño. **La paleta se puede rediseñar por completo.** Elegir tonos, saturación, contraste y distribución de luces según la identidad de la criatura y su entorno. La petición de mantener los HEX exactos se limitó a la prueba de cel shading del Goblin. Sólo se aplica si se pide expresamente para el encargo actual.
+
+1. **Separar materiales.** Explorar colores para piel, tela, pelo, cuero, metal y detalles luminosos. Probar cómo se distinguen los materiales entre sí y del fondo a escala de juego.
+2. **Dibujar los planos.** Dar a cada material una base plana y una sombra de borde definido que siga la forma. Reservar un tercer tono para separar volúmenes o marcar el filo, el esmalte o el brillo del ojo. Evitar el ruido de pincel y los degradados extensos. Conservar los detalles finos de expresión.
+3. **Comparar la superficie de cada tono.** Comparar las propuestas sobre un fondo común. Ajustar el área de cada tono hasta que se distingan la silueta, la expresión y el origen del peligro.
+4. **Validar en Godot.** En un cambio de color, conservar dimensiones, transparencia, pivotes y recortes. Comprobar perfil, giro, ataque, sombra, aparición, disolución y bestiario. Revisar a escala real y en movimiento antes de aprobar.
+
+| Modelo | Decisión de color de esta versión | Qué evitar |
+|---|---|---|
+| Ratero | Faja granate con base `#623C3C`, pliegue `#5A3839` y sombra `#432B2C`. Separar la bolsa de cuero y la piel ceniza. | Extender `#683E40` por toda la faja la hacía parecer demasiado roja. |
+| Roedor | Agrupar el pelo en mechones. Mantener el lomo cálido, los flancos violáceos y los incisivos claros. Comparar el perfil con las tres vistas del giro. | Un cambio de luz al girar o una sombra que oculte el cierre de los dientes. |
+| Homúnculo | Conservar el violeta sobre el ojo rojo. La sombra estrecha del párpado, el interior oscuro de la boca y las garras contrastadas dan el gesto siniestro. | Una mancha negra que cubra la frente o impida distinguir la dirección de la mirada. |
+
 ### Antes de abrir el siguiente enemigo
 
 **Trabajar en un solo enemigo cuando el equipo lo indique.** Empezar por los apartados 13 y 14. Elegir la referencia que mejor explique su anatomía y otra que ayude a resolver un problema concreto. Guardar una captura del original en la sala y anotar tres rasgos que deben conservarse.
 
 1. **Primera entrega · Arte.** Comparar la propuesta con el original, BETA MFU y, para EVA, únicamente `eva full body (2).png`. Mostrarla junto a la protagonista a escala jugable. Esperar la aprobación del diseño antes de modificar animaciones, ataques o IA.
 2. **Segunda entrega · Movimiento y combate.** Completar la ficha corporal. Revisar primero reposo, desplazamiento y giro. Después coreografiar los ataques y comprobar el alcance, la defensa y la respuesta del entorno en el juego.
-3. **Cierre · Referencia aprobada.** Tras la aprobación en movimiento, registrar el resultado, los descartes útiles y la prueba que detectaría cada fallo. Actualizar el contador y la comparación. Los otros 51 enemigos quedan pendientes de indicación.
+3. **Cierre · Referencia aprobada.** Tras la aprobación en movimiento, registrar el resultado, los descartes útiles y la prueba que detectaría cada fallo. Actualizar el contador y la comparación. Los otros 50 enemigos quedan pendientes de indicación.
 
 **Mapa de la guía.** Los apartados 1 a 10 reúnen el trabajo del Homúnculo, el 11 recoge al Ratero y el 12 al Roedor. El 13 explica cómo trasladar sus soluciones a otras anatomías. El 14 es la ficha de trabajo.
 
@@ -22,7 +37,7 @@
 
 **Enemigo base · ID 3 · 6 ataques · 3 admiten parry · 3 exigen evasión o posición segura**
 
-Esta ficha reúne las decisiones tomadas desde la revisión artística del Homúnculo hasta el último ajuste de fluidez. El objetivo para los 54 enemigos es que el jugador pueda leer en el cuerpo qué prepara el rival, de dónde saldrá el peligro, cómo defenderse y cuándo responder.
+Esta ficha reúne las decisiones tomadas desde la revisión artística del Homúnculo hasta el último ajuste de fluidez. El objetivo para los 55 enemigos es que el jugador pueda leer en el cuerpo qué prepara el rival, de dónde saldrá el peligro, cómo defenderse y cuándo responder.
 
 ## Del dibujo antiguo al resultado aprobado
 
@@ -66,7 +81,8 @@ La comparación visual es una lectura de los dibujos y las capturas. El atlas an
 - Se tomó como guía de estilo a BETA MFU y, para EVA, exclusivamente la imagen indicada por el equipo, `eva full body (2).png`. El objetivo fue un acabado anime coherente con las protagonistas.
 - Se conservó la silueta encorvada, con cabeza proyectada hacia delante, crestas largas, brazos desproporcionados, espalda arqueada, piernas flexionadas, mandíbula dentada y garras de gran tamaño.
 - Se diferencian los planos con contorno oscuro, sombras violetas, zonas claras en las extremidades y profundidad entre la mano cercana y la lejana. El ojo y la gema carmesí concentran los acentos de luz.
-- Se integró la ilustración aprobada como piel articulada. El archivo inicial `Homunculo_MFU_v1.png` figura hoy como [Homunculo_Enemigo_v1.png](art/conceptos/Homunculo_Enemigo_v1.png). Es el recurso que carga el juego.
+- [Homunculo_Enemigo_v1.png](art/conceptos/Homunculo_Enemigo_v1.png) contiene la ilustración cel shading que eligió el equipo, con reflejos angulares en las dos crestas y cortes de sombra en el pecho. En la primera prueba se aplanaron los tonos de la textura antigua y se perdieron esas formas. Para conservarlas, integrar la ilustración elegida y adaptar los recortes de la malla a sus contornos.
+- En la sala y en el libro se usa un tinte base neutro. La banda U=36 de `scripts/tinta.gdshader` recupera el violeta en las sombras y aclara ligeramente la órbita. Atenuar sólo los reflejos claros de las crestas por encima del ojo y conservar el brillo de los dientes y la gema. La ilustración ya define los planos de sombra. Aplicar otra vez el sombreado general de enemigos oscurecía demasiado el pecho y el rostro. El escenario sigue aportando su luz. Al revisar el resultado, comparar en la misma pose el ojo, la apertura de las fauces, la posición de la gema y las tres uñas de cada mano.
 - De Silksong se tomó como criterio la lectura previa de la intención, de Ori el peso y la continuidad entre movimientos, y de Castlevania la diferenciación entre patrones y zonas de peligro. Son criterios de evaluación usados en esta revisión.
 
 ## 2. Anatomía, montaje y expresión
@@ -75,7 +91,7 @@ La comparación visual es una lectura de los dibujos y las capturas. El atlas an
 
 - Se separó la ilustración en piezas de cabeza, cuello, mandíbula, tronco, cadera, muslos, piernas, pies, brazos, manos y dedos. Se preparó una malla reutilizable por esqueleto.
 - Se colocaron las piezas entre articulaciones reales. La distancia entre dos articulaciones regula el largo de la pieza y conserva su grosor.
-- Se corrigió la separación de la cabeza en las poses extremas. El cuello enlaza el tronco y el cráneo mediante una banda deformable que conserva ambos extremos unidos.
+- Se corrigió la separación de la cabeza en las poses extremas. La base del cuello sigue el eje entre las caderas y el hombro. Una pieza rígida se solapa con el pecho y el cráneo. La nuca conserva su distancia a la base del cuello y el ojo gira con el cráneo alrededor de la nuca.
 - Se separó el giro del cráneo del movimiento del pecho. El cuello compensa la inclinación durante la marcha y acompaña el golpe.
 - Se articuló la mandíbula para respirar, abrir las fauces y cerrarlas. La mordida tiene apertura adicional. Los dientes visibles acompañan la mandíbula.
 - Se anclaron al dibujo el ojo, la articulación de la mandíbula y la gema. El brillo y el origen de la energía siguen la pose animada.
@@ -92,12 +108,12 @@ La comparación visual es una lectura de los dibujos y las capturas. El atlas an
 ## 3. Reposo, actitud y desplazamiento
 
 1. **Reposo.** Respiración con desfase entre hombros, codos y dedos. Una mano tantea la distancia y la otra queda preparada. Hay pequeños gestos de escucha y tensión.
-2. **Altura de la cabeza.** Se amortiguó únicamente la extensión alta del cuello respecto al hombro. En la medición de 600 poses de reposo, el recorrido vertical del ojo se redujo aproximadamente un 45 %. Se preservaron el punto bajo, el giro y la respiración. La corrección entra y sale gradualmente.
+2. **Altura de la cabeza.** Usar la misma articulación en reposo, avance, carrera, retirada, frenada y ataques. Antes el ojo determinaba la altura del cráneo y la nuca se deformaba para alcanzarlo. Ahora el cuello absorbe parte de la oscilación del paso y acompaña la inclinación durante la carga. El cráneo gira desde la nuca, la mandíbula desde su propia bisagra. Revisar la miniatura y la ficha al mismo instante. En cada ataque comprobar la longitud del cuello, el contorno de la nuca y el origen del rayo en el ojo, además de la trayectoria de la mirada.
 3. **Alerta.** Al detectar al jugador, adelanta las garras y adopta una guardia de depredador. La transición se mezcla con la postura previa.
-4. **Acecho.** Puede medir distancia, acercarse despacio, retroceder y volver a acelerar. La orientación del cuerpo comunica la intención.
+4. **Acecho.** Puede medir distancia, acercarse despacio, retroceder y volver a acelerar. La orientación del cuerpo comunica la intención. La velocidad base es 2,40 unidades por segundo. En corto usa el 89 % y en persecución alcanza 2,712. La marcha baja las rodillas y reduce el balanceo del tronco. La distancia recorrida determina la fase de los pies.
 5. **Carrera.** El torso se inclina con el impulso, la pelvis acompaña cada apoyo y el brazo se opone a la pierna. El hombro inicia el movimiento, el codo sigue y las uñas llegan al final.
-6. **Frenada.** Se conserva la fase de la pisada al enlazar carrera, parada y golpe. Los pies vuelven a la guardia mientras el cuerpo absorbe el impulso.
-7. **Retroceso.** Se corrigió un cálculo que confundía dos valores negativos con una persecución. Al retirarse, el peso va atrás y las garras protegen el frente.
+6. **Frenada.** Desde la velocidad máxima, frenar lleva unos 310 ms. Desde parado, alcanzar esa velocidad lleva unos 580 ms. Se conserva la fase de la pisada al enlazar carrera, parada y golpe. Los pies vuelven a la guardia mientras el cuerpo absorbe el impulso.
+7. **Retroceso.** Se corrigió un cálculo que confundía dos valores negativos con una persecución. Al retirarse, el peso va atrás y las garras quedan bajas. Reducir el arco del paso y cambiar progresivamente el desfase del codo y las uñas al invertir la marcha. Sumar otra elevación a la guardia levantaba los dos brazos hasta el pecho. En retroceso sostenido con la presa a la vista, comprobar que ambas muñecas quedan bajo la mitad del cuerpo y que las uñas despejan la losa. Al detenerse, recuperar la guardia.
 8. **Fatiga.** El jadeo se suma a la postura. Antes sustituía el cálculo de la zancada incluso en un personaje descansado. Se conserva la respiración más intensa al estar malherido y después de una serie.
 9. **Enlaces.** Se comprobaron los giros, cruces del jugador, entradas desde carrera, interrupciones y recuperación para evitar cambios repentinos de postura.
 
@@ -107,12 +123,12 @@ Se conservaron los identificadores compartidos por el bestiario para mantener la
 
 | Acción anterior | Ataque actual | Preparación | Fase activa | Recuperación | Parry |
 |---|---|---:|---:|---:|---|
-| Tajo diagonal · SWEEP | Mordida · BITE | 440 ms | 105 ms | 480 ms | Sí |
-| Salto · POUNCE | Cepo aéreo · PIN | 1.040 ms | 135 ms | 760 ms | Sí |
-| Zarpazo bajo · LOW | Desgarro del suelo · RIFT | 590 ms | 380 ms | 520 ms | No |
-| Gancho · RISE | Pinza ascendente · SCISSORS | 440 ms | 140 ms | 590 ms | Sí |
-| Aplastamiento · SLAM | Sístole · HEART | 960 ms | 480 ms | 890 ms | No |
-| Embestida · RUSH | Mirada perforante · GAZE | 870 ms | 460 ms | 740 ms | No |
+| Tajo diagonal · SWEEP | Mordida · BITE | 540 ms | 105 ms | 570 ms | Sí |
+| Salto · POUNCE | Cepo aéreo · PIN | 1.210 ms | 135 ms | 880 ms | Sí |
+| Zarpazo bajo · LOW | Desgarro del suelo · RIFT | 710 ms | 380 ms | 620 ms | No |
+| Gancho · RISE | Pinza ascendente · SCISSORS | 560 ms | 140 ms | 700 ms | Sí |
+| Aplastamiento · SLAM | Sístole · HEART | 1.120 ms | 480 ms | 1.030 ms | No |
+| Embestida · RUSH | Mirada perforante · GAZE | 1.030 ms | 460 ms | 870 ms | No |
 
 Son tiempos base. La IA puede demorar la descarga o acortar la recuperación al enlazar una serie. En los ataques de propagación, el peligro llega a cada posición en un instante diferente. Las distancias siguientes se expresan en unidades del juego y se miden desde el apoyo del enemigo, en la dirección del ataque salvo donde se indica.
 
@@ -126,7 +142,7 @@ Son tiempos base. La IA puede demorar la descarga o acortar la recuperación al 
 ### 4.2. Cepo aéreo
 
 - Sustituyó el salto de aspecto flotante por una secuencia de contramovimiento, flexión, retención, extensión, vuelo, caída y absorción del peso.
-- La preparación base reserva unos 560 ms en tierra y 480 ms de vuelo. La breve retención ocurre con los pies apoyados. Si duda, prolonga el apoyo.
+- La preparación base reserva unos 730 ms en tierra y 480 ms de vuelo. La breve retención ocurre con los pies apoyados. Si duda, prolonga el apoyo.
 - Lleva el brazo cercano atrás, adelanta el otro, impulsa el cuerpo con la pierna trasera y levanta primero la rodilla delantera. Las dos piernas se recogen y se extienden en momentos distintos.
 - Se sincronizaron brazos, tronco, pies y estelas con el despegue real. El avance queda fijado al abandonar el suelo. La altura sigue una parábola de 1,05, con avance máximo de 1,70.
 - Las garras se abren en vuelo, caen sobre el área marcada y cierran el cepo. Las piernas flexionan al recibir el peso. El polvo del despegue permanece en el origen y el impacto deja una rotura localizada.
@@ -174,7 +190,7 @@ Revisar la preparación sin destellos ni estelas. Congelar la imagen antes de la
 | Mordida | Decidir pronto si ceder terreno o desviar a corta distancia. | Las manos despejan el espacio frente a la boca. El cuello sigue unido al pecho hasta el final de la frenada. |
 | Cepo aéreo | Esperar a que fije el destino y aprovechar el vuelo para salir. | El peso baja antes de subir. La pierna empuja mientras todavía toca la losa. Al caer, la flexión recoge el peso y las garras cierran delante. |
 | Desgarro | Calcular el salto según la distancia al frente. | La uña toca primero. Después avanzan juntos la cresta, el daño y la rotura. Una grieta que aparece entera de golpe delata el destino antes de tiempo. |
-| Pinza ascendente | Evitar el salto automático ante una carga corta. | A los mismos 440 ms de preparación de la mordida, las manos a dos alturas anuncian el cruce vertical. Conservar el hueco bajo cercano. |
+| Pinza ascendente | Evitar el salto automático ante una carga corta. | Durante los 560 ms de preparación, las manos a dos alturas anuncian el cruce vertical. Conservar el hueco bajo cercano. |
 | Sístole | Reconocer que acercarse también puede ser una salida. | La dirección de las manos separa las dos trayectorias. La apertura de los filos marca el peligro. El centro permanece limpio incluso después del impacto. |
 | Mirada perforante | Elegir entre cruzar durante la carga o sortear el frente a distancia. | La pupila anticipa la dirección. El haz acompaña el retroceso hasta soltarse. La cola deja pasar al jugador a medida que se retira. |
 
@@ -186,13 +202,13 @@ Revisar la preparación sin destellos ni estelas. Congelar la imagen antes de la
 - Se sustituyó la interpolación lineal de los ataques por curvas cúbicas con pendientes limitadas. Se conserva el recorrido entre claves y se evita que una articulación sobrepase su pose extrema.
 - Se igualó la velocidad de entrada y salida del contacto en segundos reales. Se corrigió el tiempo sobrante del paso de física cuando la preparación termina entre dos cuadros.
 - El salto usa la misma fase para cuerpo, pies y estela. La caída mantiene su impulso hasta tocar la losa y el cuerpo absorbe el impacto después.
-- Se mantuvieron los tiempos base de combate. La acción final empieza antes dentro de la preparación para repartir el movimiento sobre más imágenes.
+- Las seis acciones dedican más tiempo a cargar el peso y recuperar la guardia. Las fases activas mantienen su duración. La mordida y la pinza desplazan el cuerpo durante los últimos 180 ms de preparación. El salto conserva la parábola y los 480 ms de vuelo.
 
 | Gesto final antes del contacto | Duración | Imágenes aproximadas a 60 FPS |
 |---|---:|---:|
-| Mordida y Pinza | 134 ms | 8 |
-| Desgarro | 145 ms | 9 |
-| Sístole y Mirada | 163 ms | 10 |
+| Mordida y Pinza | 165 ms | 10 |
+| Desgarro | 175 ms | 11 |
+| Sístole y Mirada | 195 ms | 12 |
 | Cepo, último 24 % del vuelo | 115 ms | 7 |
 
 Antes se usaba un tramo común de 115 ms para las descargas. El beneficio se aprecia especialmente en la mano que descubre el ojo, la apertura del pecho y el frenado del ataque ascendente.
@@ -412,8 +428,8 @@ Tiempos base de `BITE_TEMPO`. La distancia y la postura de la presa determinan l
 
 | Mordida | Señal y trayectoria | Preparación | Contacto | Recuperación |
 |---|---|---:|---:|---:|
-| Chasquido | Recoge la cabeza, muerde de frente y rebota de nuca. | 380 ms | 90 ms | 400 ms |
-| Rasante | Baja el mentón y empuja desde las ancas para alcanzar el tobillo. | 460 ms | 95 ms | 460 ms |
+| Chasquido | Orienta el hocico, sube la mandíbula de golpe y tira hacia atrás. | 380 ms | 90 ms | 400 ms |
+| Rasante | Empuja desde las ancas y cierra a la altura del tobillo con el hocico horizontal. | 460 ms | 95 ms | 460 ms |
 | Ascendente | Carga las ancas y despega las patas delanteras para morder más alto. | 550 ms | 120 ms | 580 ms |
 | Salto | Carga las ancas durante 420 ms, vuela 400 ms y muerde al apoyar las delanteras. Las traseras terminan de recoger el peso. | 820 ms | 115 ms | 720 ms |
 | Persecución | Fija el rumbo, galopa con la boca abierta y planta las patas al cerrar. | 720 ms | 105 ms | 690 ms |
@@ -428,6 +444,12 @@ Tiempos base de `BITE_TEMPO`. La distancia y la postura de la presa determinan l
 
 Valores en unidades de juego de `BITE_SHAPE`. El alcance se mide entre centros al cerrar la boca. El avance es el máximo que puede recorrer antes del cierre. Una pared o el límite del patio pueden reducirlo. La altura de los pies de la presa determina si logra saltar por encima de los dientes. La elevación máxima del propio Roedor en el salto es 0,68.
 
+**Cómo hacer que se vea la mordida.** La cabeza seguía avanzando mientras la boca se cerraba y la pierna de la protagonista ocultaba los incisivos. El resultado parecía un cabezazo. Revisar tres momentos con los dos personajes en pantalla.
+
+1. **Abrir y apuntar.** Elevar ligeramente el hocico y dejar caer la mandíbula desde la comisura. El interior oscuro separa los dos pares de incisivos. Mantener la apertura durante el avance. En salto y persecución, esperar hasta el último tramo para cerrar.
+2. **Atrapar.** Reducir el recorrido final del cráneo. La mandíbula inferior sube y los incisivos se cruzan en la clave 23 de la animación. Mantener el cierre hasta la 32. Son claves de la acción, independientes de los FPS. Durante el ataque, dibujar al Roedor delante de la protagonista para que se vea el cierre sobre la pierna.
+3. **Soltar.** Al retirar la nuca, entreabrir la boca y devolverla gradualmente a la postura de reposo. También debe verse cómo cierra y suelta cuando falla.
+
 **Regla de combate.** Las cinco mordidas admiten parry. Solo el cierre frontal puede dañar, una vez por ataque. Atravesar al objetivo durante la carrera o el vuelo no cuenta como mordida. La recepción de una rata pequeña deja el suelo intacto.
 
 **Proporciones durante las mordidas.** Una versión anterior desplazaba por separado la pelvis y el pecho. En la ascendente alargaba el tronco y en los ataques cortos llegaban a despegarse las cuatro patas. Ahora una misma rotación y traslación mueve el tórax y la pelvis. El cuello gira desde el hombro. Las patas absorben el desplazamiento del cuerpo y se recogen por turnos. En la carrera, alternar los apoyos diagonales hasta terminar la frenada. Al aterrizar, cargar primero las delanteras. Medir las 15 distancias entre seis puntos de la grupa, el hombro y el vientre durante las mordidas y comprobar que las patas en apoyo mantienen la posición en el suelo.
@@ -440,7 +462,7 @@ Aplicar la misma comprobación en reposo, avance, retroceso y carrera de perfil.
 
 Los límites del patio dejaban al Roedor fuera de alcance en ambos extremos. Calcular su recorrido desde los bordes de la zona de combate, descontando el espacio del cuerpo y el margen de aproximación. Antes de iniciar la mordida, comprobar que el avance disponible basta para llegar. Corregir el impulso durante la preparación y mantener el rumbo al despegar. El jugador puede seguir esquivando. A distancia corta, priorizar una mordida directa. Aprovechar la pausa para recuperar espacio antes de volver a correr o saltar.
 
-**Verificación.** `tests/roedor.gd` comprueba reposo, escala, apoyos, frenada, giro en ambas direcciones y 80 casos de alcance con cinco ataques, dos orientaciones, justo dentro y fuera del límite a 30, 60, 120 y 144 Hz. También exige que la IA alcance con la primera mordida a un jugador inmóvil en seis posiciones del patio a esas cuatro frecuencias. La revisión visual final incluyó marcha, retirada, carrera, giro, frenada y las cinco mordidas. La comparación a media velocidad permitió distinguir el movimiento del vientre del paso de cada pata.
+**Verificación.** `tests/roedor.gd` comprueba reposo, escala, apoyos, frenada, giro en ambas direcciones y 80 casos de alcance con cinco ataques, dos orientaciones, justo dentro y fuera del límite a 30, 60, 120 y 144 Hz. En cada caso mide la separación entre las puntas de los incisivos en el eje del hocico. Comprueba apertura antes del contacto, solapamiento durante el cierre y separación al soltar. También exige que la IA alcance con la primera mordida a un jugador inmóvil en seis posiciones del patio a esas cuatro frecuencias. La revisión visual final incluyó marcha, retirada, carrera, giro, frenada y las cinco mordidas. La comparación a media velocidad permitió distinguir el movimiento del vientre del paso de cada pata.
 
 ### Dónde comprobar el Roedor
 
@@ -453,6 +475,32 @@ Los límites del patio dejaban al Roedor fuera de alcance en ambos extremos. Cal
 | Pruebas | `tests/roedor.gd`, `tests/rival_ai.gd` y `tests/parry.gd`. Revisar las aserciones del registro incluso cuando el proceso termine con código cero. |
 
 ## 13. Cómo dirigir al siguiente enemigo
+
+### Vigía y Centinela · Movimiento en revisión
+
+- **Vigía sin carne, F (ID 2)**. Parte de `Vigia_sin_carne_F_v2.png`. El pañuelo verde apagado y la falda oscura mantienen los bordes rotos y los planos de cel shading. Ajustar los tonos por pieza en `scripts/guard_skin.gd` para conservar el contraste del hueso. La cojera, la preparación larga y el esfuerzo de recuperar la hoja rota revelan su debilidad.
+- **Centinela del juramento, A (ID 54)**. Parte de `Vigia_sin_carne_Enemigo_v9.png`. Tiene 27 de vida, potencia 6, resistencia de guardia 14,5 y velocidad base 2,98. A los cinco cortes del Vigía añade el remate pesado, la embestida de punta, el salto de ejecución y el revés. Si el jugador se aleja alterna las entradas según alcance e historial. Ante una cura puede cerrar distancia y ante un salto responde con el ascendente. Al despegar fija su dirección. Un salto fallido deja tiempo para castigar la caída.
+- **Desvío del Centinela**. Levanta la hoja durante 220 ms y dispone de 190 ms para desviar un golpe ligero frontal. El brillo marca la ventana. Admite golpes fuertes, ataques a distancia, críticos y golpes por la espalda. Tras un desvío responde con revés cercano o estocada, ambos desviables. Si la guardia queda vacía, tarda en volver a atacar. Probar ambos lados en `tests/rival_ai.gd`.
+- **Movimiento del Centinela**. El apoyo desplaza la cadera y el brazo libre compensa al del arma. El cuello sigue la mirada sin despegarse del torso. La bufanda y la falda siguen el giro con distinta amplitud. Para el salto, sincronizar la flexión de rodillas con la altura real y la caída con la huella en el suelo.
+- **Comprobación**. Revisar en ambos sentidos la estocada, el tajo, el corte bajo, el ascendente y la finta con corte. La espada gira rígida desde la mano. Verificar que al elevarla no queden restos sobre la falda y que el filo llegue a la zona de daño al activarse. Usar `tests/skeleton_guards.gd` para el alcance y `tests/parry.gd` para los catorce golpes físicos.
+
+### Dos puntos de partida
+
+**Actualizar una criatura existente.** Guardar una toma de reposo y otra en movimiento con su ID, escala, orientación y sala. Identificar los tres rasgos que la hacen reconocible. Si el encargo es sólo de acabado, mantener dibujo, proporciones, anatomía, recortes y tiempos. Comparar a igual cámara y con la misma luz. Documentar aparte cualquier cambio de especie, postura o arma que se haya aprobado.
+
+**Crear una criatura nueva.** Describir en una frase cómo caza y qué hará el jugador al reconocer el peligro. Dibujar su apoyo, su perfil y la parte que amenaza. Comparar la silueta con la de su vecino más parecido a tamaño jugable. Explorar paletas que refuercen su función y su carácter. Si carece de una referencia anterior, guardar esa propuesta como punto de comparación.
+
+En ambos casos, presentar primero el diseño en cel shading, con la protagonista como escala. Tras aprobarlo, resolver un ciclo corto de reposo, avance, parada, retirada y giro. Probar después una acción completa con acierto, fallo y recuperación. Resolver los problemas de anatomía y contacto en esa acción antes de extenderla al repertorio.
+
+### Control del cel shading en la sala y el libro
+
+| Si se observa… | Comparar en la misma pose | Ajuste que funcionó |
+|---|---|---|
+| El granate parece rojo vivo | Muestras del archivo fuente y tamaño de cada plano sobre la faja | Ratero · Restituir la proporción de base, pliegue y sombra. Mantener el brillo del filo separado del cuero. |
+| El pelo cambia de color al girar | Perfil, tres vistas intermedias y perfil opuesto a escala de juego | Roedor · Seguir los mismos grupos de pelo y sus planos de luz. Dejar visibles los incisivos sobre el fondo de la boca. |
+| Una cresta blanca distrae de la pupila o la órbita se vuelve negra | Ilustración, pose en sala iluminada y retrato del libro | Homúnculo · Bajar sólo las luces altas de las crestas hacia el violeta. Mantener estrecha la sombra del ojo y conservar el rojo de la gema y el marfil de los dientes. |
+
+Si hace falta diagnosticar diferencias entre la ilustración propuesta y el juego, tomar muestras en el interior de cada plano. Evitar bordes suavizados, transparencias y píxeles iluminados por el escenario. Si el original es correcto y sólo cambia la sala, revisar el tinte de dibujo y `scripts/tinta.gdshader`. Si cambia sólo el libro, comparar el recorte, la escala y la pose en `scripts/bestiary_pose.gd` y `scripts/stage.gd`. Verificar de nuevo con y sin brillo de ataque. La máscara de las crestas depende de las coordenadas del dibujo del Homúnculo. Al cambiar el encuadre hay que volver a situarla.
 
 ### Elegir qué estudiar en cada referencia
 
@@ -472,7 +520,7 @@ Los límites del patio dejaban al Roedor fuera de alcance en ambos extremos. Cal
 
 - **Especie y función.** Dibujar primero la línea de la columna, el volumen del cráneo, las articulaciones y la postura que sostiene el peso. Tapar cara y accesorios. Si se confunde con otro rival, revisar la silueta. La rata perdió la capucha y la cuchilla cuando el equipo decidió que atacaría únicamente con los dientes.
 - **Rostro de fantasía oscura.** Dar forma a la órbita, el párpado, el hocico y la mordida según la especie. Revisar la cara junto al cuello y la ropa. En el Ratero, la mirada hundida y la sombra de la capucha resolvieron el tono infantil. En la rata, funcionaron el perfil animal y la cabeza baja.
-- **Acabado anime.** Comparar con las protagonistas el grosor de línea, los cortes de sombra, la separación de planos y el contraste en el foco principal. Reservar los acentos para lo que el jugador debe seguir. Al reducir la imagen, retirar arañazos y adornos que se confundan con ojos, articulaciones o filos.
+- **Cel shading anime obligatorio.** Comparar con las protagonistas el grosor de línea, los cortes de sombra, la separación de planos y el contraste en el foco principal. Reservar los acentos para lo que el jugador debe seguir. Al reducir la imagen, retirar arañazos y adornos que se confundan con ojos, articulaciones o filos.
 - **Prueba de escala.** Ver la figura sobre fondo neutro y dentro de la sala, de frente al jugador y mirando en sentido contrario. Separar visualmente la extremidad cercana de la lejana. Comprobar qué parte de la protagonista alcanza de forma natural antes de fijar la distancia de ataque.
 
 ### Qué animar en cada zona
@@ -494,6 +542,18 @@ Elegir solo las zonas que existan en esa anatomía. Para cada una, anotar qué l
 | Cola, pelo, capa y correas | Seguir el giro con retraso desde la raíz y perder energía al detenerse. | Verificar superposiciones, extremos y uniones al invertir el perfil y al recibir un golpe. |
 | Alas o apéndices especiales | Para futuras criaturas, definir pivote, fase de impulso, planeo y recogida según su función. | Comprobar que la raíz sigue al tronco y que la elevación corresponde al esfuerzo visible. |
 
+### Prueba de marcha en ambos sentidos
+
+Grabar desde ambos perfiles, con la presa a la vista. Empezar quieto, avanzar, frenar, retroceder sin perder de vista al jugador, detenerse y por último girar para perseguirlo. Repetir el cambio de sentido a mitad de paso y justo después de un fallo. Distinguir la retirada, en la que conserva la mirada, del giro, en el que cambia de frente.
+
+| Referencia | Seguir cuadro a cuadro | Señal de que hay que corregir |
+|---|---|---|
+| Homúnculo | Nuca respecto al hombro, muñecas y puntas respecto a la losa. En retirada reduce el arco y cambia gradualmente el desfase para que el codo y las uñas sigan al hombro. | Cabeza elevada al respirar o andar, dos elevaciones de guardia superpuestas o garras enterradas. En retirada sostenida ambas muñecas deben quedar bajo la mitad del cuerpo. Mantener el balanceo de avance y recuperar la guardia al parar. |
+| Ratero | Oreja respecto a la capucha, codo respecto al torso, puño respecto a la empuñadura y punta respecto al blanco. | La daga arrastra el brazo durante el paso o la estocada alarga el antebrazo. Recoger el arma y repartir el avance entre paso, torso y hombro. |
+| Roedor | Distancia entre grupa, pecho y vientre, apoyos de cada pata, cruce del hocico y arrastre de la cola. | El vientre sigue al pie, el giro salta de perfil o la frente llega antes que los incisivos. Separar el tronco de las patas y observar la apertura y el cierre en las cinco mordidas. |
+
+Usar la misma velocidad de reproducción para comparar. Conservar las proporciones, cadencias y límites propios de cada especie. La altura de muñeca del Homúnculo sólo se aplica a su retirada.
+
 ### Cómo distinguir los ataques
 
 Escribir qué situación resuelve cada acción. Si dos preparaciones se distinguen únicamente por el color del efecto, cambiar el apoyo inicial, la altura, la trayectoria o el momento de compromiso. El Ratero y el Roedor demuestran cómo obtener cinco acciones legibles con una sola fuente de daño.
@@ -511,7 +571,26 @@ Escribir qué situación resuelve cada acción. Si dos preparaciones se distingu
 5. **Defensa.** Repetir de frente, por detrás y al límite del alcance. Probar acierto, fallo, parry y esquiva. Verificar si el rival puede enlazar y cuándo queda expuesto. En ataques de área, recorrer también los huecos seguros.
 6. **Escena final.** Comparar en fondo neutro y en la sala real con idéntica cámara. Ver primero a velocidad normal para juzgar intención y ritmo. Usar cámara lenta para localizar la causa de cada defecto. Volver a velocidad normal antes de aprobar.
 
+**Revisar el contacto en juego.** Comparar la preparación, el primer instante de daño y la retirada, primero a velocidad normal y después a cámara lenta. Incluir un acierto y un fallo. La parte que daña debe completar el gesto a la vista del jugador. Si el hombro oculta la daga o la pierna tapa los dientes, comprobar la silueta y el orden de dibujo antes de añadir efectos.
+
 **Cómo conservar una corrección.** Anotar el síntoma visto en pantalla, el cambio concreto, lo que se decidió mantener y la prueba que detectaría una recaída. En el Homúnculo se limitó la subida de la cabeza conservando la respiración. En el Goblin se recogieron los brazos y se redistribuyó el alcance hacia el cuerpo conservando los tiempos de golpe. En el Roedor se aisló el vientre del movimiento de las patas y se conservó la velocidad de persecución.
+
+### Integración en Godot y pruebas que conviene repetir
+
+1. **Identidad.** En `scripts/game.gd`, `creature_id` calcula `kind * 3 + form`. Las primeras 18 familias tienen tres formas. La del Centinela solo tiene una. Consultar `practice_count` al recorrerlas. Revisar `CREATURES` por ID y `GRADE`, `ENEMY_HP` y `ENEMY_HEIGHT` por familia. Para una variante con altura propia, consultar `creature_height` y el caso del Roedor. Cambiar la altura familiar afecta a sus tres formas.
+2. **Ampliación del catálogo.** Conservar los ID publicados. Para añadir una forma fuera de las ternas actuales, decidir primero cómo se representará su ID. Revisar las divisiones y restos por tres, las filas de atlas en `scripts/stage.gd`, la paginación del libro, la selección de práctica, las apariciones y las partidas guardadas. Si se añade una familia completa, comprobar también las tablas de familia y los límites fijos del catálogo. Abrir la primera y última ficha y volver a una partida anterior.
+3. **Movimiento.** Revisar pivotes y recortes en `scripts/rival_rig.gd`, distancia de paso en `scripts/rival_gait.gd`, mezcla de poses en `scripts/rival_motion.gd` y claves en `scripts/rival_repertoire.gd` o la coreografía propia. Seguir un punto de contacto visible desde la carga hasta la recuperación.
+4. **Decisión y daño.** Contrastar conducta en `scripts/rival_concept.gd` y `scripts/rival_mind.gd` con `STYLE`, `TEMPO`, `PROFILE`, alcance y ventanas en `scripts/rival_tactics.gd`. Comprobar el resultado en `scripts/game.gd`. Al añadir un rayo o peligro de suelo, declarar expresamente su defensa. Hoy `can_deflect(id, move)` distingue los seis ataques del Homúnculo y devuelve verdadero por defecto para otros ID. Probar tanto el golpe físico desviable como el área que exige evasión. Los índices de movimiento pueden tener significados distintos según el rival.
+5. **Comprobación.** Ejecutar desde la raíz, por ejemplo `godot --headless --path . --script tests/ratero.gd`. Cambiar la ruta según la tabla. Leer el registro completo en busca de errores de script y aserciones aunque aparezca PASS. Complementar las pruebas con vídeo a velocidad normal y revisión cuadro a cuadro.
+
+| Cambio | Pruebas que sirven de referencia | Evidencia visual |
+|---|---|---|
+| Cuello, brazos, salto o efectos | `tests/homunculus_motion.gd`, `tests/homunculus_mind.gd` | Reposo del libro, retirada en guardia, aterrizaje y recorrido completo de la fractura. |
+| Arma y articulaciones | `tests/ratero.gd` | Marcha lenta, mano libre y contacto de la daga por ambos lados. |
+| Cuadrúpedo, giro o mordida | `tests/roedor.gd` | Vientre estable, cambio de perfil, cierre sobre un blanco quieto y retirada. |
+| Sistema compartido o ID nuevo | `tests/rival_motion.gd`, `tests/rival_repertoire.gd`, `tests/rival_ai.gd`, `tests/parry.gd` | Probar el ID afectado y las otras formas de su familia. Si se toca el sistema común, comparar también los tres modelos aprobados. |
+
+Al cerrar la ficha, incorporar el nuevo caso a la tabla inicial, actualizar el recuento y añadir al apartado 13 sólo lo que ayude a resolver un problema futuro. Guardar la toma aprobada con ID, versión y condiciones de captura. Rotular como archivo las tomas que muestren una versión anterior.
 
 ## 14. Ficha para copiar al empezar cada enemigo
 
@@ -521,8 +600,22 @@ Escribir qué situación resuelve cada acción. Si dos preparaciones se distingu
 - **Tres rasgos que deben sobrevivir al redibujo** ____________________
 - **Referencia visual aprobada y captura anterior** ____________________
 - **Referencias elegidas y motivo** ____________________
+- **Paleta propuesta y efecto que se busca** ____________________
 - **Escala junto a la protagonista y origen del daño** ____________________
 - **Qué se conserva y qué cambio de concepto se ha autorizado** ____________________
+
+### Hoja de arte y color
+
+La paleta puede cambiar por completo. Usar muestras, nombres o códigos de color según convenga. Sólo fijar un HEX si se solicita expresamente.
+
+- **Trabajo** Actualización o alta nueva. Familia, forma, ID y otros rivales que comparten recursos.
+- **Silueta** Apoyo dominante, línea de la columna, parte amenazante y diferencia respecto al rival más parecido.
+- **Comparación** Versión del dibujo, fondo, cámara, escala, iluminación y capturas en sala y libro.
+- **Aprobación de arte** Versión, fecha y cambios autorizados para la fase de movimiento.
+
+| Material y zona de muestra | Base | Sombra | Luz si procede | Qué plano domina y dónde corta la sombra | Vistas comprobadas |
+|---|---|---|---|---|---|
+| | | | | | |
 
 ### Mapa corporal para completar antes de animar
 
@@ -537,6 +630,7 @@ Repetir una fila por cada zona relevante del apartado 13. Incluir la parte lejan
 | Etapa | Defecto observado y causa | Cambio y motivo | Qué se conserva | Prueba o vídeo | Aprobación |
 |---|---|---|---|---|---|
 | Diseño y rostro | | | | | |
+| Cel shading, paleta y reflejos | | | | | |
 | Reposo y expresión | | | | | |
 | Marcha y apoyos | | | | | |
 | Ataques y defensa | | | | | |
@@ -560,11 +654,13 @@ Repetir una fila por cada zona relevante del apartado 13. Incluir la parte lejan
 
 ### Revisión antes de darlo por terminado
 
+- [ ] El cel shading y la paleta propuesta permiten distinguir materiales, expresión y amenaza en la sala y en el bestiario.
 - [ ] Se reconoce en reposo y en silueta a la escala real del juego.
 - [ ] La nueva ilustración tiene aprobación antes de rehacer los ataques.
 - [ ] Cuello, manos, pies, arma y sombra siguen unidos en las poses extremas.
 - [ ] Se distinguen reposo, alerta, avance, frenada, retirada y recuperación.
 - [ ] Al caminar y frenar, el pecho y el vientre conservan su volumen. Las plantas apoyadas se mantienen en el mismo punto de la losa.
+- [ ] Al invertir la marcha, brazos, cabeza y accesorios siguen al cuerpo sin acumular elevaciones. La parada recupera la guardia.
 - [ ] El giro funciona de izquierda a derecha y de derecha a izquierda, incluida la cola, la ropa o el arma.
 - [ ] Si salta, se entiende qué pie empuja, cómo viaja y cómo recibe el peso.
 - [ ] Los ataques tienen funciones distintas y señales previas reconocibles.
@@ -575,4 +671,5 @@ Repetir una fila por cada zona relevante del apartado 13. Incluir la parte lejan
 - [ ] Se verifican el tiempo de contacto y las defensas a distintas frecuencias.
 - [ ] La IA logra alcanzar a un blanco inmóvil en el centro y en los límites del escenario.
 - [ ] El antes y el después se comparan en condiciones equivalentes.
+- [ ] Se han anotado las pruebas, el ID, la versión y los archivos de evidencia. Si es un alta, se revisaron las fichas vecinas y el acceso al nuevo rival.
 - [ ] El equipo aprueba el resultado antes de pasar al siguiente enemigo.

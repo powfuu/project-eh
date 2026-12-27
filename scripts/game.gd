@@ -14,11 +14,12 @@ const ENEMY := ["Ratero de la cripta","Homúnculo","Viuda del velo","Verdugo de 
  "Soldado del umbral", "Salteador de nichos", "Fosero de la peste",
  "Decapitador de leva", "Horno ambulante", "Novia de la resaca",
  "Jabalí del diezmo", "Zorra de las ofrendas", "Bastión del rubí",
- "Sol insepulto"]
+ "Sol insepulto",
+ "Centinela del juramento"]
 const CREATURES:=[
  [ENEMY[0],"Roía los sellos de las tumbas hasta que aprendió a abrirlas con su daga."],
  ["Roedor del osario","Roía los huesos bajo las lápidas. Ahora espera, vientre en tierra, el sonido de unos pasos."],
- ["Vigía sin carne","La mortaja verde es lo último que queda de la guardia del camino."],
+ ["Vigía sin carne","La mortaja se deshace y la espada perdió la punta. Aún vigila el camino."],
  [ENEMY[1],"Le dieron un corazón de vidrio. Cada latido abre un poco más la grieta de su pecho."],
  ["Lobo de la vigilia","Aprendió a seguir el repique de las campanas hasta las puertas de los refugios."],
  ["Murciélago de sangre","Anida en las bóvedas. Sus alas desgarradas apenas le sirven para impulsarse."],
@@ -69,9 +70,11 @@ const CREATURES:=[
  ["Alcaide de la jaula","La llama violeta devoró primero al prisionero. Ahora lleva al carcelero de celda en celda."],
  [ENEMY[17],"Enterraron al pontífice de cara al amanecer. Al tercer día el sol salió de su tumba."],
  ["Ciempiés de la guerra","Cada placa roja perteneció a un soldado de su ejército. Al desenvainar se oyen cien pasos."],
- ["Draco del último faro","Guardó la luz entre los dientes hasta que volvió la flota. Solo regresaron los barcos vacíos."]]
+ ["Draco del último faro","Guardó la luz entre los dientes hasta que volvió la flota. Solo regresaron los barcos vacíos."],
+ [ENEMY[18],"Conserva el acero limpio y el puesto vacío. Nadie le ordenó romper filas."]]
 # Cada familia mantiene tres formas. El rango ya no es el índice de la familia.
-const GRADE:=[0,1,2,3,4,5,6,7, 0,1,2,3,4,4,5,5,6,7]
+const GRADE:=[0,1,2,3,4,5,6,7, 0,1,2,3,4,4,5,5,6,7,
+ 3]
 const DUNGEON_COMMON:=[24,25,26,27,28,29,30,31,32,33]
 const BOOK_COLUMNS:=6
 const BOOK_PAGE:=BOOK_COLUMNS*3
@@ -86,13 +89,17 @@ static func creature_id(foe:Dictionary)->int:
 
 const RANKS := ["F","C","B","A","A+","S","S+","S++"]
 const ENEMY_HP := [7,12,16,22,28,36,46,60,
- 8, 14, 17, 23, 31, 34, 39, 45, 53, 68]
+ 8, 14, 17, 23, 31, 34, 39, 45, 53, 68,
+ 27]
 const SOUL_REWARDS := [20,35,55,80,115,160,230,340,
- 24, 39, 49, 81, 119, 133, 176, 221, 279, 385]
+ 24, 39, 49, 81, 119, 133, 176, 221, 279, 385,
+ 83]
 const ENEMY_POWER := [1,2,3,5,6,8,10,12,
- 1, 2, 3, 5, 6, 7, 8, 9, 11, 13]
+ 1, 2, 3, 5, 6, 7, 8, 9, 11, 13,
+ 6]
 const ENEMY_HEIGHT := [1.72,2.38,2.26,2.65,2.57,2.62,2.82,2.93,
- 1.86, 2.03, 2.12, 2.36, 2.54, 2.37, 2.59, 2.48, 2.76, 2.86]
+ 1.86, 2.03, 2.12, 2.36, 2.54, 2.37, 2.59, 2.48, 2.76, 2.86,
+ 2.29]
 const LOCK_RANGE := 10.0
 const FORMS:=[0,2,3,4,1]
 const Atlas=preload("res://scripts/world_map.gd")
@@ -1134,7 +1141,8 @@ func drink()->void:
   combat_sound.emit(&"potion",1.)
 
 const ASH_SECONDS:=[1.5,1.8,2.1,2.5,2.9,3.4,4.1,5.0,
- 1.52, 1.77, 2.03, 2.44, 2.86, 3.04, 3.28, 3.59, 4.12, 4.8]
+ 1.52, 1.77, 2.03, 2.44, 2.86, 3.04, 3.28, 3.59, 4.12, 4.8,
+ 2.48]
 const RESPAWN_DELAY:=0.12
 const ARRIVAL_SECONDS:=0.75
 
@@ -1206,6 +1214,12 @@ func defeat_rival()->void:
 
 func next_rival(change_form:bool=false)->void:
  if foes.is_empty() or foes[0].tile!=tile or foes[0].has("arena"): return
+ var old:Dictionary=foes[0]
+ var kind:int=old.kind if change_form else (old.kind+1)%ENEMY.size()
+ set_rival(kind*3+(old.form+int(change_form))%practice_count(kind))
+
+func set_rival(id:int)->void:
+ var kind:int=id/3
  impacts.clear()
  var old:Dictionary=foes[0]
  timers.counter=0.
@@ -1221,9 +1235,8 @@ func next_rival(change_form:bool=false)->void:
  duel.queued_beat=false
  duel.target={}
  var locked:bool=is_same(old,focus_enemy)
- var kind:int=old.kind if change_form else (old.kind+1)%ENEMY.size()
  foes.pop_front()
- practice_id=kind*3+((old.form+1)%3 if change_form else old.form)
+ practice_id=id
  add_creature(practice_id,tile,old.base)
  foes.push_front(foes.pop_back())
  if not realm.world.is_empty():
@@ -1250,6 +1263,7 @@ func spawn()->void:
  combo=0
  strong=false
  seated=false
+ camp_target=""
  axe_out=false
  rest_time=0.0
  settle()
@@ -1364,7 +1378,7 @@ func conversation(id:int)->void:
   return
  menu("chat",NAMES[id],q[0],[q[1],q[2],"Volver a ser "+hero_name(0) if id==5 or FORMS[hero]==id else "Convertirme en "+NAMES[id]])
 
-const CAMP_X:float=1.875
+const CAMP_X:float=Realm.CAMP_X
 const LADDER_X:float=-2.25
 const PLATFORM_HEIGHT:float=3.35
 const PLATFORM_HALF_WIDTH:float=1.85
@@ -1379,19 +1393,43 @@ func support_height()->float:
 
 const CAMP_REACH:float=2.24
 var seated:bool=false
+var camp_target:String=""
+var seat_x:float=0.
+var seat_face:int=1
 
 func near_fire()->bool:
  if tile or y>0.0: return false
  var distance:float=absf(x-CAMP_X)
- if not grounded or distance>CAMP_REACH: return false
+ if not grounded or x<CAMP_X-Realm.CAMP_LEFT_REACH or x>CAMP_X+CAMP_REACH: return false
  for i:int in range(PEOPLE.size()):
   if not resident_visible(i): continue
   if absf(x-PEOPLE[i])<minf(distance,1.49): return false
  return true
 
-func sit_at_camp(key:String)->void:
+func sit_at_camp(key:String,statue_x:float)->void:
+ var fire:float=statue_x+Realm.WOOD_OFFSET
+ seat_face=1 if x<=fire else -1
+ seat_x=fire-seat_face*Realm.SEAT_DISTANCE
+ camp_target=key
+ focus_enemy={}
+ guarding=false
+ run_blend=0.
+ rest_time=0.
+ moving=0
+ settle()
+ timers.erase("mfu_brake")
+ timers.erase("mfu_turn")
+ timers.erase("turn_grace")
+ if absf(x-seat_x)<.001: finish_camp_walk()
+
+func finish_camp_walk()->void:
+ x=seat_x
+ side=seat_face
+ moving=0
+ settle()
  seated=true
- realm.home=key
+ realm.home=camp_target
+ camp_target=""
  camp_menu()
 
 func save_camp()->void:
@@ -1436,7 +1474,7 @@ func camp_menu()->void:
  save_camp()
 
 func interact()->void:
- if not action_ready(): return
+ if not action_ready() or charge_held or not camp_target.is_empty(): return
  if near_ladder():
   settle()
   x=LADDER_X
@@ -1447,15 +1485,11 @@ func interact()->void:
  if realm.interact(self): return
  if near_fire():
   if remaining("attack")+remaining("dash")+remaining("heal")+remaining("flinch")+remaining("draw")+remaining("broken")>0: return
-  side=1 if x<=CAMP_X else -1
-  moving=0
-  settle()
-  guarding=false
   timers.land=0.
   timers.riposte=0.
   timers.guard_raise=0.
   timers.buffer=0.
-  sit_at_camp("0/0")
+  sit_at_camp("0/0",CAMP_X)
   return
  if person(): conversation(person())
  elif x < -5:
@@ -1760,8 +1794,95 @@ func perform_action(action: StringName)->void:
 
 const SETTINGS_BACK:=Rect2(58,826,142,56)
 
+const PRACTICE_CENTER:=Vector2(558,443)
+const PRACTICE_COLUMNS:=5
+const PRACTICE_BACK:=Rect2(105,799,230,62)
+const PRACTICE_SWITCH:=Rect2(645,799,310,62)
+const PRACTICE_APPLY:=Rect2(1130,799,300,62)
+var practice_form:int=-1
+
+static func practice_count(kind:int)->int:
+ return mini(3,CREATURES.size()-kind*3)
+
+static func practice_slot(index:int)->Rect2:
+ return Rect2(86+index%PRACTICE_COLUMNS*192,143+index/PRACTICE_COLUMNS*151,178,139)
+
+func practice_angle()->float:
+ return TAU/practice_count(focus)
+
+func practice_hit(point:Vector2)->int:
+ if practice_form<0:
+  for i:int in ENEMY.size():
+   if practice_slot(i).has_point(point): return i
+  return -1
+ var offset:Vector2=point-PRACTICE_CENTER
+ if offset.length()<116. or offset.length()>290.: return -1
+ return posmod(roundi(Vector2.UP.angle_to(offset)/practice_angle()),practice_count(focus))
+
+func practice_switch()->void:
+ weather_stick=Vector2.ZERO
+ if practice_form>=0: practice_form=-1
+ else: practice_form=practice_id%3 if focus==practice_id/3 else 0
+
+func practice_apply()->void:
+ panel=""
+ set_rival(focus*3+maxi(0,practice_form))
+
+func practice_move(step:int)->void:
+ if practice_form>=0:
+  practice_form=posmod(practice_form+step,practice_count(focus))
+ elif absi(step)==PRACTICE_COLUMNS:
+  var column:int=focus%PRACTICE_COLUMNS
+  var rows:int=1+(ENEMY.size()-1-column)/PRACTICE_COLUMNS
+  focus=column+posmod(focus/PRACTICE_COLUMNS+signi(step),rows)*PRACTICE_COLUMNS
+ else:
+  focus=posmod(focus+step,ENEMY.size())
+
+func practice_input(event:InputEvent)->void:
+ if event is InputEventMouse:
+  var index:int=practice_hit(event.position)
+  if event is InputEventMouseMotion or (event.pressed and event.button_index==MOUSE_BUTTON_LEFT):
+   if index>=0:
+    if practice_form<0: focus=index
+    else: practice_form=index
+   if event is InputEventMouseMotion: return
+   if PRACTICE_BACK.has_point(event.position): panel=""
+   elif PRACTICE_SWITCH.has_point(event.position): practice_switch()
+   elif index>=0 or PRACTICE_APPLY.has_point(event.position): practice_apply()
+  elif event.pressed:
+   match event.button_index:
+    MOUSE_BUTTON_RIGHT: panel=""
+    MOUSE_BUTTON_WHEEL_UP: practice_move(-1)
+    MOUSE_BUTTON_WHEEL_DOWN: practice_move(1)
+  return
+ if event is InputEventJoypadMotion and practice_form>=0:
+  if event.axis==JOY_AXIS_LEFT_X: weather_stick.x=event.axis_value
+  elif event.axis==JOY_AXIS_LEFT_Y: weather_stick.y=event.axis_value
+  else: return
+  if weather_stick.length()>.65:
+   practice_form=posmod(roundi(Vector2.UP.angle_to(weather_stick)/practice_angle()),practice_count(focus))
+  return
+ if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"equipment_cancel") or event.is_action_pressed(&"pause_game"):
+  panel=""
+ elif event.is_action_pressed(&"practice_form"):
+  practice_switch()
+ elif event.is_action_pressed(&"practice_next") and practice_form>=0 and not event.is_action_pressed(&"ui_down"):
+  practice_switch()
+ elif event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"equipment_confirm"):
+  practice_apply()
+ else:
+  for i:int in 4:
+   if combat_press(event,WeatherWheel.DIRECTIONS[i]) or combat_press(event,WeatherWheel.WHEEL_KEYS[i]):
+    var stride:int=PRACTICE_COLUMNS if practice_form<0 and i%2==0 else 1
+    practice_move(-stride if i==0 or i==3 else stride)
+    return
+
 func _unhandled_input(event:InputEvent)->void:
- if camp_rest: return
+ if camp_rest or not camp_target.is_empty(): return
+ if panel=="practice":
+  practice_input(event)
+  get_viewport().set_input_as_handled()
+  return
  if panel in ["weather","wheel"]:
   if WeatherWheel.handle(self,event): get_viewport().set_input_as_handled()
   return
@@ -1809,7 +1930,11 @@ func _unhandled_input(event:InputEvent)->void:
   get_viewport().set_input_as_handled()
   return
  if not tile and panel.is_empty() and (event.is_action_pressed(&"practice_next") or event.is_action_pressed(&"practice_form")):
-  next_rival(event.is_action_pressed(&"practice_form"))
+  if foes.is_empty() or foes[0].tile!=tile or foes[0].has("arena"): return
+  menu("practice",tr("Rival de entrenamiento"),"",[])
+  focus=foes[0].kind
+  practice_form=foes[0].form if event.is_action_pressed(&"practice_form") else -1
+  weather_stick=Vector2.ZERO
   get_viewport().set_input_as_handled()
   return
  if panel.is_empty() and (event.is_action_pressed(&"target_lock") or event.is_action_pressed(&"target_next")):
@@ -1992,16 +2117,16 @@ static func creature_slot(id:int)->Rect2:
  return Rect2(71+150*(id%BOOK_COLUMNS),191+200*int((id%BOOK_PAGE)/BOOK_COLUMNS),134,134)
 
 func _input(event:InputEvent)->void:
- if camp_rest:
+ if camp_rest or not camp_target.is_empty():
   get_viewport().set_input_as_handled()
   return
  if wheel_axis_held and event is InputEventJoypadMotion and event.is_action_released(&"action_wheel"):
   wheel_axis_held=false
- if panel in ["pause","wheel","shortcuts","weather","settings"]:
+ if panel in ["pause","wheel","shortcuts","weather","settings","practice"]:
   if event is InputEventKey or event is InputEventMouseButton: using_pad=false
   elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.65): using_pad=true
  if panel=="settings" and not (event is InputEventMouseMotion or event is InputEventMouseButton): return
- if panel in ["weather","wheel"] and not (event is InputEventKey and event.keycode==KEY_F11): return
+ if panel in ["weather","wheel","practice"] and not (event is InputEventKey and event.keycode==KEY_F11): return
  if panel=="shop" and event.is_pressed():
   if event is InputEventKey or event is InputEventMouseButton: using_pad=false
   elif event is InputEventJoypadButton: using_pad=true
@@ -2211,6 +2336,7 @@ func dodge_roll(eva_dash: bool = false)->void:
   combat_sound.emit(&"roll",1.)
 
 func direction()->int:
+ if not camp_target.is_empty(): return int(signf(seat_x-x))
  if statue_flight()!=null: return 0
  if not panel.is_empty(): return 0
  if test_mode: return auto_move
@@ -2699,9 +2825,10 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   elif ready and charging and far<2.72 and e.x!=retreat_limit and GRADE[e.kind]>0 and Tactics.skirmisher(id) and not e.retort:
    # Reaccionan al arma ya alzada. El paso atrás no concede invulnerabilidad.
    travel=far-2.72
-  elif ready and e.cool<=0. and remaining("sip")<=0. and Tactics.can_fence(e,far):
+  elif ready and e.cool<=0. and remaining("sip")<=0. and Tactics.can_fence(e,far) and (
+   id!=Tactics.SENTINEL or (grounded and not charging and not brain.linking)):
    e.fence=Tactics.FENCE_DURATION
-   e.fence_cd=4.2
+   e.fence_cd=2.85 if id==Tactics.SENTINEL else 4.2
    e.clock=.001
    combat_sound.emit(&"enemy_blade",1.14)
   elif ready:
@@ -2765,9 +2892,11 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  if knife_jump: lock_at=Tactics.thief_takeoff(e.wind,CLAW_START)
  var biting:bool=id==Tactics.RODENT and e.clock>0.
  if biting: lock_at=minf(.4,Tactics.bite_launch(e.move,e.wind,CLAW_START))
- var committed:bool=id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT] and e.clock>=lock_at and e.clock<CLAW_END
+ var vault:bool=id==Tactics.SENTINEL and e.move==Tactics.Move.POUNCE and e.clock>0. and e.fence<=0.
+ if vault: lock_at=Tactics.lunge_start(e,lock_at,CLAW_START)
+ var committed:bool=id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT,Tactics.SENTINEL] and e.clock>=lock_at and e.clock<CLAW_END
  if committed and ready and dist*e.side<-.09: read.crossed=true
- if not committed and ready and e.clock>0. and dist*e.side<-.09 and (not read.dodge_cross or e.clock>=CLAW_END):
+ if not committed and not (id==Tactics.SENTINEL and e.fence>0.) and ready and e.clock>0. and dist*e.side<-.09 and (not read.dodge_cross or e.clock>=CLAW_END):
   e.side=signf(dist)
   read.rear=maxf(read.rear,.74)
   if e.fence<=0.:
@@ -2814,7 +2943,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     read.shot_side=e.side
    # Después del contacto, la fracción de paso que queda ya pertenece
    # al reloj activo. Evita repetir o saltar una pose en el cambio.
-   if id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT] or Tactics.projectile(e.move):
+   if id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT,Tactics.SENTINEL] or Tactics.projectile(e.move):
     e.clock=CLAW_START+contact_lag*(CLAW_END-CLAW_START)/e.active
    var sound:StringName=&"enemy_blade"
    match e.move:
@@ -2828,6 +2957,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
       read.shot_side=e.side
       sound=&"maul"
      Tactics.Hunt.HEART,Tactics.Hunt.GAZE: sound=&"enemy_magic"
+   if id==Tactics.SENTINEL and Tactics.closing(e.move): sound=&"enemy_blade"
    if biting: sound=&"bite"
    combat_sound.emit(sound,clampf(1.33-ENEMY_HEIGHT[e.kind]*.17,.79,1.08))
   if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
@@ -2840,7 +2970,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   if old<launch and not read.crossed: mind.track(e,far,approach,dt)
   if id==Tactics.HOMUNCULUS or Repertoire.has(id): launch=Tactics.lunge_start(e,launch,CLAW_START)
   var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
-  if knife_jump or (biting and e.move==Tactics.Move.POUNCE):
+  if vault or knife_jump or (biting and e.move==Tactics.Move.POUNCE):
    push=clampf((minf(e.clock,CLAW_START)-maxf(old,launch))/(CLAW_START-launch),0.,1.)
   if pin_jump:
    push=Tactics.pin_progress(e.clock,e.wind,CLAW_START)-Tactics.pin_progress(old,e.wind,CLAW_START)
@@ -2863,14 +2993,14 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  var leap:float=clampf((e.clock-.22)/.54,0.,1.)
  Gait.fly(e,id,absf(e.x-start_x),speed,dt,e.move==Tactics.Move.DIVE and e.clock>0.)
  # El Pontífice y el Draco se abalanzan con las garras a ras del suelo.
- var airborne:bool=e.move in [Tactics.Move.POUNCE,Tactics.Move.DIVE] and id not in [20,22]
+ var airborne:bool=e.fence<=0. and e.move in [Tactics.Move.POUNCE,Tactics.Move.DIVE] and id not in [20,22]
  e.lift=e.flight
  if airborne:
   if id==Tactics.HOMUNCULUS:
    if pin_jump and e.clock>0.:
     var air:float=Tactics.pin_progress(e.clock,e.wind,CLAW_START)
     e.lift+=Tactics.HUNT_SHAPE[e.move].z*4.*air*(1.-air)
-  elif knife_jump or (biting and e.move==Tactics.Move.POUNCE):
+  elif vault or knife_jump or (biting and e.move==Tactics.Move.POUNCE):
    var arc:float=clampf(inverse_lerp(lock_at,CLAW_START,e.clock),0.,1.)
    e.lift+=4.*arc*(1.-arc)*Tactics.strike_shape(id,e.move).z
   else: e.lift+=sin(PI*leap)**2*Tactics.SHAPE[e.move].z
@@ -2988,7 +3118,7 @@ func consume_attack(e:Dictionary,id:int,collision_x:float)->void:
  if is_finite(collision_x): impacts.add(e.move,id,collision_x,Tactics.shot_direction(e),.8,.58)
 
 func world_running()->bool:
- return panel!="pause" and (panel!="settings" or quick_settings)
+ return panel not in ["pause","practice"] and (panel!="settings" or quick_settings)
 
 func _physics_process(dt:float)->void:
  if camp_rest: return
@@ -3000,7 +3130,7 @@ func _physics_process(dt:float)->void:
  if realm.advance(self,dt): return
  var world_dt:float=dt
  var absorbing:bool=statue_flight()!=null
- running=panel.is_empty() and Input.is_action_pressed(TOGGLE_GAIT)
+ running=camp_target.is_empty() and panel.is_empty() and Input.is_action_pressed(TOGGLE_GAIT)
  if remaining("freeze")>0:
   if absorbing: advance_soul_flights(0.,world_dt)
   # Luz, partículas y cámara decaen mientras las poses siguen detenidas.
@@ -3143,6 +3273,9 @@ func _physics_process(dt:float)->void:
    vy=MFU_JUMP_SPEED if playing_beta() else JUMP_SPEED
    if not vaulting(): combat_sound.emit(&"jump",1.)
  var space:float=free_distance(moving) if moving else INF
+ if not camp_target.is_empty() and (space<absf(seat_x-x) or not grounded or remaining("flinch")>0.):
+  camp_target=""
+  moving=0
  if grounded and space<.012: moving=0
  if ending_dash and grounded and moving!=0 and moving==side and action_ready():
   # Continuar con la misma pierna adelantada en el primer paso tras el dash.
@@ -3163,7 +3296,10 @@ func _physics_process(dt:float)->void:
     stride=fposmod(stride+(step-dx)*side/stride_length(),1.)
    dx=step
  var previous_x:float=x
- x=clampf(x+dx,realm.limits.x,realm.limits.y)
+ if not camp_target.is_empty() and absf(dx)>=absf(seat_x-x):
+  finish_camp_walk()
+ else:
+  x=clampf(x+dx,realm.limits.x,realm.limits.y)
  realm.locate(self)
  update_stamina(dt,running and run_blend>0. and grounded and stride_visible() and x!=previous_x and remaining("dash")<=0.)
  if grounded and stride_visible() and floori(old_stride*2.)!=floori(stride*2.):
@@ -4145,11 +4281,18 @@ func verify()->void:
   panel=""
  spawn()
  for direction:int in [-1,1]:
-  x=CAMP_X+direction*(CAMP_REACH+0.01)
+  var reach:float=Realm.CAMP_LEFT_REACH if direction<0 else CAMP_REACH
+  x=CAMP_X+direction*(reach+.01)
   assert(not near_fire())
-  x=CAMP_X+direction*0.85
+  x=CAMP_X+Realm.WOOD_OFFSET+direction*.55
   interact()
+  assert(not seated and panel.is_empty())
+  for tick:int in 60:
+   _physics_process(1./60.)
+   if seated: break
   assert(seated and panel=="camp" and side==-direction)
+  assert(is_equal_approx(x,CAMP_X+Realm.WOOD_OFFSET+direction*Realm.SEAT_DISTANCE))
+  assert(near_fire() and realm.nearest(x).is_empty())
   close_pause_panel()
  x=CAMP_X-CAMP_REACH
  assert(near_fire())
@@ -4160,6 +4303,9 @@ func verify()->void:
  life=1
  drinks=0
  interact()
+ for tick:int in 60:
+  _physics_process(1./60.)
+  if seated: break
  assert(seated and panel=="camp" and world_running())
  await get_tree().process_frame
  day_offset=22.0*60.0-DAY_START-elapsed
@@ -4284,9 +4430,12 @@ func verify()->void:
  cycle_rival.pressed=true
  for rival:int in range(ENEMY.size()):
   _unhandled_input(cycle_rival)
+  assert(panel=="practice" and not world_running())
+  practice_move(1)
+  practice_apply()
   assert(foes.size()==1 and foes[0].kind==(rival+1)%ENEMY.size())
   assert(is_same(focus_enemy,foes[0]))
-  for form:int in [1,2,0]:
+  for form:int in ([0] if foes[0].kind==Tactics.SENTINEL/3 else [1,2,0]):
    next_rival(true)
    assert(foes[0].form==form and foes[0].kind==(rival+1)%ENEMY.size())
    if form!=0:
@@ -5400,7 +5549,7 @@ func name_input(event:InputEvent)->void:
   if select_name: draft.label=""
   select_name=false
   if erase: draft.label=draft.label.left(-1)
-  elif draft.label.length()<16: draft.label+=letter
+  elif draft.label.length()<20: draft.label+=letter
   missing_name=false
 
 func commit_profile()->void:

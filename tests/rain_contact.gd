@@ -18,7 +18,7 @@ func run()->void:
    assert(contact.surface.size()==Contact.SURFACE)
    for p:Vector2 in contact.surface+contact.outlets: assert(Rect2(Vector2.ZERO,cell).grow(1.).has_point(p))
  # Cada criatura conserva contactos finitos sobre su malla animada.
- var g:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ var g:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.test_mode=true
  g.set_physics_process(false)

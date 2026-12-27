@@ -12,7 +12,7 @@ func check_entry(game:Game,stage:Stage)->void:
  game.choose(2)
  for hz:int in [30,60,120]:
   var dt:float=1./hz
-  for id:int in [0,5,21,22]:
+  for id:int in [0,5,21,22,2,54]:
    game.folio=id
    stage.advance_menu(dt)
    assert(stage.book_ash_age()>.82 and not stage.portrait_layer.visible)
@@ -26,13 +26,13 @@ func check_entry(game:Game,stage:Stage)->void:
  game.folio=5
  game.turn_folio(-1)
  assert(game.folio==5)
- for first:int in [18,36]:
+ for first:int in [18,36,54]:
   game.turn_folio(1)
   assert(game.folio==first)
  game.folio=Game.CREATURES.size()-1
  game.turn_folio(1)
  assert(game.folio==Game.CREATURES.size()-1)
- for first:int in [18,0,0]:
+ for first:int in [36,18,0,0]:
   game.turn_folio(-1)
   assert(game.folio==first)
  game.close_pause_panel()
@@ -40,16 +40,29 @@ func check_entry(game:Game,stage:Stage)->void:
  assert(not stage.portrait_layer.visible)
 
 func run()->void:
- var game:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ var game:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(game)
  game.test_mode=true
  game.set_physics_process(false)
  var stage:Stage=game.get_node("Stage")
  assert(stage.book_poses.size()==Game.CREATURES.size())
  check_entry(game,stage)
+ var hom:=stage.book_poses[Game.Tactics.HOMUNCULUS]
+ for tick:int in range(480):
+  var time_s:=tick/60.
+  hom.update(stage.book_rest,time_s,false)
+  var eye:=hom.rig.homunculus_skin.eye
+  hom.update(stage.book_rest,time_s,true)
+  assert(eye.is_equal_approx(hom.rig.homunculus_skin.eye),"El ojo salta al abrir la ficha")
+  var arm:=hom.rig.stride.upper_arm
+  assert((arm.pose*arm.pivot).y-eye.y<.021,"El cuello se estira en el libro")
  for pose:Stage.BookPose in stage.book_poses:
   assert(pose.rig==stage.rival_parts(pose.id,Stage.Cel.REST)[0])
-  if pose.id>=Stage.Crypt.FIRST:
+  if pose.id in [Game.Tactics.SENTINEL,Game.Tactics.WATCHMAN]:
+   assert(pose.rig.guard_skin.veteran==(pose.id==Game.Tactics.SENTINEL))
+   pose.update(stage.book_rest,1.,true)
+   assert(pose.rig.guard_skin.tip.y<0.)
+  elif pose.id>=Stage.Crypt.FIRST:
    var mesh:=pose.rig.stride
    assert(mesh!=null and mesh.gauntlet!=null and mesh.striking_arm!=null)
    # Una coordenada dentro de la pieza puede caer en un píxel transparente.
@@ -87,7 +100,7 @@ func run()->void:
     assert(slot.has_point(thumb*thumbnail[i]))
     assert(thumbnail[i].distance_to(pose.layer.posed[i])*thumb.y.y<1.)
    last=thumbnail
- print("PASS Pulverización, escala y continuidad de las 54 criaturas del bestiario")
+ print("PASS Pulverización, escala y continuidad de las 55 criaturas del bestiario")
  game.queue_free()
  await process_frame
  quit()

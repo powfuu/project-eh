@@ -101,17 +101,17 @@ const DIVE_POWER:=1.55
 
 static func snap_time(move:int)->float:
  match move:
-  Hunt.HEART,Hunt.GAZE: return .163
-  Hunt.RIFT: return .145
-  Hunt.SCISSORS,Hunt.BITE: return .134
+  Hunt.HEART,Hunt.GAZE: return .195
+  Hunt.RIFT: return .175
+  Hunt.SCISSORS,Hunt.BITE: return .165
   _: return SNAP
 
 static func contact_speed(move:int)->float:
  match move:
   Hunt.PIN: return (CONTACT-DIVE_POSE)*DIVE_POWER/((1.-DIVE_START)*Tactics.PIN_FLIGHT)
-  Hunt.HEART,Hunt.GAZE: return 47.
-  Hunt.RIFT: return 59.
-  Hunt.SCISSORS,Hunt.BITE: return 96.
+  Hunt.HEART,Hunt.GAZE: return 40.
+  Hunt.RIFT: return 49.
+  Hunt.SCISSORS,Hunt.BITE: return 79.
   _: return 119.
 
 static func windup_frame(left:float,wind:float,move:int=-1)->float:
@@ -249,10 +249,11 @@ static func pant(seconds:float)->float:
 
 # Reposo, acecho y carrera. El aliento sube por los hombros, llega tarde al
 # codo y más tarde a las uñas. En marcha cada brazo se opone a su pierna.
-# Con retroceso las garras se alzan entre el cuerpo y la presa.
+# Al ceder terreno, el pecho se retira y los brazos cuelgan bajo la guardia.
 static func arms(alert:float,vital:Vector4,seconds:float,gait:float,weight:float,run:float,retreat:float)->Vector4:
  var still:float=1.-.7*weight
- var pose:Vector4=GUARD*alert
+ var back:=smoothstep(0.,1.,retreat)
+ var pose:Vector4=GUARD.lerp(Vector4(-2.,14.,11.,6.),back*weight)*alert
  # Los dos brazos pesan lo mismo. El de delante reparte su recorrido entre
  # tres articulaciones y por eso cada una gira menos que la del fondo.
  pose+=Vector4(.4*vital.x,.3*vital.y,-.9*vital.y,7.2*vital.y)*still
@@ -264,13 +265,16 @@ static func arms(alert:float,vital:Vector4,seconds:float,gait:float,weight:float
  pose+=Vector4(1.*near,2.2*near,3.*near,11.*far)*still
  # El brazo es un péndulo pesado: sale con la pierna contraria, el codo
  # llega después y la mano todavía se arrastra cuando el hombro ya vuelve.
- var lead:float=cos(gait-.54)
- var lag:float=cos(gait-1.18)
- var drag:float=cos(gait-1.75)
- var reach:float=weight*(1.+.35*run)
- pose+=Vector4(17.*lead,15.*lag,14.*drag,-23.*lag)*reach
+ # La fase recorre el ciclo al revés al retroceder. Invertir el desfase
+ # para que el codo y las uñas sigan llegando después del hombro.
+ var direction:=1.-2.*back
+ var lead:float=cos(gait-.48*direction)
+ var lag:float=cos(gait-1.04*direction)
+ var drag:float=cos(gait-1.54*direction)
+ var reach:float=weight*(1.+.35*run-.50*back)
+ pose+=Vector4(15.*lead,13.*lag,12.*drag,-20.*lag)*reach
  pose+=Vector4(-20.,-27.,-38.,-16.)*run*weight
- return pose+Vector4(13.,27.,22.,19.)*retreat*weight
+ return pose
 
 static func trunk(alert:float,vital:Vector4,seconds:float,gait:float,weight:float,run:float,retreat:float)->Vector4:
  var still:float=1.-.7*weight
@@ -281,7 +285,7 @@ static func trunk(alert:float,vital:Vector4,seconds:float,gait:float,weight:floa
  neck-=.085*pulse(seconds,4.8,.20,.31)*alert*still
  var fall:float=cos(2.*gait-.75)
  var twist:float=sin(gait-.35)
- var step:=Vector4(.052+.016*fall+.013*twist,.011*sin(2.*gait-.2),.016+.011*fall,-.07-.024*fall-.019*twist)
+ var step:=Vector4(.052+.011*fall+.009*twist,.008*sin(2.*gait-.2),.014+.008*fall,-.07-.024*fall-.019*twist)
  var drive:=Vector4(.114+.017*fall,.016,.018+.006*fall,-.15-.02*fall)*run
  var brace:=Vector4(-.116,-.024,.008,.09)*retreat
  return Vector4(0.,0.,0.,neck)+(step+drive+brace)*weight

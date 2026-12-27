@@ -29,7 +29,7 @@ func _init()->void:
    bull(facing)
    roll_past_bull(facing)
    cross_during_cut(facing)
-   for id:int in [15,16,17]: fencing(id,facing)
+   for id:int in [15,16,17,Tactics.SENTINEL]: fencing(id,facing)
    for move:int in [Move.BOLT,Move.WAVE]: flight(move,facing)
    area_and_bait(facing)
   print("PASS Repertorios, fintas, desvíos enemigos, áreas y proyectiles a %d Hz"%hz)
@@ -145,7 +145,7 @@ func pressure()->void:
  game.x=-7.99
  for tick:int in range(120): game.update_enemy(foe,dt)
  assert(foe.step==0 and foe.x==foe.base)
- print("PASS Prioridades de los 54 rivales y límite del patio")
+ print("PASS Prioridades de los 55 rivales y límite del patio")
 
 func repertoire(id:int,facing:int)->void:
  var kit:Array=[Tactics.PRIMARY[id],Tactics.SECONDARY[id]]+Tactics.EXTRA[id]
@@ -205,7 +205,7 @@ func decisions()->void:
 
 func fencing(id:int,facing:int)->void:
  reset(id,facing)
- foe.step=1
+ foe.step=2 if id==Tactics.SENTINEL else 1
  game._physics_process(dt)
  assert(foe.fence>0. and not Tactics.parrying(foe))
  for tick:int in range(ceili(.12/dt)):
@@ -214,7 +214,7 @@ func fencing(id:int,facing:int)->void:
  game.request_attack(false)
  for tick:int in range(ceili(.32/dt)): game._physics_process(dt)
  assert(foe.hp==foe.max and game.life==game.max_life and not game.duel.connected)
- assert(foe.fence_cd>0. and foe.move==Move.THRUST and foe.clock>0.)
+ assert(foe.fence_cd>0. and foe.move==(Move.SWEEP if id==Tactics.SENTINEL else Move.THRUST) and foe.clock>0.)
  for tick:int in range(ceili(.65/dt)):
   if foe.wind*(1.-foe.clock/Game.CLAW_START)<.075: break
   game._physics_process(dt)
@@ -232,7 +232,7 @@ func fencing(id:int,facing:int)->void:
   game.resolve_cut(foe,game.x-foe.x)
   assert(foe.hp<foe.max and not foe.retort)
  reset(id,facing)
- foe.step=1
+ foe.step=2 if id==Tactics.SENTINEL else 1
  for tick:int in range(ceili(.64/dt)): game._physics_process(dt)
  assert(foe.clock==0. and foe.cool>0. and foe.fence_cd>0.)
 
@@ -351,8 +351,8 @@ func rear_turn(id:int,facing:int)->void:
  var mark:float=foe.mark
  var read:Tactics.Read=foe.read
  game.update_enemy(foe,dt)
- # Con la daga o las fauces ya lanzadas, la presa puede cruzar la espalda.
- var locked:bool=id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT]
+ # Con el filo o las fauces ya lanzadas, la presa puede cruzar la espalda.
+ var locked:bool=id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT,Tactics.SENTINEL]
  assert(foe.side==(facing if locked else -facing) and read.crosses==1.)
  if locked or Tactics.marked(foe.move): assert(foe.mark==mark)
  else: assert(foe.mark==game.x)

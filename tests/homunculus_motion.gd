@@ -94,6 +94,11 @@ func check_contact_speed()->void:
     assert(at>last,"Reloj detenido en el ataque %d"%move)
     last=at
 
+# El fallo puede añadir 120 ms después de arrancar la acción.
+# Reservar otro tick por cada cambio de fase del reloj de combate.
+func attack_ticks(e:Dictionary)->int:
+ return ceili((e.wind+e.active+e.recovery+.12)/DT)+3
+
 # Se arma, aguanta y descarga. El pico de velocidad pertenece al golpe,
 # nunca a la carga, y antes de soltarlo el cuerpo queda casi inmóvil.
 func check_rhythm(g:Game,stage:Stage)->void:
@@ -115,10 +120,12 @@ func check_rhythm(g:Game,stage:Stage)->void:
   e.bait=0.
   var tip:=Vector2.INF
   var start:float=e.x
+  # Medir la tensión antes de la descarga propia de cada ataque.
+  var snap:=Choreography.snap_time(move)
   var load_peak:float=0.
   var still:float=INF
   var strike:float=0.
-  for tick:int in range(150):
+  for tick:int in range(attack_ticks(e)):
    var left_before:float=e.wind*(1.-e.clock/Game.CLAW_START)
    g.update_enemy(e,DT)
    if e.clock==0.: break
@@ -131,13 +138,26 @@ func check_rhythm(g:Game,stage:Stage)->void:
    var speed:float=next.distance_to(tip) if tip.is_finite() else 0.
    tip=next
    var left:float=e.wind*(1.-e.clock/Game.CLAW_START)
-   if left>Choreography.SNAP: load_peak=maxf(load_peak,speed)
+   if left>snap: load_peak=maxf(load_peak,speed)
    elif motion.frame<Motion.RELEASE: strike=maxf(strike,speed)
-   if left>Choreography.SNAP and left<Choreography.SNAP+.06: still=minf(still,speed)
+   if left>snap and left<snap+.06: still=minf(still,speed)
    # Los cortes no resbalan durante la carga: el paso va con el golpe.
    if not Tactics.closing(move) and left>Tactics.HOMUNCULUS_LUNGE: assert(absf(e.x-start)<.001)
   assert(strike>1.35*load_peak,"Golpe %d sin descarga: %.3f contra %.3f"%[move,strike,load_peak])
   assert(still<.02,"Golpe %d sin tensión previa: %.3f"%[move,still])
+
+func check_neck(rig:Rig)->void:
+ var skin:=rig.homunculus_skin
+ var nape:=skin.nape
+ assert(is_equal_approx(nape.distance_to(skin.neck_base),skin.NECK_LENGTH))
+ var lever:Vector2=(skin.EYE-skin.NAPE)*skin.SKULL_SCALE
+ assert(skin.eye.is_equal_approx(nape+lever.rotated(rig.head_pose.get_rotation())))
+ # Medir el dibujo, no solo el hueso. La placa de la nuca no debe
+ # encogerse ni ensancharse al cambiar de apoyo o lanzar un ataque.
+ var neck:=skin.neck_piece
+ for i:int in range(neck.start,neck.end):
+  var radius:float=skin.src[i].distance_to(skin.NAPE)*skin.SKULL_SCALE
+  assert(absf(skin.vertices[i].distance_to(nape)-radius)<.00001)
 
 func check_attacks(g:Game,stage:Stage)->void:
  for move:int in Choreography.KEYS:
@@ -150,11 +170,12 @@ func check_attacks(g:Game,stage:Stage)->void:
   var lean:=Vector2(INF,-INF)
   var peak:float=0.
   var jaw:=Vector2(INF,-INF)
-  for tick:int in range(150):
+  for tick:int in range(attack_ticks(e)):
    g.update_enemy(e,DT)
    if e.clock==0.: break
    motion.present(e,ID,tick*DT)
    var rig:Rig=stage.posed_rival(ID,motion)
+   check_neck(rig)
    var mesh:Rig.Stride=rig.stride
    var skin:=rig.homunculus_skin
    assert(skin!=null and skin.vertices.size()==skin.uv.size())
@@ -166,6 +187,7 @@ func check_attacks(g:Game,stage:Stage)->void:
    assert(lowest_claw(mesh)<.012,"Garra bajo la losa, golpe %d, pose %.1f"%[move,motion.frame])
    var angle:float=(mesh.posed[mesh.body_start+Rig.COLS]-mesh.posed[mesh.body_start]).angle()
    lean=Vector2(minf(lean.x,angle),maxf(lean.y,angle))
+  assert(e.clock==0.,"Recuperación incompleta %d"%move)
   assert(peak>.9 and jaw.y-jaw.x>1.,"Sin aviso o mordida en el ataque %d"%move)
   assert(lean.y-lean.x>.20,"El tronco no acompaña al golpe %d (%.2f)"%[move,lean.y-lean.x])
 
@@ -179,9 +201,10 @@ func check_poise(g:Game,stage:Stage)->void:
   e.read.side=1. if tick>=240 else 0.
   motion.present(e,ID,tick*DT)
   var rig:Rig=stage.posed_rival(ID,motion)
+  check_neck(rig)
   var mesh:Rig.Stride=rig.stride
   var shoulder:Vector2=mesh.upper_arm.pose*mesh.upper_arm.pivot
-  assert(shoulder.y-rig.homunculus_skin.eye.y<.0661,"El cuello se estira en reposo")
+  assert(shoulder.y-rig.homunculus_skin.eye.y<.021,"El cuello se estira en reposo")
   assert(lowest_claw(mesh)<.012)
   for i:int in range(previous.size()):
    assert(previous[i].distance_squared_to(mesh.posed[i])<.02*.02,"Tirón en reposo, instante %d"%tick)
@@ -298,11 +321,12 @@ func check_effects(g:Game,stage:Stage)->void:
   Tactics.begin(e,ID,move,g.x,Game.body_gap(e.kind)+.22)
   e.bait=0.
   var cue:=Vector2(0.,-1.)
-  for tick:int in range(150):
+  for tick:int in range(attack_ticks(e)):
    g.update_enemy(e,DT)
    if e.clock==0.: break
    motion.present(e,ID,tick*DT)
    var rig:Rig=stage.posed_rival(ID,motion)
+   check_neck(rig)
    RivalArt.talon_track(e,rig.stride,rig.head_pose)
    var smear:Smear=e._flow.smear
    if smear!=null and smear.flare>cue.x and e.clock<Game.CLAW_START:
@@ -318,7 +342,7 @@ func check_effects(g:Game,stage:Stage)->void:
 
 # Encajar un golpe no baja los brazos y el jadeo se pasa con el descanso.
 # El jadeo no debe sustituir la inclinación de la carrera.
-func check_stride(g:Game)->void:
+func check_stride(g:Game,stage:Stage)->void:
  for worn:bool in [false,true]:
   var e:=fresh(g)
   e.read.side=1.
@@ -332,8 +356,20 @@ func check_stride(g:Game)->void:
    e.x+=dx
    Game.Gait.advance(e,ID,dx,speed,height,DT)
    motion.present(e,ID,tick*DT)
+   var rig:=stage.posed_rival(ID,motion)
+   check_neck(rig)
+   var arm:=rig.stride.upper_arm
+   var rise:float=(arm.pose*arm.pivot).y-rig.homunculus_skin.eye.y
+   assert(absf(rise)<.042,"El cuello se alarga al cambiar de paso")
+   assert(absf(rig.head_pose.get_rotation()-.055)<.019,"La mirada se desvía al caminar")
    if tick in range(65,95): assert(motion.balance.x>.066,"Carrera sin impulso")
-   if tick in range(155,185): assert(motion.balance.x<0.,"Retroceso sin contrapeso")
+   if tick in range(155,185):
+    assert(motion.balance.x<0.,"Retroceso sin contrapeso")
+    var mesh:=rig.stride
+    var near_wrist:Vector2=mesh.claw_pose*mesh.wrist
+    var far_wrist:Vector2=mesh.far_claw.pose*mesh.far_talons.wrist
+    assert(minf(near_wrist.y,far_wrist.y)>-.51,"Guardia demasiado alta al retroceder")
+    assert(lowest_claw(mesh)<.012,"Las uñas atraviesan la losa al retroceder")
    if tick>235 and not worn: assert(motion.balance.is_zero_approx())
 
 func check_reactions(g:Game)->void:
@@ -353,7 +389,7 @@ func check_reactions(g:Game)->void:
  assert(e._flow.fatigue>.55,"Malherido y sin jadear")
 
 func run()->void:
- var g:Game=load("res://scenes/Vigilia.tscn").instantiate()
+ var g:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.test_mode=true
  g.set_physics_process(false)
@@ -369,7 +405,7 @@ func run()->void:
  check_hands(g,stage)
  check_smear(stage,g)
  check_effects(g,stage)
- check_stride(g)
+ check_stride(g,stage)
  check_reactions(g)
  g.queue_free()
  await process_frame

@@ -17,7 +17,7 @@ func _initialize()->void:
 
 func run()->void:
  # La pausa coordina el escenario y los dos reproductores de la escena.
- g=load("res://scenes/Vigilia.tscn").instantiate()
+ g=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  g.set_script(Practice)
  g.combat_sound.disconnect(g.get_node("CombatAudio").play_cue)
  root.add_child(g)
@@ -34,6 +34,8 @@ func run()->void:
      boundaries(id,move,facing)
    for move:int in Tactics.EXTRA[Tactics.THIEF]: boundaries(Tactics.THIEF,move,facing)
    for move:int in Tactics.EXTRA[Tactics.RODENT]: boundaries(Tactics.RODENT,move,facing)
+   for guard:int in [Tactics.WATCHMAN,Tactics.SENTINEL]:
+    for move:int in Tactics.EXTRA[guard]: boundaries(guard,move,facing)
    homunculus(facing)
    collisions(facing)
   controls()
