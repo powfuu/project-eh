@@ -5,7 +5,7 @@ enum Move { CUT, LOW, THRUST, POUNCE, SWEEP, SLAM, SIGIL, FROST, DIVE, ERUPTION,
 # Orden del bestiario. Velocidad, anticipación, contacto y recuperación en segundos.
 const TEMPO:Array[Vector4]=[
  Vector4(2.36,.39,.14,.67), Vector4(3.304,.52,.17,.81), Vector4(1.66,.68,.15,.57),
- Vector4(2.40,.61,.22,.59), Vector4(2.92,.47,.16,.68), Vector4(3.12,.55,.13,.48),
+ Vector4(2.40,.61,.22,.59), Vector4(4.65,.47,.16,.68), Vector4(3.12,.55,.13,.48),
  Vector4(2.49,.79,.19,.54), Vector4(3.18,.74,.24,.71), Vector4(2.21,.93,.21,.65),
  Vector4(2.34,.88,.19,.76), Vector4(3.05,.81,.26,.88), Vector4(2.67,.97,.18,.84),
  Vector4(3.76,.53,.2,.55), Vector4(1.96,1.08,.24,.91), Vector4(4.14,.66,.17,.69),
@@ -22,7 +22,7 @@ const TEMPO:Array[Vector4]=[
  Vector4(4.5,0.45,0.13,0.47), Vector4(4.06,0.59,0.19,0.54), Vector4(3.02,0.84,0.23,0.65),
  Vector4(3.53,0.79,0.21,0.74), Vector4(3.375,0.68,0.19,0.53), Vector4(2.61,1.02,0.26,0.81),
  Vector4(2.9,0.91,0.2,0.59), Vector4(4.27,0.52,0.15,0.48), Vector4(3.6,0.72,0.21,0.58),
- Vector4(2.98,.52,.15,.46)]
+ Vector4(2.98,.52,.15,.46), Vector4(4.23,.52,.17,.64)]
 const PRIMARY:=[Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.POUNCE,Move.DIVE,
  Move.SIGIL,Move.REAP,Move.SIGIL,Move.SLAM,Move.RUSH,Move.SWEEP,
  Move.POUNCE,Move.FROST,Move.RUSH,Move.THRUST,Move.DIVE,Move.REAP,
@@ -32,7 +32,7 @@ const PRIMARY:=[Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.POUNCE,Move.DIVE,
  Move.SLAM, Move.RUSH, Move.SWEEP, Move.SIGIL, Move.POUNCE, Move.THRUST,
  Move.RUSH, Move.DIVE, Move.SLAM, Move.CUT, Move.REAP, Move.SLAM,
  Move.RUSH, Move.THRUST, Move.SLAM, Move.ERUPTION, Move.THRUST, Move.SWEEP,
- Move.THRUST]
+ Move.THRUST, Move.POUNCE]
 const SECONDARY:=[Move.LOW,Move.POUNCE,Move.CUT,Move.POUNCE,Move.LOW,Move.CUT,
  Move.SWEEP,Move.LOW,Move.FROST,Move.SWEEP,Move.SLAM,Move.RUSH,
  Move.FROST,Move.SLAM,Move.REAP,Move.CUT,Move.THRUST,Move.SLAM,
@@ -42,7 +42,7 @@ const SECONDARY:=[Move.LOW,Move.POUNCE,Move.CUT,Move.POUNCE,Move.LOW,Move.CUT,
  Move.SWEEP, Move.REAP, Move.SLAM, Move.FROST, Move.LOW, Move.REAP,
  Move.SLAM, Move.THRUST, Move.SWEEP, Move.FEINT, Move.THRUST, Move.REAP,
  Move.SWEEP, Move.FROST, Move.REAP, Move.SWEEP, Move.FEINT, Move.THRUST,
- Move.CUT]
+ Move.CUT, Move.LOW]
 # Las dos firmas de cada criatura se completan en el orden del bestiario.
 const EXTRA:Array[Array]=[
  [Move.THRUST,Move.POUNCE,Move.RISE],
@@ -99,7 +99,7 @@ const EXTRA:Array[Array]=[
  [Move.SIGIL,Move.BOLT,Move.QUAKE,Move.REAP,Move.RISE,Move.THRUST,Move.WAVE,Move.CRUSH],
  [Move.RISE,Move.RUSH,Move.CUT,Move.SWEEP,Move.DIVE,Move.CRUSH,Move.SLAM,Move.LOW],
  [Move.CRUSH,Move.QUAKE,Move.DIVE,Move.RUSH,Move.FEINT,Move.RISE,Move.WAVE,Move.ERUPTION,Move.BOLT],
- [Move.LOW,Move.RISE,Move.FEINT,Move.CRUSH,Move.RUSH,Move.POUNCE,Move.SWEEP]]
+ [Move.LOW,Move.RISE,Move.FEINT,Move.CRUSH,Move.RUSH,Move.POUNCE,Move.SWEEP], [Move.CUT,Move.RUSH,Move.RISE,Move.SIGIL]]
 # Alcance horizontal, altura, salto del atacante y avance máximo.
 const SHAPE:Array[Vector4]=[
  Vector4(1.6,1.2,.04,.68),Vector4(1.88,.5,0,.51),Vector4(2.29,1.18,0,.84),
@@ -144,6 +144,26 @@ static func bite_launch(move:int,wind:float,impact:float)->float:
  return impact*maxf(.32,1.-drive/wind)
 
 static func strike_shape(id:int,move:int)->Vector4:
+ if is_wolf(id):
+  var shape:Vector4=WOLF_LEAP if move==Move.POUNCE else SHAPE[move]
+  # Cota superior del hocico o de la garra en el contacto, por perfil.
+  match move:
+   Move.POUNCE,Move.RUSH: shape.y=.98
+   Move.LOW,Move.FEINT: shape.y=.36
+   Move.CUT: shape.y=.96
+   Move.RISE: shape.y=1.54
+  shape.y*=wolf_scale(id)
+  if move==Move.RUSH: shape.w*=wolf_scale(id)
+  if id==ELDER_WOLF:
+   if move==Move.SIGIL: return Vector4(.72,2.52,0.,0.)
+   shape.y=1.48
+   if move==Move.LOW: shape.y=1.11
+   if move==Move.RISE: shape.y=2.38
+   shape.y*=AXE_SCALE
+   if move==Move.POUNCE:
+    shape.z=.98
+    shape.w=4.05
+  return shape
  if (id==SENTINEL or (id==WATCHMAN and move in WATCHMAN_MOVES)) and SWORD_SHAPE.has(move):
   var sword:Vector4=SWORD_SHAPE[move]
   if id==WATCHMAN: sword*=Vector4(.76,.78,1.,.81)
@@ -165,6 +185,36 @@ static func thief_takeoff(wind:float,impact:float)->float:
  return impact*maxf(.32,1.-.38/wind)
 
 const HOMUNCULUS:=3
+const WOLF:=4
+const ELDER_WOLF:=55
+const Magic=preload("res://scripts/patriarch_magic.gd")
+const WOLF_BASE_HEIGHT:=1.99
+const WOLF_SIZE:=.72
+const WOLF_MOUNT:=2.38
+# Las cotas del hacha se midieron con el Patriarca a 1,105.
+const ELDER_SCALE:=1.326
+const AXE_EXTENSION:=132.
+const AXE_EXTRA_REACH:=AXE_EXTENSION*WOLF_BASE_HEIGHT*ELDER_SCALE/780.
+const AXE_SCALE:=ELDER_SCALE/1.105
+
+static func is_wolf(id:int)->bool:
+ return id==WOLF or id==ELDER_WOLF
+
+static func wolf_scale(id:int)->float:
+ return ELDER_SCALE if id==ELDER_WOLF else WOLF_SIZE
+
+static func model_id(id:int)->int:
+ return WOLF if id==ELDER_WOLF else id
+
+# Duración compartida por la decisión de atacar y la animación.
+const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54}
+const TURN_INERTIA:=.024
+const WOLF_TEMPO:={
+ Move.POUNCE:Vector3(.52,.11,.41), Move.LOW:Vector3(.31,.10,.31),
+ Move.CUT:Vector3(.36,.115,.34), Move.RUSH:Vector3(.45,.115,.39),
+ Move.RISE:Vector3(.37,.12,.35), Move.FEINT:Vector3(.30,.11,.33)}
+const WOLF_FLIGHT:=.32
+const WOLF_LEAP:=Vector4(1.77,1.18,.74,3.52)
 # El libro y la memoria guardan las seis casillas comunes. El Homúnculo
 # les asigna ataques propios, con su geometría, recorrido y tiempo de defensa.
 enum Hunt { BITE=Move.SWEEP, PIN=Move.POUNCE, RIFT=Move.LOW,
@@ -231,15 +281,14 @@ const COMPASS:Array[Vector2]=[
  Vector2(1.05,.9),Vector2(1.1,.86),Vector2(1.,.95),Vector2(1.04,1.1),Vector2(1.04,1.),Vector2(1.16,1.3),
  Vector2(1.,1.),Vector2(1.08,1.15),Vector2(1.04,1.1),Vector2(1.,1.),Vector2(1.08,1.08),Vector2(1.08,1.),
  Vector2(1.,1.05),Vector2(1.,.9),Vector2(1.,1.15),Vector2(1.,1.1),Vector2(1.,1.),Vector2(1.,1.)]
-const WOLF:=4
-const CLAW_EXTENSION:=.50
-const OPENING:=[2.19,2.35,2.94,2.45,3.32+CLAW_EXTENSION,3.44,3.05,2.35,3.9,3.18,3.15,2.5,3.04,2.8,3.38,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06,
+const CLAW_EXTENSION:=.32
+const OPENING:=[2.19,2.35,2.94,2.45,WOLF_LEAP.w+(WOLF_LEAP.x+CLAW_EXTENSION)*WOLF_SIZE,3.44,3.05,2.35,3.9,3.18,3.15,2.5,3.04,2.8,3.38,3.,3.5,2.38,3.08,3.09,4.1,2.45,4.35,3.06,
  2.23, 2.32, 2.93, 3.17, 2.51, 3.65,
  2.39, 3.21, 4.12, 2.53, 2.95, 3.94,
  2.72, 3.28, 2.09, 4.1, 3.34, 2.96,
  3.54, 3.34, 2.49, 2.22, 2.31, 2.58,
  2.99, 2.92, 2.77, 4.22, 2.89, 2.34,
- 2.76]
+ 2.76, 6.7]
 
 enum Style { DUEL, HUNT, CHARGE, HEAVY, CAST, HYBRID }
 const STYLE:=[
@@ -261,12 +310,12 @@ const STYLE:=[
  Style.DUEL, Style.HYBRID, Style.HYBRID,
  Style.CHARGE, Style.HYBRID, Style.HEAVY,
  Style.CAST, Style.DUEL, Style.HYBRID,
- Style.DUEL]
+ Style.DUEL, Style.HUNT]
 # Distancia preferida, límite para iniciar un golpe sin carrera, factor de
 # marcha rápida y acciones físicas entre dos ataques a distancia.
 const PROFILE:Array[Vector4]=[
  Vector4(1.24,1.91,1.14,0), Vector4(1.27,1.86,1.15,0), Vector4(1.26,1.8,1.11,0),
- Vector4(1.52,2.28,1.13,0), Vector4(1.42,1.94+CLAW_EXTENSION,1.15,0), Vector4(1.54,2.08,1.15,3),
+ Vector4(1.52,2.28,1.13,0), Vector4(1.24,1.59,1.15,0), Vector4(1.54,2.08,1.15,3),
  Vector4(3.13,2.36,1.09,0), Vector4(1.96,2.28,1.12,3), Vector4(3.68,2.66,1.08,0),
  Vector4(1.73,2.45,1.11,0), Vector4(1.48,2.12,1.14,4), Vector4(1.65,2.33,1.10,0),
  Vector4(1.53,2.18,1.14,3), Vector4(1.98,2.72,1.08,2), Vector4(1.56,2.25,1.15,3),
@@ -283,23 +332,27 @@ const PROFILE:Array[Vector4]=[
  Vector4(1.6884,2.38,1.12,3), Vector4(2.0768,2.48,1.13,1), Vector4(2.0264,2.48,1.13,1),
  Vector4(1.5212,2.25,1.14,4), Vector4(2.0616,2.48,1.13,1), Vector4(1.6864,2.44,1.1,3),
  Vector4(3.4008,2.44,1.1,0), Vector4(1.6772,2.38,1.12,3), Vector4(2.0544,2.48,1.13,1),
- Vector4(1.81,2.52,1.14,0)]
+ Vector4(1.81,2.52,1.14,0), Vector4(2.28,2.93,1.15,3)]
 
 static func pursuit_speed(id:int)->float:
  return TEMPO[id].x*PROFILE[id].z
 
 const RETREAT:=[0,4,5,6,8,16,19,20,
  27, 29, 32, 34, 35, 39, 40, 43, 45, 46, 49, 51,
- 54]
+ 54,ELDER_WOLF]
 const CHAINS:=[4,15,19,23,
  26, 27, 31, 34, 43, 45, 48, 52, 53,
- 54]
+ 54,ELDER_WOLF]
 const FENCE_DURATION:=.56
 const FENCE_START:=.34
 const FENCE_END:=.15
 const SHOT_START:=.58
 const SHOT_RADIUS:=.16
 const BAIT_TIME:=.44
+
+static func bait_time(id:int)->float:
+ return .24 if is_wolf(id) else BAIT_TIME
+
 
 const CHARGED:=[Move.CRUSH,Move.QUAKE]
 # Memoria por rival. Sólo se observan posiciones y acciones ya visibles.
@@ -328,8 +381,21 @@ class Read:
  var settle:=0.
  var duration:=0.
  var turn_cd:=0.
+ var pivot_left:=0.
  var crossed:=false
- var dodge_cross:bool=false
+ var dodge_cross:=false
+
+ # El Ratero y el Homúnculo completan el paso en 200 ms incluso en carrera.
+ static func turn_duration(id:int,weight:float=1.)->float:
+  var inertia:=0. if id in [HOMUNCULUS,THIEF] else TURN_INERTIA*weight
+  return TURN_SECONDS[id]+inertia
+
+ func face(e:Dictionary,id:int,direction:float)->void:
+  if direction==e.side: return
+  e.side=direction
+  if TURN_SECONDS.has(id):
+   # Reservar el paso entero incluso si el rival no se está dibujando.
+   pivot_left=turn_duration(id)
 
  func learn(result:Outcome,move:int)->void:
   parries=parries*.6+(.4 if result==Outcome.PARRY else 0.)
@@ -474,6 +540,7 @@ static func projectile(move:int)->bool:
 # El Homúnculo comparte índices de movimiento con otros rivales.
 # Sólo la mordida y los dos golpes de garra chocan contra la guardia.
 static func can_deflect(id:int,move:int)->bool:
+ if id==ELDER_WOLF: return move!=Move.SIGIL
  if id==HOMUNCULUS: return move in [Hunt.BITE,Hunt.PIN,Hunt.SCISSORS]
  return true
 
@@ -503,7 +570,8 @@ static func signature(id:int,e:Dictionary,distance:float,healing:bool)->int:
   SENTINEL: follow=distance<1.78 or e.evaded
   0,2: follow=distance<1.46 and e.step>0
   3,11: follow=distance>2.1 or healing
-  4,5,16: follow=distance<1.85
+  WOLF,ELDER_WOLF: follow=distance<1.85*wolf_scale(id)
+  5,16: follow=distance<1.85
   6,8,20: follow=distance<1.75 and not healing
   7,9,10,13,14: follow=distance<1.8 or (follow and distance<2.1)
   12: follow=distance>2.35 or e.missed
@@ -522,16 +590,23 @@ static func signature(id:int,e:Dictionary,distance:float,healing:bool)->int:
  return SECONDARY[id] if follow else PRIMARY[id]
 
 static func span(move:int,id:int)->float:
+ if id==ELDER_WOLF and not ranged(move):
+  return AXE_EXTRA_REACH+AXE_SCALE*(3.22 if move==Move.RISE else (3.68 if closing(move) else 3.58))
  if id==THIEF and KNIFE_RANGE.has(move): return KNIFE_RANGE[move]
- return strike_shape(id,move).x+(CLAW_EXTENSION if id==WOLF and not ranged(move) else 0.)
+ var width:=strike_shape(id,move).x
+ return (width+CLAW_EXTENSION)*wolf_scale(id) if is_wolf(id) and not ranged(move) else width
 
 static func reach(move:int,id:int)->float:
+ if id==ELDER_WOLF and move==Move.SIGIL: return 7.6
  if id!=HOMUNCULUS and marked(move): return 4.65
  return span(move,id)+strike_shape(id,move).w
 
 # La técnica se decide una vez. La orientación sigue al jugador durante el gesto.
 static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool=false,drift:float=0.,blocked:bool=false)->int:
  var preferred:int=signature(id,e,distance,healing)
+ if is_wolf(id) and distance<=span(Move.LOW,id):
+  if airborne: return Move.RISE
+  if e.step==0: return Move.LOW
  if id==SENTINEL:
   if e.retort: return Move.SWEEP if distance<2.25 else Move.THRUST
   if distance>2.65 and distance<=reach(Move.RUSH,id) and (drift>.4 or healing or e.step>0):
@@ -556,6 +631,7 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
  var read:Read=e.read
  for index:int in range(extra.size()+2):
   var move:int=extra[index-2] if index>=2 else (PRIMARY[id] if index==0 else SECONDARY[id])
+  if is_wolf(id) and closing(move) and distance<=span(Move.LOW,id): continue
   if distance>reach(move,id) or (projectile(move) and distance<2.25): continue
   if ranged(move):
    if not spells: continue
@@ -602,6 +678,8 @@ const HUNTER_LUNGE:=.21
 static func lunge_start(e:Dictionary,usual:float,impact:float)->float:
  if e.kind*3+e.form==SENTINEL and closing(e.move):
   return impact*(1.-(.46 if e.move==Move.POUNCE else .29)/e.wind)
+ if is_wolf(e.kind*3+e.form) and closing(e.move):
+  return impact*(1.-(WOLF_FLIGHT if e.move==Move.POUNCE else .275)/e.wind)
  if e.kind*3+e.form==RODENT: return bite_launch(e.move,e.wind,impact)
  if e.kind*3+e.form==HOMUNCULUS and e.move==Hunt.PIN: return pin_launch(e.wind,impact)
  if e.kind*3+e.form==THIEF and e.move==Move.POUNCE: return thief_takeoff(e.wind,impact)
@@ -637,7 +715,7 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
    e.wind=clampf(timing.y*.62,.34,.52)
    e.active=.19
   Move.FEINT:
-   e.bait=BAIT_TIME
+   e.bait=bait_time(id)
    e.wind=.32+timing.y*.33
    e.active=.14
   Move.CRUSH,Move.QUAKE:
@@ -656,6 +734,13 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
   e.wind=sword.x*(1.29 if id==WATCHMAN else (.86 if not closing(move) else 1.))
   e.active=sword.y
   e.recovery=sword.z*(1.45 if id==WATCHMAN else (.82 if not closing(move) else 1.))
+ elif id==ELDER_WOLF and move==Move.SIGIL:
+  Magic.prepare(e,enraged)
+ elif is_wolf(id):
+  var wolf:Vector3=WOLF_TEMPO[move]
+  e.wind=wolf.x+(.07 if id==ELDER_WOLF else 0.)
+  e.active=wolf.y+(.035 if id==ELDER_WOLF else 0.)
+  e.recovery=wolf.z
  elif id==RODENT and BITE_TEMPO.has(move):
   var bite:Vector3=BITE_TEMPO[move]
   e.wind=bite.x
@@ -670,7 +755,7 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  # Un giro anticipado desemboca en una respuesta legible. Conservar
  # siempre el aviso, el alcance y las ventanas activas del golpe.
  if read.rear>0. and move in [Move.REAP,Move.SWEEP,Move.LOW,Move.CUT]:
-  e.wind=maxf(.37,e.wind*(.91-.045*read.crosses))
+  e.wind=maxf(.27 if is_wolf(id) else .37,e.wind*(.91-.045*read.crosses))
  # Alternar el compás sin acortar el aviso ni cambiar un ataque en curso.
  read.target_x=target
  read.jumped=false
@@ -678,6 +763,9 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  if read.delayed: e.wind+=.18
  var lead:float=minf(read.lead(),maxf(0.,reach(move,id)-absf(target-e.x)))
  e.mark=target+signf(target-e.x)*lead if marked(move) else target
+ if id==ELDER_WOLF and move==Move.SIGIL:
+  e.mark=target
+  if e.spell==Magic.Art.FAULT: Magic.plant(e,target)
  e.origin=e.x
  var stride_limit:float=strike_shape(id,move).w
  e.lunge=clampf(absf(target-e.x)+lead-gap,0.,stride_limit)
@@ -708,19 +796,58 @@ static func shot_contact(e:Dictionary,progress:float,previous:float,player:float
  var crossing:float=inverse_lerp(before,after,signf(before)*SHOT_RADIUS)
  return dt*(1.-lerpf(first,last,crossing))
 
-static func in_arc(e:Dictionary,player:float,height:float)->bool:
- if e.kind*3+e.form==HOMUNCULUS and HUNT_SHAPE.has(e.move):
+# El alcance de IA sigue siendo el del gesto. En contacto basta con rozar
+# la silueta, sin tener que atravesar al jugador hasta su eje. La daga y
+# los incisivos ya incluían parte del ancho en su alcance de diseño.
+static func contact_margin(id:int,move:int)->float:
+ if ranged(move): return 0.
+ match id:
+  THIEF: return .13
+  RODENT: return .10
+  HOMUNCULUS: return .17 if can_deflect(id,move) else 0.
+  WATCHMAN,SENTINEL: return .18 if move in [Move.THRUST,Move.SWEEP,Move.CUT] else .17
+  WOLF,ELDER_WOLF: return .18
+ # Los demás perfiles conservan la forma de sus áreas y hechizos.
+ return .08 if move in [Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.RUSH,Move.POUNCE,Move.DIVE,Move.RISE,Move.CRUSH,Move.FEINT,Move.SLAM] else 0.
+
+# Fracción de la ventana activa, medida desde el impacto. Cuando el filo
+# vuelve hacia el cuerpo o sube por encima del blanco, la punta abandona
+# primero el borde lejano. No usar la pose del render del fotograma anterior.
+static func melee_limit(id:int,move:int,active:float)->float:
+ var outer:=span(move,id)+contact_margin(id,move)
+ if id==ELDER_WOLF:
+  # Al recoger el hacha, el extremo de la hoja abandona la zona lejana.
+  return outer-.30*AXE_SCALE*smoothstep(.55,1.,active)
+ if id==THIEF:
+  var pull:=.18 if move==Move.LOW else .41
+  return outer-pull*smoothstep(.04,.83,active)
+ if id in [WATCHMAN,SENTINEL]:
+  if move==Move.RISE:
+   return outer*(1.-smoothstep(.06,.48,active))
+  if move in [Move.CRUSH,Move.POUNCE]:
+   return outer-.37*smoothstep(0.,.61,active)
+ if id==HOMUNCULUS and move==Hunt.SCISSORS:
+  return outer-.16*smoothstep(.15,.64,active)
+ return outer
+
+static func in_arc(e:Dictionary,player:float,height:float,active:float=0.)->bool:
+ var id:int=e.kind*3+e.form
+ var ahead:float=(player-e.x)*e.side
+ if id==HOMUNCULUS and HUNT_SHAPE.has(e.move):
   var shape_h:Vector4=HUNT_SHAPE[e.move]
+  if can_deflect(id,e.move):
+   # Conservar el hueco bajo la pinza y el interior del salto.
+   return ahead<=melee_limit(id,e.move,active) and hunt_zone(e.move,minf(ahead,shape_h.x),height,active,active)
   return height<=shape_h.y and absf(player-e.x)<=shape_h.x and (e.move==Hunt.HEART or (player-e.x)*e.side>=0.)
- var shape:Vector4=strike_shape(e.kind*3+e.form,e.move)
+ var shape:Vector4=strike_shape(id,e.move)
+ if id==ELDER_WOLF and e.move==Move.SIGIL and e.has("spell"):
+  return Magic.contains(e,player,height,active)
  if height>shape.y or projectile(e.move): return false
  if marked(e.move): return absf(player-e.mark)<=shape.x
- var ahead:float=(player-e.x)*e.side
  if e.move==Move.REAP or e.move==Move.QUAKE: return absf(ahead)<=shape.x
- var id:int=e.kind*3+e.form
- var limit:float=span(e.move,id)
+ var limit:float=melee_limit(id,e.move,active)
  # Al deshacer el paso de la finta, la suma de avances puede dejar la
  # garra a unas milmillonésimas del límite exacto.
- if id==WOLF: limit+=1e-9
- if ahead<0. and (id in [THIEF,RODENT] or e.read.dodge_cross): return false
+ if is_wolf(id): limit+=1e-9
+ if ahead<0. and (id in [THIEF,RODENT,WATCHMAN,SENTINEL,WOLF,ELDER_WOLF] or e.read.dodge_cross): return false
  return ahead>=-.24 and ahead<=limit

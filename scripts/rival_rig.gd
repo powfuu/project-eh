@@ -12,10 +12,15 @@ const HomunculusSkin=preload("res://scripts/homunculus_skin.gd")
 var homunculus_skin:HomunculusSkin
 const RateroSkin=preload("res://scripts/ratero_skin.gd")
 var ratero_skin:RateroSkin
+const TurnArt=preload("res://scripts/rival_turn_art.gd")
+var turn_art:TurnArt
+var turn_view:TurnArt.Cel
 const GuardSkin=preload("res://scripts/guard_skin.gd")
 var guard_skin:GuardSkin
 const RoedorSkin=preload("res://scripts/roedor_skin.gd")
 var roedor_skin:RoedorSkin
+const WolfSkin=preload("res://scripts/wolf_skin.gd")
+var wolf_skin:WolfSkin
 var stride:Stride
 var paths:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
 var wing:Flight
@@ -391,6 +396,7 @@ func articulate_stride(m:Motion)->void:
   posed[i]+=balance+residual[i]*gain
 
 func pose(m:Motion,flow:Motion.Flow=null)->void:
+ turn_view=null
  flare=m.flare
  var adjust:bool=flow!=null and flow.registered and flow.progress<1.
  var face:=Vector2.ZERO
@@ -595,6 +601,10 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
  if guard_skin!=null:
   guard_skin.position_skin(stride,m)
   if m.live!=null: m.live.edge=guard_skin.tip
+ elif rival==Motion.Tactics.WOLF:
+  if wolf_skin==null: wolf_skin=WolfSkin.new()
+  wolf_skin.position_skin(m)
+  if m.live!=null: m.live.edge=wolf_skin.edge
  elif rival==Motion.Tactics.RODENT:
   if roedor_skin==null: roedor_skin=RoedorSkin.new()
   roedor_skin.position_skin(m)
@@ -604,6 +614,10 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   ratero_skin.position_skin(stride,m)
   if m.live!=null: m.live.edge=ratero_skin.tip
  elif staged and m.live!=null and POINTS.has(rival): m.live.edge=weapon_tip(layer,rival)
+ if m.pivot>0. and (ratero_skin!=null or homunculus_skin!=null):
+  if turn_art==null: turn_art=TurnArt.new(ratero_skin!=null)
+  turn_art.pose(m,ratero_skin.eye if ratero_skin!=null else homunculus_skin.eye,stride.boots[0].contact,stride.boots[1].contact)
+  turn_view=turn_art.view
 
 # Girar la piel entera alrededor de la cadera conserva todas las distancias
 # del dibujo. Las piernas resuelven después su apoyo desde el nuevo anclaje.
@@ -647,8 +661,14 @@ func gleam(canvas:Node2D,mount:Transform2D,mesh:MeshLayer,id:int)->void:
 
 func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
  canvas.draw_set_transform_matrix(mount)
+ if turn_view!=null:
+  turn_art.draw(canvas,tint)
+  return
  if guard_skin!=null:
   guard_skin.draw(canvas,tint)
+  return
+ if wolf_skin!=null:
+  wolf_skin.draw(canvas,tint)
   return
  if roedor_skin!=null:
   roedor_skin.draw(canvas,tint)
@@ -673,8 +693,14 @@ func draw(canvas:Node2D,mount:Transform2D,tint:Color)->void:
 
 func shadow(canvas:Node2D,mount:Transform2D,projection:Transform2D,opacity:float)->void:
  canvas.draw_set_transform_matrix(projection*mount)
+ if turn_view!=null:
+  turn_art.draw(canvas,Color(Color.WHITE,opacity),true)
+  return
  if guard_skin!=null:
   guard_skin.draw(canvas,Color(Color.WHITE,opacity),true)
+  return
+ if wolf_skin!=null:
+  wolf_skin.draw(canvas,Color(Color.WHITE,opacity),true)
   return
  if roedor_skin!=null:
   roedor_skin.draw(canvas,Color(Color.WHITE,opacity),true)
@@ -876,12 +902,16 @@ func ash(canvas:Node2D,foot:Vector2,scale_px:Vector2,ink:Color,age:float,rank:in
  var tone:=Color(ink,maxf(.004,age))
  var pigment:PackedColorArray
  var start:=offset
- if roedor_skin!=null:
-  mesh=roedor_skin.visible_mesh()
+ if turn_view!=null or roedor_skin!=null or wolf_skin!=null:
+  if turn_view!=null:
+   mesh=turn_view
+   texture=turn_view.art
+  else:
+   mesh=wolf_skin.visible_mesh() if wolf_skin!=null else roedor_skin.visible_mesh()
+   texture=wolf_skin.visible_sheet() if wolf_skin!=null else roedor_skin.visible_sheet()
   vertices=mesh.posed
   atlas=mesh.uv
   triangles=mesh.indices
-  texture=roedor_skin.visible_sheet()
   start=mesh.origin
   extent=mesh.size
  elif guard_skin!=null and articulated:

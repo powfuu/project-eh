@@ -109,7 +109,9 @@ func check_steps(g:Game,rig:Rig,id:int,turns:bool)->void:
  var feet:=rig.stride.boots
  # Parada completa, marcha atrás y nuevo impulso antes de que el
  # segundo talón termine de asentarse. Medir ambas suelas en el mundo.
- for tick:int in range(300):
+ # El último giro empieza en 262. Incluir la salida del pie libre.
+ var end:=264+ceili((float(Tactics.TURN_SECONDS.get(id,0.))+Tactics.TURN_INERTIA)/DT)
+ for tick:int in range(maxi(300,end) if turns else 300):
   var space:float=0.
   if turns:
    if tick<232: space=5.1
@@ -181,7 +183,9 @@ func check_turn(g:Game,rig:Rig,id:int)->void:
  var previous:=PackedVector2Array()
  var front:float=1.
  var tip:=Vector2.ZERO
- for tick:int in range(18):
+ # Recorrer el giro completo, incluida la inercia de los perfiles lentos.
+ var duration:float=Tactics.TURN_SECONDS.get(id,0.)+Tactics.TURN_INERTIA
+ for tick:int in range(maxi(18,2+ceili(duration/DT))):
   e.side=1. if tick==0 else -1.
   motion.present(e,id,tick*DT)
   rig.pose(motion)

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const SaveSlot=preload("res://scripts/save_slot.gd")
+
 const Atlas=preload("res://scripts/territories.gd")
 const REFUGE_SOULS: Array[float] = [-5.62, 6.7, 10.65, 14.7]
 const SOUL_RESPAWN: float = 20.0
@@ -165,7 +167,7 @@ func state()->Dictionary:
 
 func read(cfg:ConfigFile)->void:
  world.clear()
- var save:Variant=cfg.get_value("vigilia","realm",{})
+ var save:Variant=cfg.get_value(SaveSlot.SECTION,"realm",{})
  if not save is Dictionary: return
  refuge_respawns.clear()
  stone_scatter={}
@@ -512,7 +514,7 @@ func interact(g:Node)->bool:
    if g.save_progress()!=OK:
     push_warning("No se pudo guardar la recogida del alma perdida.")
   "grave":
-   g.souls+=grave.amount
+   g.recover_souls(grave.amount)
    grave.clear()
    points.erase(p)
    g.notify("Almas recuperadas")
@@ -555,7 +557,7 @@ func visit(g:Node,n:int)->void:
   g.life=g.max_life
   g.energy=g.effect(4)
   g.refill_stamina()
-  g.drinks=maxi(3,g.drinks)
+  g.refill_drinks()
  elif service==2:
   if n==0: g.drinks+=1
   else: g.life=g.max_life

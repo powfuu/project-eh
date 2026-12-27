@@ -46,9 +46,12 @@ func attack(id:int,move:int,side:int,dt:float)->void:
  assert(field.traces.size()==count)
  var hit:Field.Trace=field.traces.back()
  assert(hit.move==move and hit.source==id and hit.side==side)
- var reach:float=T.SHAPE[move].x
- assert(hit.fractures==(T.marked(move) or T.charged(move) or move in [M.FROST,M.SLAM]))
- if T.marked(move): assert(hit.x==e.mark and hit.span==reach)
+ var reach:float=T.strike_shape(id,move).x
+ var axe_floor:=id==T.ELDER_WOLF and move in [M.LOW,M.POUNCE]
+ var guard_floor:=id==T.SENTINEL and move==M.POUNCE
+ assert(hit.fractures==(axe_floor or guard_floor or T.marked(move) or T.charged(move) or move in [M.FROST,M.SLAM]))
+ if axe_floor: assert(is_equal_approx(hit.x,e.x+side*(3.13*T.AXE_SCALE+T.AXE_EXTRA_REACH)))
+ if T.marked(move): assert(hit.x==e.mark and is_equal_approx(hit.span,reach))
  if move in [M.SLAM,M.FROST]:
   assert(is_equal_approx(hit.x+side*hit.span,e.x+side*reach))
  if T.projectile(move): assert(is_equal_approx(hit.x,game.x-side*T.SHOT_RADIUS))

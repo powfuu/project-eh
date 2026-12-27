@@ -14,6 +14,7 @@ func run()->void:
  g.get_node("RefugeMusic").stop()
  g.test_mode=true
  g.spawn()
+ g.dev_max_life=false
  g.process_mode=Node.PROCESS_MODE_DISABLED
  var stage:Stage=g.get_node("Stage")
  idle(g,stage)
@@ -35,7 +36,7 @@ func strike(g:Game,stage:Stage,move:int,side:float,hz:int)->void:
  var e:Dictionary=g.foes[0]
  e.arrival=0.
  e.side=side
- g.x=e.x+side*(T.reach(move,T.THIEF)-.01)
+ g.x=e.x+side*(T.reach(move,T.THIEF)+T.contact_margin(T.THIEF,move)-.01)
  g.life=g.max_life
  g.timers.clear()
  var m:=Motion.new()
@@ -59,8 +60,8 @@ func strike(g:Game,stage:Stage,move:int,side:float,hz:int)->void:
   peak=maxf(peak,e.lift)
   if e.clock<Game.CLAW_START and not contact: assert(g.life==g.max_life)
   if e.spent and not contact:
-   var margin:float=T.span(move,T.THIEF)-skin.tip.x*Game.ENEMY_HEIGHT[0]
-   assert(margin<.39,"Alcance sin hoja %d a %d Hz, %.3f"%[move,hz,margin])
+   var margin:float=T.melee_limit(T.THIEF,move,0.)-skin.tip.x*Game.ENEMY_HEIGHT[0]
+   assert(margin<.29,"Alcance sin hoja %d a %d Hz, %.3f"%[move,hz,margin])
    contact=true
    assert(g.life==g.max_life-Game.ENEMY_POWER[0])
    assert(e.lift<.001 and e.clock>=Game.CLAW_START and e.clock<Game.CLAW_END)

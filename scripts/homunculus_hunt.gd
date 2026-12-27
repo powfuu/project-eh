@@ -4,10 +4,11 @@ extends RefCounted
 # combate permite que el borde de la tinta coincida con el de la herida.
 const T=preload("res://scripts/rival_tactics.gd")
 const Hunt=T.Hunt
+const Forge=preload("res://scripts/ember_forge.gd")
 const FX=preload("res://scripts/combat_fx.gd")
 const Stride=preload("res://scripts/rival_stride.gd")
 const WHITE:=Color("fff3d8")
-const RUBY:=Color("ff214b")
+const RUBY:=Forge.RUBY
 const PETAL:=Color("ff9c89")
 const BLACK:=Color("210f29")
 
@@ -54,70 +55,6 @@ static func teeth(c:Node2D,p:Vector2,axis:Vector2,rise:Vector2,power:float)->voi
  c.draw_colored_polygon(PackedVector2Array([p-axis*.64,ridge-axis*.32,tip,p+axis*.67]),Color(RUBY,power*.85))
  c.draw_colored_polygon(PackedVector2Array([p+axis*.6,ridge,tip]),Color(WHITE,power))
 
-# Cinta de presión. Las dos orillas tienen fases distintas; el nervio
-# viaja hacia delante y deja bordes de tinta al perder energía.
-static func stream(c:Node2D,a:Vector2,b:Vector2,r:float,phase:float,bend:float,power:float)->void:
- if r<.25 or power<.01 or a.distance_squared_to(b)<2.: return
- var n:Vector2=a.direction_to(b).orthogonal()
- var pts:=PackedVector2Array()
- var col:=PackedColorArray()
- pts.resize(34)
- col.resize(34)
- for layer:int in range(-1,4):
-  var scale:float=[2.65,1.14,.72,.32][maxi(0,layer)]
-  var pigment:Color=[Color("ff1438"),Color("bb002f"),RUBY,WHITE][maxi(0,layer)]
-  for i:int in range(17):
-   var k:float=i/16.
-   var envelope:float=sin(PI*k)
-   var roll:float=sin(16.*k-phase*31.)+.44*sin(30.*k-phase*62.)
-   var center:Vector2=a.lerp(b,k)+n*(4.*k*(1.-k)*bend+.116*r*roll*envelope)
-   var w:float=r*scale*pow(maxf(0.,envelope),.31)*(1.+.18*roll)
-   pts[2*i]=center+n*w
-   pts[2*i+1]=center-n*w*(1.-.19*sin(24.*k-phase*45.))
-   # Dos degradados simétricos sin borde duro en el resplandor.
-   if layer<=0:
-    pts[2*i]=center
-    pts[2*i+1]=center+n*r*scale*envelope*(1. if layer==0 else -1.)
-    col[2*i]=Color(pigment,.57*power)
-    col[2*i+1]=Color(pigment,0.)
-    continue
-   var alpha:float=power*.96
-   col[2*i]=Color(pigment,alpha)
-   col[2*i+1]=Color(pigment.lerp(PETAL,.27 if layer==2 else .0),alpha)
-  RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(),STRIP,pts,col)
-
-# Perfil continuo desde la pupila hasta la punta. La cola se afila
-# al cortarse la emisión y una onda recorre el filo de cada lado.
-static func beam(c:Node2D,tail:Vector2,front:Vector2,width:float,t:float,fade:float)->void:
- var normal:Vector2=tail.direction_to(front).orthogonal()
- var pts:=PackedVector2Array()
- var col:=PackedColorArray()
- pts.resize(34)
- col.resize(34)
- for layer:int in range(5):
-  var scale:float=[3.7,3.7,1.,.61,.32][layer]
-  var ink:Color=[RUBY,RUBY,RUBY,PETAL,WHITE][layer]
-  for i:int in range(17):
-   var k:float=i/16.
-   var center:Vector2=tail.lerp(front,k)
-   var start:float=lerpf(.18,.48,smoothstep(.48,.69,t))
-   var envelope:float=sin(PI*.5*minf(1.,k/start))*sqrt(maxf(0.,1.-k*k*k*k))
-   var ripple:float=sin(15.*k-t*21.)*.12+sin(28.*k-t*42.)*.048
-   var w:float=width*scale*envelope
-   if layer<2:
-    pts[i*2]=center
-    pts[i*2+1]=center+normal*w*(1. if layer==0 else -1.)
-    col[i*2]=Color(ink,fade*.79)
-    col[i*2+1]=Color(ink,0.)
-   else:
-    pts[i*2]=center+normal*w*(1.+ripple)
-    pts[i*2+1]=center-normal*w*(1.-ripple*.63)
-    col[i*2]=Color(ink,fade)
-    col[i*2+1]=Color(ink,fade)
-  RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(),STRIP,pts,col)
-
-# La pupila se contrae antes de soltar un núcleo recto. El frente
-# arrastra dos estelas y se dispersa al agotar el alcance.
 static func gaze(c:Node2D,p:Vector2,x:Vector2,y:Vector2,eye:Vector2,wind:float,t:float)->void:
  var u:float=x.length()
  var reach:float=T.HUNT_SHAPE[Hunt.GAZE].x
@@ -140,13 +77,8 @@ static func gaze(c:Node2D,p:Vector2,x:Vector2,y:Vector2,eye:Vector2,wind:float,t
   for side:float in [-1.,1.]:
    var wing:Vector2=eye-dir*u*.23+n*side*u*(.59-.48*pinch)
    plume(c,eye,wing,side*u*.19,u*.027,wind*5.,charge*(1.-pinch))
- if wind<1.:
-  var aim:float=smoothstep(.58,.93,wind)
-  if aim>.01:
-   var target:Vector2=eye.lerp(tip,aim)
-   c.draw_line(eye,target,Color(RUBY,.57*aim),maxf(1.,u*.012),true)
-   FX.star(c,target,dir.angle(),u*.12,u*.011,Color(PETAL,aim))
-  return
+ # La carga se concentra en el ojo. Sólo el rayo recorre la trayectoria.
+ if wind<1.: return
  var limits:=T.beam_limits(t)
  var front:Vector2=eye.lerp(tip,inverse_lerp(T.GAZE_INNER,reach,limits.y))
  var tail:Vector2=eye.lerp(tip,inverse_lerp(T.GAZE_INNER,reach,limits.x))
@@ -154,19 +86,9 @@ static func gaze(c:Node2D,p:Vector2,x:Vector2,y:Vector2,eye:Vector2,wind:float,t
  var fade:float=1.-smoothstep(.76,T.GAZE_END,t)
  var width:float=u*(.066+.062*flash+.019*sin(PI*t))*(.44+.56*fade)
  if span>1. and fade>.01:
-  beam(c,tail,front,width,t,fade)
-  for side:float in [-1.,1.]:
-   var sweep:float=clampf(t/T.GAZE_TRAVEL,0.,1.)
-   var root:Vector2=tail.lerp(front,sweep)
-   var fin:Vector2=root-dir*minf(u*.71,span*.87*sweep)+n*side*width*(2.+1.8*sin(PI*sweep))
-   plume(c,root,fin,side*width*1.35,width*.38,t*12.,fade)
-   for i:int in range(6):
-    var k:float=fposmod(i*.618+t*1.82+.13*side,1.)
-    var pos:Vector2=tail.lerp(front,k)+n*side*width*(1.12+.94*sin(PI*k)+.43*sin(i*7.))
-    var size:float=minf(k*span,u*(.15+.45*k))
-    FX.spike(c,pos,-dir*size,width*.115,Color(PETAL,fade*sin(PI*k)))
-  halo(c,front,width*2.42,fade)
-  FX.star(c,front,dir.angle()+.36,width*3.1,width*.18,Color(WHITE,fade))
+  var length:=span*1.11
+  Forge.comet(c,front,dir,Vector2(length,width*8.6),.26+.74*t,fade,RUBY)
+  halo(c,front,width*1.73,fade)
  var burst:float=clampf((t-T.GAZE_TRAVEL)/.54,0.,1.)
  if burst<=0. or burst>=1.: return
  for i:int in range(14):
@@ -251,12 +173,7 @@ static func fracture(c:Node2D,p:Vector2,x:Vector2,y:Vector2,claw:Vector2,wind:fl
  var wake:float=minf(.99,edge-.4)
  var tip:Vector2=front+x*.31+y*.027
  var tail:Vector2=front-x*wake
- stream(c,tail,tip,u*.085,t,u*.034*sign_x,power)
- for i:int in range(3):
-  var base:Vector2=tip-x*(.11+i*.135)
-  var height:float=(.56-i*.087+.04*sin(t*16.+i))*power
-  var end:Vector2=base-x*(.33+.14*i)+y*height
-  plume(c,base,end,u*sign_x*.108,u*(.076-i*.016),t*9.+i,power)
+ Forge.play(c,Forge.Spell.SURF,tail.lerp(tip,.5)+y*.19,Vector2(tip.distance_to(tail),u*.81),t,power,sign_x,RUBY)
  halo(c,tip,u*.178,power)
  for i:int in range(13):
   var age:float=fposmod(t*1.83+i*.618,1.)
@@ -322,18 +239,9 @@ static func pulse(c:Node2D,p:Vector2,x:Vector2,y:Vector2,heart:Vector2,wind:floa
    # Al separarse del núcleo, el proyectil deja de seguir el retroceso.
    var launch:Vector2=heart.lerp(p+x*.13+y*1.37,smoothstep(.0,.24,flight))
    var head:Vector2=trajectory(launch,middle,y,flight)
-   var trail:float=clampf(flight-.39+t*1.72,0.,flight)
-   var tail:Vector2=trajectory(launch,middle,y,trail)
    var tangent:Vector2=(middle-launch+y*ARC_HEIGHT*(1.-2.*flight)).normalized()
    var power:float=smoothstep(0.,.13,flight)*(1.-smoothstep(0.,.24,t))
-   var arc:float=sign_x*u*ARC_HEIGHT*.25*pow(flight-trail,2.)*absf(tangent.x)
-   plume(c,head,tail,-arc,u*.073,phase,power)
-   var wing:Vector2=tangent.orthogonal()*u*.13
-   for dir:float in [-1.,1.]:
-    var curl:float=dir*sin(phase+flight*4.)
-    plume(c,head+wing*curl*.48,tail-wing*curl,-arc+curl*u*.12,u*.021,phase,power)
-   halo(c,head,u*.245,power)
-   c.draw_circle(head,u*.074,Color(WHITE,power),true,-1.,true)
+   Forge.comet(c,head,tangent,Vector2(.73,.42)*u,flight,power,RUBY)
   if wind<1.: continue
   var fade:float=1.-smoothstep(.59,.91,t)
   var flare:float=sin(PI*smoothstep(0.,.33,t))
@@ -342,13 +250,12 @@ static func pulse(c:Node2D,p:Vector2,x:Vector2,y:Vector2,heart:Vector2,wind:floa
   for dir:float in [-1.,1.]:
    var out:Vector2=axis*dir
    var root:Vector2=middle+out*half*.87*smoothstep(0.,.17,t)
-   var end:Vector2=root+y*(1.73+.12*dir)*lift-out*(.31+.46*smoothstep(.25,.62,t))*lift
-   var curve:float=sign_x*dir*u*.33*lift
-   stream(c,root,end,u*.106*lift,t,curve,fade)
-   plume(c,root,end,curve,u*.105*lift,phase*.6,fade)
-   var inner:Vector2=middle+out*.07
-   plume(c,inner,inner+y*lift*1.24+out*lift*.31,curve*.48,u*.041*lift,phase,fade)
-   FX.spike(c,middle,out*(.47+flare*.55),u*.073*flare,Color(PETAL,flare))
+   # Dos colmillos de sangre pivotan sobre la herida y cierran hacia dentro.
+   var facing:=sign_x*dir
+   var tilt:float=facing*lerpf(.24,-.39,smoothstep(.17,.61,t))
+   var height:=1.86*u*lift
+   var pivot:=root+Vector2.UP.rotated(tilt)*height*.46
+   Forge.play(c,Forge.Spell.SPIRIT,pivot,Vector2(.92*u*lift,height),t,fade,facing,RUBY,tilt)
   halo(c,middle+y*.043,u*(.19+.52*flare),fade)
   for i:int in range(13):
    var k:float=sin(i*12.61+i*i)

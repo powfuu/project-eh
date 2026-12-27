@@ -210,7 +210,8 @@ func check_pivot(e:Dictionary,id:int,hz:int)->void:
  e.side=-1
  var dt:float=1./hz
  var t:=0.
- while t<.24:
+ var duration:float=Motion.TURN_SECONDS.get(id,.24)
+ while t<duration+dt:
   t+=dt
   motion.present(e,id,t)
   var facing:float=motion.facing
@@ -801,7 +802,7 @@ func run()->void:
     var mesh:=visible_mesh(stage,id)
     if id==3: check_scratch(mesh,move,i)
     if id==T.WOLF:
-     var reach:float=check_wolf_claws(mesh)*Game.ENEMY_HEIGHT[foe.kind]
+     var reach:float=stage.posed_rival(id,motion).wolf_skin.edge.x*Game.wolf_mount(id)
      if i==Motion.CONTACT: assert(absf(reach-T.span(move,id))<.12)
     if id==5: check_bat(mesh,move,i)
     if id==7: check_scythe(mesh,move,i)
@@ -898,7 +899,7 @@ func run()->void:
  assert(steps.size()==Game.CREATURES.size() and gestures.size()==Game.CREATURES.size())
  print("Mayor variación de tamaño aparente %.2f%% en %s"%[100.*largest_change,worst])
  assert(largest_change<.08,worst)
- print("PASS Apoyo, avance, retroceso, vuelo y transiciones de 55 rivales a 30, 60 y 120 Hz")
+ print("PASS Apoyo, avance, retroceso, vuelo y transiciones de ",Game.CREATURES.size()," rivales a 30, 60 y 120 Hz")
  assert(moves.size()==T.Move.size())
  print("PASS 48 poses, %d rivales, %d ataques y %d combinaciones"%[Game.CREATURES.size(),moves.size(),variants])
  g.free()

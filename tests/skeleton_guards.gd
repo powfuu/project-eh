@@ -17,6 +17,22 @@ func run()->void:
  var stage:Stage=game.get_node("Stage")
  var motion:=Motion.new()
  for id:int in [T.WATCHMAN,T.SENTINEL]:
+  game.foes.clear()
+  game.add_creature(id,0,-13.)
+  var idle:Dictionary=game.foes[0]
+  idle.arrival=0.
+  for book:bool in [false,true]:
+   var head_range:=Rect2()
+   var tip_range:=Rect2()
+   for tick:int in range(210):
+    if book: motion.solve(idle,id,tick/30.)
+    else: motion.present(idle,id,tick/30.)
+    var rest:=stage.posed_rival(id,motion).guard_skin
+    assert(rest.tip.y<0.)
+    head_range=Rect2(rest.crown,Vector2.ZERO) if tick==0 else head_range.expand(rest.crown)
+    tip_range=Rect2(rest.tip,Vector2.ZERO) if tick==0 else tip_range.expand(rest.tip)
+   print(id," book ",book," crown ",head_range.size," blade ",tip_range.size)
+   assert(head_range.size.length()>.035 and tip_range.size.length()>.09)
   var kit:Array=[T.PRIMARY[id],T.SECONDARY[id]]+T.EXTRA[id]
   var length:=0.
   for move:int in kit:

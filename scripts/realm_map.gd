@@ -3,7 +3,7 @@ extends RefCounted
 const Atlas=preload("res://scripts/territories.gd")
 const Realm=preload("res://scripts/realm.gd")
 const Art=preload("res://scripts/landscape.gd")
-const PLATE=preload("res://art/mundo/AtlasVigilia.png")
+const PLATE=preload("res://art/mundo/AtlasEchoesOfDawn.png")
 const GOLD:=Color("f6dda0")
 const ICE:=Color("98ebed")
 const PALE:=Color("d4cfc5")

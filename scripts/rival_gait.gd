@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Tactics=preload("res://scripts/rival_tactics.gd")
 const REST_STEP:float=.28
 
 # Un ciclo recorre dos pasos. Distancia en alturas del personaje, elevación
@@ -23,7 +24,7 @@ const STEP:Array[Vector4]=[
  Vector4(0.577,0.0755,0.489,-0.114), Vector4(0.5639,0.072,0.5019,0.118), Vector4(0.5322,0.0638,0.5322,-0.122),
  Vector4(0.5493,0.0678,0.5173,0.126), Vector4(0.557,0.0695,0.511,-0.13), Vector4(0.5222,0.0605,0.5442,0.134),
  Vector4(0.5325,0.0629,0.5355,-0.138), Vector4(0.5767,0.0737,0.4957,0.142), Vector4(0.5564,0.0683,0.5154,-0.146),
- Vector4(.51,.065,.51,-.08)]
+ Vector4(.51,.065,.51,-.08), Vector4(.49,.068,.51,.12)]
 
 # Inclinación, caída al cargar el peso, contrapeso del brazo y balanceo lateral.
 const SWAY:Array[Vector4]=[
@@ -45,7 +46,7 @@ const SWAY:Array[Vector4]=[
  Vector4(0.0506,0.0201,0.1519,0.015), Vector4(0.0493,0.0226,0.1409,0.02), Vector4(0.045,0.0271,0.115,0.025),
  Vector4(0.0483,0.0262,0.1277,0.03), Vector4(0.0502,0.0242,0.1331,0.01), Vector4(0.0454,0.0304,0.1048,0.015),
  Vector4(0.0477,0.0284,0.1122,0.02), Vector4(0.0551,0.0214,0.1462,0.025), Vector4(0.0526,0.025,0.1294,0.03),
- Vector4(.032,.014,.078,.016)]
+ Vector4(.032,.014,.078,.016), Vector4(.081,.022,.107,.04)]
 const BREATH:=[.44,.58,.39,.61,.46,.49,.28,.34,.31,.37,.48,.42,
  .52,.285,.59,.35,.39,.29,.43,.32,.36,.30,.51,.26,
  0.3743, 0.3374, 0.3707, 0.4649, 0.35, 0.3653,
@@ -53,7 +54,7 @@ const BREATH:=[.44,.58,.39,.61,.46,.49,.28,.34,.31,.37,.48,.42,
  0.3556, 0.4203, 0.3501, 0.3806, 0.4766, 0.4064,
  0.4226, 0.5045, 0.3592, 0.4914, 0.4677, 0.4098,
  0.4413, 0.4556, 0.3921, 0.4112, 0.492, 0.4551,
- .32]
+ .32, .36]
 const GLIDE:=[5,19,23]
 const FLIGHT:={5:.43,19:.47,23:.21}
 const WINGED:=[5,19]
@@ -63,7 +64,7 @@ const SHORT_STEP:=[6,7,8,19,20,23]
 # Largo del ciclo al andar y al correr de los cazadores de la cripta.
 const PACE:={54:Vector2(.74,1.12),0:Vector2(.71,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.7,1.14)}
 # Parte de su paso normal que conservan al acechar de cerca o retirarse.
-const STALK:={54:.69,0:.66,1:.72,2:.74,3:.89,4:.62,5:.68}
+const STALK:={54:.69,0:.66,1:.72,2:.74,3:.89,4:.81,5:.68}
 
 static func hips(id:int,a:float)->Vector4:
  var step:Vector4=STEP[id]
@@ -176,6 +177,7 @@ static func gesture(id:int,phase:float)->Vector4:
   1: return Vector4(.012*tilt,.003*tilt,-.021*follow,-.046*beat) # olfatea sin levantar la cuchilla
   2: return Vector4(-.019*tilt,0.,-.13*follow,.083*twitch) # vigila el camino
   3: return Vector4(-.052*beat,.018*beat,.114*beat,.069*follow) # latido de vidrio
+  Tactics.ELDER_WOLF: return Vector4(.018*tilt,.009*tilt,-.021*follow,.045*tilt-.037*follow)
   4: return Vector4(.027*tilt,.007*tilt,-.024*follow,.051*tilt-.043*follow) # rastrea y recupera la mirada
   5: return Vector4(-.014*tilt,-.004*tilt,-.042*follow,.04*twitch) # escucha con las alas recogidas
   6: return Vector4(-.027*tilt,-.018*tilt,-.14*follow,.058*follow) # plegaria
@@ -232,6 +234,7 @@ static func gesture(id:int,phase:float)->Vector4:
 # La velocidad se conserva en coordenadas del mundo. En un cruce hay
 # que frenar antes de salir hacia el otro lado. El retroceso es más corto.
 static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float)->float:
+ id=Tactics.model_id(id)
  var approach:float=smoothstep(.46,2.8,space)
  var speed:float=lerpf(minf(walk,top),top,approach)
  # De lejos corren; a pocos pasos bajan el ritmo y acechan.
@@ -243,10 +246,12 @@ static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float
  var accel:float=top/(.325+.36*inertia)
  if top<=walk: accel=top/(.14+.23*inertia)
  if id==1: accel=top/.43
+ if id==4: accel=top/.255
  if id==3: accel=top/.58
  if absf(target)<absf(e.velocity) or target*e.velocity<0.:
   accel=maxf(top,absf(e.velocity))/(.105+.14*inertia)
   if id==1: accel=maxf(top,absf(e.velocity))/.115
+  if id==4: accel=maxf(top,absf(e.velocity))/.13
   if id==3: accel=maxf(top,absf(e.velocity))/.31
   if e.velocity*target<0.: target=0.
  e.velocity=move_toward(e.velocity,target,accel*dt)
@@ -273,9 +278,11 @@ static func fly(e:Dictionary,id:int,distance:float,speed:float,dt:float,diving:b
 # Cuánto se ha soltado a correr. Los cazadores de la cripta alargan la
 # zancada en cuanto cogen velocidad, o acabarían pataleando en el sitio.
 static func haste(id:int,ratio:float)->float:
+ id=Tactics.model_id(id)
  return smoothstep(.45,1.12,ratio) if PACE.has(id) else smoothstep(1.,1.68,ratio)
 
 static func stride(id:int,run:float)->Vector4:
+ id=Tactics.model_id(id)
  var step:Vector4=STEP[id]
  if id in GLIDE:
   step.y*=.28
@@ -296,12 +303,14 @@ static func stride(id:int,run:float)->Vector4:
 
 static func advance(e:Dictionary,id:int,walking:float,speed:float,height:float,dt:float)->void:
  var ratio:float=absf(walking)/(maxf(dt,.00001)*speed)
- if id==1:
+ if Tactics.is_wolf(id) or id==1:
   # Un par diagonal sostiene el cuerpo, el contrario recoge las patas.
   # Acumular metros y conservar la fase al parar, incluso durante la carga.
   var length:float=lerpf(.44,.94,smoothstep(.35,1.15,ratio))
+  var size:=Tactics.wolf_scale(id) if Tactics.is_wolf(id) else 1.
+  if Tactics.is_wolf(id): length=lerpf(1.24,2.12,smoothstep(.24,1.14,ratio))*size
   var moving:float=smoothstep(.01,.38,ratio)
-  e.paw_stride=move_toward(e.get("paw_stride",.44),length,dt*2.2)
+  e.paw_stride=move_toward(e.get("paw_stride",1.24*size if Tactics.is_wolf(id) else .44),length,dt*2.2*size)
   e.paw_weight=move_toward(e.get("paw_weight",0.),moving,dt*9.)
   e.paw_phase=fposmod(e.get("paw_phase",0.)+walking/e.paw_stride,1.)
  var previous:=stride(id,e.run)

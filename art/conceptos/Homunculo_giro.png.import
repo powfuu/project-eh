@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bl80hw5fy73wa"
-path="res://.godot/imported/AtlasVigilia.png-8e903a97408c4ecf530d8c0c3996408a.ctex"
+uid="uid://dk3gv2mio22kt"
+path="res://.godot/imported/Homunculo_giro.png-002a64b65c6caa6d38fe33cb2df19377.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/mundo/AtlasVigilia.png"
-dest_files=["res://.godot/imported/AtlasVigilia.png-8e903a97408c4ecf530d8c0c3996408a.ctex"]
+source_file="res://art/conceptos/Homunculo_giro.png"
+dest_files=["res://.godot/imported/Homunculo_giro.png-002a64b65c6caa6d38fe33cb2df19377.ctex"]
 
 [params]
 

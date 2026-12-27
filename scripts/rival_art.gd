@@ -18,9 +18,9 @@ const INK:Array[Color]=[
  Color("ffd5b5"), Color("d0f6ff"), Color("dcf0ff"), Color("dcfff8"), Color("f3deff"), Color("e2f4ca"),
  Color("ffdfca"), Color("fff1be"), Color("d6f3b2"), Color("ffe0d4"), Color("f4eafa"), Color("fff0cd"),
  Color("ffe2d7"), Color("cfeaff"), Color("edd3ff"), Color("fff2ca"), Color("ffd3c4"), Color("d3ffff"),
- Color.WHITE]
+ Color.WHITE, Color.WHITE]
 const MARK:Array[Color]=[
- Color("e6c997"),Color("ce9676"),Color("b6ce91"),Color("df776d"),Color("b2caff"),Color("dd5359"),
+ Color("e6c997"),Color("ce9676"),Color("b6ce91"),HuntArt.RUBY,Color("b2caff"),Color("dd5359"),
  Color("9bdef0"),Color("d1b8ed"),Color("9db795"),Color("ed8962"),Color("e5ad68"),Color("be6459"),
  Color("a4ddfa"),Color("bef5fd"),Color("b7d5c9"),Color("ec7c74"),Color("beb5e4"),Color("5fdacb"),
  Color("ef9fb0"),Color("f8dfbb"),Color("ddb765"),Color("f1c474"),Color("ff853e"),Color("ef515e"),
@@ -29,7 +29,7 @@ const MARK:Array[Color]=[
  Color("ff7127"), Color("5edad0"), Color("53caff"), Color("85ffdf"), Color("ffcc40"), Color("c0da62"),
  Color("e5754b"), Color("ffde60"), Color("a8df69"), Color("ff6253"), Color("ebdbb5"), Color("e8a952"),
  Color("ff733d"), Color("8be5ff"), Color("c87bff"), Color("ffc647"), Color("ff4056"), Color("54ebda"),
- Color("ffc47a")]
+ Color("ffc47a"), Color("f1c398")]
 const EYE:=[Vector2(168,46),Vector2(228,90),Vector2(307,57)]
 const CHARCOAL:=Color("221926")
 const IVORY:=Color("e7d4ae")
@@ -82,29 +82,19 @@ static func projectile(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,hit:fl
  var y:float=-.22 if wave else -1.08
  var at:Vector2=p+Vector2((Tactics.shot_x(e,hit)-e.x) if wind>=1. else e.side*Tactics.SHOT_START,y)*u
  var glow:float=smoothstep(.04,.77,wind)*(1.-Motion.phase_at((hit-.8)/.2).x)
- var phase:float=wind+Motion.phase_at(hit).z
+ var fx:=preload("res://scripts/ember_forge.gd")
+ var dir:=signf(axis.x)
+ var size:=u*smoothstep(.03,.81,wind)
+ var color:=ink
  if wind<1.:
-  var r:float=u*(.12+.32*(1.-wind))
-  Impact.ring(c,at,r,r,ink,wind,e.move,true)
-  for i:int in range(12):
-   var t:float=fposmod(wind*1.66+.618*i,1.)
-   var delta:=Vector2.from_angle(i*2.4+wind)*u*(1.-t)*(.34+.23*(i%2))
-   Impact.mote(c,at+delta,-delta*.29,.013*u,ink,glow*sin(t*PI))
+  fx.play(c,fx.Spell.SPIRIT,at,Vector2(.59,.65)*size,wind*.71,glow,dir,color)
  else:
-  var length:float=minf(1.82,.14+hit*(Tactics.SHAPE[e.move].x-Tactics.SHOT_START))
-  Impact.trail(c,at,axis*length,u*(.48 if wave else .41),ink,hit,Impact.Layer.WAVE if wave else Impact.Layer.BOLT,e.move)
+  var length:float=minf(1.48,.46+hit*(Tactics.SHAPE[e.move].x-Tactics.SHOT_START))
   if wave:
-   var foot:Vector2=at+Vector2.DOWN*u*.213
-   Impact.trail(c,foot,axis*length*1.12,u*.136,ink,hit,Impact.Layer.BOLT,e.move)
-   FX.crescent(c,at-axis*.21,Vector2(axis.x*.235,u*.24),-1.42,1.42,u*.039,FX.PEARL)
-  for i:int in range(19):
-   var z:float=fposmod(hit*3.1+i*.618,1.)
-   var offset:float=.2-z*(.3+.21*sin(i*3.)) if wave else sin(27.*i)*(.06+.31*z)
-   var spark:Vector2=at-axis*length*z+Vector2.DOWN*u*offset
-   Impact.mote(c,spark,axis*minf(length*.13,.05+z*.18),.013*u,ink,1.-z)
- var power:float=glow*(.86+.14*cos(phase*27.))
- FX.star(c,at,phase*TAU,u*power*.29,u*power*.047,Color(ink,glow))
- FX.star(c,at,phase*TAU,u*power*.18,u*power*.026,Color(FX.PEARL,glow))
+   var center:=at-axis*length*.38-Vector2(0,u*.14)
+   fx.play(c,fx.Spell.SURF,center,Vector2(length,.77)*u,hit,glow,dir,color)
+  else:
+   fx.comet(c,at,axis,Vector2(length,.68)*u,hit,glow,color)
 
 # Arista de tinta con núcleo incandescente y virutas tangenciales.
 static func slash(c:Node2D,center:Vector2,radius:Vector2,phase:float,width:float,ink:Color,claws:int=1)->void:
@@ -154,33 +144,6 @@ static func heavy_arc(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,wind:float
   var arc:Vector2=Vector2(e.side*reach,unit*(-1.16 if rising else 1.12))
   slash(canvas,at,arc,.47*smoothstep(.7,1.,wind)+.53*hit,unit*(.179 if rising else .218),ink)
 
-# La punta de cada creciente coincide con su uña en la pose visible.
-static func wolf_slash(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,ink:Color,stride:Stride)->void:
- var at:float=Motion.attack_frame(e.clock,e.wind,Tactics.WOLF)
- if at<12. or at>=Motion.RELEASE: return
- var side:float=-1. if e._flow.heading<0. else 1.
- var scale:Vector2=Vector2(side,1.)*Motion.Game.ENEMY_HEIGHT[e.kind]*unit
- var foot:Vector2=p-Vector2.DOWN*e.lift*unit
- var low:bool=e.move==Move.LOW or e.move==Move.FEINT
- var rise:bool=e.move==Move.RISE
- var gleam:float=smoothstep(12.,18.,at)*(1.-smoothstep(21.,26.,at))
- var cut:float=smoothstep(17.,Motion.CONTACT,at)*(1.-smoothstep(25.,Motion.RELEASE,at))
- var angle:float=lerpf(-1.12,.42,smoothstep(16.,28.,at))
- if low or e.move==Move.RUSH: angle-=.29
- for i:int in range(Stride.WOLF_TIPS.size()):
-  var tip:Vector2=foot+scale*(stride.claw_pose*stride.local(Stride.WOLF_TIPS[i]))
-  if i==1: glint(canvas,tip,side,Motion.warning(e),unit,ink)
-  if gleam>0.:
-   FX.star(canvas,tip,-.62*side,unit*.127*gleam,unit*.022*gleam,Color(ink,gleam))
-  if cut<=.01: continue
-  var radius:=Vector2(side*(1.16+.1*i),-1.22 if rise else (.63 if low else 1.18))*unit
-  var center:Vector2=tip-Vector2.from_angle(angle)*radius
-  var start:float=angle-cut*(1.46-.12*absf(i-1))
-  var width:float=unit*cut*(.118 if i==1 else .086)
-  FX.crescent(canvas,center,radius,start,angle,width*1.52,Color(CHARCOAL,.63*cut))
-  FX.crescent(canvas,center,radius,start,angle,width,Color(ink,cut))
-  FX.crescent(canvas,center,radius,start+.07,angle,width*.37,Color(FX.PEARL,cut))
-
 # El aviso viaja con la mano incluso cuando la criatura salta o se gira.
 # Al descargar, las chispas se abren en la dirección del arma.
 static func weapon_light(c:Node2D,rig:Stride,mount:Transform2D,id:int,e:Dictionary,u:float,impact:float,finish:float)->void:
@@ -195,7 +158,8 @@ static func weapon_light(c:Node2D,rig:Stride,mount:Transform2D,id:int,e:Dictiona
  var magic:bool=Tactics.ranged(e.move) or e.move==Move.FROST
  var width:float=u*light*(.21 if magic else .13)
  if magic:
-  for i:int in range(8):
+  Impact.Forge.play(c,Impact.Forge.Spell.SPIRIT,tip-Vector2(0,.19*u),Vector2(.6,.76)*u,.72*wind+.28*release,light,1.,ink)
+  for i:int in range(4):
    var t:float=fposmod(wind+.618*i,1.)
    var delta:=Vector2.from_angle(2.4*i+wind*3.)*u*(.07+.28*(1.-t)+release*.43)
    Impact.mote(c,tip+delta,delta.rotated(1.9)*.26,.012*u,ink,light*sin(PI*t))
@@ -292,7 +256,7 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
  var wind:float=Motion.phase_at(e.clock/impact).z if e.clock<impact else 1.
  var travel:float=clampf((e.clock-impact)/(finish-impact),0.,1.)
  var hit:float=Motion.phase_at(travel).z
- if id in [Tactics.SENTINEL,Tactics.WATCHMAN]: return
+ if id in [Tactics.SENTINEL,Tactics.WATCHMAN,Tactics.WOLF,Tactics.ELDER_WOLF]: return
  if e.bait>0.:
   if id==Tactics.HOMUNCULUS:
    # El amago brilla en la uña que promete el golpe, sin el núcleo claro
@@ -309,9 +273,6 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
   HuntArt.present(canvas,e,p,unit,clampf(e.clock/impact,0.,1.),travel,stride,brow)
   talon_track(e,stride,brow)
   return
- if id==Tactics.WOLF:
-  wolf_slash(canvas,e,p,unit,ink,stride)
-  return
  if Tactics.projectile(move):
   projectile(canvas,e,p,unit,wind,travel,ink)
   return
@@ -322,9 +283,12 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
  var radius:float=shape.x*unit
  if Tactics.marked(move):
   var center:Vector2=p+Vector2((e.mark-e.x)*unit,0.)
-  Impact.warning(canvas,center,radius,unit,ink,wind,id)
+  Impact.magic_warning(canvas,center,radius,unit,ink,wind)
   return
- if move in [Move.SLAM,Move.FROST]:
+ if move==Move.FROST:
+  Impact.magic_warning(canvas,p+Vector2.RIGHT*e.side*radius*.5,radius*.5,unit,ink,wind)
+  return
+ if move==Move.SLAM:
   Impact.warning(canvas,p+Vector2.RIGHT*e.side*radius*.5,radius*.5,unit,ink,wind,id)
   return
  if Tactics.charged(move) or move==Move.RISE:

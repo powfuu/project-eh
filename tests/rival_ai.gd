@@ -62,6 +62,12 @@ func pursuit(id:int,facing:int)->void:
  foe.x=Game.PRACTICE_WEST+.1 if facing>0 else Game.PRACTICE_EAST-.1
  foe.base=foe.x
  game.x=foe.x+facing*6.86
+ if id==Tactics.ELDER_WOLF:
+  # Con el hacha el salto ya alcanza 6,86. Empezar fuera del salto.
+  foe.arena=Vector2(-30.,-4.)
+  foe.x=-17.
+  foe.base=foe.x
+  game.x=foe.x+facing*9.7
  var walk:float=Tactics.TEMPO[id].x
  var limit:float=Tactics.pursuit_speed(id)
  assert(limit>walk and limit<=1.15*walk+.00001)
@@ -73,8 +79,8 @@ func pursuit(id:int,facing:int)->void:
   game.update_enemy(foe,dt)
   if foe.step>0: break
   assert((foe.x-at)*facing>=0. and absf(foe.x-at)<=dt*limit+.0001)
-  assert(foe.run<.15 or Game.Gait.PACE.has(id))
-  crossed=crossed or absf(game.x-foe.x)<5.2
+  assert(foe.run<.15 or Game.Gait.PACE.has(Tactics.model_id(id)))
+  crossed=crossed or absf(game.x-foe.x)<(Tactics.reach(Move.POUNCE,id)+.25 if id==Tactics.ELDER_WOLF else 5.2)
   peak=maxf(peak,absf(foe.velocity))
   lift=maxf(lift,foe.lift)
  assert(crossed and peak>walk and foe.step==1,"Persecución %d"%id)
@@ -145,7 +151,7 @@ func pressure()->void:
  game.x=-7.99
  for tick:int in range(120): game.update_enemy(foe,dt)
  assert(foe.step==0 and foe.x==foe.base)
- print("PASS Prioridades de los 55 rivales y límite del patio")
+ print("PASS Prioridades de los ",Game.CREATURES.size()," rivales y límite del patio")
 
 func repertoire(id:int,facing:int)->void:
  var kit:Array=[Tactics.PRIMARY[id],Tactics.SECONDARY[id]]+Tactics.EXTRA[id]
@@ -173,6 +179,7 @@ func decisions()->void:
   var choices:Dictionary={}
   for turn:int in range(48):
    var distance:float=3.74 if turn%4==3 else (1.51 if turn%3 else 1.91)
+   if id==Tactics.ELDER_WOLF: distance=distance*Tactics.AXE_SCALE+Tactics.AXE_EXTRA_REACH
    var move:int=Tactics.choose(id,foe,distance,false)
    if move<0: continue
    choices[move]=true
@@ -180,8 +187,12 @@ func decisions()->void:
   assert(choices.size()==Tactics.EXTRA[id].size()+2,"Repertorio incompleto %d %s"%[id,choices.keys()])
   reset(id,1)
   for frame:int in range(ceili(42./dt)):
+   # A quemarropa el Patriarca reserva el salto y la carrera. Abrir espacio.
+   if id==Tactics.ELDER_WOLF and frame==ceili(18./dt):
+    game.x=Game.PRACTICE_WEST if foe.x>-14. else -8.1
    game._physics_process(dt)
-   assert(foe.x>=Game.PRACTICE_WEST and foe.x<=Game.PRACTICE_EAST)
+   var bounds:=Game.pursuit_bounds(foe)
+   assert(foe.x>=bounds.x and foe.x<=bounds.y)
   assert(foe.history.size()>=5,"Poca variedad en el patio %d"%id)
   game.strike(foe,foe.hp)
   game.update_enemy(foe,foe.fade+.01)
@@ -352,7 +363,7 @@ func rear_turn(id:int,facing:int)->void:
  var read:Tactics.Read=foe.read
  game.update_enemy(foe,dt)
  # Con el filo o las fauces ya lanzadas, la presa puede cruzar la espalda.
- var locked:bool=id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.RODENT,Tactics.SENTINEL]
+ var locked:bool=Tactics.TURN_SECONDS.has(id)
  assert(foe.side==(facing if locked else -facing) and read.crosses==1.)
  if locked or Tactics.marked(foe.move): assert(foe.mark==mark)
  else: assert(foe.mark==game.x)

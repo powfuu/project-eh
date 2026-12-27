@@ -32,6 +32,7 @@ var concept:Concept
 var skill:float
 var reaction:float
 var kit:Array[int]=[]
+var spells_used:=0
 
 func _init(creature:int,grade:float)->void:
  super()
@@ -62,7 +63,7 @@ func judge(e:Dictionary)->void:
  # Una caída o una cuchillada al vacío deja tiempo para el contragolpe.
  if id==Tactics.SENTINEL and (outcome==Outcome.MISS or e.move==Move.POUNCE): linking=false
  if id==Tactics.THIEF and (outcome!=Outcome.HIT or e.move==Move.POUNCE): linking=false
- if id==Tactics.RODENT and (outcome!=Outcome.HIT or e.move in [Move.POUNCE,Move.RUSH]): linking=false
+ if id in [Tactics.RODENT,Tactics.WOLF,Tactics.ELDER_WOLF] and (outcome!=Outcome.HIT or e.move in [Move.POUNCE,Move.RUSH]): linking=false
  # Encadenar recoge antes el arma, nunca más deprisa de lo que pesa.
  if linking: e.recovery=minf(e.recovery,LINK_RECOVERY+.12*Tactics.TEMPO[id].y)
  else: rest(e)
@@ -134,6 +135,26 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
     answered_heal=true
     linking=false
     return answer
+ if id==Tactics.ELDER_WOLF and e.move!=Move.SIGIL and far<=Tactics.reach(Move.SIGIL,id):
+  var interval:=2 if wounded(e) else 3
+  if e.step-e.last_cast>=interval or (healing and e.step>e.last_cast):
+   linking=false
+   patience=0.
+   # A distancia alterna la grieta del hacha con la rotación de conjuros.
+   if far>4.75 and not airborne and e.get("spell",-1)!=Tactics.Magic.Art.FAULT:
+    e.next_spell=Tactics.Magic.Art.FAULT
+    return Move.SIGIL
+   if spells_used==15: spells_used=0
+   var order:=[0,1,2,3]
+   if airborne or healing: order=[2,0,3,1]
+   elif far<2.8: order=[1,3,0,2]
+   elif absf(drift)>.45: order=[3,2,0,1]
+   for style:int in order:
+    if (spells_used & (1<<style))==0 and style!=e.get("spell",-1):
+     e.next_spell=style
+     spells_used|=1<<style
+     break
+   return Move.SIGIL
  if linking:
   linking=false
   var next:int=respond(e,far)
@@ -157,6 +178,7 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
    return Move.RISE
   if not provoked(e,far,cornered): return NONE
   patience=0.
+ if Tactics.is_wolf(id) and far>Tactics.reach(Move.RUSH,id) and within(Move.POUNCE,far): return Move.POUNCE
  var choice:=Tactics.choose(id,e,far,healing,airborne,drift,cornered)
  # Si ya tiene el tobillo al alcance, no iniciar una carrera sin recorrido.
  if id==Tactics.RODENT and far<POINT_BLANK and Tactics.closing(choice):
@@ -195,7 +217,7 @@ func hesitate(e:Dictionary)->void:
 # Los rivales de poco rango se lanzan a donde estabas, no a donde vas.
 func track(e:Dictionary,far:float,approach:float,dt:float)->void:
  if e.bait>0. or Tactics.ranged(e.move): return
- if id==Tactics.SENTINEL:
+ if id in [Tactics.SENTINEL,Tactics.WOLF,Tactics.ELDER_WOLF]:
   var limit:=Tactics.strike_shape(id,e.move).w
   var goal:=clampf((e.x-e.origin)*e.side+far+e.read.lead()-approach,e.plant,limit)
   e.lunge=move_toward(e.lunge,goal,dt*3.2)

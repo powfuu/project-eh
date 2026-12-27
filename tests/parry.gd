@@ -89,7 +89,7 @@ func boundaries(id:int,move:int,facing:int)->void:
    continue
   var precise:bool=lead<=.067
   assert(g.life==g.max_life and is_same(g.duel.target,e) and e.clock==0.)
-  assert(g.energy==g.effect(4)-(0 if precise else 10))
+  assert(g.energy==g.effect(4))
   assert(e.opened==(Game.STUN_TIME if precise else Game.PARRY_STUN))
   assert(cues.count(&"perfect")==int(precise) and cues.count(&"parry")==int(not precise))
   var point:Vector2=g.fx.back().p
@@ -133,6 +133,7 @@ func collisions(facing:int)->void:
  reset(facing)
  var first:Dictionary=incoming(15,Move.THRUST,.02)
  var second:Dictionary=incoming(10,Move.RUSH,.02,1.8)
+ g.timers.rest_energy=.5
  g.energy=50.
  g.request_parry()
  advance(.04)
@@ -156,9 +157,10 @@ func collisions(facing:int)->void:
  incoming(15,Move.THRUST,.02)
  g.profile={"look":Game.BASE_LOOK.duplicate()}
  g.profile.look[Game.INITIAL_WEAPON_INDEX]=7
+ g.timers.rest_energy=.5
  g.energy=16.
  g.request_parry()
- assert(g.energy==0.)
+ assert(g.energy==16.)
  advance(.04)
  assert(g.energy==16.)
  g.profile={}
@@ -171,7 +173,8 @@ func controls()->void:
   elif press is InputEventJoypadButton: press.pressed=true
   else: continue
   g._unhandled_input(press)
-  assert(g.guarding and g.energy==g.effect(4)-22)
+  assert(g.guarding and g.energy==g.effect(4))
+  assert(g.remaining("parry_cd")==Game.PARRY_COOLDOWN and g.parry_progress()==0.)
   assert(g.using_pad==(press is InputEventJoypadButton))
   g.panel="pause"
   advance(.5)
@@ -179,30 +182,47 @@ func controls()->void:
   g.panel=""
   advance(.19)
   assert(not g.guarding and g.parrying())
-  advance(.15)
+  advance(.08)
+  g.dodge_roll()
+  g.attack(false)
+  assert(not g.action_ready() and g.remaining("dash")+g.remaining("attack")==0.)
+  advance(g.remaining("guard_raise"))
   assert(g.action_ready() and g.remaining("parry_cd")>0.)
   g.request_parry()
   assert(g.remaining("parry_buffer")==0.)
   advance(g.remaining("parry_cd")-.06)
   g.request_parry()
-  assert(g.remaining("parry_buffer")>0. and g.energy==g.effect(4)-22)
+  assert(g.remaining("parry_buffer")>0. and g.energy==g.effect(4))
   advance(.07)
-  assert(g.guarding and g.energy==g.effect(4)-44 and cues.count(&"guard")==2)
-  advance(.6)
+  assert(g.guarding and g.energy==g.effect(4) and cues.count(&"guard")==2)
+  advance(Game.PARRY_COOLDOWN)
+  assert(is_equal_approx(g.parry_progress(),1.))
+  advance(Game.PARRY_FADE+dt)
+  assert(g.remaining("parry_meter")==0.)
   if press is InputEventKey:
    press.echo=true
    g._unhandled_input(press)
   assert(not g.parrying() and cues.count(&"guard")==2)
  reset()
- g.energy=21.
+ g.energy=0.
+ g.stamina=0.
+ g.exhausted=true
  g.request_parry()
- assert(g.energy==21. and not g.parrying())
+ assert(g.guarding and g.energy==0. and g.stamina==0. and g.remaining("rest_energy")==0.)
+ reset()
  g.energy=g.effect(4)
  g.grounded=false
  g.request_parry()
  assert(g.energy==g.effect(4) and not g.parrying())
 
 func recovery()->void:
+ reset()
+ var foe:Dictionary=incoming(15,Move.THRUST,.15)
+ g.request_parry()
+ advance(.07)
+ var progress:float=g.parry_progress()
+ g.deflect(foe,false)
+ assert(g.remaining("parry_cd")==Game.PARRY_REARM and is_equal_approx(g.parry_progress(),progress))
  for lead:float in [.099,.101]:
   reset()
   incoming(15,Move.THRUST,.001)
@@ -217,7 +237,7 @@ func recovery()->void:
   g.request_parry()
   assert(g.energy==g.effect(4) and g.remaining("parry_buffer")>0.)
   advance(.08)
-  assert(g.guarding and g.energy==g.effect(4)-22)
+  assert(g.guarding and g.energy==g.effect(4))
   assert(is_equal_approx(g.remaining("parry"),Game.PARRY_WINDOW+.055-ceili(.08/dt)*dt))
  for before:bool in [true,false]:
   reset()

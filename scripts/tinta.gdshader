@@ -48,6 +48,7 @@ varying vec3 actor_flags;
 varying vec4 layer_flags;
 varying flat float air_pass;
 varying float ash_age;
+varying float ash_stone;
 varying vec2 ash_uv;
 varying vec3 ash_color;
 uniform vec3 ash_palette[8];
@@ -58,7 +59,12 @@ varying flat vec2 impact_pass;
 varying vec2 impact_point;
 
 void vertex() {
+ // U=34 reserva las vistas del Ratero sin afectar a los otros atlas de giro.
+ float thief_turn=float(UV.x>=33.9 && UV.x<35.1);
+ UV.x-=28.0*thief_turn;
  // U=36 identifica la piel del Homúnculo, también en el libro.
+ float elder=float(UV.x>=37.9 && UV.x<39.1);
+ UV.x-=32.0*elder;
  float homunculus=float(UV.x>=35.9 && UV.x<37.1);
  UV.x-=30.0*homunculus;
  mfu_cell=vec2(-1.);
@@ -113,14 +119,18 @@ void vertex() {
  floor_shadow = float(UV.x < -0.5);
  UV.x += 2.0 * floor_shadow;
  ash_age = -1.0;
+ ash_stone = 0.0;
  if (UV.y >= 15.9) {
   float ash_rank = floor((UV.y-16.0)*0.5);
   UV.y -= 16.0+2.0*ash_rank;
   ash_uv = VERTEX;
-  if (ash_rank >= 8.0) {
+  if (ash_rank >= 8.0 && ash_rank < 16.0) {
    // Al aparecer, el rango colorea solo la ceniza. El cuerpo ya trae su sombreado.
    ash_color = ash_palette[clamp(int(ash_rank)-8,0,7)];
   } else {
+   // Al morir, todos los rangos se deshacen desde la cabeza hasta los pies.
+   ash_uv.y = 1.0 - ash_uv.y;
+   ash_stone = 1.0;
    ash_color = COLOR.rgb;
    COLOR.rgb = vec3(1.0);
   }
@@ -142,7 +152,7 @@ void vertex() {
  UV.x -= rival*4.0;
  float eva = step(3.9,UV.x);
  UV.x -= (actor+eva)*2.0;
- actor_flags = vec3(actor, eva, rival+homunculus);
+ actor_flags = vec3(actor, eva, rival+homunculus+2.*elder+3.*thief_turn);
  layer_flags = vec4(dialogue, travel_piece, hearth, flask);
  paint_tint = COLOR;
 }
@@ -792,6 +802,72 @@ vec3 camp_growth(vec3 base,vec2 p,float age,float seed) {
  return mix(base,green*(.82+.45*step(dx,0.)),trail*(1.-smoothstep(-.8,.7,edge)));
 }
 
+// Cicatriz afilada en el espacio de la piel. Se mueve con la malla.
+float scar_cut(vec2 p, vec2 a, vec2 b, float width) {
+ vec2 v=b-a;
+ float t=clamp(dot(p-a,v)/dot(v,v),0.,1.);
+ float r=width*(1.-abs(2.*t-1.));
+ return 1.-smoothstep(r,r+1.25,length(p-a-t*v));
+}
+
+vec3 elder_coat(vec3 tex, vec2 p, bool profile) {
+ float l=dot(tex,vec3(.30,.59,.11));
+ vec3 fur=mix(vec3(.042,.036,.063),vec3(.20,.223,.294),smoothstep(.059,.102,l));
+ fur=mix(fur,vec3(.58,.615,.69),smoothstep(.116,.17,l));
+ fur=mix(fur,vec3(.84,.855,.871),smoothstep(.195,.227,l));
+ fur=mix(fur,vec3(1.,.983,.914),smoothstep(.278,.367,l));
+ // Mantener la trufa, las encías, los colmillos y la tinta de contorno.
+ vec2 eye=vec2(1406.,502.);
+ vec2 flank=vec2(725.,355.);
+ float scale=1.;
+ if (!profile) {
+  eye=p.x<1020.?vec2(939.,357.):(p.x<1710.?vec2(1575.,343.):vec2(1950.,342.));
+  scale=.73;
+  flank=p.x<1020.?vec2(436.,254.):vec2(1330.,255.);
+ }
+ vec2 q=(p-eye)/scale;
+ vec2 f=(p-flank)/scale;
+ float wound=max(scar_cut(q,vec2(-7.,-82.),vec2(-15.,34.),7.8),
+                  scar_cut(q,vec2(-12.,8.),vec2(-47.,72.),6.));
+ wound=max(wound,scar_cut(q,vec2(-40.,-54.),vec2(-15.,-16.),3.8));
+ if (profile || p.x<1710.) {
+  wound=max(wound,scar_cut(f,vec2(-76.,74.),vec2(38.,-64.),10.));
+  wound=max(wound,scar_cut(f,vec2(-30.,89.),vec2(74.,-58.),8.));
+  wound=max(wound,scar_cut(f,vec2(28.,78.),vec2(94.,-35.),6.));
+ }
+ vec3 scar=mix(vec3(.23,.105,.13),vec3(.59,.325,.30),smoothstep(.12,.22,l));
+ fur=mix(fur,scar,wound*smoothstep(.04,.09,l));
+ float warm=smoothstep(.012,.065,tex.r-tex.b);
+ vec3 gold=mix(vec3(.937,.725,.31),vec3(1.,.922,.667),smoothstep(.58,.93,tex.r))*clamp(tex.r*2.6,0.,1.);
+ return mix(fur,mix(tex,gold,1.-smoothstep(15.,26.,length(q))),warm);
+}
+
+// Los atlas dan la silueta y el movimiento. Las bandas de tinta conservan
+// el color del lanzador incluso en los dibujos de origen azul oscuro.
+vec4 spell_cel(vec4 src, vec4 dye, bool patriarch) {
+ float value=max(src.r,max(src.g,src.b));
+ vec3 hue=dye.rgb;
+ vec3 shade=hue*.34+vec3(.035,.014,.066);
+ vec3 middle=hue*.76;
+ vec3 light=hue;
+ vec3 core=mix(hue,vec3(1.,.96,.79),.59);
+ if (patriarch) {
+  // Acero ennegrecido, granate y ascua. Respetar los negros del eclipse.
+  shade=vec3(.105,.042,.105);
+  middle=vec3(.49,.042,.126);
+  light=vec3(.89,.104,.158);
+  core=vec3(1.,.65,.33);
+  value=mix(value,dot(src.rgb,vec3(.3,.55,.15)),.32);
+ }
+ float w=clamp(fwidth(value)*.24,.018,.068);
+ vec3 flat_ink=mix(shade,middle,smoothstep(.22-w,.22+w,value));
+ flat_ink=mix(flat_ink,light,smoothstep(.42-w,.42+w,value));
+ flat_ink=mix(flat_ink,core,smoothstep(.76-w,.76+w,value));
+ vec3 pigment=patriarch ? src.rgb : hue*value;
+ float coverage=mix(src.a,smoothstep(.065,.65,src.a),.55);
+ return vec4(mix(pigment,flat_ink,patriarch ? .64 : .85),coverage*dye.a);
+}
+
 void fragment() {
  float dialogue = layer_flags.x;
  float travel_piece = layer_flags.y;
@@ -1101,6 +1177,9 @@ void fragment() {
   vec3 base=mix(shadow,dye,smoothstep(.12,.25,value));
   vec3 shine=mix(dye,vec3(.97,.96,1.),.62);
   COLOR.rgb=mix(base,shine,smoothstep(.27,.72,value));
+ } else if (impact_pass.x==56. || impact_pass.x==57.) {
+  // U=122 para magia teñida por criatura, U=124 para el Patriarca.
+  COLOR=spell_cel(texture(TEXTURE,UV),paint_tint,impact_pass.x==57.);
  } else if (impact_pass.x>=0.) {
   COLOR=impact_pixel(UV,impact_point,paint_tint,impact_pass.x,impact_pass.y*.173);
  } else if (air_pass > 0.5) {
@@ -1175,7 +1254,28 @@ void fragment() {
   vec3 stone = max(COLOR.rgb - vec3(0.055), vec3(0.0));
   COLOR.rgb = stone * vec3(1.015, 1.045, 1.075) + vec3(0.005,0.006,0.009);
  }
- bool sprite = (size.x == 1254.0 || size.x == 1448.0 || size.x == 1269.0 ||
+ // Ajustar las tintas de las láminas a los planos del perfil antes
+ // de aplicar la luz de sala. Se conservan el metal, los ojos y la gema.
+ bool beast_turn=rival>1.5 && rival<2.5 && size==vec2(2172.,724.);
+ if (rival>3.5 && COLOR.a>.01) {
+  vec3 ink=texture(TEXTURE,UV).rgb*255.;
+  vec3 cloth=mix(vec3(52.,45.,45.),vec3(68.,57.,56.),smoothstep(56.,64.,ink.r));
+  cloth=mix(vec3(18.,17.,17.),cloth,smoothstep(27.,47.,ink.r));
+  vec3 skin=mix(vec3(74.,70.,61.),vec3(126.,119.,100.),smoothstep(87.,123.,ink.r));
+  vec3 pigment=mix(cloth,skin,smoothstep(5.,14.,ink.g-ink.b));
+  pigment=mix(pigment,vec3(98.,60.,60.),smoothstep(20.,36.,ink.r-ink.g));
+  COLOR.rgb=mix(pigment,ink,smoothstep(139.,164.,ink.r))*paint_tint.rgb/255.;
+ } else if (beast_turn && COLOR.a>.01) {
+  vec3 ink=texture(TEXTURE,UV).rgb*255.;
+  vec3 shell=mix(vec3(64.,51.,73.),vec3(86.,66.,98.),smoothstep(70.,80.,ink.r));
+  shell=mix(vec3(19.,13.,20.),shell,smoothstep(30.,58.,ink.r));
+  shell=mix(shell,vec3(171.,153.,181.),smoothstep(105.,168.,ink.r));
+  float violet=(1.-smoothstep(1.,9.,ink.r-ink.b))*(1.-smoothstep(182.,202.,ink.r));
+  COLOR.rgb=mix(ink,shell,violet)*paint_tint.rgb/255.;
+ } else if (rival>2.5 && floor_shadow<.5 && COLOR.a>.01) {
+  COLOR.rgb=elder_coat(texture(TEXTURE,UV).rgb,UV*size,size.x<1800.)*paint_tint.rgb;
+ }
+ bool sprite = beast_turn || ((rival<3.5 && size.x == 1254.0) || size.x == 1448.0 || size.x == 1269.0 ||
                 size.x == 853.0 || size.x == 1122.0 || size.x == 1000.0 ||
                 size.x == 2560.0 || size.x == 1920.0 ||
                 (size.x == 1024.0 && size.y == 1536.0));
@@ -1204,13 +1304,13 @@ void fragment() {
    float violet = smoothstep(-.045,.012,COLOR.b-COLOR.r);
    float dark = 1.-smoothstep(.10,.52,lum);
    vec2 eye = UV*size-vec2(835.,340.);
-   float socket = 1.-smoothstep(.45,1.,length(vec2(eye.x,eye.y-.76*eye.x)/vec2(56.,29.)));
+   float socket = beast_turn ? 0. : 1.-smoothstep(.45,1.,length(vec2(eye.x,eye.y-.76*eye.x)/vec2(56.,29.)));
    // Conservar la tinta del contorno y limitar el violeta a los medios tonos.
    float plane = smoothstep(.025,.16,lum)*(1.-smoothstep(.42,.70,lum));
    paint = COLOR.rgb + violet*(vec3(.035,.033,.057)*dark
                          +vec3(.004,.009,.041)*plane+socket*dark*vec3(.063,.053,.088));
    // Suavizar el esmalte de las crestas sólo por encima del ojo.
-   float crest = 1.-smoothstep(270.,302.,UV.y*size.y);
+   float crest = 1.-smoothstep(270.,302.,UV.y*size.y*(beast_turn ? 2.2 : 1.));
    float glint = smoothstep(.40,.68,lum)*crest;
    paint = mix(paint,paint*vec3(.54,.54,.69),glint);
   } else if (rival > 0.5) {
@@ -1433,14 +1533,37 @@ void fragment() {
   }
  }
  if (ash_age >= 0.0) {
-  // Mismo frente ascendente que title_burn, en coordenadas de la criatura.
+  // La orientación del frente se fija en el vértice según la fase.
   vec2 p = ash_uv * vec2(16.0,9.0);
   float powder = 0.22*grain(p) + 0.09*grain(p*3.7) + 0.035*grain(p*13.0);
   float d = (1.0-ash_uv.y)*0.65 + powder - mix(-0.06,1.02,ash_age/0.82);
-  float rim = 1.0-smoothstep(0.0,0.046,abs(d));
-  vec3 coal = mix(ash_color*0.075,COLOR.rgb,smoothstep(0.012,0.061,d));
-  vec3 fire = mix(ash_color,mix(ash_color,vec3(1.0),0.66),rim*rim);
-  COLOR.rgb = mix(coal,fire,rim);
+  if (ash_stone > 0.5) {
+   // Conservar los planos de luz de la piel y tallar vetas en el grano local.
+   float relief = dot(COLOR.rgb, vec3(0.299,0.587,0.114));
+   vec2 cut = ash_uv*vec2(8.0,10.0) + (powder-0.17)*1.6;
+   vec2 planes = abs(fract(vec2(cut.x+cut.y*.47,cut.y-cut.x*.33))-.5);
+   float seam = min(planes.x,planes.y)+.11*abs(planes.x-planes.y);
+   float crack = (1.0-smoothstep(.04,.081,seam))*smoothstep(.10,.21,powder);
+   float bevel = smoothstep(.045,.075,seam)*(1.0-smoothstep(.075,.12,seam));
+   float grit = grain(p*24.0)-0.5;
+   float shade = clamp(.14+.72*relief+.64*(powder-.17)+.105*grit+.15*bevel-.28*crack,.025,.89);
+   vec3 rock = mix(vec3(.045,.052,.066),vec3(.85,.86,.88),shade);
+   float progress = clamp(ash_age/.105,0.0,1.0);
+   float wave = progress*1.16-length(ash_uv-vec2(.5,.46))-.11-(powder-.17)*.72;
+   float solid = smoothstep(-.05,.07,wave)*smoothstep(.0,.1,progress);
+   float glint = (1.0-smoothstep(.0,.095,abs(wave)))*sin(progress*3.14159);
+   float spark = crack*smoothstep(.0,.14,wave)*(1.0-smoothstep(.16,.42,wave))*(1.0-smoothstep(.82,1.,progress));
+   COLOR.rgb = mix(COLOR.rgb,rock,solid);
+   COLOR.rgb = mix(COLOR.rgb,mix(ash_color,vec3(1.),.38),clamp(.78*glint+spark,0.,1.));
+   d = mix(1.0,d,smoothstep(0.105,0.15,ash_age));
+   // Solo el borde que se desprende toma el color del rango.
+   COLOR.rgb = mix(ash_color,COLOR.rgb,smoothstep(0.0,0.034,d));
+  } else {
+   float rim = 1.0-smoothstep(0.0,0.046,abs(d));
+   vec3 coal = mix(ash_color*0.075,COLOR.rgb,smoothstep(0.012,0.061,d));
+   vec3 fire = mix(ash_color,mix(ash_color,vec3(1.0),0.66),rim*rim);
+   COLOR.rgb = mix(coal,fire,rim);
+  }
   COLOR.a *= smoothstep(-0.015,0.002,d);
  }
  // El cuerpo conserva el contorno incluso en el punto de máxima transparencia.

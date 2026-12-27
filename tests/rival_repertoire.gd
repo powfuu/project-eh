@@ -109,11 +109,7 @@ func check_strikes(g:Game,stage:Stage)->void:
      if e.clock<=0.: break
      var edge:Vector2=e._flow.edge
      if id==Tactics.WOLF:
-      # El Lobo no lleva arma: cuenta la uña que llega más lejos.
-      edge=Vector2(-INF,-INF)
-      for mark:Vector2 in Rig.Stride.WOLF_TIPS:
-       var tip:Vector2=rig.stride.claw_pose*rig.stride.local(mark)
-       edge=Vector2(maxf(edge.x,tip.x),maxf(edge.y,tip.y))
+      assert(edge==rig.wolf_skin.edge)
      assert(edge!=Vector2.ZERO,"Sin punta de arma %d / %d"%[id,move])
      assert(edge.y-motion.clearance<.03,"Arma bajo la losa %d / %d pose %.1f: %.3f"%[id,move,motion.frame,edge.y-motion.clearance])
      if rig.stride!=null:
@@ -172,14 +168,22 @@ func check_pace(g:Game,stage:Stage)->void:
    g.update_enemy(e,DT)
    motion.present(e,id,tick*DT)
    var rig:Rig=stage.posed_rival(id,motion)
-   heads.append(rig.head_pose*Vector2(rig.upper.x,rig.upper.y))
-   if tick>=18: cycles+=fposmod(motion.gait-phase,TAU)/TAU
-   phase=motion.gait
+   var current:=motion.gait
+   if id in [Tactics.WOLF,Tactics.RODENT]:
+    heads.append(rig.wolf_skin.eye if id==Tactics.WOLF else rig.roedor_skin.eye)
+    current=motion.paw_phase*TAU
+   else: heads.append(rig.head_pose*Vector2(rig.upper.x,rig.upper.y))
+   if tick>=18: cycles+=fposmod(current-phase,TAU)/TAU
+   phase=current
    top=maxf(top,absf(e.velocity))
-  assert(top<3.7 and top>.9*Tactics.TEMPO[id].x,"Velocidad de %d: %.2f"%[id,top])
+  assert(top<=Tactics.pursuit_speed(id)+.0001 and top>.9*Tactics.TEMPO[id].x,"Velocidad de %d: %.2f"%[id,top])
   if Game.Gait.PACE.has(id):
-   var pace:float=2.*cycles
-   assert(pace>1.8 and pace<3.4,"Pataleo de %d: %.1f pasos/s"%[id,pace])
+   var pace:float=cycles if id in [Tactics.WOLF,Tactics.RODENT] else 2.*cycles
+   # En cuadrúpedos contamos ciclos completos por pata según su zancada.
+   var band:=Vector2(1.8,3.4)
+   if id==Tactics.RODENT: band=Vector2(3.,Tactics.pursuit_speed(id)/.94+.1)
+   if id==Tactics.WOLF: band=Vector2(1.6,Tactics.pursuit_speed(id)/(2.12*Tactics.wolf_scale(id))+.2)
+   assert(pace>band.x and pace<band.y,"Pataleo de %d: %.1f pasos/s"%[id,pace])
    for tick:int in range(18,78):
     var jerk:float=(heads[tick]-2.*heads[tick-1]+heads[tick-2]).length()
     assert(jerk<.009,"Cabezazo de %d, instante %d: %.4f"%[id,tick,jerk])

@@ -42,133 +42,133 @@ Ilustraciones de `art/mundo/tinta/` creadas con ImageGen integrado. Se conservan
 
 ### [Valle.png](art/mundo/tinta/Valle.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > The Valley of Bells, in the highlands. A ruined stone aqueduct crosses from left to right with six beautiful high slender late-Gothic pointed arches and broken sections. A single tall open belfry with a small hanging bell rises out of it just left of center, one frayed maroon votive streamer in the wind. Grey stone with traces of ivy rim-lit by a pale gold shaft of sun through swept clouds. Beyond the aqueduct a serpentine river vanishes into grey-green pine ridges and silver veils of morning mist, and far on the right, pale snow-striped mountains, a tiny distant spire. The emphasis is on the long rhythm of the arches seen in profile across the width of the panorama, and the light between them.
 
 ### [Linde.png](art/mundo/tinta/Linde.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Forest of the Border. An ancient, solemn deciduous woodland. Enormous old ash and oak trunks in three-quarter silhouette frame a misty glade in the left third. Interlacing branches, ribbons of soft sage-green leaves sharply silhouetted against the silvery rising mist. In the middle distance a crumbling pointed stone arch and low wall tangled in old ivy, an interrupted stair, flecks of dappled pale warm sunlight tracing roots and stone. Overgrown, shadowy, windless. Sunbeams penetrate in a diagonal from high left. NO bells, no distant mountain landscape.
 
 ### [Vespera.png](art/mundo/tinta/Vespera.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > The cemetery of Vespers. Wind-bent silhouettes of gnarled leafless trees above an abandoned graveyard on a clifftop. Crooked old stone crosses of varied shapes and heights, a few carved arches with eroded details half lost in tall silver grass. On the distant right third a lone towering gothic chapel spire over a sea of mist and layers of blue violet cliffs, a pale dusty rose sunset under gathered ash-lilac clouds, last hint of amber at horizon. No people, no oversaturation, no objects at extreme right and left.
 
 ### [Abadia.png](art/mundo/tinta/Abadia.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Roofless abbey. A view through a soaring nave of ruined stone cloisters with gothic lancets in profile, rose window WITH NO GLASS in the upper right third through which light falls diagonally from the cloudbreak. A few cascades of faded lavender wisteria on the left. Dove grey limestone, lichen and wine-colored drapery accents. One barely visible worn praying stone statue in an alcove. A silver distant line of pines, dust in the beams. No bells. Quiet ivory on grey and faded violet.
 
 ### [Molino.png](art/mundo/tinta/Molino.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > The mill town. Lateral view of a melancholy medieval mill settlement by a quiet narrow millstream, one big hand-drawn timber waterwheel, cluster of old, snow-free, half-timbered gabled houses, a small ruined gatehouse in the middle, dry amber window lights. A few wine pennants slack on a rope. Low stormy late afternoon light on a ridge of distant golden grain, cold green hills, receding towers on the horizon. Somber, unpeopled, worn and lived-in. No bells.
 
 ### [Nacar.png](art/mundo/tinta/Nacar.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > The city of mother-of-pearl. A receding skyline of impossibly tall ivory gothic spires in intricate, graceful buttressed clusters. Distant late Gothic royal cathedral on a raised terrace, a monumental declining bridge over a pale river, waterfall spray, a glimpse past a colonnade and one faded navy banner with an ivory lily motif to the left. Most buildings in cold blue lavender shadow, pale gold edges, pools of morning sun and soft silver mist glowing under a steely sky. No bell in frame.
 
 ### [Ecos.png](art/mundo/tinta/Ecos.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > The Grove of Echoes. Composition dominated by a single monumental twisting tree with cascades of hanging lilac wisteria, flowering from mossy roots up to an umbrella of dark blue leaves. An ancient magical garden at dusk, still and otherworldly. Warm pinpoint fireflies through a sea of pearl fog. Interrupted arch remnants and one lost stone gazebo surrounded by bent slender trunks in the distant muted teal forest. One pale beam of moonlight makes the flower clusters luminous against the ink. No pink neon, no bell, no sky panorama.
 
 ### [Marismas.png](art/mundo/tinta/Marismas.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Indigo marshes. A flooded indigo woodland at blue hour, leaning weeping willows with layered trailing tendrils, half-drowned remnants of an old stone viaduct, marsh reeds emerge from a placid mirror pool, rotting wooden jetty, a mist-veiled ruined keep far off in the right third. Pale moonlight edges the masonry through broken clouds. A tiny group of pale blue marsh lights on the water. Subdued blue and petrol-green palette. No bell. No flowers.
 
 ### [Vendaval.png](art/mundo/tinta/Vendaval.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Wind pass. Below the viewer, one fragile stone arched mountain bridge spans an immense ravine filled with a sea of distant clouds. A chain of long torn wine-red votive streamers arcs over the bridge, all blown hard to the right by a gale. A few ruined stone posts. Beyond rise knife-edged grey crags under a break in the overcast sky, with a far needle-shaped pinnacle glowing pale apricot in the last shaft of light. Cold desaturated grey shadows, NO snow in foreground, no figures, no bell.
 
 ### [Escarcha.png](art/mundo/tinta/Escarcha.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Frost pines. Heart of a deep alpine fir forest, great old conifers with interlocking angular boughs laden in fresh snow, blue-violet snowdrifts and dark slate boulders. A winding row of three weathered stone lanterns with tiny steady amber lights leads the gaze between trunks to a half buried hermitage in the pale silver fog far behind. A few light shafts, no mountain vista. Snow still, no particles or snowflakes painted in the air. No bell.
 
 ### [Cristal.png](art/mundo/tinta/Cristal.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Crystal gorge, deep in the glacier. Sweeping tiers of sharply faceted blue ice walls plunge down to an icy lake, great fractured slabs and icicles forming a natural arch to one side. Distant snowy serrated peaks. A delicate sheer ribbon of jade aurora in a cold cloudy late evening sky, reflected in the dark blue water with a few floating floes. Severe, quiet, no glowing neon, no bell.
 
 ### [Alud.png](art/mundo/tinta/Alud.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Village on the avalanche slope. A handful of stout, warm-windowed stone and weather-beaten timber chalets with steep roofs heavily covered in snow. Plumes of chimney smoke, a broken wooden fence, old black firs, a chapel spire. The houses cling to a hillside beneath an enormous jagged mountain on the left with its upper snowy ridge lit by the last pale rose light over a dark violet blue shadowy valley. Fine ink architectural details. No figures. No bell in frame.
 
 ### [Azafran.png](art/mundo/tinta/Azafran.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Saffron dunes in late afternoon. A colossal broken stone statue of a veiled solar queen half buried on its side in sand to the left, its closed stone eyes tipped skyward. Maroon ribbons trail from the cracked crown. A measured procession of dark tilted needle obelisks across the middle distance of sweeping warm ochre dunes. Dusty silver mountains furthest away and a pale sun breaking through thin high windswept clouds. Cast dramatic ink-purple shadow shapes. This is a sand desert: NO vegetation, no bells, no medieval buildings or arches.
 
 ### [Hornos.png](art/mundo/tinta/Hornos.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Canyon of furnaces. Stacked terraced rust-red cliffs, a monumental half ruined furnace complex carved into the cliffs on the right, clearly delineated dark rectangular openings seen in profile, black chains spanning a dizzying ravine, ancient stairs and aqueduct clinging to the stone ledges. Fine threads of smoke and low amber light from the forge openings in the cool shadow. Dusty sun breaks into the ochre ravine from upper left. Dusty red sandstone, deep blue plum shadows. No greenery, no medieval churches, no bells.
 
 ### [Bazar.png](art/mundo/tinta/Bazar.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Moon bazaar at blue hour in a desert kingdom, a quiet canal reflecting a large ribbed ivory dome and elegant flanking minarets, scalloped Moorish arcades with intricate pierced bronze screens. Closed souk and striped muted wine awnings, elegant silhouettes of palms, half-furled fabric drapes, scattered warm lantern light, echoes of old gold, pale crescent moon against a blue-indigo sky. Buildings only on the far bank, intimate setting, no people, no European churches or tall mountains.
 
 ### [Mediodia.png](art/mundo/tinta/Mediodia.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Temple of High Noon. On a vast dry desert plateau, the austere ruined sun temple of a vanished civilization. Monumental broken fluted sandstone colonnade running in profile toward a pair of tall tapering obelisks and one weathered golden sun disk with a circular cutout. High overhead ivory sun shines through the void, rays in desert dust. A ruined stairway and pale dunes. Long angular purple-umber shadows, sunbleached ochre in light, faded carmine votive cloth. NO European ruins, no fantasy floating islands, no greenery, no words.
 
 ### [Faro.png](art/mundo/tinta/Faro.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Lighthouse coast. A rugged iron-grey sea, waves with crisply inked white foam against layers of broken black slate islets. On the right third stands a solitary tall chipped ivory lighthouse with a conical black hood and a tiny amber lamp on a high rock island. A ruined causeway leads the eye toward it. Gale blowing streamers of foam, an opening of silver between storm clouds, cliff mass at left disappears into sea mist. Lonely cold sage and dark ink blue, no buildings in foreground.
 
 ### [Puerto.png](art/mundo/tinta/Puerto.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Harbour of sails, a melancholic old seaside town at dusk. Romantic but weathered, alternating worn-over ochre and charcoal gabled warehouse facades along a quay on the back bank of a narrow inlet, a timber crane lifting a cargo net; two carefully drawn old sailing ships moored farther on, furled ivory sails and delicate taut rigging silhouetted against the open pearl horizon to the right. Sparse warm lanterns and wavering thin gold reflections on water, light banks of fog. No visible people.
 
 ### [Pecios.png](art/mundo/tinta/Pecios.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Wreck bay, tidal graveyard. A very large old rotted wooden sailing carrack split open and careened on its side in the left third of the panorama, broken masts, ripped sails, rigging whipping in the wind; two half-sunken vessels dissolving into blue mist in the distance. A narrow queue of barnacled pilings. Quiet dark teal ocean with shards of warm light, silhouette of a remote ruined hilltop abbey at right, sliver of dusty rose under stratified violet clouds. NO village, no proper harbour, no light house, no people.
 
 ### [Marea.png](art/mundo/tinta/Marea.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Kingdom of the tide. A drowned cathedral city entirely submerged, underwater view in profile. Vast carved gothic tracery, arches of sunken bridge and shattered dome on deep blue seabed descending into endless pools of marine turquoise light. Upper edge is subtly rippling underside of sea surface; strong clearly graphic diagonal pale beams refract from above. Few large drifting translucent pearl jellyfish and sparse muted dusty-coral branches growing on a carved column. No sky, dry land, boats, figures, colorful tropical fish or bubbles everywhere. Moody, serene.
 
 ### [Arces.png](art/mundo/tinta/Arces.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Maple sanctuary. A forgotten mountain shrine with dark timber columns, one great vermilion torii gate in profile on the right third, a pair of weathered stone fox statues on plinths, stairs and stone lanterns climbing behind and to the side. Huge, elegant angular branch of red maple with wine-red and russet leaves fills upper left. Cloudy silver light over distant misty blue ridges. A white shimenawa rope with a few folded paper charms. Melancholic Japanese architecture, no gothic architecture, no hanging western bells, no people.
 
 ### [Ibis.png](art/mundo/tinta/Ibis.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > City of the ibis, a multi-level Japanese castle-town as the sun sets. Strong elegant silhouette of a white hilltop castle keep with multiple sweeping tiled roofs on the left third against bronze cloud breaks; receding ramparts, narrow wooden townhouses, a slim arched red bridge and the still moat below. Faded scarlet maple groves framing the architecture. A distant pagoda. A few faint amber windows in the cool dusk shadows. No western buildings, no people, no massive foreground objects.
 
@@ -180,7 +180,7 @@ Ilustraciones de `art/mundo/tinta/` creadas con ImageGen integrado. Se conservan
 
 ### [Eclipse.png](art/mundo/tinta/Eclipse.png)
 
-**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasVigilia.png`
+**Exteriores** · Fondo opaco · `art/EVA_FULL_BODY (2).png` → `art/Refugio.png` → `art/mundo/AtlasEchoesOfDawn.png`
 
 > Citadel of the eclipse. Final formidable black gothic fortress with thin cathedral spires poised on a towering precipice against a blood red firmament, windows with streaks of dark red warmth, a great arcaded bridge disappearing into smoke. A single coal-black solar eclipse on the left third circled with a hairline gold white corona, torn dark clouds illuminated along their crest in dull rusty crimson; layers of other towers fading into mist at varying distances. Tragic sublime scale, purple charcoal, aged gold accents, no green, no lava, no figures.
 
@@ -704,6 +704,6 @@ Ilustraciones de `art/mundo/tinta/` creadas con ImageGen integrado. Se conservan
 
 ### [Continente.png](art/mundo/tinta/Continente.png)
 
-**Texto íntegro** · Fondo opaco · `art/mundo/AtlasVigilia.png` → `Valle` → `Ecos` → `art/EVA_FULL_BODY (2).png`
+**Texto íntegro** · Fondo opaco · `art/mundo/AtlasEchoesOfDawn.png` → `Valle` → `Ecos` → `art/EVA_FULL_BODY (2).png`
 
 > Precision art direction pass of first image: redraw this original game world map as a single epic illustrated wide panorama, landscape 3:2, full bleed. Essential: preserve geography, composition, scale and location of EVERY landmark of the first image exactly; the map markers will be overlaid separately in game. Extend and refine all ink linework and cel shadow areas so they are as sharp, fluid and elegant as the high end theatrical Japanese anime backgrounds in images 2 & 3. Image 4 for line weight ONLY, NEVER include her or any characters. Emphasize clean sharp expressive architectural contours, rock planes, cloud shapes and long shadows with varying light, elegantly grouped colors, very deliberate crisp pen accents, striking silver highlights. Use a little more contrast with cool slate blue and deep plum in the shadows, pale champagne edges in the sun, muted dusty sage greens in the valley. Restrained luminous atmosphere, pencil-thin white ribbons of mist in ravines. Upper left pale lilac wisteria forest; snowy peaks upper center; upper right black castle bridge, blood eclipse and volcano; left ruined chapel in dark forest; center green valley, thin aqueduct bridge and small pointed bell tower, castle city beyond; right red Japanese temple hillside; lower left dark blue sea lighthouse, port, moon and shipwrecks; lower right ochre desert with domed city and canyons. No dots, icons, roads overlaid, typography, noise, gritty grain, characters, borders, map markings, pixel art, blur or 3D. A cohesive dark fantasy world, as in the first image.

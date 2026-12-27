@@ -104,7 +104,12 @@ func _start_first_slot()->bool:
 
 func _ready() -> void:
  _prepare_menu()
- if "--verify" not in OS.get_cmdline_user_args(): Settings.apply_saved(get_window())
+ if "--verify" not in OS.get_cmdline_user_args():
+  if SaveSlot.migrate()!=OK:
+   OS.alert(tr("No se pudieron importar las partidas. Los originales siguen intactos."),ProjectSettings.get_setting("application/config/name"))
+   get_tree().quit(1)
+   return
+  Settings.apply_saved(get_window())
  ResourceLoader.load_threaded_request(GAME_SCENE,"PackedScene")
  var options:Dictionary=_dev_options()
  skip_menu=options.get("skip_menu",false)
@@ -352,15 +357,15 @@ func _scan_slots()->void:
    var occupied:bool=FileAccess.file_exists(path)
    slots.append({"label":tr("Partida ilegible") if occupied else tr("Ranura libre"),"valid":false,"occupied":occupied})
    continue
-  var profile:Variant=cfg.get_value("vigilia","profile",{})
+  var profile:Variant=cfg.get_value(SaveSlot.SECTION,"profile",{})
   var label:String=str(profile.get("label","")) if profile is Dictionary else ""
-  if label.is_empty(): label=tr("Noche") if cfg.get_value("vigilia","female",true) else tr("Errante")
-  var resume:Variant=cfg.get_value("vigilia","resume",{})
-  var realm:Variant=cfg.get_value("vigilia","realm",{})
+  if label.is_empty(): label=tr("Noche") if cfg.get_value(SaveSlot.SECTION,"female",true) else tr("Errante")
+  var resume:Variant=cfg.get_value(SaveSlot.SECTION,"resume",{})
+  var realm:Variant=cfg.get_value(SaveSlot.SECTION,"realm",{})
   var region:int=int(str(realm.get("home","0/0")).get_slice("/",0)) if realm is Dictionary else 0
   if resume is Dictionary and resume.get("region") is int: region=resume.region
   var zone:String=tr(Territories.zone(clampi(region,0,Territories.LAST))[0])
-  var stamp:float=cfg.get_value("vigilia","saved_at",FileAccess.get_modified_time(path))
+  var stamp:float=cfg.get_value(SaveSlot.SECTION,"saved_at",FileAccess.get_modified_time(path))
   var date:Dictionary=Time.get_datetime_dict_from_unix_time(int(stamp)+int(Time.get_time_zone_from_system().bias)*60)
   var when:String="%02d/%02d/%04d   %02d:%02d"%[date.day,date.month,date.year,date.hour,date.minute]
   var look:Array=profile.look.duplicate() if profile is Dictionary and profile.get("look") is Array else []

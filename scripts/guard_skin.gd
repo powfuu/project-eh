@@ -131,7 +131,7 @@ func knight()->void:
 
 func sentry()->void:
  # El lino ha perdido el tinte. Oscurecer sólo la tela y mantener el hueso.
- var moss:=Color(.67,.68,.72)
+ var moss:=Color(.46,.48,.54)
  var cloth:=Color(.76,.74,.78)
  cut([167,570,249,318,562,212,493,348,409,397,339,482],moss)
  cut([689,413,748,417,742,533,712,600,641,578],Color(.81,.8,.83))
@@ -160,10 +160,20 @@ func put(matrix:Transform2D)->void:
  for i:int in range(ends[cursor],ends[cursor+1]): vertices[i]=matrix*src[i]
  cursor+=1
 
+# Sólo el extremo libre recibe toda la oscilación. La costura sigue el
+# mismo anclaje que el hombro o el cinturón, también durante el golpe.
+func fabric(matrix:Transform2D,anchor:Vector2,drop:float,drag:float,wave:float,phase:float)->void:
+ for i:int in range(ends[cursor],ends[cursor+1]):
+  var local:=src[i]-anchor
+  var free:=smoothstep(.06,1.,local.length()/drop)
+  var angle:=free*(drag+wave*sin(phase-free*1.65+local.x*.004))
+  vertices[i]=matrix*(anchor+local.rotated(angle))
+ cursor+=1
+
 func pin(anchor:Vector2,to:Vector2,angle:float)->Transform2D:
  return Base.pin(anchor,to,angle,unit)
 
-func leg(boot:Stride.Boot,hip:Vector2,front:bool)->void:
+func leg(boot:Stride.Boot,hip:Vector2,front:bool,swivel:Motion.Turn)->void:
  var root:=Vector2(523,771) if front else Vector2(429,788)
  var knee:=Vector2(763,1015) if front else Vector2(321,1057)
  var ankle:=Vector2(623,1364) if front else Vector2(127,1382)
@@ -173,7 +183,7 @@ func leg(boot:Stride.Boot,hip:Vector2,front:bool)->void:
   knee=Vector2(749,889) if front else Vector2(360,957)
   ankle=Vector2(660,1246) if front else Vector2(148,1256)
   sole=Vector2(658,1332) if front else Vector2(142,1341)
- var contact:=boot.contact
+ var contact:=swivel.plant(boot.contact,front,.165)
  var pitch:float=(boot.sole-boot.ankle).angle_to(contact-boot.hinge)
  pitch=clampf(pitch,-atan2(maxf(0.,-contact.y),.058),atan2(maxf(0.,-contact.y),.19))
  var foot:=pin(sole,contact,pitch)
@@ -182,7 +192,7 @@ func leg(boot:Stride.Boot,hip:Vector2,front:bool)->void:
  var half:float=.279 if front else .292
  var extra:=half*half-axis.length_squared()*.25
  var bend:=sqrt(.5*(extra+sqrt(extra*extra+.000035)))
- var joint:=hip.lerp(hinge,.48)+axis.orthogonal().normalized()*bend
+ var joint:=hip.lerp(hinge,.48)+axis.orthogonal().normalized()*bend*(1.-.72*swivel.yaw)
  put(Base.bone(root,knee,hip,joint,unit))
  put(Base.bone(knee,ankle,joint,hinge,unit))
  put(foot)
@@ -211,37 +221,100 @@ func position_skin(s:Stride,m:Motion)->void:
    var past:=Motion.Repertoire.trunk(Motion.Tactics.SENTINEL,m.hunt_move,maxf(0.,m.frame-3.))
    drag+=clampf((load.x-past.x)*.58,-.13,.13)
    turn-=.05*smoothstep(0.,9.,m.frame)*(1.-smoothstep(20.,34.,m.frame))
+ # El hombro precede al corte. La cabeza fija el blanco y el paño sigue
+ # el cambio de apoyo, incluso al ceder terreno.
+ var coil:=m.stroke.x
+ var release:=m.stroke.y
+ tilt+=.035*release-.026*coil+.023*m.weight
+ turn-=.038*coil+.019*release
+ if not veteran:
+  drag=.055*trail+.09*coil-.08*release
+  turn+=.018*sin(3.2*t-.38)+.031*swing
+ var spin:=m.swivel
+ # El libro resuelve la pose directamente. En combate fundir el reposo
+ # con la salida del paso o la carga sin alterar el cuadro de contacto.
+ var rest:=m.live.rest_guard if m.live!=null else (1. if m.state==Motion.State.IDLE else 0.)
+ rest=smoothstep(0.,1.,rest)*(1.-spin.yaw)
+ var phase:=t*(2.08 if veteran else 2.54)+.29*sin(1.47*t)
+ var shift:=rest*sin(phase)
+ var follow:=rest*sin(phase-.65)
+ var check:=rest*Motion.Homunculus.pulse(t,5.7 if veteran else 4.65,.58,.29)
+ var a:=m.articulation
+ if veteran:
+  # Contrapeso bajo la coraza. Recoge la guardia y comprueba la distancia.
+  hip+=Vector2(.021*shift-.012*check,.012*follow+.009*check)
+  tilt+=.028*follow-.042*check
+  turn+=.029*shift+.067*check
+  a+=Vector4(4,6,8,-5)*follow+Vector4(3,10,14,-7)*check
+ else:
+  # Cede una rodilla. La muñeca y el maxilar se descuelgan antes de recobrar el apoyo.
+  hip+=Vector2(.025*shift+.015*check,.016*follow+.023*check)
+  tilt+=.041*follow+.049*check
+  turn+=.045*shift+.082*check
+  a+=Vector4(-5,7,9,7)*follow+Vector4(-6,-5,-8,9)*check
+ drag+=.095*rest*sin(phase-1.18)+.049*check
+ hip=spin.socket(hip,.012)
+ tilt-=spin.yaw*(.24 if veteran else .43)
+ turn+=.24*spin.lead-.055*spin.transfer
+ # La rodilla recibe el peso antes del cruce. Las telas siguen al hombro.
+ hip.y+=(.014 if veteran else .023)*maxf(0.,spin.transfer)
+ drag+=.24*spin.transfer
  var body:=pin(root,hip,tilt)
  var neck:=Vector2(586,316) if veteran else Vector2(744,239)
- var head:=pin(neck,body*neck,tilt*.43+turn+.42*m.detail.x+.012*m.vital.y+.065*m.intensity)
+ # La nuca dirige el giro. Desplazar el conjunto desde la pelvis para
+ # que ambos perfiles crucen el mismo eje sin separar cráneo y collar.
+ var pitch:=tilt*.43+turn+.42*m.detail.x+.012*m.vital.y+.065*m.intensity
+ var head:=pin(neck,body*neck,pitch)
+ if spin.lead>0.:
+  var center:=head*(Vector2(627,242) if veteran else Vector2(817,172))
+  var offset:=Vector2(-center.x*spin.lead,.016*spin.yaw)
+  hip+=offset
+  body.origin+=offset
+  head.origin+=offset
  eye=head*(Vector2(687,280) if veteran else Vector2(890,196))
  crown=head*(Vector2(613,151) if veteran else Vector2(807,48))
- var cloth:=.035*sin(3.1*t)+.06*trail+.13*m.weight+.11*m.stroke.y
+ var folds:=m.live.folds if m.live!=null else Vector3.ZERO
+ var cloth:=.025*sin(3.1*t)+.04*trail+.29*folds.x
+ var ripple:=.026+.036*m.weight+.04*absf(folds.y)
  var seam:=Vector2(435,426) if veteran else Vector2(517,281)
- put(pin(seam,body*seam,tilt+cloth+drag))
- var a:=m.articulation
+ fabric(pin(seam,body*seam,tilt+cloth+.44*drag),seam,433.,.72*folds.y,ripple,4.2*t)
+ # El codo se cierra antes de la media vuelta y deja pasar la hoja
+ # por debajo de la línea de los ojos. Guardar la longitud del acero.
+ a=a.lerp(Vector4(5,112,23,22),spin.yaw)
  # El brazo libre equilibra la rotación del hombro armado.
  var socket:=Vector2(645,494) if veteran else Vector2(716,417)
  var elbow:=Vector2(641,653) if veteran else Vector2(697,570)
  var wrist:=Vector2(807,788) if veteran else Vector2(880,698)
- var arm:=pin(socket,body*socket,tilt+.18*swing-deg_to_rad(a.w)*.64)
- var fore:=pin(elbow,arm*elbow,.08*trail-deg_to_rad(a.w)*.86+.038*pulse)
+ var arm_angle:=tilt+.18*swing+.15*coil-.13*release-deg_to_rad(a.w)*.64
+ var elbow_angle:=.08*trail-deg_to_rad(a.w)*.86+.038*pulse
+ # Al orientar el pecho, el brazo libre recoge el otro lado de la guarda.
+ var close:=smoothstep(.25,1.,spin.yaw)
+ arm_angle=lerp_angle(arm_angle,-.58,close)
+ elbow_angle=lerp_angle(elbow_angle,1.66,close)
+ var arm:=pin(socket,spin.paired(body*socket,.073),arm_angle)
+ var fore:=pin(elbow,arm*elbow,elbow_angle)
  put(arm)
  put(fore)
- put(pin(wrist,fore*wrist,fore.get_rotation()+.06*m.vital.y+.13*m.stroke.y))
- leg(s.boots[1],hip+Vector2(.065,.064),true)
- leg(s.boots[0],hip+Vector2(-.041,.059),false)
- var hem:=.48*drag+.17*tilt+.058*trail+.03*sin(3.*t-.78)+.13*m.stroke.y
- put(pin(root,hip,hem))
- put(pin(root,hip,hem))
- put(pin(root,hip,hem))
+ put(pin(wrist,fore*wrist,lerp_angle(fore.get_rotation()+.06*m.vital.y+.13*m.stroke.y,1.9,close)))
+ leg(s.boots[1],spin.paired(hip+Vector2(.065,.064),.05),true,spin)
+ leg(s.boots[0],spin.paired(hip+Vector2(-.041,.059),-.05),false,spin)
+ var hem:=.25*drag+.17*tilt+.035*trail+.018*sin(3.*t-.78)+.46*folds.z
+ var drop:=580. if veteran else 334.
+ for layer:int in range(3):
+  var lag:=float(layer)*.57
+  var sway:=lerpf(folds.z,folds.y,layer*.29)
+  fabric(pin(root,hip,hem),root,drop,.38*sway,ripple*.72,3.8*t-lag)
  put(pin(root,hip,.27*tilt))
  put(body)
  put(head)
  var jaw:=Vector2(622,305) if veteran else Vector2(791,237)
- var slack:float=(.023 if veteran else .058)*(.6+.4*sin(3.2*t)+1.4*m.stroke.x+1.6*m.intensity)
+ var slack:float=(.038 if veteran else .063)*(.6+.4*sin(3.2*t)+1.4*m.stroke.x+1.6*m.intensity)
+ slack+=check*(.046 if veteran else .12)
  put(pin(jaw,head*jaw,head.get_rotation()+slack))
- put(body)
+ if veteran:
+  put(body)
+ else:
+  fabric(body,Vector2(636,269),287.,-.24*folds.y,.025,4.3*t-.6)
  # El hombro sale de debajo de la hombrera. La mano y la guarda
  # comparten la misma transformación incluso durante una interrupción.
  var shoulder:=Vector2(411,456) if veteran else Vector2(559,289)
@@ -250,12 +323,27 @@ func position_skin(s:Stride,m:Motion)->void:
  var point:=Vector2(942,1296) if veteran else Vector2(833,1138)
  var committed:=smoothstep(45.,106.,a.x)
  var pivot:=body*shoulder+Vector2(.079*committed+.008*swing,0)
- var upper:=pin(shoulder,pivot,tilt*.24-deg_to_rad(a.x)+.16*swing+.09*m.intensity)
+ pivot=spin.paired(pivot,-.06)
+ var upper:=pin(shoulder,pivot,tilt*.24-deg_to_rad(a.x)+.16*swing+.09*m.intensity+.52*spin.yaw)
  var fore_angle:=deg_to_rad(-a.y)+.11*trail+.026*m.vital.y
+ if spin.yaw>0.:
+  # Conducir la empuñadura por el eje. Resolver los dos segmentos del
+  # brazo sin acortar la espada ni atravesar la losa.
+  var radius:=joint.distance_to(shoulder)*unit
+  var forearm:=fist.distance_to(joint)*unit
+  var axis:=Vector2(.0,-.71 if veteran else -.62)-pivot
+  var cosine:float=(radius*radius+axis.length_squared()-forearm*forearm)/(2.*radius*axis.length())
+  var bend:=axis.angle()+acos(clampf(cosine,-1.,1.))
+  var reach:=pivot+Vector2.from_angle(bend)*radius
+  var lift:=bend-(joint-shoulder).angle()
+  var aim:=(axis+pivot-reach).angle()-(fist-joint).angle()
+  upper=pin(shoulder,pivot,lerp_angle(upper.get_rotation(),lift,spin.lead))
+  fore_angle=lerp_angle(fore_angle,aim,spin.lead)
  var lower:=pin(joint,upper*joint,fore_angle)
  hand=lower*fist
  var base:float=(point-fist).angle()
  var blade_angle:=base-deg_to_rad(a.z)+.058*trail+.017*pulse
+ blade_angle=lerpf(blade_angle,PI*.5,spin.lead)
  var length:=point.distance_to(fist)*unit
  # Límite del filo relativo a la losa, sin comprimir el brazo.
  var ground:=asin(clampf((-.014-hand.y)/length,-1.,1.))

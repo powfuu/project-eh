@@ -44,7 +44,7 @@ const BODY:Array[Vector4]=[
  Vector4(0.0321,1.0168,0.5,0.69), Vector4(0.0302,0.9736,0.56,0.69), Vector4(0.0258,0.8728,0.62,0.69),
  Vector4(0.028,0.9224,0.68,0.69), Vector4(0.0289,0.9432,0.74,0.69), Vector4(0.0241,0.8328,0.8,0.69),
  Vector4(0.0253,0.8616,0.86,0.69), Vector4(0.0311,0.9944,0.92,0.69), Vector4(0.0283,0.9288,0.98,0.69),
- Vector4(.027,1.,.76,.72)]
+ Vector4(.027,1.,.76,.72), Vector4(.052,1.2,.51,.64)]
 # Elevación en milésimas de altura, asimetría del aliento, retraso del brazo
 # en poses y giro del hombro en milirradianes. Mismo orden que BODY.
 const RESPIRATION:Array[Vector4]=[
@@ -66,7 +66,7 @@ const RESPIRATION:Array[Vector4]=[
  Vector4(15,0.226,5,35), Vector4(16,0.238,6,42), Vector4(17,0.25,7,49),
  Vector4(18,0.262,8,56), Vector4(19,0.274,4,63), Vector4(20,0.286,5,70),
  Vector4(14,0.298,6,77), Vector4(13,0.31,7,35), Vector4(14,0.322,8,42),
- Vector4(17,.28,5,72)]
+ Vector4(17,.28,5,72), Vector4(16,.29,5,44)]
 
 # Columna (radianes), flexión de cadera (fracción de altura), giro del brazo,
 # desplazamiento de la pelvis. Orden de Tactics.Move.
@@ -140,6 +140,7 @@ var clips:Dictionary[int,Clip]={}
 var frame:=0.
 var knife:=Vector4.ZERO
 var hunt_move:int=-1
+var spell_style:=0
 var bite_frame:float=0.
 var bite_distance:float=0.
 var bite_progress:float=0.
@@ -198,6 +199,7 @@ const COILED:=11.7
 const SCYTHE_SNAP:=.29
 
 static func attack_frame(clock:float,wind:float=0.,id:int=-1,move:int=-1)->float:
+ id=Tactics.model_id(id)
  if id==Tactics.HOMUNCULUS:
   if move==Tactics.Hunt.PIN and clock<Game.CLAW_START: return Homunculus.pin_frame(clock,wind,Game.CLAW_START)
   if clock<Game.CLAW_START: return Homunculus.windup_frame(wind*(1.-clock/Game.CLAW_START),wind,move)
@@ -229,6 +231,7 @@ static func attack_frame(clock:float,wind:float=0.,id:int=-1,move:int=-1)->float
 
 # Pose compartida entre el final del golpe y el primer apoyo de la recuperación.
 static func finish(id:int,move:int)->Vector4:
+ id=Tactics.model_id(id)
  if Tactics.ranged(move): return Vector4(-.036,.016,.092,-.018)
  if Tactics.charged(move) or move==Move.SLAM: return Vector4(.103,.057,.151,.032)
  if Tactics.closing(move): return Vector4(.093,.037,-.058,.048)
@@ -236,6 +239,7 @@ static func finish(id:int,move:int)->Vector4:
 
 # El avance se calcula en física. El movimiento de la pelvis es relativo a los pies.
 func bake(id:int,action:State,move:int)->Clip:
+ id=Tactics.model_id(id)
  var result:=Clip.new()
  var build:Vector4=BODY[id]
  for i:int in range(FRAMES):
@@ -422,6 +426,7 @@ func bake(id:int,action:State,move:int)->Clip:
  return result
 
 func sample(id:int,action:State,move:int,at:float)->void:
+ id=Tactics.model_id(id)
  live=null
  var key:int=(id*16+action)*32+(move if action in [State.ATTACK,State.RECOVER] else 0)
  if not clips.has(key): clips[key]=bake(id,action,move)
@@ -473,14 +478,19 @@ static func warning(e:Dictionary)->float:
  return smoothstep(-Smear.CUE-.04,-Smear.CUE,-left)*smoothstep(Smear.CUE-.13,Smear.CUE,left)
 
 func solve(e:Dictionary,id:int,time:float)->void:
+ id=Tactics.model_id(id)
  var move:int=e.move
+ # El sello usa la base de apoyo del amago y la piel dirige el hacha.
+ spell_style=e.get("spell",0) if id==Tactics.WOLF else 0
+ if id==Tactics.WOLF and move==Move.SIGIL: move=Move.FEINT
  knife=Vector4.ZERO
  paw_phase=e.get("paw_phase",0.)
  paw_weight=e.get("paw_weight",0.)
  paw_stride=e.get("paw_stride",0.)
- hunt_move=move if id in [Tactics.THIEF,Tactics.HOMUNCULUS,Tactics.RODENT,Tactics.WATCHMAN,Tactics.SENTINEL] else -1
+ hunt_move=move if id in [Tactics.WOLF,Tactics.THIEF,Tactics.HOMUNCULUS,Tactics.RODENT,Tactics.WATCHMAN,Tactics.SENTINEL] else -1
  var read:Tactics.Read=e.read
  cel=Cel.REST
+ swivel.sample(1.,1.)
  pivot=0.
  tuck=0.
  weight=0.
@@ -585,7 +595,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
   elif Repertoire.has(id): shield(id,stroke.x/.34)
   if frame>8. and frame<37.: cel=Cel.READY
  elif e.bait>0.:
-  sample(id,State.BAIT,move,(1.-e.bait/Tactics.BAIT_TIME)*(FRAMES-1))
+  sample(id,State.BAIT,move,(1.-e.bait/Tactics.bait_time(id))*(FRAMES-1))
   weight=e.motion
   stroke.x=.43*sin(PI*frame/(FRAMES-1))
   effort.w=sin(TAU*frame/(FRAMES-1))
@@ -604,6 +614,10 @@ func solve(e:Dictionary,id:int,time:float)->void:
  elif e.clock>0.:
   sample(id,State.ATTACK,move,attack_frame(e.clock,e.wind,id,move))
   # El despegue, los apoyos y el cierre usan el mismo reloj que la física.
+  if id==Tactics.WOLF:
+   var takeoff:=Tactics.lunge_start(e,.22,Game.CLAW_START)
+   bite_progress=clampf(inverse_lerp(takeoff,Game.CLAW_START,e.clock),0.,1.)
+   bite_distance=e.lunge-e.plant
   if id==Tactics.RODENT:
    var launch:=Tactics.bite_launch(move,e.wind,Game.CLAW_START)
    var start:float=12. if move==Move.POUNCE else (9. if move==Move.RUSH else 14.)
@@ -652,7 +666,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
    # Las rodillas se recogen al despegar y se abren antes del contacto.
    var jump:float=clampf((e.clock-.22)/.54,0.,1.)
    effort.x=sin(PI*jump)**2
-   if id in [Tactics.THIEF,Tactics.RODENT,Tactics.SENTINEL]: effort.x=clampf(e.lift/Tactics.strike_shape(id,move).z,0.,1.)
+   if id in [Tactics.THIEF,Tactics.RODENT,Tactics.SENTINEL,Tactics.WOLF]: effort.x=clampf(e.lift/Tactics.strike_shape(Game.creature_id(e) if id==Tactics.WOLF else id,move).z,0.,1.)
    if id==Tactics.HOMUNCULUS: effort.x=e.lift/Tactics.HUNT_SHAPE[move].z
   effort.w=(windup*(1.-swing)-.86*follow)
   if id>=CryptMotion.Atlas.FIRST and id!=Tactics.SENTINEL:
@@ -835,6 +849,7 @@ class Flow:
  var articulation:=Vector4.ZERO
  var knife:=Vector4.ZERO
  var start_knife:=Vector4.ZERO
+ var attack_step:=-1
  var start_articulation:=Vector4.ZERO
  var balance:Vector3=Vector3.ZERO
  var start_balance:Vector3=Vector3.ZERO
@@ -869,15 +884,22 @@ class Flow:
  var vital:Vector4=Vector4.ZERO
  var effort:Vector4=Vector4.ZERO
  var start_effort:Vector4=Vector4.ZERO
+ var rest_guard:=0.
  var seconds:float=0.
  var paws:=Vector3.ZERO
  var duration:=.18
  var arm_time:=.18
  var age:=1.
  var heading:=1.
+ var turn_origin:=1.
+ # Los dos extremos del paño y el bajo conservan inercia entre estados.
+ # Cada rival tiene su memoria aunque comparta la malla de dibujo.
+ var folds:=Vector3.ZERO
+ var folds_rate:=Vector3.ZERO
  var fold:float=0.
  var turn_span:float=.24
  var turn_rate:float=0.
+ var claw_return:=0.
  var coil_frame:float=-1.
  var momentum:=0.
  var run:=0.
@@ -886,13 +908,19 @@ class Flow:
 
 var drawing:=Cel.REST
 var progress:=1.
+const Turn=preload("res://scripts/rival_turn.gd")
+var swivel:=Turn.new()
 var facing:=1.
 var pivot:=0.
 var tuck:float=0.
 
 # Al invertir el rumbo se recoge el brazo, se carga la rodilla de apoyo
 # y se abre el paso hacia el otro lado. El giro se puede deshacer a medias.
+const TURN_SECONDS:=Tactics.TURN_SECONDS
+
 func turn_pose(heading:float,fold:float=1.)->void:
+ var profile:=live!=null and live.id in [Tactics.HOMUNCULUS,Tactics.THIEF]
+ swivel.sample(heading,live.turn_origin if live!=null else 1.,profile)
  var extent:float=absf(heading)
  pivot=1.-smoothstep(0.,1.,extent)
  tuck=0.
@@ -902,6 +930,9 @@ func turn_pose(heading:float,fold:float=1.)->void:
  # a la vez. Aplazar la flexión hasta que se descargue el peso.
  if fold>0.:
   tuck=fold*(1.-lerpf(extent,Scythe.arc(extent),.44))
+  # La recogida de las garras ya devuelve ambos brazos a la guardia.
+  if profile and live.claw_return>0.: tuck=0.
+  elif profile and live.state==State.ATTACK: tuck*=.75
   stroke*=1.-tuck
   balance*=1.-tuck
  pivot*=1.-.86*smoothstep(.04,.68,stroke.y+.48*stroke.x)
@@ -986,17 +1017,26 @@ func clutch(flow:Flow,dt:float)->void:
  grips=flow.grips
 
 func present(e:Dictionary,id:int,time:float)->void:
+ id=Tactics.model_id(id)
  solve(e,id,time)
  var flow:Flow=e.get("_flow")
  if flow==null or flow.id!=id or time<flow.time or time-flow.time>.25:
   flow=Flow.new()
   flow.id=id
+  flow.rest_guard=1. if state==State.IDLE else 0.
   if id==Tactics.HOMUNCULUS and state in [State.IDLE,State.WALK]: flow.gaze_weight=1.
   flow.time=time
   flow.state=state
   flow.cel=cel
   flow.drawing=cel
   flow.heading=e.side
+  # Si el giro empezó fuera de cámara, recuperar el apoyo que reserva
+  # la simulación en lugar de reaparecer ya en el perfil de salida.
+  if id in [Tactics.HOMUNCULUS,Tactics.THIEF] and e.read.pivot_left>0.:
+   flow.turn_span=Tactics.Read.turn_duration(id)
+   flow.turn_origin=-e.side
+   flow.fold=1.
+   flow.heading=e.side*(1.-2.*clampf(e.read.pivot_left/flow.turn_span,0.,1.))
   flow.momentum=e.get("drive",0.)
   flow.core=body
   flow.cloth=detail
@@ -1016,7 +1056,14 @@ func present(e:Dictionary,id:int,time:float)->void:
   flow.opening=lerpf(flow.opening,opening,1.-exp(-dt*24.))
   wing=lerpf(flow.wing,wing_cycle.x*flow.opening,1.-exp(-dt*32.))
   wing_lag=lerpf(flow.wing_lag,wing_cycle.y*flow.opening,1.-exp(-dt*27.))
+ var swordsman:=id in [Tactics.SENTINEL,Tactics.WATCHMAN]
  var changed:bool=flow.state!=state
+ if swordsman:
+  flow.rest_guard=move_toward(flow.rest_guard,1. if state==State.IDLE else 0.,dt*(3.6 if state==State.IDLE else 8.))
+ if swordsman and state==State.ATTACK:
+  # Una serie puede saltarse el fotograma de reposo a baja frecuencia.
+  if flow.attack_step>=0 and flow.attack_step!=e.step: changed=true
+  flow.attack_step=e.step
  var walking:bool=state in [State.WALK,State.IDLE]
  var hit:bool=state in [State.HIT,State.STUN,State.BREAK]
  var to_contact:float=0.
@@ -1081,6 +1128,10 @@ func present(e:Dictionary,id:int,time:float)->void:
   elif hit: flow.duration=.105 if state==State.HIT else .14
   elif state==State.RECOVER and flow.state==State.ATTACK: flow.duration=.052
   elif state==State.ATTACK: flow.duration=minf(flow.duration,e.wind*.22)
+  if swordsman and not hit and not retract:
+   if state==State.ATTACK: flow.duration=minf(.19,e.wind*.44)
+   elif state==State.RECOVER: flow.duration=.145
+   elif walking: flow.duration=.225
   flow.age=0.
   flow.origin=flow.core
   flow.fabric=flow.cloth
@@ -1130,6 +1181,15 @@ func present(e:Dictionary,id:int,time:float)->void:
   detail+=flow.cloth_carry*flow.age*(1.-s)*(1.-s)
   weight=lerpf(flow.contact,weight,settle)
   float_height=lerpf(flow.lift,float_height,settle)
+ if swordsman and dt>0.:
+  # Amortiguar la vuelta a la guardia y los enlaces. Soltar el filtro
+  # antes de descargar para que el filo llegue en el instante de daño.
+  var free:=0.
+  if state==State.ATTACK:
+   free=smoothstep(8.,17.,frame)*(1.-smoothstep(31.,40.,frame))
+  elif hit: free=1.
+  articulation=flow.articulation.lerp(articulation,1.-exp(-dt/.052)*(1.-free))
+  balance=flow.balance.lerp(balance,1.-exp(-dt/.036)*(1.-free))
  if state==State.ATTACK:
   # Conservar la fase del pie hasta que la suela alcance la guardia,
   # incluso cuando el avance físico ya se ha detenido.
@@ -1163,6 +1223,17 @@ func present(e:Dictionary,id:int,time:float)->void:
   flow.velocity=flow.velocity.lerp((body-flow.core)/dt,response)
   flow.cloth_velocity=flow.cloth_velocity.lerp((detail-flow.cloth)/dt,response)
  if id==Tactics.HOMUNCULUS:
+  # Tras el contacto, el giro consume la recogida del golpe. Guardar la
+  # nueva postura en el flujo para que al salir no reaparezca el zarpazo.
+  if state!=State.ATTACK or e.clock<Game.CLAW_END:
+   flow.claw_return=0.
+  elif flow.heading!=e.side or flow.claw_return>0.:
+   flow.claw_return=move_toward(flow.claw_return,1.,dt/(.8*Tactics.TURN_SECONDS[id]))
+   var close:=smoothstep(0.,1.,flow.claw_return)
+   articulation=articulation.lerp(Homunculus.GUARD,close)
+   stroke*=1.-close
+   var guard:=Homunculus.CROUCH
+   balance=balance.lerp(Vector3(guard.x,guard.y,guard.z),close)
   clutch(flow,dt)
   flow.gaze_weight=move_toward(flow.gaze_weight,1. if state in [State.IDLE,State.WALK] else 0.,dt*8.)
  flow.core=body
@@ -1217,7 +1288,21 @@ func present(e:Dictionary,id:int,time:float)->void:
    footwork.strike(e.clock,Game.CLAW_START,launch,travel,frame,reach)
    if id==Tactics.HOMUNCULUS and e.move==Tactics.Hunt.PIN:
     footwork.support_step=Homunculus.pin_feet(e.clock,e.wind,Game.CLAW_START,frame)
+ if swordsman:
+  var step_load:=sin(gait-.42)*weight
+  var push:=.17*flow.momentum+.12*step_load+.19*stroke.y-.095*stroke.x
+  push+=.11*effort.x-.10*landing+.065*intensity
+  var carry_turn:=sin(PI*absf(flow.heading))*signf(flow.heading*flow.turn_origin)
+  var target_folds:=Vector3(push+.16*carry_turn,flow.folds.x,.59*push+.11*step_load-.08*carry_turn)
+  var frequency:=Vector3(24.,18.,21.) if id==Tactics.SENTINEL else Vector3(28.,21.,25.)
+  var count:=maxi(1,ceili(dt*120.))
+  var h:=dt/count
+  for i:int in range(count):
+   target_folds.y=flow.folds.x
+   flow.folds_rate+=frequency*((target_folds-flow.folds)*frequency-1.42*flow.folds_rate)*h
+   flow.folds+=flow.folds_rate*h
  if flow.heading==e.side:
+  swivel.sample(e.side,e.side)
   facing=e.side
   return
  # Guardar la base sin el giro para no aplicarlo dos veces al cambiar de estado.
@@ -1225,6 +1310,7 @@ func present(e:Dictionary,id:int,time:float)->void:
  # medio giro, la mano debe completar su arco de salida sin saltar
  # a la posición que usaría al cambiar de dirección en reposo.
  if turning:
+  flow.turn_origin=flow.heading
   # El disparo ya lleva su propio rumbo. Para un golpe consumido,
   # dejar primero que el puño recorra la distancia hasta el pecho.
   var fired:bool=state==State.ATTACK and frame>=CONTACT and not releasing and Tactics.ranged(e.move)
@@ -1250,9 +1336,8 @@ func present(e:Dictionary,id:int,time:float)->void:
    var share:float=.88 if id==0 else lerpf(.72,.88,high)
    flow.turn_span=minf(available*share,span)
    flow.fold=smoothstep(.12,span,available)
-  if id==Tactics.RODENT:
-   # El apoyo delantero absorbe 115 ms de frenada antes de salir.
-   flow.turn_span=minf(flow.turn_span,.238+.012*weight)
+  if TURN_SECONDS.has(id) and (not early_turn or id in [Tactics.HOMUNCULUS,Tactics.THIEF]):
+   flow.turn_span=Tactics.Read.turn_duration(id,weight)
  var turn:float=flow.turn_span
  if state==State.ATTACK and flow.fold==0. and flow.heading*e.side<0.:
   # El juego resuelve el cruce antes de soltar el golpe. Incluso si el
@@ -1276,14 +1361,22 @@ func present(e:Dictionary,id:int,time:float)->void:
   if (flow.heading-previous)*e.side<required*dt*e.side:
    flow.heading=move_toward(previous,e.side,absf(required)*dt)
    flow.turn_rate=required
+ if absf(flow.heading-e.side)<.00001: flow.heading=e.side
  turn_pose(flow.heading,flow.fold)
- if footwork!=null: footwork.side=facing
+ if footwork!=null:
+  footwork.side=facing
+  # El relevo de plantas tiene que seguir activo cuando cambia el perfil.
+  # El apoyo libre termina de asentarse después de cruzar la mitad del giro.
+  if id in [Tactics.HOMUNCULUS,Tactics.THIEF]:
+   footwork.pivot_seconds=flow.turn_span
 
 func arriving(e:Dictionary,id:int,time:float)->void:
+ id=Tactics.model_id(id)
  var flow:Flow=e.get("_flow")
  if flow==null or flow.id!=id or flow.state!=State.ARRIVE:
   flow=Flow.new()
   flow.id=id
+  flow.rest_guard=1. if state==State.IDLE else 0.
   flow.heading=e.side
   flow.state=State.ARRIVE
   e["_flow"]=flow
@@ -1304,6 +1397,7 @@ func arriving(e:Dictionary,id:int,time:float)->void:
  flow.run=run
 
 func last_pose(flow:Flow,id:int,t:float)->void:
+ id=Tactics.model_id(id)
  var recoil:float=sin(PI*smoothstep(0.,.29,t))
  cel=flow.drawing
  drawing=cel
@@ -1329,4 +1423,5 @@ func last_pose(flow:Flow,id:int,t:float)->void:
  paw_stride=flow.paws.z
  seconds=flow.seconds
  step=Gait.stride(id,run)
+ live=flow
  turn_pose(flow.heading,flow.fold)

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Forge=preload("res://scripts/ember_forge.gd")
 const Field=preload("res://scripts/impact_field.gd")
 const Move=Field.Move
 const Tactics=Field.Tactics
@@ -9,10 +10,8 @@ enum Layer { SCAR, CHARGE, RING, FIRE, SEAL, ICE, DUST, BOLT, WAVE, BEAM, GUST, 
 static func tint(move:int,base:Color)->Color:
  match move:
   Field.PARRY: return Color("81fff3")
-  Move.ERUPTION: return Color("ff913b").lerp(base,.18)
-  Move.FROST: return Color("6cdeff")
-  Move.SIGIL: return Color("7ce3ff").lerp(base,.51)
-  Move.WAVE,Field.WAKE: return Color("78ffe2").lerp(base,.46)
+  Field.WAKE: return Color("78ffe2").lerp(base,.46)
+ # La silueta indica el elemento. La tinta identifica a quien lo lanza.
  return base
 
 # La banda X identifica la pasada de tinta, Y la variación de ruido.
@@ -33,6 +32,15 @@ static func mote(c:Node2D,p:Vector2,v:Vector2,r:float,ink:Color,alpha:float)->vo
  if alpha<.035: return
  c.draw_line(p,p-v,Color(ink,.3*alpha),r*3.,true)
  c.draw_line(p,p-v*.73,Color(ink.lerp(LIGHT,.71),alpha),r,true)
+
+static func magic_warning(c:Node2D,p:Vector2,span:float,u:float,ink:Color,t:float)->void:
+ if t>=1. or t<=.02: return
+ var strength:=smoothstep(.02,.31,t)
+ for side:float in [-1.,1.]:
+  var h:=u*(.21+.42*t)
+  var edge:=p+Vector2(span*.93*side,0)
+  Forge.play(c,Forge.Spell.SPIRIT,edge-Vector2(0,.46*h),Vector2(.44*u,h),t,strength,side,ink)
+  Forge.play(c,Forge.Spell.SURF,p+Vector2(.47*side*span,-.07*u),Vector2(span*1.14,u*.31),t,.9*strength,side,ink)
 
 static func warning(c:Node2D,p:Vector2,span:float,u:float,ink:Color,t:float,key:int)->void:
  if t>=1. or t<=.02: return
@@ -112,7 +120,11 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
   # Reservar media banda para cada animación. La piedra fría conserva la pose intermedia.
   var repair:float=tr.restoration()
   var life:float=.5*minf(1.,age/.86)+.5*repair
-  if tr.source==Tactics.HOMUNCULUS and tr.move==Tactics.Hunt.RIFT:
+  if tr.fault:
+   var travel:=Tactics.Magic.CHASE_TIME
+   life=.25*clampf(age/travel,0.,1.)+.25*clampf((age-travel)/.86,0.,1.)+.5*repair
+   sheet(c,Layer.RIFT,p,Vector2.RIGHT*r*tr.side,Vector2.DOWN*minf(52.,u*.31),Color("a31b37"),life,tr.variant)
+  elif tr.source==Tactics.HOMUNCULUS and tr.move==Tactics.Hunt.RIFT:
    # Una sola superficie fija. La coordenada horizontal sigue al ataque
    # y la primera cuarta parte del reloj recorre la longitud del surco.
    var duration:float=Tactics.HOMUNCULUS_TEMPO[Tactics.Hunt.RIFT].y
@@ -121,11 +133,13 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
   else:
    sheet(c,Layer.SCAR,p,Vector2.RIGHT*r*1.26,Vector2.DOWN*minf(50.,r*.39),ink,life,tr.variant)
   if repair>0.: mend(c,p,u,tr,ink,repair)
+ # El eclipse tiene su propia descarga. Conservar la fractura bajo los filos.
+ if tr.source==Tactics.ELDER_WOLF and tr.move==Move.SIGIL: return
  # El Homúnculo ya dibuja el polvo y los fragmentos junto a sus garras.
  if tr.source==Tactics.HOMUNCULUS and tr.move!=Tactics.Hunt.PIN: return
  if age>.94: return
  var shot:bool=Tactics.projectile(tr.move)
- if age<.52 and tr.power>=.46 and tr.move!=Move.BOLT:
+ if age<.52 and tr.power>=.46 and not shot and not Tactics.marked(tr.move) and tr.move!=Move.FROST:
   ring(c,p,r*(1.14+.26*age),u*.26*tr.power,ink,age/.52,tr.variant)
  if tr.move==Move.BOLT: return
  var layer:=Layer.DUST
@@ -138,46 +152,47 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
  var life:float=.94 if layer!=Layer.DUST else (.43 if shot else .72)
  if age<life:
   var h:=Vector2.DOWN*height*u*.5
-  sheet(c,layer,p-h+Vector2.DOWN*.036*u,Vector2.RIGHT*r*1.24,h,ink,age/life,tr.variant)
+  if layer==Layer.DUST:
+   sheet(c,layer,p-h+Vector2.DOWN*.036*u,Vector2.RIGHT*r*1.24,h,ink,age/life,tr.variant)
+  else:
+   var progress:=age/life
+   var cell:=Forge.Spell.ICE if layer==Layer.ICE else Forge.Spell.SPIRIT
+   var phase:=.18+.31*smoothstep(0.,.14,progress)+.51*smoothstep(.15,.83,progress)
+   Forge.play(c,cell,p-h*(.71 if layer==Layer.ICE else .94),Vector2(2.28*r,h.y*2.),phase,1.-smoothstep(.26,1.,progress),tr.side,ink)
 
 static func foreground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
+ if tr.source==Tactics.ELDER_WOLF and tr.move==Move.SIGIL: return
  if tr.source==Tactics.HOMUNCULUS and tr.move!=Tactics.Hunt.PIN: return
  var shot:bool=Tactics.projectile(tr.move)
  if tr.source==Tactics.RODENT: return
- if not shot: debris(c,p,u,tr,ink)
+ if Tactics.marked(tr.move) or tr.move==Move.FROST: return
+ if shot:
+  var f:=clampf(tr.age/.31,0.,1.)
+  p.y-=(.22 if tr.move==Move.WAVE else 1.08)*u
+  Forge.play(c,Forge.Spell.SPIRIT,p,Vector2.ONE*u*(.48+.65*f),f,1.-f,tr.side,ink)
+  return
+ debris(c,p,u,tr,ink)
  if tr.age>1.23: return
- var tall:bool=Tactics.marked(tr.move)
  var time:float=tr.age
  if tr.fractures and time<.51:
-  # Una cinta pasa delante de los pies. El volumen principal queda tras los actores.
-  var half:=Vector2.DOWN*u*(.28 if tall else .44)*tr.power
-  var wide:=Vector2.RIGHT*tr.span*u*(1.21 if tall else 1.48)
+  var half:=Vector2.DOWN*u*.44*tr.power
+  var wide:=Vector2.RIGHT*tr.span*u*1.48
   sheet(c,Layer.GUST,p-half+Vector2.DOWN*u*.12,wide,half,ink,time/.51,tr.variant)
-  if tall:
-   var rise:=Vector2.DOWN*u*Tactics.SHAPE[tr.move].y*.58
-   sheet(c,Layer.SPIRAL,p-rise,wide,rise,ink,time/.51,tr.variant)
- if shot:
-  p.y-=(.22 if tr.move==Move.WAVE else 1.08)*u
-  trail(c,p,Vector2.RIGHT*tr.side*u*1.49,u*.39,ink,time/tr.duration,Layer.BEAM,tr.variant)
- var count:int=43 if tall else (38 if tr.fractures else 13)
+ var count:=38 if tr.fractures else 13
  for i:int in range(count):
   var k:float=i*23.32+tr.variant*4.29
   var side:float=sin(k*3.3)
   var age:float=time-absf(side)*.08
   if age<=0.: continue
-  var life:float=(.57+.32*cos(k*1.15))*(1.36 if tall else tr.power)
-  if shot: life=minf(.35,life)
+  var life:float=(.57+.32*cos(k*1.15))*tr.power
   var f:float=age/life
   if f>=1.: continue
-  var vx:float=side*(1.8 if tall else 3.8)*tr.power
-  var vy:float=-(.55+.45*cos(k*.73))*(6.6 if tall else 5.2)*tr.power
-  var gravity:float=1.6 if tall else 6.
-  if shot:
-   vx=-tr.side*(1.2+side*2.7)
-   vy=sin(k)*3.
+  var vx:float=side*3.8*tr.power
+  var vy:float=-(.55+.45*cos(k*.73))*5.2*tr.power
+  var gravity:=6.
   var dy:float=age*(vy+age*gravity)
-  if not shot and dy>.06: continue
-  var dx:float=side*tr.span*(.08 if shot else .61)+age*vx
+  if dy>.06: continue
+  var dx:float=side*tr.span*.61+age*vx
   var velocity:=Vector2(vx,vy+2.*age*gravity)
   var at:=p+Vector2(dx,dy)*u
   mote(c,at,velocity*u*(.011+.027*(1.-f)),u*(.011+.006*sin(k)),ink,1.-f*f)

@@ -47,7 +47,7 @@ static func mote_count(reward:int)->int:
 func draw_flight(glow:Texture2D,flight:Game.SoulFlight,source:Vector2,heart:Vector2,u:float)->void:
  var age:float=flight.age
  var count:int=mote_count(flight.reward)
- var axis:=Vector2(flight.direction,1.)*u
+ var axis:=Vector2(flight.direction,1.)*u*(1.38 if flight.boss else 1.)
  # En combate cuerpo a cuerpo hay más solapamiento de velos aditivos.
  var crowding:float=(1.-smoothstep(1.3*u,3.8*u,source.distance_to(heart)))*count/16.
  for i:int in range(count):
@@ -63,7 +63,7 @@ func draw_flight(glow:Texture2D,flight:Game.SoulFlight,source:Vector2,heart:Vect
   var right:Vector2=heart+axis*Vector2(-1.18+.48*sin(3.*angle),.16+.86*sin(angle+.78))
   var t:float=minf(1.,inverse_lerp(start,finish,age))
   var fade:float=smoothstep(0.,.21,t)*(1.-smoothstep(finish,finish+.13,age))*(1.-.29*crowding)
-  var size:float=u*(.31+.078*cos(angle*1.6))*(1.-.12*crowding)
+  var size:float=u*(.31+.078*cos(angle*1.6))*(1.-.12*crowding)*(1.32 if flight.boss else 1.)
   var head:float=t*(.54+.46*t)
   var tail:float=lerpf(maxf(0.,head-.46-.08*drift.x),head,smoothstep(finish,finish+.13,age))
   mist_trail(origin,left,right,heart,tail,head,size,fade,i)

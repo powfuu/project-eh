@@ -72,11 +72,13 @@ func begin(heavy:bool,chain:int,counter:bool,perfect:bool,timed:bool,arm:int,in_
 # The heavy pistol attack uses the dagger in the other hand.
 const DROP:=[.08,.46,.64,.15,.35,0.,0.,.32,.15,.41,0.,0.]
 
+func aerial_drop(heavy:bool)->float:
+ return (DROP[weapon] if weapon>=0 else 0.)+(.14 if heavy else 0.)
+
 func in_melee_arc(ahead:float,feet:float,height:float,heavy:bool)->bool:
  if ahead<=-.36 or absf(ahead)>=reach: return false
  if not aerial: return absf(feet)<=1.65
- var drop:float=DROP[weapon] if weapon>=0 else 0.
- if heavy: drop+=.14
+ var drop:=aerial_drop(heavy)
  # A high pass over a short opponent can miss. Long weapons reach lower,
  # but the downward arc must stay inside the horizontal reach as well.
  var below:float=maxf(0.,feet-height)

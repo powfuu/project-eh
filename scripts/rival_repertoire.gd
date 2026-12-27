@@ -28,7 +28,7 @@ const CROUCH:={SENTINEL:Vector4(-.048,0,.006,.042),
  WOLF:Vector4(.085,.0,.034,-.075),BAT:Vector4(.03,.0,.0,-.03)}
 
 # Duración de la descarga en segundos. Una daga vuela, una cuchilla pesa.
-const SNAP:={SENTINEL:.19,THIEF:.13,RODENT:.17,WATCHMAN:.215,WOLF:.145,BAT:.16}
+const SNAP:={SENTINEL:.225,THIEF:.13,RODENT:.17,WATCHMAN:.245,WOLF:.145,BAT:.16}
 const COILED:=14.2
 
 # Claves en el reloj del ataque: 13 es la carga completa, 23 el contacto y
@@ -132,7 +132,8 @@ const KEYS:={
   # Tajo de parada: la hoja sube recta y baja por la misma línea.
   Move.CUT:[
    [5.,Vector4(6,70,70,10),Vector4(-.04,-.02,.0,.04)],
-   [13.,Vector4(45,136,123,-12),Vector4(-.075,-.026,.018,.084)],
+   [13.,Vector4(93,165,146,-24),Vector4(-.11,-.051,.028,.11)],
+   [16.,Vector4(107,163,137,-21),Vector4(-.054,-.02,.022,.068)],
    [23.,Vector4(98,95,37,26),Vector4(.1,.06,.03,-.13)],
    [28.,Vector4(104,74,18,38),Vector4(.17,.08,.055,-.2)],
    [34.,Vector4(74,56,16,28),Vector4(.11,.05,.045,-.13)],[44.]],
@@ -148,12 +149,12 @@ const KEYS:={
    [6.,Vector4(-8,16,10,10),Vector4(.1,-.03,.06,-.1)],
    [13.,Vector4(-26,-4,-16,28),Vector4(.23,-.032,.094,-.19)],
    [23.,Vector4(89,96,39,-8),Vector4(-.03,.06,.0,-.01)],
-   [29.,Vector4(132,152,132,-22),Vector4(-.2,.06,-.03,.16)],
+   [29.,Vector4(148,173,149,-32),Vector4(-.2,.06,-.03,.16)],
    [34.,Vector4(126,146,128,-18),Vector4(-.17,.05,-.02,.13)],
    [40.,Vector4(62,94,86,.0),Vector4(-.05,.02,.0,.04)],[46.]],
   # Tras prometer el tajo alto deja caer la hoja y entra por debajo.
   Move.FEINT:[
-   [6.,Vector4(10,110,110,10),Vector4(-.08,-.03,.0,.07)],
+   [6.,Vector4(52,137,121,-8),Vector4(-.08,-.03,.0,.07)],
    [13.,Vector4(-4,60,70,-20),Vector4(.125,-.036,.068,-.076)],
    [23.,Vector4(96,76,15,24),Vector4(.17,.08,.038,-.19)],
    [28.,Vector4(118,88,22,30),Vector4(.18,.1,.041,-.2)],
@@ -180,7 +181,7 @@ const KEYS:={
   # Revés de réplica. Cruza la guarda y abre la línea a la altura de las costillas.
   Move.SWEEP:[
    [6.,Vector4(48,109,91,-12),Vector4(-.04,-.016,.03,.04)],
-   [13.,Vector4(34,139,112,38),Vector4(-.08,-.06,.042,.08)],
+   [13.,Vector4(67,154,122,38),Vector4(-.08,-.06,.042,.08)],
    [18.,Vector4(72,118,76,15),Vector4(.025,.01,.05,-.03)],
    [23.,Vector4(107,88,26,-32),Vector4(.14,.08,.048,-.13)],
    [29.,Vector4(132,106,13,-46),Vector4(.18,.1,.066,-.15)],
@@ -195,7 +196,8 @@ const KEYS:={
   # Tajo de parada: la hoja sube recta y baja por la misma línea.
   Move.CUT:[
    [5.,Vector4(6,70,70,10),Vector4(-.04,-.02,.0,.04)],
-   [13.,Vector4(62,157,128,-20),Vector4(-.15,-.05,-.015,.13)],
+   [13.,Vector4(109,177,154,-30),Vector4(-.17,-.069,-.014,.14)],
+   [16.,Vector4(128,176,145,-31),Vector4(-.09,-.02,.004,.09)],
    [23.,Vector4(104,99,37,26),Vector4(.1,.06,.03,-.13)],
    [28.,Vector4(104,74,18,38),Vector4(.17,.08,.055,-.2)],
    [34.,Vector4(74,56,16,28),Vector4(.11,.05,.045,-.13)],[44.]],
@@ -211,7 +213,7 @@ const KEYS:={
    [6.,Vector4(-8,16,10,10),Vector4(.1,-.03,.06,-.1)],
    [13.,Vector4(-26,-4,-16,28),Vector4(.18,-.06,.1,-.2)],
    [23.,Vector4(94,94,34,-8),Vector4(-.03,.06,.0,-.01)],
-   [29.,Vector4(132,152,132,-22),Vector4(-.2,.06,-.03,.16)],
+   [29.,Vector4(156,182,154,-39),Vector4(-.2,.06,-.03,.16)],
    [34.,Vector4(126,146,128,-18),Vector4(-.17,.05,-.02,.13)],
    [40.,Vector4(62,94,86,.0),Vector4(-.05,.02,.0,.04)],[46.]],
   # Tras prometer el tajo alto deja caer la hoja y entra por debajo.

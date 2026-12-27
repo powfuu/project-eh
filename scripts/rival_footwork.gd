@@ -11,6 +11,8 @@ var goal:float
 var previous_side:float
 var turning:bool=false
 var pivot_step:bool=false
+var pivot_seconds:=0.
+var swing_limit:=INF
 var running:float=0.
 var landing:float
 var correction:float
@@ -105,6 +107,7 @@ func begin(weight:float,step:Vector4)->void:
  var cancel:bool=walking and turning and side==goal and side==previous_side
  turning=walking and side!=goal
  var exchange:bool=side!=previous_side and pivot_step
+ swing_limit=2.4*dt if exchange and pivot_seconds>0. else INF
  var interrupted:bool=previous_strike and not striking
  var planting:bool=striking and not previous_strike
  previous_strike=striking
@@ -195,7 +198,8 @@ func begin(weight:float,step:Vector4)->void:
   heel=Vector2.ZERO
   advance+=distance
   correction=1.42*dt
-  brake=minf(1.,brake+dt/(.282 if pivot_step else .242))
+  var span:=pivot_seconds if pivot_seconds>0. else .282
+  brake=minf(1.,brake+dt/(span if pivot_step else .242))
   rise=0.
  rise=minf(1.,rise+dt/.092)
  last_weight=weight
@@ -267,6 +271,11 @@ func place(i:int,nominal:Vector2,rest:Vector2,path:Vector3,target:Vector2,home:f
   var height:float=.056*tanh(absf(start[i].x-rest.x)/.13)
   if pivot_step: height=maxf(height,.044*running)
   foot.y-=height*sin(PI*t)**2
+  # Al intercambiar profundidad sólo el pie en vuelo puede seguir avanzando.
+  if foot.y<-.0002 and is_finite(swing_limit):
+   # Descontar la traslación de la cadera antes de limitar la velocidad
+   # de la suela en pantalla durante el intercambio.
+   foot=(soles[i]-Vector2(distance,0.)).move_toward(foot,swing_limit)
  elif active and last_weight>0.:
   # Conservar la suela en coordenadas del mundo. Al levantar el talón
   # se absorbe la diferencia entre la guardia y la anchura del paso.

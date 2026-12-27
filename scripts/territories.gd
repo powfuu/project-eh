@@ -31,7 +31,7 @@ const LAND := [
 ]
 # Entrance -> shortcut, three distinct chambers, warden, retinue, relief pin.
 const VAULTS := [
- ["Cripta del diezmo",3,1,[24,30,24],9,[1,25,30,7],Vector2(389,225),"Osarios|Pozo de cal|Verdugo"],
+ ["Cripta del diezmo",3,1,[24,30,24],55,[1,25,30,7],Vector2(389,225),"Osarios|Pozo de cal|Patriarca"],
  ["Raíces del patíbulo",2,7,[31,25,31],44,[2,34,41,14],Vector2(228,234),"Corteza|Savia|Horca"],
  ["Archivo de las ánimas",4,6,[29,24,27],20,[6,29,35,18],Vector2(604,240),"Índice|Nichos|Púlpito"],
  ["Caverna de las agujas",10,11,[25,31,25],49,[5,12,13,16],Vector2(359,57),"Geodas|Grieta|Corona"],

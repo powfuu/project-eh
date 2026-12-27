@@ -21,6 +21,7 @@ var masks:=PackedColorArray()
 var colors:=PackedColorArray()
 var ends:=PackedInt32Array([0])
 var cursor:int
+var hood:Vector2
 const EAR:=Vector2(925,331)
 const JAW:=Vector2(985,437)
 var ear_tip:Vector2
@@ -107,9 +108,9 @@ func pin(source:Vector2,target:Vector2,angle:float)->Transform2D:
 func limb(a:Vector2,b:Vector2,p:Vector2,q:Vector2)->void:
  put(BaseSkin.bone(a,b,p,q,U))
 
-func leg(boot:Stride.Boot,hip:Vector2,front:bool,air:float)->void:
+func leg(boot:Stride.Boot,hip:Vector2,front:bool,air:float,spin:Motion.Turn)->void:
  var pitch:float=(boot.sole-boot.ankle).angle_to(boot.contact-boot.hinge)
- var contact:=boot.contact
+ var contact:=spin.plant(boot.contact,front,.179,true)
  # El talón de atrás se recoge bajo el muslo y la rodilla delantera
  # protege el vientre en el aire. En el suelo manda el apoyo del juego.
  contact+=(Vector2(.046,-.062)*air if front else Vector2(.093,-.126))*air
@@ -118,6 +119,9 @@ func leg(boot:Stride.Boot,hip:Vector2,front:bool,air:float)->void:
  var ankle:=Vector2(790,1106) if front else Vector2(110,1137)
  # Limitar el giro por la puntera y el talón reales de la V5.
  pitch=clampf(pitch,-atan2(-contact.y,.055),atan2(-contact.y,.213 if front else .06))
+ # Las dos botas tienen punteras de distinto largo. Centrar las plantas,
+ # no los tobillos, justo cuando la bota de atrás toma el peso.
+ contact.x-=(.078 if front else .002)*spin.yaw
  var foot:=pin(sole,contact,pitch)
  var hinge:=foot*ankle
  # La bota sigue la tibia hasta el tobillo. Al estirar la rodilla,
@@ -130,6 +134,7 @@ func leg(boot:Stride.Boot,hip:Vector2,front:bool,air:float)->void:
  var forward:=Vector2(axis.x,maxf(.13,axis.y)).orthogonal().normalized()
  var joint:=hip.lerp(hinge,.48)+forward*bend*(1. if front else .81)
  # La rodilla absorbe la caída antes de llegar al suelo.
+ joint=joint.lerp(Vector2(.153 if front else -.153,-.288+spin.transfer*.034),spin.yaw)
  if joint.y>-.11: joint.y=-.11+.056*tanh((joint.y+.11)/.056)
  knees[int(front)]=joint
  if front:
@@ -153,7 +158,7 @@ func grip(shoulder:Vector2,angles:Vector4)->Transform2D:
  var fist:=elbow+Vector2.from_angle(pitch)*FOREARM
  return pin(FIST,fist,angle)
 
-func face(body:Transform2D,tilt:float,m:Motion,breath:float,quiet:float,listen:float)->void:
+func face(collar:Transform2D,tilt:float,m:Motion,breath:float,quiet:float,listen:float)->void:
  var t:=m.seconds
  var strain:=clampf(m.stroke.x*1.35+m.stroke.y,0.,1.)
  var tired:=m.live.fatigue if m.live!=null else 0.
@@ -161,7 +166,9 @@ func face(body:Transform2D,tilt:float,m:Motion,breath:float,quiet:float,listen:f
  var flinch:=clampf(m.intensity+m.effort.y,0.,1.)
  var check:=Knife.Curves.pulse(t,5.63,.18,.24)*quiet
  var nod:=.46*tilt+.48*m.detail.x-.018*breath-.085*check+.054*m.stroke.x-.058*flinch
- var skull:=pin(NECK,body*NECK,nod)
+ nod=lerp_angle(nod,-.035,m.swivel.lead)-.012*m.swivel.transfer
+ var skull:=pin(NECK,collar*NECK,nod)
+ hood=skull*Vector2(905,340)
  put(skull)
  put(skull)
  # Respirar por la boca entre golpes y apretar los dientes al armar.
@@ -175,6 +182,7 @@ func face(body:Transform2D,tilt:float,m:Motion,breath:float,quiet:float,listen:f
  var flick:=Knife.Curves.pulse(t,3.83,.69,.083)
  var ear_angle:=.28*listen+.19*twitch*quiet+.18*flick-.18*strain-.12*flinch
  ear_angle+=.034*sin(t*3.1-.6)-.12*m.weight+.065*m.weight*sin(m.gait*2.-1.1)
+ ear_angle-=.18*m.swivel.transfer
  var ear:=pin(EAR,skull*EAR,nod+ear_angle)
  put(ear)
  ear_tip=ear*Vector2(746,293)
@@ -205,53 +213,46 @@ func position_skin(s:Stride,m:Motion)->void:
  # El peso cae en el apoyo, cruza la pelvis y sólo después llega al hombro.
  hip+=Vector2(.009*swing-.024*back-.025*coil+.042*arm+.012*sense,
   .005*m.weight*cos(2.*m.gait-.78)+.012*coil+.026*m.landing-.009*listen)
+ # Alcanzar el borde del golpe desde la cadera sin alargar la daga ni
+ # separar el hombro. La mano vuelve con la recuperación de la guardia.
+ if m.state==Motion.State.ATTACK:
+  hip.x+=.057*smoothstep(14.,23.,m.frame)*(1.-smoothstep(27.,36.,m.frame))
  # Elevar el centro de gravedad al pasar sobre el apoyo y absorber
  # la siguiente pisada sin despegar la planta que sostiene el peso.
  var walk:=m.weight*(1.-m.run)
  hip.y-=walk*(.029+.009*cos(2.*m.gait-.45))
  var tilt:=.62*(m.balance.x-.07)+.46*m.body.x+.012*breath
  tilt+=-.042*walk+.032*m.run*m.weight-.056*back-.034*listen+.03*coil-.024*lift
+ var spin:=m.swivel
+ # Preparar el apoyo que enlaza el perfil con las vistas de giro.
+ hip=spin.paired(hip,-.014)
+ hip.y+=.043*spin.yaw+.013*spin.transfer
+ var gaze_tilt:=tilt
+ tilt=lerpf(tilt,-.77,spin.yaw)
  var body:=pin(HIP,hip+Vector2(0,.007*breath),tilt)
+ var collar:=body
+ # El cuello viaja con la costura, con el centro de la capucha entre
+ # ambos hombros en el cambio de apoyo.
+ collar.origin.x-=.089*spin.yaw
+ # Compensar el arco ascendente del cuello al pasar sobre cada pie.
+ # La misma corrección llega a la costura bajo la capucha.
+ collar.origin.y+=.038*spin.transfer*spin.transfer+.008*spin.yaw
  var flutter:=.045*sin(m.seconds*3.7)+.095*stride+.21*m.weight+.22*m.effort.x+.13*m.stroke.y
- var cape:=pin(Vector2(538,343),body*Vector2(538,343),tilt+flutter*.64)
+ var clasp_at:=body*Vector2(538,343)+Vector2(.169,.009)*spin.yaw
+ var cape:=pin(Vector2(538,343),clasp_at,lerp_angle(tilt+flutter*.64,-.78,spin.yaw))
  # El extremo del manto conserva el impulso después del paso.
- var tail:=.095*lag+.061*sin(t*3.7-.85)+.13*lift-.14*back
+ var tail:=.04*spin.yaw+.095*lag+.061*sin(t*3.7-.85)+.13*lift-.14*back
  for part:int in range(3):
   for i:int in range(ends[cursor],ends[cursor+1]):
    var v:=src[i]
+   # Guardar el forro detrás del costado cuando el manto se recoge.
+   v.x=lerpf(v.x,538.+(v.x-538.)*.69,spin.yaw)
    var anchor:=Vector2(538,343)
-   vertices[i]=cape*(anchor+(v-anchor).rotated(tail*smoothstep(83.,685.,v.y-anchor.y)))
+   var fold:=smoothstep(83.,685.,v.y-anchor.y)
+   var point:=cape*(anchor+(v-anchor).rotated(tail*fold))
+   point.x=lerpf(point.x,hip.x,spin.yaw*fold*.68)
+   vertices[i]=point
   cursor+=1
- # El codo cuelga cerca de las costillas. La mano se adelanta
- # doblando el brazo y se repliega al descargar la daga.
- var brace:=clampf(.76*m.weight+.88*arm+.49*coil+.53*lift,0.,1.)
- var counter:=deg_to_rad(m.knife.w)+.24*swing-.21*m.tuck-.14*lift
- counter+=.10*back-.12*sense-.043*breath+.08*m.intensity
- var far:=body*Vector2(792,505)
- var elbow:=far+Vector2.from_angle(1.34+.42*brace+counter)*.165
- var fold:=.085*lag-.16*back-.12*m.run*m.weight-.22*test_blade
- var pitch:=.52-1.05*brace+.63*counter+.055*sin(t*3.1-.55)+fold
- var wrist:=elbow+Vector2.from_angle(pitch)*.211
- free_wrist=wrist
- limb(Vector2(816,527),Vector2(917,680),far,elbow)
- limb(Vector2(917,680),Vector2(1056,914),elbow,wrist)
- # Al cargar, los dedos de la mano libre se cierran sobre la palma.
- var palm:=BaseSkin.pin(Vector2(1056,914),wrist,.46*pitch-.41-.39*brace+.09*sin(t*3.1-.93),U*.86)
- var curl:=.12+.17*brace+.07*sin(3.1*m.seconds-1.2)+.4*coil+.11*lift+.18*listen
- for i:int in range(ends[cursor],ends[cursor+1]):
-  var v:=src[i]
-  v.x=lerpf(v.x,1071.,curl*smoothstep(990.,1130.,v.y))
-  vertices[i]=palm*v
- cursor+=1
- leg(s.boots[1],body*Vector2(581,705),true,m.effort.x)
- leg(s.boots[0],body*Vector2(477,763),false,m.effort.x)
- put(body)
- put(body)
- put(body)
- var knot:=body*Vector2(524,764)
- var flap:=tilt+.07*sin(3.*m.seconds-.8)+.3*stride+.28*m.weight+.19*m.effort.x
- put(BaseSkin.pin(Vector2(524,764),knot,flap,U*clampf(-knot.y/.4,.58,1.)))
- face(body,tilt,m,breath,quiet,listen)
  # Dar alcance con el hombro y una transferencia de peso. La
  # longitud de los dos segmentos se conserva desde la guardia.
  var shoulder:=body*Vector2(566,398)+Vector2(.092*arm-.018*coil+.012*swing,.006*lag-.011*lift)
@@ -267,11 +268,67 @@ func position_skin(s:Stride,m:Motion)->void:
  # la altura del filo en función del pie que estuviera en apoyo.
  carry*=(1.-arm)*(1.-.8*coil)
  var angles:=Knife.REST+m.knife+carry
+ shoulder=spin.paired(shoulder,-.126)
+ angles=angles.lerp(Vector4(101.+5.*spin.transfer,47.+4.*spin.transfer,90.,0.),spin.yaw)
  var blade:=grip(shoulder,angles)
+ # El codo cierra el recorrido del puño sin alargar el antebrazo.
+ var near:=shoulder+Vector2.from_angle(deg_to_rad(angles.x))*ARM
+ var target:=blade*FIST
+ if spin.yaw>0.:
+  var dx:=clampf(-near.x/FOREARM,-1.,1.)
+  var forearm:=lerp_angle((target-near).angle(),acos(dx),spin.yaw*spin.yaw)
+  blade.origin+=near+Vector2.from_angle(forearm)*FOREARM-target
  hand=blade*FIST
  tip=blade*TIP
- var near:=shoulder+Vector2.from_angle(deg_to_rad(angles.x))*ARM
  knife_elbow=near
+ # El codo cuelga cerca de las costillas. La mano se adelanta
+ # doblando el brazo y se repliega al descargar la daga.
+ var brace:=clampf(.76*m.weight+.88*arm+.49*coil+.53*lift,0.,1.)
+ var counter:=deg_to_rad(m.knife.w)+.24*swing-.21*m.tuck-.14*lift
+ counter+=.10*back-.12*sense-.043*breath+.08*m.intensity
+ var far:=spin.paired(body*Vector2(792,505),.12)
+ far.y=lerpf(far.y,shoulder.y,spin.yaw)
+ var elbow:=far+Vector2.from_angle(lerpf(1.34+.42*brace+counter,1.39,spin.yaw))*lerpf(.165,.201,spin.yaw)
+ var fold:=.085*lag-.16*back-.12*m.run*m.weight-.22*test_blade
+ var pitch:=.52-1.05*brace+.63*counter+.055*sin(t*3.1-.55)+fold
+ pitch=lerpf(pitch,2.39-.14*spin.transfer,spin.yaw)
+ var wrist:=elbow+Vector2.from_angle(pitch)*.211
+ # La mano libre recoge el pomo al cruzar el eje y lo suelta al abrir
+ # la guardia. El puño que sostiene la daga permanece por delante.
+ var clasp:=smoothstep(.22,.96,spin.yaw)
+ wrist=wrist.lerp(hand+Vector2(.022,-.073),clasp)
+ free_wrist=wrist
+ limb(Vector2(816,527),Vector2(917,680),far,elbow)
+ limb(Vector2(917,680),Vector2(1056,914),elbow,wrist)
+ # Al cargar, los dedos de la mano libre se cierran sobre la palma.
+ var palm_angle:=lerp_angle(.46*pitch-.41-.39*brace+.09*sin(t*3.1-.93),.4,clasp)
+ var palm:=BaseSkin.pin(Vector2(1056,914),wrist,palm_angle,U*.86)
+ var curl:=.12+.17*brace+.07*sin(3.1*m.seconds-1.2)+.4*coil+.11*lift+.18*listen
+ for i:int in range(ends[cursor],ends[cursor+1]):
+  var v:=src[i]
+  v.x=lerpf(v.x,1071.,curl*smoothstep(990.,1130.,v.y))
+  v.y-=clasp*.66*maxf(0.,v.y-995.)
+  vertices[i]=palm*v
+ cursor+=1
+ leg(s.boots[1],spin.paired(body*Vector2(581,705),.054),true,m.effort.x,spin)
+ leg(s.boots[0],spin.paired(body*Vector2(477,763),-.054),false,m.effort.x,spin)
+ for part:int in range(2):
+  for i:int in range(ends[cursor],ends[cursor+1]):
+   var v:=src[i]
+   # El borde del cuello acompaña la capucha. La tela que cubre el
+   # hombro libre sigue el brazo al recoger el puño contra la faja.
+   var seam:=1.-smoothstep(NECK.y,HIP.y,v.y)
+   var sleeve:=smoothstep(715.,841.,v.x)*smoothstep(423.,525.,v.y)
+   vertices[i]=body*v+(collar.origin-body.origin)*seam+Vector2(-.151,.06)*sleeve*spin.yaw
+  cursor+=1
+ put(body)
+ var knot:=body*Vector2(524,764)
+ knot.x*=1.-spin.yaw
+ var flap:=tilt+.07*sin(3.*m.seconds-.8)+.3*stride+.28*m.weight+.19*m.effort.x
+ flap=lerp_angle(flap,-.045,spin.yaw)
+ put(BaseSkin.pin(Vector2(524,764),knot,flap,U*clampf(-knot.y/.4,.58,1.)))
+ # La inclinación que recoge los hombros no arrastra el rostro.
+ face(collar,gaze_tilt,m,breath,quiet,listen)
  limb(Vector2(566,398),Vector2(375,480),shoulder,near)
  limb(Vector2(375,480),FIST,near,hand)
  put(blade)

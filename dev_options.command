@@ -2,6 +2,7 @@
 """Panel local de arranque de ECHOES OF DAWN."""
 import json
 import errno
+from http.client import HTTPConnection
 import subprocess
 import sys
 import re
@@ -11,16 +12,25 @@ from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / ".lemon" / "dev_options.json"
-DEFAULT = {"skip_intro": False, "skip_menu": False}
+STARTUP = {"skip_intro": False, "skip_menu": False}
+ENVIRONMENT = {**STARTUP, "pause_time": False, "time": "06:00", "pause_weather": False, "weather": "0"}
+LEGACY = {**ENVIRONMENT, "max_souls": False, "max_life": False, "max_potions": False}
+DEFAULT = {**LEGACY, "all_creatures": False}
 HOST = "127.0.0.1"
-PORT = 47834
+PORT = 47838
 ADDRESS = f"{HOST}:{PORT}"
 
 
 def validate(data):
-    if not isinstance(data, dict) or data.keys() != DEFAULT.keys() or not all(
-        isinstance(value, bool) for value in data.values()
+    if not isinstance(data, dict):
+        raise ValueError
+    if data.keys() in (STARTUP.keys(), ENVIRONMENT.keys(), LEGACY.keys()):
+        data = {**DEFAULT, **data}
+    if data.keys() != DEFAULT.keys() or any(
+        type(data[k]) is not type(v) for k, v in DEFAULT.items()
     ):
+        raise ValueError
+    if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", data["time"]) or not re.fullmatch("[0-7]", data["weather"]):
         raise ValueError
     return data
 
@@ -43,7 +53,7 @@ class Panel(BaseHTTPRequestHandler):
             return self.send_error(403)
         self.send_response(204)
         self.send_header("Access-Control-Allow-Methods", "GET, POST")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Vigilia-Panel")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Echoes-Of-Dawn-Panel")
         if self.headers.get("Access-Control-Request-Private-Network") == "true":
             self.send_header("Access-Control-Allow-Private-Network", "true")
         self.end_headers()
@@ -71,7 +81,7 @@ class Panel(BaseHTTPRequestHandler):
               const port = event.ports[0]
               try {
                 const result = await fetch('/options', body ? {
-                  method:'POST', headers:{'Content-Type':'application/json','X-Vigilia-Panel':key}, body
+                  method:'POST', headers:{'Content-Type':'application/json','X-Echoes-Of-Dawn-Panel':key}, body
                 } : {})
                 port.postMessage(result.ok ? await result.json() : null)
               } catch { port.postMessage(null) }
@@ -88,14 +98,17 @@ class Panel(BaseHTTPRequestHandler):
     def do_POST(self):
         if (self.path != "/options" or self.headers.get("Host") != ADDRESS
                 or not self.panel_origin()
-                or self.headers.get("X-Vigilia-Panel") != "c63287df7d4a2dcc6382a8a45178c882"
+                or self.headers.get("X-Echoes-Of-Dawn-Panel") != "c63287df7d4a2dcc6382a8a45178c882"
                 or self.headers.get("Content-Type") != "application/json"):
             return self.send_error(403)
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 256:
                 return self.send_error(400)
-            data = validate(json.loads(self.rfile.read(length)))
+            body = json.loads(self.rfile.read(length))
+            if isinstance(body, dict) and body.keys() in (STARTUP.keys(), ENVIRONMENT.keys(), LEGACY.keys()) and CONFIG.exists():
+                body = {**validate(json.loads(CONFIG.read_bytes())), **body}
+            data = validate(body)
             CONFIG.parent.mkdir(exist_ok=True)
             with NamedTemporaryFile(dir=CONFIG.parent, delete=False) as temp:
                 temp.write(json.dumps(data).encode())
@@ -113,12 +126,27 @@ if __name__ == "__main__":
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
         sys.exit()
-    try:
-        server = ThreadingHTTPServer((HOST, PORT), Panel)
-    except OSError as error:
-        if error.errno != errno.EADDRINUSE:
-            raise
-        sys.exit(0)
+    # Las versiones anteriores pueden seguir abiertas durante la recarga del editor.
+    for port in range(PORT, PORT + 4):
+        ADDRESS = f"{HOST}:{port}"
+        try:
+            server = ThreadingHTTPServer((HOST, port), Panel)
+            break
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+        client = HTTPConnection(HOST, port, timeout=2)
+        try:
+            client.request("GET", "/options")
+            response = client.getresponse()
+            if response.status == 200 and "all_creatures" in json.loads(response.read(1024)):
+                sys.exit(0)
+        except (OSError, ValueError):
+            continue
+        finally:
+            client.close()
+    else:
+        sys.exit("No hay un puerto disponible para el panel.")
     with server:
         print(f"ECHOES OF DAWN · Abre http://{ADDRESS} en Web. Ctrl+C para cerrar.")
         try:

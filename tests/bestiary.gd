@@ -12,7 +12,7 @@ func check_entry(game:Game,stage:Stage)->void:
  game.choose(2)
  for hz:int in [30,60,120]:
   var dt:float=1./hz
-  for id:int in [0,5,21,22,2,54]:
+  for id:int in [0,5,21,22,2,54,55]:
    game.folio=id
    stage.advance_menu(dt)
    assert(stage.book_ash_age()>.82 and not stage.portrait_layer.visible)
@@ -62,6 +62,8 @@ func run()->void:
    assert(pose.rig.guard_skin.veteran==(pose.id==Game.Tactics.SENTINEL))
    pose.update(stage.book_rest,1.,true)
    assert(pose.rig.guard_skin.tip.y<0.)
+  elif pose.id==Game.Tactics.ELDER_WOLF:
+   assert(pose.rig.wolf_skin.breed==pose.id)
   elif pose.id>=Stage.Crypt.FIRST:
    var mesh:=pose.rig.stride
    assert(mesh!=null and mesh.gauntlet!=null and mesh.striking_arm!=null)
@@ -83,7 +85,10 @@ func run()->void:
    assert(pose.layer.active)
    var thumb:Transform2D=stage.book_mount(pose.id,base,Stage.THUMB_UNIT)
    var portrait:Transform2D=stage.book_mount(pose.id,Stage.BOOK_BASE,Stage.BOOK_UNIT)
-   if pose.id==Game.Tactics.RODENT:
+   if Game.Tactics.is_wolf(pose.id):
+    for vertex:Vector2 in pose.rig.wolf_skin.posed:
+     assert(slot.has_point(thumb*vertex),"Lobo fuera de la ficha %s"%vertex)
+   elif pose.id==Game.Tactics.RODENT:
     for vertex:Vector2 in pose.rig.roedor_skin.posed:
      assert(slot.has_point(thumb*vertex))
    else:
@@ -100,7 +105,7 @@ func run()->void:
     assert(slot.has_point(thumb*thumbnail[i]))
     assert(thumbnail[i].distance_to(pose.layer.posed[i])*thumb.y.y<1.)
    last=thumbnail
- print("PASS Pulverización, escala y continuidad de las 55 criaturas del bestiario")
+ print("PASS Pulverización, escala y continuidad de las 56 criaturas del bestiario")
  game.queue_free()
  await process_frame
  quit()

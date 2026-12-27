@@ -4,19 +4,19 @@ const Game=preload("res://scripts/game.gd")
 const Tactics=Game.Tactics
 const Art=preload("res://scripts/rival_art.gd")
 
-func check_wolf_reach(move:int)->void:
+func check_wolf_reach(id:int,move:int)->void:
  for hz:int in [30,60,120]:
   for side:int in [-1,1]:
    for offset:float in [-.01,.01]:
     var game:Game=Game.new()
-    game.add_minion(1,game.tile,-13.1)
+    game.add_creature(id,game.tile,-13.1,Vector2(-23.1,-3.1))
     var wolf:Dictionary=game.foes[0]
-    wolf.form=1
     wolf.arrival=0.
     wolf.side=side
-    game.x=wolf.x+side*(Tactics.reach(move,Tactics.WOLF)+offset)
+    game.x=wolf.x+side*(Tactics.reach(move,id)+Tactics.contact_margin(id,move)+offset)
+    assert(game.in_combat_area(wolf))
     game.life=game.max_life
-    Tactics.begin(wolf,Tactics.WOLF,move,game.x,Game.body_gap(wolf.kind)+.22)
+    Tactics.begin(wolf,id,move,game.x,Game.creature_gap(wolf)+Game.FOE_APPROACH_MARGIN)
     for tick:int in range(3*hz):
      game.update_enemy(wolf,1./hz)
      if wolf.clock>=Game.CLAW_END or wolf.spent: break
@@ -57,18 +57,16 @@ func _init()->void:
     assert(e.clock==0. and e.lift==0.)
   var foe:Dictionary=game.foes[0]
   var attacks:Array=[Tactics.PRIMARY[id],Tactics.SECONDARY[id]]
-  if id in [Tactics.WOLF,Tactics.RODENT]: attacks.append_array(Tactics.EXTRA[id])
+  if Tactics.is_wolf(id) or id==Tactics.RODENT: attacks.append_array(Tactics.EXTRA[id])
   for move:int in attacks:
    Tactics.begin(foe,id,move,game.x,Game.body_gap(foe.kind))
-   var range_x:float=Tactics.SHAPE[move].x+(.5 if id==Tactics.WOLF else 0.)
-   if id==Tactics.RODENT: range_x=Tactics.BITE_SHAPE[move].x
-   if id==Tactics.THIEF: range_x=Tactics.KNIFE_RANGE[move]
-   if id==Tactics.HOMUNCULUS: range_x=Tactics.HUNT_SHAPE[move].x
-   if id==Tactics.WOLF:
-    check_wolf_reach(move)
-    assert(is_equal_approx(Tactics.reach(move,id),range_x+Tactics.SHAPE[move].w))
+   var range_x:=Tactics.span(move,id)+Tactics.contact_margin(id,move)
+   if Tactics.is_wolf(id) and not Tactics.marked(move):
+    check_wolf_reach(id,move)
+    var shape:=Tactics.strike_shape(id,move)
+    assert(is_equal_approx(Tactics.reach(move,id),Tactics.span(move,id)+shape.w))
     assert(not Tactics.in_arc(foe,foe.x-foe.side*.25,0.))
-    assert(not Tactics.in_arc(foe,foe.x+foe.side*range_x*.9,Tactics.SHAPE[move].y+.01))
+    assert(not Tactics.in_arc(foe,foe.x+foe.side*range_x*.9,shape.y+.01))
    if Tactics.projectile(move):
     assert(not Tactics.in_arc(foe,foe.x+foe.side*range_x,0.))
     assert(is_equal_approx(Tactics.shot_x(foe,1.),foe.origin+foe.side*range_x))
@@ -76,7 +74,7 @@ func _init()->void:
    var origin:float=foe.mark if Tactics.marked(move) else foe.x
    assert(Tactics.in_arc(foe,origin+foe.side*(range_x-.01),0.))
    assert(not Tactics.in_arc(foe,origin+foe.side*(range_x+.01),0.))
-   assert(not Tactics.in_arc(foe,origin,3.))
+   assert(not Tactics.in_arc(foe,origin,Tactics.strike_shape(id,move).y+.01))
  game.foes.clear()
  game.add_minion(7,0,-15.)
  var draco:Dictionary=game.foes[0]

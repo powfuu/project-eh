@@ -65,7 +65,9 @@ func pose_turn(m:Motion,angle:float,spring:float)->void:
   var step:float=smoothstep(-.24,0.,y)
   var lateral:float=mirror*x*width+angle*64.+face*sway
   var rise:float=step*maxf(0.,-spring*mirror*x)*62.
-  view.posed[i]=Vector2(lateral,y*height-rise)/SCALE
+  # Cargar las patas delanteras y recuperar la altura al salir del cruce.
+  var settle:=spring*height*.036*y
+  view.posed[i]=Vector2(lateral,y*height-rise+settle)/SCALE
  crown=Vector2(0.,-height/SCALE)
  eye=Vector2(93.+angle*500.,-height*.34)/SCALE
  tooth=Vector2(angle*770.,-height*.17)/SCALE
@@ -207,6 +209,8 @@ func position_skin(m:Motion)->void:
  var root:=Vector2(1430,475)
  if biting:
   shift.x*=.70 if drive<0. else 1.
+  # El apoyo final lleva tórax e incisivos juntos al borde del contacto.
+  shift.x+=.16*SCALE*reach
   shift.y+=10.*compression-12.*spring_back-31.*rear
  var tilt:float=atan2(shift.y-pelvis_y,710.)
  var mix:float=smoothstep(0.,4.,frame)*(1.-smoothstep(42.,47.,frame))

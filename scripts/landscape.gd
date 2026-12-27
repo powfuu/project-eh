@@ -307,7 +307,7 @@ func _init()->void:
    var k: int = i*3+edge
    soul_indices.append_array(PackedInt32Array([k,k+1,k+3,k+1,k+4,k+3]))
 
-func soul_veil(s: Node2D, core: Vector2, height: float, width: float, t: float, ink: Color)->void:
+func soul_veil(s: Node2D, core: Vector2, height: float, width: float, t: float, ink: Color, tip:Color=Color.TRANSPARENT)->void:
  var clear: Color = Color(ink,0.0)
  for i: int in range(SOUL_STEPS+1):
   var v: float = float(i)/SOUL_STEPS
@@ -318,9 +318,11 @@ func soul_veil(s: Node2D, core: Vector2, height: float, width: float, t: float, 
   soul_vertices[k]=center-half
   soul_vertices[k+1]=center
   soul_vertices[k+2]=center+half
-  soul_colors[k]=clear
-  soul_colors[k+1]=Color(ink,ink.a*(1.0-v*v))
-  soul_colors[k+2]=clear
+  var tone:Color=ink.lerp(tip,smoothstep(.04,.74,v)) if tip.a>0. else ink
+  var rim:Color=Color(tone,0.) if tip.a>0. else clear
+  soul_colors[k]=rim
+  soul_colors[k+1]=Color(tone,ink.a*(1.0-v*v))
+  soul_colors[k+2]=rim
  RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),soul_indices,soul_vertices,soul_colors)
 
 var statue_cells: Array[Rect2] = []
@@ -773,7 +775,7 @@ func refuge_shrine(s: Node2D)->void:
   fallen_angel(s,point,ground,REFUGE_FRAMES[point.value-10])
   if realm.active(point): lost_soul(s,ground,point.x,realm.assembly_age(point))
 
-func lost_soul(s: Node2D, ground: Vector2, seed_x: float, forming: float = INF, tint: Color = Color.TRANSPARENT, scale_factor: float = 1.0)->void:
+func lost_soul(s: Node2D, ground: Vector2, seed_x: float, forming: float = INF, tint: Color = Color.TRANSPARENT, scale_factor: float = 1.0, tip:Color=Color.TRANSPARENT, core_offset:Vector2=Vector2.ZERO)->void:
  var realm: RefCounted = s.game.realm
  var reveal: float = smoothstep(0.0,0.42,minf(forming,realm.soul_clock-realm.world_entry))
  if tint.a>0.0: reveal=scale_factor
@@ -782,26 +784,29 @@ func lost_soul(s: Node2D, ground: Vector2, seed_x: float, forming: float = INF, 
  var t: float = s.clock+fposmod(seed_x,TAU)
  var pulse: float = 0.5+0.5*sin(t*2.7)
  var near: float = 1.0-smoothstep(1.68,3.8,absf(s.game.x-seed_x))
- var elevation:float=s.game.LOST_SOUL_HEIGHT if tint.a>0.0 else s.game.STATUE_SOUL_HEIGHT
- var bob:float=0.065 if tint.a>0.0 else 0.035
- var core: Vector2 = ground+Vector2(0.035*sin(t*1.7),-elevation-bob*sin(t*2.1))*u
+ var standard_drop:bool=tint.a>0.0 and tip.a==0.0
+ var elevation:float=s.game.LOST_SOUL_HEIGHT if standard_drop else s.game.STATUE_SOUL_HEIGHT
+ var bob:float=0.065 if standard_drop else 0.035
+ var core: Vector2 = ground+core_offset+Vector2(0.035*sin(t*1.7),-elevation-bob*sin(t*2.1))*u
  var sun: Color = tint if tint.a>0.0 else SUN
  var mist: Color = tint if tint.a>0.0 else SOUL_MIST
  var pearl: Color = tint.lerp(Color.WHITE,0.42) if tint.a>0.0 else SOUL_PEARL
+ if tip.a>0.: pearl=tip.lerp(SOUL_PEARL,.42)
  var pool: Vector2 = Vector2(0.75,0.135)*u
  s.canvas.draw_texture_rect(s.glow,Rect2(ground-pool,pool*2.0),false,Color(sun,0.35+0.16*pulse))
  s.shine(core,u*0.94,Color(mist,0.28+0.12*near))
  s.shine(core,u*(0.5+0.08*pulse),Color(sun,0.68))
  var height: float = u*(0.79+0.11*pulse+0.15*near)
- soul_veil(s,core,height,u*0.32,t*2.2,Color(mist,0.55))
- soul_veil(s,core,height*0.92,u*0.13,t*2.2,Color(pearl,0.86))
- soul_veil(s,core,height*0.67,u*0.09,t*2.7+PI,Color(sun,0.87))
+ soul_veil(s,core,height,u*0.32,t*2.2,Color(mist,0.55),tip)
+ soul_veil(s,core,height*0.92,u*0.13,t*2.2,Color(pearl,0.86),tip)
+ soul_veil(s,core,height*0.67,u*0.09,t*2.7+PI,Color(sun,0.87),tip)
  for i: int in range(10):
   var age: float = fposmod(t*(0.33+0.04*(i%3))+i*0.618,1.0)
   var angle: float = i*2.4+t*2.1
   var mote: Vector2 = core+Vector2(cos(angle)*(0.18+age*0.26),0.34-age*1.32+0.07*sin(angle))*u
   var fade: float = sin(age*PI)
-  s.shine(mote,u*0.075,Color(sun,fade*0.45))
+  var glow:Color=sun.lerp(tip,age) if tip.a>0. else sun
+  s.shine(mote,u*0.075,Color(glow,fade*0.45))
   s.canvas.draw_circle(mote,u*0.015*fade,Color(pearl,fade),true,-1.0,true)
  s.shine(core,u*0.27,pearl)
  s.canvas.draw_circle(core,u*(0.087+0.013*pulse),pearl,true,-1.0,true)

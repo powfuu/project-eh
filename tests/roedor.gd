@@ -127,7 +127,8 @@ func check_turn(g:Game,stage:Stage,hz:int)->void:
    if views.is_empty() or views.back()!=view: views.append(view)
    if view==2: assert(absf(skin.posed[0].x)<.50)
    assert(skin.chin.y<0. and skin.eye.x>0.)
-   if i*dt>.25: assert(m.facing==side and m.pivot==0.)
+   if turning and i*dt>.26 and (i+1)*dt<.38: assert(m.pivot>0.)
+   if i*dt>.405: assert(m.facing==side and m.pivot==0.)
   assert(not turning or peak>.9)
   if turning and hz>=60:
    assert(views==[-1,0,1,2,1,0,-1],"Secuencia de giro %s"%[views])
@@ -143,7 +144,7 @@ func strike(g:Game,stage:Stage,move:int,side:float,hz:int,offset:float)->void:
  var e:Dictionary=g.foes[0]
  e.arrival=0.
  e.side=side
- g.x=e.x+side*(T.reach(move,ID)+offset)
+ g.x=e.x+side*(T.reach(move,ID)+T.contact_margin(ID,move)+offset)
  g.life=g.max_life
  g.timers.clear()
  var m:=Motion.new()
@@ -192,8 +193,8 @@ func strike(g:Game,stage:Stage,move:int,side:float,hz:int,offset:float)->void:
   assert(skin.chin.y<=e.lift+.003,"Mandíbula bajo el suelo %d %.3f %.3f"%[move,m.frame,skin.chin.y])
   if e.spent and not contact:
    contact=true
-   var margin:float=T.span(move,ID)-skin.tooth.x
-   assert(margin<.33 and margin>0.,"Alcance %d %.3f"%[move,margin])
+   var margin:float=T.melee_limit(ID,move,0.)-skin.tooth.x
+   assert(margin<.22 and margin>0.,"Alcance %d %.3f"%[move,margin])
    assert(e.lift<.001 and e.clock>=Game.CLAW_START and e.clock<Game.CLAW_END)
    assert(skin.flash>0. and skin.tooth==e._flow.edge)
    var before:=skin.posed.duplicate()

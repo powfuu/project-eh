@@ -39,6 +39,9 @@ const TABLE:={
  2:[Vector4(.59,.91,1.82,.18),Stalk.BEAT,Blood.STEADY,Vector4(.8,1.,.9,.8),
   [[Move.THRUST,Move.CUT],[Move.CUT,Move.THRUST],[Move.LOW,Move.RISE]],
   Vector4(-.020,.006,.20,.02),Vector4(.006,.9,.03,.008),Vector4(.05,.08,.01,.002)],
+ Tactics.ELDER_WOLF:[Vector4(.17,.37,2.85,.78),Stalk.PRESS,Blood.FRENZY,Vector4(1.2,1.1,.85,1.),
+  [[Move.POUNCE,Move.LOW,Move.RISE],[Move.CUT,Move.RISE],[Move.RUSH,Move.CUT],[Move.SIGIL,Move.RISE]],
+  Vector4(-.018,.006,.15,.012),Vector4(.005,.73,.02,.006),Vector4(.04,.08,.02,.002)],
  # Lobo: rodea, prueba con las patas y se lanza al cuello.
  4:[Vector4(.24,.60,2.75,.70),Stalk.DART,Blood.FRENZY,Vector4(1.,1.1,.7,.9),
   [[Move.LOW,Move.CUT,Move.POUNCE],[Move.POUNCE,Move.CUT],[Move.RUSH,Move.LOW]],

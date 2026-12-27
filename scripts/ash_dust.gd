@@ -77,3 +77,42 @@ func flush(canvas:CanvasItem)->void:
   vertices.slice(0,count*4),colors.slice(0,count*4),uv.slice(0,count*4),
   PackedInt32Array(),PackedFloat32Array(),atlas.get_rid())
  count=0
+
+# Cada punto nace en el borde encendido de la silueta y se dispersa con el aire.
+func cinders(points:PackedVector4Array,origin:Vector2,extent:Vector2,front:float,u:float,fire:Color,light:Color)->void:
+ var fade:float=1.-smoothstep(.97,1.178,front)
+ for i:int in points.size():
+  var grain:Vector4=points[i]
+  var elapsed:float=front-(grain.z+.65*(2.*grain.y-1.))
+  if elapsed<0. or elapsed>.56: continue
+  var base:Vector2=origin+Vector2(grain.x,grain.y)*extent
+  var heat:float=(1.-smoothstep(.0,.11,elapsed))*fade
+  if heat>.01: halo(base,u*(.065+.14*grain.w),Color(fire,.33*heat))
+  for j:int in range(5):
+   var seed:float=fposmod(grain.w+j*.618034,1.)
+   var life:float=(elapsed-.013*j)/(.19+.31*seed)
+   if life<=0. or life>=1.: continue
+   var phase:float=i*2.4+j*4.2
+   var drift:float=.38*sin(phase)+.23*sin(phase+life*6.)+.41*life
+   var at:Vector2=base+Vector2(drift,-.52-1.55*seed)*life*u
+   var alpha:float=fade*smoothstep(0.,.04,life)*(1.-smoothstep(.21,1.,life))
+   var radius:float=u*(.006+.012*seed)
+   var tint:Color=light.lerp(fire,smoothstep(.04,.74,life))
+   if j==0: halo(at,radius*6.,Color(fire,alpha*.48))
+   add(at,Vector2(drift,-1.)*radius*1.6,radius*.7,Color(tint,alpha),Shape.FLAKE)
+
+func stone_chips(points:PackedVector4Array,origin:Vector2,extent:Vector2,t:float,u:float,ink:Color)->void:
+ if t<=.08 or t>=1.: return
+ var stride:int=maxi(1,points.size()/36)
+ for i:int in range(0,points.size(),stride):
+  var sample_point:Vector4=points[i]
+  var uv_pos:Vector2=Vector2(sample_point.x,sample_point.y)
+  var offset:Vector2=uv_pos-Vector2(.5,.46)
+  var age:float=(t-.08-offset.length()*.77)/.46
+  if age<=0. or age>=1.: continue
+  var axis:Vector2=offset.normalized()
+  var at:Vector2=origin+uv_pos*extent+(axis*.32+Vector2.DOWN*.23*age)*age*u
+  var edge:Vector2=Vector2.from_angle(i+age*3.)*u*(.016+.023*sample_point.w)
+  var alpha:float=sin(PI*age)*(1.-smoothstep(.88,1.,t))
+  halo(at,u*.082,Color(ink,alpha*.36))
+  add(at,edge,edge.length()*.61,Color(Color("d3d4d7").lerp(ink,age),alpha),Shape.FLAKE)

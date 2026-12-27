@@ -12,8 +12,8 @@ config_version=5
 
 config/name="ECHOES OF DAWN"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="Godot/app_userdata/Vigilia"
-config/custom_user_dir_name.linux="godot/app_userdata/Vigilia"
+config/custom_user_dir_name="Godot/app_userdata/ECHOES OF DAWN"
+config/custom_user_dir_name.linux="godot/app_userdata/ECHOES OF DAWN"
 config/icon="res://icons/EchoesOfDawn.png"
 config/macos_native_icon="res://icons/EchoesOfDawn.icns"
 config/windows_native_icon="res://icons/EchoesOfDawn.ico"

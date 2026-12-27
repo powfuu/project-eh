@@ -40,11 +40,11 @@ func check_fire_discovery()->void:
  assert(realm.stones.size()==109 and realm.stones.has("10/0"))
  realm.read(cfg)
  assert(realm.destinations().size()==109)
- cfg.set_value("vigilia","hero",0)
+ cfg.set_value(G.SaveSlot.SECTION,"hero",0)
  realm.read(cfg)
  assert(realm.destinations().size()==109)
  assert(realm.home=="0/0" and realm.visited=={0:true} and realm.cleared.is_empty())
- cfg.set_value("vigilia","realm",{"stones":{"0/0":true,"1/1":true},"home":"1/1"})
+ cfg.set_value(G.SaveSlot.SECTION,"realm",{"stones":{"0/0":true,"1/1":true},"home":"1/1"})
  realm.read(cfg)
  assert(realm.destinations().size()==109 and realm.home=="1/1")
 
@@ -234,7 +234,8 @@ func run()->void:
   assert(paths==A.neighbors(id).size())
   if A.vault(id):
    var boss:Dictionary=r.world[id].foes.back()
-   assert(boss.warden)
+   assert(boss.warden and G.is_boss(boss))
+   if id==A.FIRST_VAULT: assert(G.creature_id(boss)==G.Tactics.ELDER_WOLF)
    g.x=boss.x-2.
    boss.arrival=0.
    g.strike(boss,boss.max+1)
@@ -299,7 +300,7 @@ func run()->void:
     break
  assert(r.cleared.size()==12 and r.stones.size()==109)
  var config:=ConfigFile.new()
- config.set_value("vigilia","realm",r.state())
+ config.set_value(G.SaveSlot.SECTION,"realm",r.state())
  var loaded:=ConfigFile.new()
  assert(loaded.parse(config.encode_to_text())==OK)
  var other:=R.new()

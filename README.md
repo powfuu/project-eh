@@ -47,9 +47,9 @@ El refugio conserva el perfil y el equipo de la partida anterior. Guarda los cam
 
 ## Libro de criaturas
 
-Hay 55 criaturas. Las primeras 18 familias tienen tres formas y la última contiene al Centinela del juramento. En la pausa, abre el Libro de criaturas. Usa Q y E o la rueda para cambiar de página y las flechas para recorrer las fichas. El libro se abre en el rival del patio.
+Hay 56 criaturas. Las primeras 18 familias tienen tres formas y la última contiene al Centinela del juramento (S) y al Patriarca del alba (X), primer jefe de la Cripta del diezmo. En la pausa, abre el Libro de criaturas. Usa Q y E o la rueda para cambiar de página y las flechas para recorrer las fichas. El libro se abre en el rival del patio.
 
-El número de la ficha empieza en 1. Los identificadores internos empiezan en 0. Las fichas 25 a 34 corresponden a los diez enemigos comunes y las fichas 35 a 55 a los especialistas.
+El número de la ficha empieza en 1. Los identificadores internos empiezan en 0. Las fichas 25 a 34 corresponden a los diez enemigos comunes y las fichas 35 a 55 a los especialistas. La ficha 56 es el Patriarca del alba.
 
 | Fichas | Primera variante | Segunda variante | Tercera variante |
 | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ El número de la ficha empieza en 1. Los identificadores internos empiezan en 0.
 | 46–48 | Zorra de las ofrendas | Grulla de los votos | Relojero de vísperas |
 | 49–51 | Bastión del rubí | Iria del cristal | Alcaide de la jaula |
 | 52–54 | Sol insepulto | Ciempiés de la guerra | Draco del último faro |
-| 55 | Centinela del juramento | — | — |
+| 55–56 | Centinela del juramento | Patriarca del alba | — |
 
 Para reutilizar un enemigo, elige un id de `Game.DUNGEON_COMMON` y llama a `add_creature(id, zona, posicion_x, Vector2(oeste, este))`. Los dos extremos delimitan la persecución y el combate en esa sala. Si omites el último parámetro, se aplican los límites del patio del Refugio. Cada instancia tiene su propia memoria de combate.
 
@@ -89,7 +89,7 @@ En el patio, aléjate del enemigo con el personaje aún dentro de la zona de com
 
 ## Animación de los rivales
 
-El **cel shading anime es obligatorio** para cada actualización y alta del bestiario. Consultar la [guía de arte, movimiento y combate](REFERENCIA_ENEMIGOS.md) y copiar la [ficha de trabajo](REFERENCIA_ENEMIGOS.md#14-ficha-para-copiar-al-empezar-cada-enemigo). El [apartado 13](REFERENCIA_ENEMIGOS.md#13-cómo-dirigir-al-siguiente-enemigo) distingue rediseño y alta nueva, explica las pruebas de color, marcha y contacto y enumera los puntos de integración en Godot. Aprobar primero el diseño del enemigo elegido. Cada rediseño puede cambiar toda la paleta. Comprobar la propuesta en la sala y el libro.
+El **cel shading anime es obligatorio** para cada actualización y alta del bestiario. Consultar la [guía de arte, movimiento y combate](REFERENCIA_ENEMIGOS.md) y copiar la [ficha de trabajo](REFERENCIA_ENEMIGOS.md#ficha-de-trabajo). El [anexo técnico](REFERENCIA_ENEMIGOS_DETALLE.md#13-cómo-dirigir-al-siguiente-enemigo) distingue rediseño y alta nueva, explica las pruebas de color, marcha y contacto y enumera los puntos de integración en Godot. Aprobar primero el diseño del enemigo elegido. Cada rediseño puede cambiar toda la paleta. Comprobar la propuesta en la sala y el libro.
 
 | Referencia aprobada | Qué conviene estudiar |
 |---|---|
@@ -107,13 +107,13 @@ Cada secuencia usa 48 poses articuladas sobre las ilustraciones del bestiario. E
 
 El ataque y la recuperación comparten la postura final del golpe. Una secuencia de 48 poses devuelve el peso al apoyo, recoge la muñeca y deja oscilar la ropa mientras el rival recupera la guardia. Para ver el giro de apoyo, rueda al otro lado del lobo durante su salto.
 
-Al perseguirte, los 55 rivales aumentan su velocidad habitual entre un 8 % y un 15 % según la criatura. Vuelven a su ritmo normal al acercarse. El Ratero, el Roedor, el Vigía, el Centinela, el Lobo y el Murciélago van más allá: corren de lejos y, a pocos pasos, bajan a entre el 62 % y el 74 % de su paso normal para acechar (`STALK` en `scripts/rival_gait.gd`). Las embestidas, los saltos y los picados conservan su propio impulso.
+Al perseguirte, los 56 rivales aumentan su velocidad habitual entre un 8 % y un 18 % según la criatura. Vuelven a su ritmo normal al acercarse. El Ratero, el Roedor, el Vigía, el Centinela, el Lobo y el Murciélago van más allá: corren de lejos y, a pocos pasos, bajan a entre el 62 % y el 81 % de su paso normal para acechar (`STALK` en `scripts/rival_gait.gd`). Las embestidas, los saltos y los picados conservan su propio impulso.
 
 Los 52 rivales terrestres enlazan ciclos de marcha, trote y carrera de 48 poses. Conservan las mismas piernas en reposo y durante la marcha. La distancia recorrida determina la fase del paso. El pie de apoyo se queda en el suelo y la rodilla se flexiona sobre el tobillo. El Verdugo carga el peso del hacha sobre el talón. El Coloso alterna los puños de cristal y la maza del Custodio oscila al final de la cadena. El Caballero avanza en guardia, el Rey alarga el paso y el Cuervo adelanta el pico al cambiar de apoyo.
 
 El Murciélago recoge las patas y equilibra cada batida con la cola. Las plumas del Ángel se abren en abanico durante la suspensión. Cuando el Soberano levita, la espada oscila desde el puño y una onda recorre el manto hasta el último jirón. En el aire, el ciclo de 48 poses sigue el tiempo de juego para mantener el ritmo cuando el rival retrocede.
 
-En `scripts/rival_stride.gd`, `STANCE` elige la celda del propio enemigo donde se ve mejor la pierna. Las coordenadas de `LEGS` se expresan en porcentajes de esa celda. Los contornos del torso y las garras usan la celda de reposo, al igual que las alas y el manto de `scripts/rival_flight.gd`. Si cambia una ilustración, revisa los apoyos y el contorno del arma. La prueba `tests/rival_motion.gd` mide las articulaciones y reproduce la entrada, la salida y el regreso al patio con los 55 rivales.
+En `scripts/rival_stride.gd`, `STANCE` elige la celda del propio enemigo donde se ve mejor la pierna. Las coordenadas de `LEGS` se expresan en porcentajes de esa celda. Los contornos del torso y las garras usan la celda de reposo, al igual que las alas y el manto de `scripts/rival_flight.gd`. Si cambia una ilustración, revisa los apoyos y el contorno del arma. La prueba `tests/rival_motion.gd` mide las articulaciones y reproduce la entrada, la salida y el regreso al patio con los 56 rivales.
 
 Las astillas doradas indican ruptura de postura y las turquesas acompañan al desvío. Mientras los destellos orbitan sobre el rival, aún puedes aprovechar la apertura. Al atacar o cuando se agota el tiempo, desaparecen.
 

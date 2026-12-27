@@ -90,7 +90,8 @@ func special_cases()->void:
  # A jump doesn't give blood magic extra range or make a dagger as long as a greatsword.
  setup(Weapon.BLOOD,-1)
  g.x=-11.5
- foe.x=g.x-3.5
+ # Dejar 3,5 unidades de aire hasta la piel, no hasta el eje de los pies.
+ foe.x=g.x-3.5-Game.body_extent(foe,g.side,Game.creature_height(foe)*.52)
  g.request_attack(true)
  for i:int in range(ceili(1.2/step)): g._physics_process(step)
  assert(shots==1 and not g.duel.connected and foe.hp==foe.max)

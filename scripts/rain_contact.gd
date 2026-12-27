@@ -153,7 +153,9 @@ func creature(rig:RefCounted,mask:BitMap,mount:Transform2D)->void:
   for i:int in bound.weights.size():
    (surface if i<bound.exposed else outlets).append(mount*bound.at(guard.vertices,i))
   return
- if rig.roedor_skin!=null: mesh=rig.roedor_skin.visible_mesh()
+ if rig.turn_view!=null: mesh=rig.turn_view
+ elif rig.wolf_skin!=null: mesh=rig.wolf_skin.visible_mesh()
+ elif rig.roedor_skin!=null: mesh=rig.roedor_skin.visible_mesh()
  elif rig.stride!=null and rig.stride.active: mesh=rig.stride
  elif rig.wing!=null and rig.wing.active: mesh=rig.wing
  var skin:Binding=skins.get(mesh)
@@ -164,7 +166,7 @@ func creature(rig:RefCounted,mask:BitMap,mount:Transform2D)->void:
   var extent:Vector2=(rig.uv[-1]-Vector2(6,0))*sheet-start
   var offset:Vector2=rig.offset
   var height:float=rig.height
-  if rig.roedor_skin!=null:
+  if rig.turn_view!=null or rig.roedor_skin!=null or rig.wolf_skin!=null:
    start=mesh.cell.position
    extent=mesh.cell.size
    offset=mesh.origin

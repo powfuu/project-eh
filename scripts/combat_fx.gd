@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Impact=preload("res://scripts/impact_art.gd")
+const Forge=preload("res://scripts/ember_forge.gd")
 const Game=preload("res://scripts/game.gd")
 const Duel=Game.Duel
 const ICE:=Color("82ffed")
@@ -48,6 +49,16 @@ static func shot(c:Node2D,g:Game,source:Vector2,u:float,tip:Vector2)->void:
   10: ink=Color("b672ff")
   11: ink=Color("ff3751")
  var k:float=smoothstep(-.2,0.,age)*(1.-smoothstep(.0,.25,age))
+ if g.duel.weapon in [6,10,11]:
+  var t:=clampf(age/.25,0.,1.)
+  Forge.play(c,Forge.Spell.SPIRIT,source-Vector2(0,.23*u),Vector2(.73,.92)*u,smoothstep(-.2,.12,age),k,g.side,ink)
+  if g.duel.released:
+   # El daño es instantáneo. La estela nace completa y se disipa sobre el contacto.
+   var path:=tip-source
+   var height:=u*(1.04 if g.strong else .78)
+   Forge.comet(c,tip,path,Vector2(path.length()*1.08,height),t,k,ink)
+   Forge.play(c,Forge.Spell.SPIRIT,tip-Vector2(0,height*.22),Vector2.ONE*height,t,k,g.side,ink)
+  return
  star(c,source,g.side*age*2.,.4*u*k,6.*k,Color(ink,k))
  if not g.duel.released: return
  var ray:Vector2=tip-source

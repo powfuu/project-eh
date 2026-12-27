@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="410" height="330" viewBox="190 230 205 165">
+<defs>
+ <linearGradient id="iron" x1="0%" y1="0%" x2="46%" y2="100%">
+  <stop stop-color="#0b0b0f"/><stop offset=".31" stop-color="#3b3a42"/><stop offset=".48" stop-color="#17161d"/><stop offset=".83" stop-color="#07080d"/><stop offset="1" stop-color="#35343b"/>
+ </linearGradient>
+ <linearGradient id="silver" x1="0%" y1="0%" x2="0%" y2="100%">
+  <stop stop-color="#acabb3"/><stop offset=".26" stop-color="#46464f"/><stop offset=".66" stop-color="#1b1a22"/><stop offset="1" stop-color="#78787f"/>
+ </linearGradient>
+</defs>
+<!-- Máscara maciza de hierro bruñido. Las nervaduras se unen al collar del asta. -->
+<path fill="url(#iron)" stroke="#0a090f" stroke-width="3" d="M202 281Q211 267 254 259L278 250Q275 282 357 256L337 289L352 314L317 341L295 366L275 358L253 328Q219 315 202 281Z"/>
+<path fill="#101016" d="M211 281L281 254Q284 275 326 266L251 302Z"/>
+<path fill="url(#silver)" d="M203 282Q215 267 268 260L233 278L220 302Z"/>
+<path fill="#777681" d="M225 292L265 263L281 262L249 277L266 275L232 303Z"/>
+<path fill="url(#silver)" d="M240 312Q260 284 340 266Q297 291 281 328L267 352L263 324Z"/>
+<path fill="#121117" d="M256 319Q275 299 309 285Q283 303 276 337Z"/>
+<path fill="url(#iron)" d="M274 350L302 302L329 284L310 317L344 321L309 352L289 362Z"/>
+<path fill="#86858c" d="M248 303Q266 284 316 274L283 286Z"/>
+<path fill="#9c999b" d="M209 279L224 270L249 265L223 273ZM282 341L306 312L294 330Z"/>
+<path fill="#201e25" stroke="#111016" stroke-width="2" d="M268 345L313 330L343 317L331 349L296 366L280 360Z"/>
+<path fill="url(#silver)" d="M277 347L332 325L321 342L294 358Z"/>
+</svg>

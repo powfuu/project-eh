@@ -24,6 +24,8 @@ func _init()->void:
   for facing:int in [-1,1]:
    locked_movement(facing)
    contact_roll(facing)
+   stamina_pressure(facing)
+   retreat_recovery(facing)
    for id:int in range(Game.CREATURES.size()):
     duel(id,facing)
     parry_at(.033)
@@ -62,6 +64,53 @@ func duel(id:int=15,facing:int=-1)->void:
 
 func tick(count:int=1)->void:
  for i:int in range(count): g._physics_process(dt)
+
+func stamina_pressure(facing:int)->void:
+ for big:bool in [false,true]:
+  duel(15,facing)
+  g.stamina=0.
+  g.exhausted=true
+  var energy:float=g.energy
+  g.attack(big)
+  assert(g.remaining("attack")>0. and g.energy==energy-g.attack_cost(big))
+  assert(g.stamina==0. and g.remaining("stamina_delay")==0.)
+  g.update_stamina(dt,false)
+  assert(g.stamina>0.)
+ duel(15,facing)
+ foe.cool=4.
+ contact(false)
+ assert(g.stamina==Game.STAMINA_MAX and g.stamina_alpha==0.)
+ assert(g.remaining("withdrawal")>0.)
+ g.timers.attack=0.
+ g.moving=-facing
+ g.pace=float(g.moving)
+ g.gait=1.
+ var retreat:float=absf(g.travel_step(dt))
+ g.timers.withdrawal=0.
+ assert(retreat>0. and retreat<absf(g.travel_step(dt))*.5)
+ duel(15,facing)
+ g.stamina=0.
+ g.exhausted=true
+ parry_at(.033)
+ assert(g.stamina>=45. and not g.exhausted)
+ g.timers.riposte=0.
+ var reserve:float=g.stamina
+ g.attack(true)
+ assert(g.duel.countering() and g.stamina==reserve)
+
+func retreat_recovery(facing:int)->void:
+ var first:float=0.
+ for attempt:int in range(2):
+  duel(15,facing)
+  Game.Tactics.begin(foe,15,Game.Tactics.Move.CUT,g.x,Game.creature_gap(foe))
+  foe.read.retreats=.4*attempt
+  foe.clock=Game.CLAW_END-.001
+  var normal:float=foe.recovery
+  g.x-=facing*3.
+  g.update_enemy(foe,dt)
+  assert(not foe.spent and foe.read.retreats>0. and foe.recovery<normal)
+  if attempt==0: first=foe.recovery
+  else: assert(foe.recovery<first)
 
 func contact_roll(facing:int)->void:
  var player:=Game.new()
@@ -176,7 +225,7 @@ func routes(facing:int)->void:
 func responses()->void:
  duel()
  parry_at(.128)
- assert(g.life==g.max_life and g.remaining("precision")==0. and g.energy==g.effect(4)-10)
+ assert(g.life==g.max_life and g.remaining("precision")==0. and g.energy==g.effect(4))
  contact(false)
  assert(g.duel.cut==Duel.Cut.REPLY and foe.hp==30)
  contact(false)
@@ -210,6 +259,7 @@ func responses()->void:
  g.dodge_roll()
  tick(ceili(.09/dt))
  assert(foe.evaded and g.remaining("perfect")>0.)
+ assert(g.stamina>=Game.STAMINA_MAX-Game.ROLL_COST+30.)
  contact(true)
  assert(g.side==1 and g.duel.cut==Duel.Cut.ECLIPSE and foe.hp==27)
 
@@ -288,7 +338,7 @@ func weapons()->void:
   if arm==7:
    duel()
    g.start_parry()
-   assert(g.energy==g.effect(4)-16)
+   assert(g.energy==g.effect(4))
  g.profile.look[Game.INITIAL_WEAPON_INDEX]=5
  duel()
  foe.x=-15.82

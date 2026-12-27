@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dn58naab5nsx"
-path="res://.godot/imported/FrascoVigilia.png-ecf93a695d51045858b4ef418f589d7e.ctex"
+uid="uid://btjotelhxidpi"
+path="res://.godot/imported/Patriarca_Eclipse.png-1d257e480a9a2805b16037357b020bfa.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/FrascoVigilia.png"
-dest_files=["res://.godot/imported/FrascoVigilia.png-ecf93a695d51045858b4ef418f589d7e.ctex"]
+source_file="res://art/conceptos/Patriarca_Eclipse.png"
+dest_files=["res://.godot/imported/Patriarca_Eclipse.png-1d257e480a9a2805b16037357b020bfa.ctex"]
 
 [params]
 

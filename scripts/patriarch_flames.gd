@@ -1,0 +1,88 @@
+extends RefCounted
+
+enum Clip { WAVE, CRESCENT, FIRE, BURST, ECLIPSE, SPEAR }
+const ASH=preload("res://art/conceptos/Patriarca_Ascuas.png")
+# Exclusivos del Patriarca. Nunca elegir estos dibujos por el ID genérico SIGIL.
+const NIGHT=preload("res://art/conceptos/Magia_Eclipse.png")
+const IRON=preload("res://art/conceptos/Magia_Hierro.png")
+const CEL_U:=Vector2(124.,0.)
+const ATLAS:=[
+ preload("res://art/conceptos/Patriarca_Surco.png"),
+ NIGHT,
+ preload("res://art/conceptos/Patriarca_Fuego.png"),
+ IRON,NIGHT,IRON]
+
+# Los ciclos de fuego se muestrean en el reloj del juego. La rotura del
+# metal y el estallido se exponen una vez, sin interpolar contornos.
+static func draw(c:Node2D,clip:int,frame:int,at:Vector2,size:Vector2,alpha:float,dir:float=1.,angle:float=0.)->void:
+ if alpha<.01 or size.x<=0. or size.y<=0.: return
+ var sheet:Texture2D=ATLAS[clip]
+ var count:=4
+ var idx:=clampi(frame,0,15)
+ if clip==Clip.WAVE or clip==Clip.FIRE: idx=posmod(frame,16)
+ if clip==Clip.CRESCENT: idx=posmod(frame,8)
+ if clip==Clip.ECLIPSE: idx=8+(idx>>1)
+ if clip==Clip.SPEAR: idx=mini(idx,7)
+ var extent:=sheet.get_size()
+ var cell:=extent/count
+ var start:=cell*Vector2(idx%count,floori(float(idx)/count))
+ var end:=start+cell
+ var pivot:=Vector2(.5,.5)
+ if clip==Clip.WAVE or clip==Clip.FIRE or clip==Clip.SPEAR: pivot.y=.956
+ var tag:=CEL_U if c.material!=null or c.use_parent_material else Vector2.ZERO
+ var a:=tag+(start+Vector2.ONE*1.5)/extent
+ var b:=tag+(end-Vector2.ONE*1.5)/extent
+ var x:=Vector2.from_angle(angle)*size.x*dir
+ var y:=Vector2.from_angle(angle+PI*.5)*size.y
+ var o:=at-x*pivot.x-y*pivot.y
+ var tint:=Color(Color.WHITE,alpha)
+ if clip==Clip.ECLIPSE:
+  # Desvanecer el borde de la corona antes del límite de su celda.
+  var center:=a.lerp(b,.5)
+  var points:=PackedVector2Array([at])
+  var coords:=PackedVector2Array([center])
+  var colors:=PackedColorArray([Color(Color.WHITE,alpha)])
+  var ids:=PackedInt32Array()
+  for i:int in range(32):
+   var ray:=Vector2.from_angle(i*TAU/32.)
+   for r:float in [.34,.49]:
+    points.append(at+(x*ray.x+y*ray.y)*r)
+    coords.append(center+(b-a)*ray*r)
+    colors.append(Color(Color.WHITE,alpha if r<.4 else 0.))
+   var j:=1+i*2
+   var next:=1+((i+1)%32)*2
+   ids.append_array(PackedInt32Array([0,j,next,j,j+1,next,next,j+1,next+1]))
+  RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(),ids,points,colors,coords,PackedInt32Array(),PackedFloat32Array(),sheet.get_rid())
+  return
+ if clip==Clip.FIRE:
+  var edge:=a.lerp(b,.21)
+  var top:=PackedVector2Array([o,o+x,o+x+y*.21,o+y*.21])
+  var clear:=Color(tint,0.)
+  c.draw_polygon(top,PackedColorArray([clear,clear,tint,tint]),PackedVector2Array([a,Vector2(b.x,a.y),Vector2(b.x,edge.y),Vector2(a.x,edge.y)]),sheet)
+  o+=y*.21
+  y*=.79
+  a.y=edge.y
+ c.draw_polygon(PackedVector2Array([o,o+x,o+x+y,o+y]),PackedColorArray([tint]),PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)]),sheet)
+
+static func fire(c:Node2D,at:Vector2,size:Vector2,seconds:float,a:float,d:float=1.,angle:float=0.)->void:
+ draw(c,Clip.FIRE,floori(seconds*24.),at,size,a,d,angle)
+
+static func burst(c:Node2D,at:Vector2,scale:float,time:float,a:float)->void:
+ if time<0. or time>=1.: return
+ draw(c,Clip.BURST,8+floori(time*8.),at,Vector2.ONE*scale,a*(1.-smoothstep(.76,1.,time)))
+
+static func cinders(c:Node2D,at:Vector2,scale:float,t:float,a:float,dir:float=0.)->void:
+ if t<0. or t>=1.: return
+ var uv:=Rect2(1042,1054,52,61)
+ var start:=uv.position/ASH.get_size()
+ var end:=uv.end/ASH.get_size()
+ var coords:=PackedVector2Array([start,Vector2(end.x,start.y),end,Vector2(start.x,end.y)])
+ for i:int in range(11):
+  var age:=clampf((t-.038*(i%4))*(1.12+.09*(i%4)),0.,1.)
+  if age<=0. or age>=1.: continue
+  var v:=Vector2(cos(i*2.4)*1.14+dir,-(.77+1.91*absf(sin(i*7.7))))
+  var p:=at+scale*(age*v+Vector2(0,age*age*1.72))
+  if p.y>at.y: continue
+  var x:=Vector2.from_angle(i*4.+age*7.)*scale*(.03+.013*(i%4))*(1.-age*.64)
+  var y:=x.orthogonal()*1.37
+  c.draw_polygon(PackedVector2Array([p-x-y,p+x-y,p+x+y,p-x+y]),PackedColorArray([Color(Color.WHITE,a*sin(PI*age))]),coords,ASH)

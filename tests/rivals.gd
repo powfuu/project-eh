@@ -76,8 +76,8 @@ func _init() -> void:
   assert(fallen.hp==fallen.max)
   previous=duration
  # Cada id conserva su forma y sus decisiones al instanciarlo en otra zona.
- assert(Game.CREATURES.size()==55 and Game.ENEMY.size()==19)
- assert(Game.practice_count(18)==1 and Game.GRADE[18]==3 and Game.GRADE[0]==0)
+ assert(Game.CREATURES.size()==56 and Game.ENEMY.size()==19)
+ assert(Game.practice_count(18)==2 and Game.GRADE[18]==5 and Game.GRADE[0]==0)
  assert(Game.DUNGEON_COMMON.size()==10)
  var names:Dictionary={}
  for id:int in range(Game.CREATURES.size()):
@@ -116,6 +116,6 @@ func _init() -> void:
     if trace.fractures: breaks_ground=true
   assert(breaks_ground,title)
  for id:int in Game.DUNGEON_COMMON: assert(id>=24 and id<54 and Game.DUNGEON_COMMON.count(id)==1)
- print("PASS 55 criaturas, 10 comunes en dos zonas y 31 repertorios con fractura de suelo")
+ print("PASS 56 criaturas, 10 comunes en dos zonas y 32 repertorios con fractura de suelo")
  game.free()
  quit()

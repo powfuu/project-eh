@@ -21,6 +21,7 @@ class Trace:
  var age:=0.
  var duration:float
  var fractures:bool
+ var fault:=false
 
  func restoration()->float:
   if not fractures: return 0.
@@ -75,6 +76,25 @@ func add(move:int,id:int,x:float,side:float,span:float,power:float,fractures:boo
 func release(e:Dictionary,id:int)->void:
  if id==Tactics.SENTINEL and e.move==Move.POUNCE:
   add(e.move,id,e.x+e.side*1.96,e.side,.48,.76,true)
+  return
+ if id==Tactics.ELDER_WOLF and e.move==Move.SIGIL:
+  if e.get("spell",0)==Tactics.Magic.Art.PINCER: return
+  if e.get("spell",0)==Tactics.Magic.Art.FAULT:
+   var half:float=e.fault_length*.5
+   add(e.move,id,e.mark+e.fault_side*half,e.fault_side,half,.97,true)
+   traces.back().fault=true
+   return
+  add(e.move,id,e.mark,e.side,Tactics.Magic.RADIUS[e.get("spell",0)],.85,true)
+  return
+ if id==Tactics.ELDER_WOLF and e.move in [Move.LOW,Move.POUNCE]:
+  add(e.move,id,e.x+e.side*(3.13*Tactics.AXE_SCALE+Tactics.AXE_EXTRA_REACH),e.side,.76*Tactics.AXE_SCALE,.93,true)
+  return
+ if Tactics.is_wolf(id):
+  # Polvo bajo las manos al caer o debajo de la pata que empuja la estocada.
+  var landing:bool=Tactics.closing(e.move)
+  var low:bool=e.move in [Move.LOW,Move.FEINT]
+  var contact:float=1.12 if landing else (1.69 if low else -.72)
+  add(e.move,id,e.x+e.side*contact*Tactics.wolf_scale(id),e.side,.45 if landing else .26,.41 if landing else .18)
   return
  if id==Tactics.RODENT:
   # Polvo en el apoyo, sin grietas ni golpe mágico a distancia.

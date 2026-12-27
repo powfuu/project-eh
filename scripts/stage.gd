@@ -67,6 +67,7 @@ static func extra_index(id:int)->int:
  return (int(id/3)*2+id%3-1)*3 if id%3 else -1
 
 func idle_sheet(id:int)->Texture2D:
+ id=Game.Tactics.model_id(id)
  # Ambos espadachines usan los apoyos del Vigía. Su piel se monta después.
  if id==Game.Tactics.SENTINEL: return BESTIARY[0]
  if id>=Crypt.FIRST: return CRYPT_SHEETS[(id-Crypt.FIRST)/6]
@@ -76,6 +77,7 @@ func idle_sheet(id:int)->Texture2D:
  return ARMED[row] if row>=0 else RIVALS
 
 func idle_cell(id:int)->Rect2:
+ id=Game.Tactics.model_id(id)
  if id==Game.Tactics.SENTINEL: return FORMS_CELLS[extra_index(Game.Tactics.WATCHMAN)]
  if id>=Crypt.FIRST: return Crypt.CELLS[id-Crypt.FIRST]
  var extra:int=extra_index(id)
@@ -101,6 +103,7 @@ var serif:=FontVariation.new()
 var capitals:=FontVariation.new()
 var soul_digits:=FontVariation.new()
 var clock:=0.0
+var boss_display:=preload("res://scripts/boss_display.gd").new()
 var u:=100.0
 var center:=Vector2.ZERO
 var glow:Texture2D
@@ -163,9 +166,16 @@ var page_progress:float=1.
 var previous_folio:int=-1
 var book_binding:Node2D
 var shown_folio:int=-1
+const PRACTICE_IDLE_SPEED:float=0.5
+var practice_last_usec:int=0
 var book_time:float=0.
 var portrait_age:float=0.
+const REVEAL_SECONDS:float=1.25
+var reveal_age:float=0.
+var revealing:bool=false
 var portrait_layer:=Node2D.new()
+var book_shadows:Node2D
+var page_shadows:Node2D
 var portrait_rng:=RandomNumberGenerator.new()
 var portrait_wind:float=0.
 var portrait_seed:float=0.
@@ -195,6 +205,7 @@ func advance_menu(dt:float)->void:
   if opening_panel!=panel: pause_motion.reset()
  if panel=="reply" or panel=="answer": panel="chat"
  if opening_panel!=panel:
+  practice_last_usec=0
   ui.reset()
   if is_instance_valid(turning_page):
    turning_page.hide()
@@ -204,6 +215,7 @@ func advance_menu(dt:float)->void:
    closing_alpha=menu_layer.modulate.a
   else:
    book_binding.visible=panel=="bestiary"
+   book_shadows.visible=book_binding.visible
    if panel=="bestiary": shown_folio=-1
    portrait_layer.hide()
    bag_content.visible=panel=="inventory"
@@ -224,8 +236,14 @@ func advance_menu(dt:float)->void:
    menu_layer.position.y=6.*(1.-closing_alpha)
    if closing_alpha<=0.: menu_layer.hide()
   return
- if panel in ["bestiary","practice"]: book_time+=dt
+ if panel=="practice":
+  # En pausa, dt es la duración completa de apertura del menú.
+  var now:int=Time.get_ticks_usec()
+  if practice_last_usec>0:
+   book_time+=minf((now-practice_last_usec)*0.000001,.1)*PRACTICE_IDLE_SPEED
+  practice_last_usec=now
  if panel=="bestiary":
+  book_time+=dt
   if page_progress<1.:
    page_progress=move_toward(page_progress,1.,dt/PAGE_SECONDS)
    page_ink.set_shader_parameter(&"progress",page_progress)
@@ -234,11 +252,24 @@ func advance_menu(dt:float)->void:
    if shown_folio>=0 and shown_folio/Game.BOOK_PAGE!=game.folio/Game.BOOK_PAGE:
     _turn_book_page(shown_folio,game.folio)
    shown_folio=game.folio
+   revealing=false
    portrait_age=0.
    portrait_wind=portrait_rng.randf_range(-.85,.85)
    portrait_seed=portrait_rng.randf_range(0.,TAU)
   else:
    portrait_age=minf(Game.ARRIVAL_SECONDS,portrait_age+dt)
+  if game.needs_reveal(game.folio):
+   if not revealing:
+    revealing=true
+    reveal_age=0.
+   elif page_progress>=1.:
+    reveal_age+=minf(dt,.1)
+   portrait_age=clampf(reveal_age-.35,0.,Game.ARRIVAL_SECONDS)
+   if reveal_age>=REVEAL_SECONDS:
+    game.finish_reveal(game.folio)
+    revealing=false
+  else:
+   revealing=false
  if panel=="inventory": advance_bag(dt)
  if camp_slide!=0.: camp_slide=move_toward(camp_slide,0.,dt/OPEN_SECONDS)
  if opening_progress<1.:
@@ -249,7 +280,13 @@ func advance_menu(dt:float)->void:
  menu_layer.queue_redraw()
  if panel=="bestiary":
   # El color y los adornos se funden sobre la misma malla al asentarse la ceniza.
+  book_shadows.queue_redraw()
+  portrait_layer.self_modulate=Color.WHITE if game.creature_known(game.folio) else Color.BLACK
   portrait_layer.self_modulate.a=1.-smoothstep(0.,.16,book_ash_age())
+  if revealing:
+   var color_mix:float=smoothstep(.72,1.1,reveal_age)
+   portrait_layer.self_modulate=Color.BLACK.lerp(Color.WHITE,color_mix)
+   portrait_layer.self_modulate.a=1.-.72*smoothstep(.35,.72,reveal_age)*(1.-color_mix)
   portrait_layer.visible=portrait_layer.self_modulate.a>0.
   if portrait_layer.visible: portrait_layer.queue_redraw()
 
@@ -280,6 +317,7 @@ var save_indicator:Node2D
 var save_animation:Tween
 var save_phase:float=0.
 var save_ok:bool=false
+var book_notice:bool=false
 
 func _prepare_save_indicator()->void:
  if not is_instance_valid(save_indicator):
@@ -293,7 +331,15 @@ func _prepare_save_indicator()->void:
  if not game.camp_saved.is_connected(_show_save_indicator):
   game.camp_saved.connect(_show_save_indicator)
 
-func _show_save_indicator(result:Error)->void:
+ if not game.bestiary_updated.is_connected(_show_book_indicator):
+  game.bestiary_updated.connect(_show_book_indicator)
+
+func _show_book_indicator()->void:
+ if save_animation and save_animation.is_running() and not save_ok: return
+ _show_save_indicator(OK,true)
+
+func _show_save_indicator(result:Error,book:bool=false)->void:
+ book_notice=book
  if save_animation: save_animation.kill()
  save_ok=result==OK
  _animate_save(0.)
@@ -313,19 +359,23 @@ func _draw_save_indicator()->void:
  var pulse:float=sin(PI*save_phase)
  var light:float=0.
  shine(Vector2.ZERO,42.,INK)
- canvas.draw_arc(Vector2.ZERO,19.,0.,TAU,48,Color(GOLD,.3),1.,true)
+ if not book_notice: canvas.draw_arc(Vector2.ZERO,19.,0.,TAU,48,Color(GOLD,.3),1.,true)
  if save_ok:
   light=smoothstep(SAVE_RING_COMPLETE,.73,save_phase)*(1.-smoothstep(.73,.97,save_phase))
   if light>0.:
    shine(Vector2.ZERO,22.+10.*light,Color(STAMINA_GOLD,.54*light))
+ var icon_ink:Color=STAMINA_GOLD.lerp(Color.WHITE,.58*light)
+ if book_notice:
+  canvas.draw_texture_rect_region(Game.WeatherWheel.ICONS,Rect2(-21,-21,42,42),Rect2(256,0,128,128),icon_ink)
+ elif save_ok:
   canvas.draw_arc(Vector2.ZERO,19.,-PI*.5,angle,48,STAMINA_GOLD,1.6,true)
   diamond(Vector2.from_angle(angle)*19.,2.8,WHITE)
   var height:float=22.+4.*pulse
-  var flame_ink:Color=STAMINA_GOLD.lerp(Color.WHITE,.58*light)
-  canvas.draw_texture_rect(SOUL_FLAME,Rect2(-height/3.,11.-height,height*2./3.,height),false,flame_ink)
+  canvas.draw_texture_rect(SOUL_FLAME,Rect2(-height/3.,11.-height,height*2./3.,height),false,icon_ink)
  else:
   middle("!",Vector2(0,7),22,WHITE,true)
  var label:String=tr("Guardando...") if save_ok else tr("No se pudo guardar la partida.")
+ if book_notice: label=tr("Libro de criaturas actualizado")
  var at:Vector2=Vector2(32,7)
  if light>0.:
   var width:float=serif.get_string_size(label,0,-1,20).x
@@ -564,7 +614,7 @@ const CAMP_HEIGHT=Game.Realm.CAMP_HEIGHT
 const CAMP_WOOD=Game.Realm.CAMP_WOOD
 const CAMP_SCALE=Game.Realm.CAMP_SCALE
 const WOOD_OFFSET=Game.Realm.WOOD_OFFSET
-const FLASK_FRAMES:Texture2D=preload("res://art/FrascoVigilia.png")
+const FLASK_FRAMES:Texture2D=preload("res://art/FrascoEchoesOfDawn.png")
 @onready var flask_atlas:ImageTexture=prepare_flask()
 
 func prepare_flask()->ImageTexture:
@@ -610,6 +660,7 @@ func _process(dt:float)->void:
   camp_glow=move_toward(camp_glow,0.,dt/CAMP_FADE_SECONDS)
  if game.female and game.hero==0: motion.advance(game,dt)
  clock+=dt
+ if game.world_running(): boss_display.advance(game,dt)
  if game.world_running() or soul_target<0: advance_souls(dt)
  update_sun(dt)
  # Shorten only the menu preview. World weather retains its normal pace.
@@ -676,6 +727,33 @@ func _process(dt:float)->void:
  soul_fx.visible=not game.soul_flights.is_empty() and game.panel not in ["map","creator"]
  if soul_fx.visible: soul_fx.queue_redraw()
 
+func draw_boss_soul(flight:Game.SoulFlight)->void:
+ var seconds:float=flight.elapsed
+ if seconds<=-.85: return
+ var ground:Vector2=pos(flight.origin.x,0.)
+ var ember:Color=RANK_COLORS[Game.BOSS_RANK]
+ # Las brasas se reúnen en el pecho antes de que la llama se desprenda.
+ var lift:float=smoothstep(-.55,.04,seconds)
+ var settle:float=smoothstep(.04,Game.SoulFlight.BOSS_WAIT,seconds)
+ var rest_height:float=Game.STATUE_SOUL_HEIGHT*Game.SoulFlight.BOSS_SCALE
+ var height:float=lerpf(flight.origin.y+.28*lift,rest_height,settle)
+ var offset:Vector2=Vector2(.16*flight.direction*lift*(1.-settle),-height)*u
+ if seconds<.32:
+  var center_at:Vector2=ground+offset
+  for i:int in 9:
+   var phase:float=smoothstep(-.85+i*.045,-.04+i*.045,seconds)
+   if phase<=0. or phase>=1.: continue
+   var glow_strength:float=sin(PI*phase)
+   var ray:Vector2=Vector2.from_angle(i*2.4+phase*1.65)
+   var mote:Vector2=center_at+ray*Vector2(.72,.49)*u*(1.-phase)
+   shine(mote,u*.095,Color(ember,.48*glow_strength))
+   diamond(mote,u*.025*glow_strength,Color(boss_display.LIGHT,glow_strength))
+ var reveal:float=smoothstep(-.53,.54,seconds)*(1.-smoothstep(.04,.45,flight.age))
+ if reveal<=.001: return
+ var size:float=Game.SoulFlight.BOSS_SCALE*reveal
+ offset.y+=Game.STATUE_SOUL_HEIGHT*size*u
+ landscape.lost_soul(self,ground,flight.origin.x,INF,Color("d0192b"),size,ember,offset)
+
 func draw_soul_flights()->void:
  var pulse:float=0.
  var age:float=0.
@@ -684,7 +762,7 @@ func draw_soul_flights()->void:
   if flight.drop_tile!=-1:
    if flight.resting and flight.drop_tile!=game.tile: continue
    if not flight.resting:
-    var source:Vector2=pos(flight.origin.x,Game.LOST_SOUL_HEIGHT)
+    var source:Vector2=pos(flight.origin.x,Game.STATUE_SOUL_HEIGHT*Game.SoulFlight.BOSS_SCALE if flight.boss else Game.LOST_SOUL_HEIGHT)
     soul_fx.draw_flight(glow,flight,source,pos(game.x,game.y+SIZE[game.hero]*.65),u)
    continue
   var source:Vector2=pos(flight.origin.x,flight.origin.y)
@@ -916,6 +994,17 @@ static func impact_offset(events:Array[Dictionary])->Vector2:
  var offset:=Vector2.ZERO
  for event:Dictionary in events:
   if not event.has("kick"): continue
+  if event.has("boss_fall"):
+   # El golpe abre la sacudida y el peso del jefe vuelve a sentirse al petrificarse.
+   var age:float=event.age
+   var recoil:float=14.*pow(1.-minf(age/.32,1.),2.)*cos(age*TAU*8.)
+   var fall:float=smoothstep(.09,.18,age)*(1.-smoothstep(.18,.64,age))
+   var tremor:=Vector2(event.side*3.2*sin(age*TAU*9.),8.*cos((age-.18)*TAU*5.5))
+   var displacement:Vector2=event.axis*recoil+tremor*fall
+   if displacement.length_squared()>strongest*strongest:
+    strongest=displacement.length()
+    offset=displacement
+   continue
   var t:float=event.age/(.19 if event.heavy else .105)
   if t>=1.: continue
   var strength:float=event.kick*(1.-t)*(1.-t)
@@ -1000,28 +1089,37 @@ func _draw()->void:
    shade=(.53 if o.value==1 else .32)*(1.-smoothstep(.035,.24,o.age))
   box(FULL,Color("080622",shade))
   shine(pos(o.p.x,o.p.y),u*3.1,Color(CombatFX.ICE if parried else GOLD,shade*.68))
- # Mantener visibles los incisivos al cruzar la pierna durante la mordida.
- var biting_rats:=PackedInt32Array()
+ # Dejar visibles colmillos y garras al atravesar la silueta de la heroína.
+ var foreground_beasts:=PackedInt32Array()
  for foe_index:int in range(game.foes.size()):
   var e:Dictionary=game.foes[foe_index]
   if game.tile and (absf(e.x-game.cam.x)>15. or (e.hp<=0 and e.fade<=Game.RESPAWN_DELAY)): continue
-  if e.hp>0 and e.clock>0. and Game.creature_id(e)==Game.Tactics.RODENT:
-   biting_rats.append(foe_index)
+  if e.hp>0 and e.clock>0. and Game.creature_id(e) in [Game.Tactics.RODENT,Game.Tactics.WOLF,Game.Tactics.ELDER_WOLF]:
+   foreground_beasts.append(foe_index)
    continue
   monster(e,0.,foe_index)
  for flight:Game.SoulFlight in game.soul_flights:
   if flight.drop_tile!=game.tile or flight.age>=.45 or absf(flight.origin.x-game.cam.x)>14.: continue
+  if flight.boss:
+   draw_boss_soul(flight)
+   continue
+  if flight.elapsed<0.: continue
   var fall:float=minf(1.,flight.elapsed/Game.SoulFlight.LAND)
   var fade:float=1.-smoothstep(.08,.45,flight.age)
   var h:float=lerpf(flight.origin.y,Game.LOST_SOUL_HEIGHT,fall*fall)
   var ground:Vector2=pos(flight.origin.x,h-Game.LOST_SOUL_HEIGHT*fade)
   landscape.lost_soul(self,ground,flight.origin.x,INF,soul_fx.palette[flight.grade+1],fade)
+ for e:Dictionary in game.foes:
+  if e.hp>0 and e.tile==game.tile and Game.creature_id(e)==Game.Tactics.ELDER_WOLF and e.move==Game.Tactics.Move.SIGIL:
+   boss_display.sigil(self,e,true)
  draw_hero()
- for index:int in biting_rats:
+ for index:int in foreground_beasts:
   monster(game.foes[index],0.,index)
  for e:Dictionary in game.foes:
   if e.hp>0 and Game.creature_id(e)==Game.Tactics.HOMUNCULUS and absf(e.x-game.cam.x)<15.:
    RivalArt.talon_slash(canvas,e,pos(0.,0.),u)
+  if e.hp>0 and e.tile==game.tile and Game.creature_id(e)==Game.Tactics.ELDER_WOLF and e.move==Game.Tactics.Move.SIGIL:
+   boss_display.sigil(self,e)
  world_actors=false
  landscape.soul_entry(self,pos(game.x,game.y),SIZE[game.hero]*u,game.realm.soul_clock-game.realm.hero_entry)
  draw_impacts(true)
@@ -1053,7 +1151,7 @@ func draw_menu()->void:
 func creature_tint(id:int)->Color:
  var ink:Color=RivalArt.INK[id]
  match id:
-  Game.Tactics.WATCHMAN,Game.Tactics.SENTINEL,Game.Tactics.HOMUNCULUS: return Color.WHITE
+  Game.Tactics.WATCHMAN,Game.Tactics.SENTINEL,Game.Tactics.HOMUNCULUS,Game.Tactics.WOLF,Game.Tactics.ELDER_WOLF: return Color.WHITE
   12: return ink*Color(.78,1.08,1.25)
   18: return ink*Color(1.34,.72,.81)
   21: return ink*Color(1.18,1.07,.83)
@@ -1093,6 +1191,12 @@ func book_mount(id:int,base:Vector2,unit_px:float)->Transform2D:
  var scale_px:float=Game.ENEMY_HEIGHT[id/3]*unit_px
  var mid_x:float=pose.rig.offset.x+idle_cell(id).size.x*.5/pose.rig.height
  if pose.rig.guard_skin!=null: mid_x=pose.rig.guard_skin.center_x
+ if Game.Tactics.is_wolf(id):
+  mid_x=(RivalRig.WolfSkin.CELL.size.x*.5-RivalRig.WolfSkin.BASE.x)/RivalRig.WolfSkin.SCALE
+  scale_px=Game.Tactics.WOLF_MOUNT*unit_px*Game.Tactics.wolf_scale(id)
+  if id==Game.Tactics.ELDER_WOLF:
+   scale_px=Game.Tactics.WOLF_MOUNT*unit_px*.61
+   mid_x=.28
  if id==Game.Tactics.RODENT:
   # La malla del roedor ya incorpora su escala propia.
   scale_px=unit_px
@@ -1109,6 +1213,9 @@ func book_creature(id:int,base:Vector2,unit_px:float,selected:bool,ash_age:float
   var bottom:Vector2=mount*main.offset+extent*Vector2(.5,1.)
   if main.guard_skin!=null:
    extent=main.guard_skin.size*mount.x.x
+   bottom=base
+  if Game.Tactics.is_wolf(id):
+   extent=main.wolf_skin.size*mount.x.x
    bottom=base
   if id==Game.Tactics.RODENT:
    extent=main.roedor_skin.size*mount.x.x
@@ -1154,6 +1261,7 @@ func _turn_book_page(before:int,after:int)->void:
   turning_page.material=page_ink
   turning_page.z_index=1
   menu_layer.add_child(turning_page)
+ if not is_instance_valid(page_shadows): page_shadows=_make_book_shadows(page_print,true)
  previous_folio=before
  var forward:bool=after>before
  page_progress=0.
@@ -1161,6 +1269,7 @@ func _turn_book_page(before:int,after:int)->void:
  page_ink.set_shader_parameter(&"direction",1. if forward else -1.)
  page_snapshot.render_target_update_mode=SubViewport.UPDATE_ONCE
  page_print.queue_redraw()
+ page_shadows.queue_redraw()
  turning_page.show()
  ui.reset()
 
@@ -1170,7 +1279,33 @@ func _print_book_page()->void:
  draw_bestiary(previous_folio)
  canvas=self
 
+# Modular la figura entera oculta también los destellos dibujados sobre la piel.
+func _make_book_shadows(parent:Node2D,snapshot:bool)->Node2D:
+ var layer:Node2D=Node2D.new()
+ layer.name="Siluetas"
+ layer.use_parent_material=true
+ layer.self_modulate=Color.BLACK
+ parent.add_child(layer)
+ layer.draw.connect(_draw_book_shadows.bind(layer,snapshot))
+ return layer
+
+func _draw_book_shadows(layer:Node2D,snapshot:bool)->void:
+ var id:int=previous_folio if snapshot else game.folio
+ var first:int=id/Game.BOOK_PAGE*Game.BOOK_PAGE
+ canvas=layer
+ for index:int in range(first,mini(first+Game.BOOK_PAGE,Game.CREATURES.size())):
+  if game.creature_known(index): continue
+  var slot:Rect2=Game.creature_slot(index)
+  book_creature(index,Vector2(slot.get_center().x,slot.end.y-20.),THUMB_UNIT,index==id)
+ if snapshot and not game.creature_known(id): book_creature(id,BOOK_BASE,BOOK_UNIT,true)
+ canvas=self
+
 func _prepare_book_binding()->void:
+ if not is_instance_valid(book_shadows): book_shadows=_make_book_shadows(menu_layer,false)
+ # Las mallas del libro codifican sus coordenadas de textura para tinta.gdshader.
+ book_shadows.use_parent_material=true
+ if is_instance_valid(page_shadows): page_shadows.use_parent_material=true
+ book_shadows.visible=game.panel=="bestiary"
  if not is_instance_valid(book_binding):
   book_binding=Node2D.new()
   book_binding.name="Encuadernacion"
@@ -1212,6 +1347,21 @@ func _book_paper()->void:
  var ribbon:=PackedVector2Array([Vector2(1476,12),Vector2(1510,12),Vector2(1510,107),Vector2(1493,93),Vector2(1476,107)])
  canvas.draw_colored_polygon(ribbon,Color("36131c"))
 
+func _reveal_inscription(id:int)->void:
+ var erase:float=smoothstep(.16,.65,reveal_age)
+ var light:float=sin(PI*smoothstep(.12,1.2,reveal_age))
+ shine(Vector2(1289,325),254.,Color(GOLD,.23*light))
+ if erase<1.:
+  heading("??????",Vector2(1044,598),29,Color(SILVER,1.-erase),490,HORIZONTAL_ALIGNMENT_CENTER)
+  var tip:Vector2=Vector2(1227.+124.*erase,588)
+  canvas.draw_line(tip,Vector2(1351,588),SILVER.lerp(GOLD,erase),2.,true)
+  shine(tip,24.,Color(STAMINA_GOLD,sin(PI*erase)))
+ else:
+  var fade:float=smoothstep(.65,REVEAL_SECONDS,reveal_age)
+  var ink:Color=STAMINA_GOLD.lerp(RANK_COLORS[Game.rank_for(id)],fade)
+  heading(tr(Game.CREATURES[id][0]),Vector2(1044,598),29,Color(ink,fade),490,HORIZONTAL_ALIGNMENT_CENTER)
+ rule(Vector2(1289,617),490,Color(WHITE,.29))
+
 func draw_bestiary(snapshot:int=-1)->void:
  var id:int=game.folio if snapshot<0 else snapshot
  var entry:Array=Game.CREATURES[id]
@@ -1229,18 +1379,30 @@ func draw_bestiary(snapshot:int=-1)->void:
   var focus:float=ui.weight(slot,selected) if snapshot<0 else float(selected)
   box(slot,Color("050507a6").lerp(Color("231e18db"),focus))
   canvas.draw_rect(slot,Color(GOLD,.48) if selected else Color(SILVER,.09),false,1.)
-  canvas.draw_texture_rect(glow,slot,false,Color(SILVER.lerp(GOLD,focus),.045+.18*focus))
+  var known:bool=game.creature_known(index)
+  var backlight:float=.045+.18*focus if known else .29+.13*focus
+  canvas.draw_texture_rect(glow,slot,false,Color(SILVER.lerp(GOLD,focus),backlight))
   book_poses[index].update(book_rest,book_time,selected)
-  book_creature(index,Vector2(center.x,slot.end.y-20.),THUMB_UNIT,selected)
+  if known: book_creature(index,Vector2(center.x,slot.end.y-20.),THUMB_UNIT,selected)
  if snapshot<0: focus_frame(Game.creature_slot(id),&"folio")
  shine(Vector2(1289,325),254.,Color(SILVER,.14))
- if snapshot>=0:
-  book_creature(id,BOOK_BASE,BOOK_UNIT,true)
- elif portrait_age<Game.ARRIVAL_SECONDS:
-  book_creature(id,BOOK_BASE,BOOK_UNIT,true,book_ash_age())
- inscription(tr(entry[0]),Vector2(1044,598),490,29,RANK_COLORS[Game.RANKS[Game.GRADE[id/3]]])
- var role:String=tr("Común de mazmorra") if id in Game.DUNGEON_COMMON else tr("Especialista") if id>=Crypt.FIRST else tr("Refugio")
- middle(role+"    ·    "+tr("Rango")+" "+Game.RANKS[Game.GRADE[id/3]],Vector2(1289,662),17,SILVER,true)
+ if game.creature_known(id):
+  if snapshot>=0:
+   book_creature(id,BOOK_BASE,BOOK_UNIT,true)
+  elif portrait_age<Game.ARRIVAL_SECONDS and (not revealing or portrait_age>0.):
+   book_creature(id,BOOK_BASE,BOOK_UNIT,true,book_ash_age())
+  if snapshot<0 and revealing:
+   _reveal_inscription(id)
+  else:
+   inscription(tr(entry[0]),Vector2(1044,598),490,29,RANK_COLORS[Game.rank_for(id)])
+ else:
+  inscription("??????",Vector2(1044,598),490,29,SILVER)
+  canvas.draw_line(Vector2(1227,588),Vector2(1351,588),SILVER,2.,true)
+ var role:String=tr("Jefe") if id==Game.Tactics.ELDER_WOLF else tr("Común de mazmorra") if id in Game.DUNGEON_COMMON else tr("Especialista") if id>=Crypt.FIRST else tr("Refugio")
+ if id in Game.BOSSES:
+  boss_label(Vector2(1289,662),17)
+ else:
+  middle(role+"    ·    "+tr("Rango")+" "+Game.rank_for(id),Vector2(1289,662),17,SILVER,true)
  canvas.draw_multiline_string(serif,Vector2(1045,708),tr(entry[1]),HORIZONTAL_ALIGNMENT_CENTER,488,18,5,SILVER)
  rule(Vector2(512,798),886,STROKE)
  var pages:int=ceili(float(Game.CREATURES.size())/Game.BOOK_PAGE)
@@ -1257,45 +1419,58 @@ func draw_bestiary(snapshot:int=-1)->void:
   draw_key_label(back.position+Vector2(26,28),tr("ESC"),true)
   txt(tr("Volver"),back.position+Vector2(55,35),20,SILVER,0,back.size.x-55,true)
 
+func update_practice_pose(id:int,selected:bool)->void:
+ # Estas pieles se dibujan fuera de la malla interpolada de las miniaturas.
+ var exact:bool=selected or id in [Game.Tactics.THIEF,Game.Tactics.RODENT,Game.Tactics.WOLF,Game.Tactics.ELDER_WOLF]
+ book_poses[id].update(book_rest,book_time,exact)
+
+func boss_label(at:Vector2,size:int)->void:
+ var label:=tr("Jefe")+"    ·    "+tr("Rango")
+ middle(label,at-Vector2(16,0),size,IVORY,true)
+ boss_display.rank(self,at+Vector2(serif.get_string_size(label,0,-1,size).x*.5+4,-size*.34),size*.69)
+
 func draw_practice()->void:
  var wheel:bool=game.practice_form>=0
- var id:int=game.focus*3+maxi(0,game.practice_form)
+ var id:int=game.practice_selection()
  var cursor:Vector2=get_viewport().get_mouse_position()
  box(FULL,Color("050507e3"))
  inscription(tr("Variantes") if wheel else game.title,Vector2(86,78),946,28)
  if wheel:
   var center:Vector2=Game.PRACTICE_CENTER
   var sector:float=game.practice_angle()
-  for i:int in Game.practice_count(game.focus):
+  for i:int in game.practice_groups[game.focus].size():
    var selected:bool=i==game.practice_form
    var angle:float=i*sector-PI*.5
    var point:Vector2=center+Vector2.from_angle(angle)*203.
    var ink:Color=UI_ACCENT if selected else SILVER
    canvas.draw_arc(center,203.,angle-sector*.5+.018,angle+sector*.5-.018,96,Color(ink,.14 if selected else .04),174.,true)
    canvas.draw_arc(center,290.,angle-sector*.5+.018,angle+sector*.5-.018,96,Color(ink,1. if selected else .28),3. if selected else 1.,true)
-   var variant:int=game.focus*3+i
-   book_poses[variant].update(book_rest,book_time,selected)
+   var variant:int=game.practice_groups[game.focus][i]
+   update_practice_pose(variant,selected)
    book_creature(variant,point+Vector2(0,60),46.,selected)
    if selected: diamond(center+Vector2.from_angle(angle)*290.,7.,UI_ACCENT)
-  middle(tr("Rango")+" "+Game.RANKS[Game.GRADE[game.focus]],center,22,UI_ACCENT,true)
-  middle("%d / %d"%[game.practice_form+1,Game.practice_count(game.focus)],center+Vector2(0,32),18,SILVER)
+  if id in Game.BOSSES: boss_label(center,22)
+  else: middle(tr("Rango")+" "+Game.rank_for(id),center,22,UI_ACCENT,true)
+  middle("%d / %d"%[game.practice_form+1,game.practice_groups[game.focus].size()],center+Vector2(0,32),18,SILVER)
  else:
-  for i:int in Game.ENEMY.size():
+  for i:int in game.practice_groups.size():
+   var representative:int=game.practice_groups[i][0]
    var slot:Rect2=Game.practice_slot(i)
    var selected:bool=i==game.focus
    box(slot,Color("050507a6"))
    ui_tile(slot,selected,slot.has_point(cursor))
    canvas.draw_rect(slot,UI_ACCENT if selected else Color(SILVER,.16),false,1.)
-   book_poses[i*3].update(book_rest,book_time,selected)
-   book_creature(i*3,slot.get_center()+Vector2(0,47),THUMB_UNIT,selected)
-   txt(Game.RANKS[Game.GRADE[i]],slot.position+Vector2(10,22),15,UI_ACCENT)
+   update_practice_pose(representative,selected)
+   book_creature(representative,slot.get_center()+Vector2(0,47),THUMB_UNIT,selected)
+   txt(Game.rank_for(representative),slot.position+Vector2(10,22),15,UI_ACCENT)
  shine(Vector2(1280,380),245.,Color(GOLD,.15))
  book_creature(id,Vector2(1280,545),BOOK_UNIT,true)
  inscription(tr(Game.CREATURES[id][0]),Vector2(1045,607),470,26,IVORY)
- middle(tr("Rango")+" "+Game.RANKS[Game.GRADE[game.focus]],Vector2(1280,668),20,UI_ACCENT,true)
+ if id in Game.BOSSES: boss_label(Vector2(1280,668),20)
+ else: middle(tr("Rango")+" "+Game.rank_for(id),Vector2(1280,668),20,UI_ACCENT,true)
  rule(Vector2(800,774),1430,STROKE)
  key_hint(Game.PRACTICE_BACK.get_center()+Vector2(0,6),hud_binding(&"equipment_cancel" if hud_device>=0 else &"ui_cancel"),tr("Cancelar"),20,true)
- key_hint(Game.PRACTICE_SWITCH.get_center()+Vector2(0,6),hud_binding(&"practice_form"),tr("Familias") if wheel else tr("Variantes"),20,true)
+ key_hint(Game.PRACTICE_SWITCH.get_center()+Vector2(0,6),hud_binding(&"practice_form"),tr("Rangos") if wheel else tr("Variantes"),20,true)
  key_hint(Game.PRACTICE_APPLY.get_center()+Vector2(0,6),hud_binding(&"equipment_confirm"),tr("Invocar"),20,true)
 
 func draw_panel_content()->void:
@@ -2746,6 +2921,7 @@ const DEMON_PIVOTS:Array[Vector2]=[
  Vector2(156,287),Vector2(175,361),Vector2(268,143)]
 
 const ASH_END:float=.94
+const BOSS_ASH_BAND:int=16
 var ash_samples:Array[PackedVector4Array]=[]
 var rival_masks:Dictionary[Texture2D,BitMap]={}
 
@@ -2770,6 +2946,13 @@ func prepare_ash()->void:
     var guard_mask:=BitMap.new()
     guard_mask.create_from_image_alpha(sheet.get_image(),.5)
     rival_masks[sheet]=guard_mask
+  if Game.Tactics.is_wolf(id):
+   sheet=RivalRig.WolfSkin.ART
+   cell=RivalRig.WolfSkin.CELL
+   if not rival_masks.has(sheet):
+    var wolf_mask:=BitMap.new()
+    wolf_mask.create_from_image_alpha(sheet.get_image(),.5)
+    rival_masks[sheet]=wolf_mask
   if id==Game.Tactics.RODENT:
    sheet=RivalRig.RoedorSkin.ART
    cell=RivalRig.RoedorSkin.CELL
@@ -2787,15 +2970,15 @@ func prepare_ash()->void:
    points.append(Vector4(uv.x,uv.y,release,rng.randf()))
   ash_samples.append(points)
 
-func pulverize(id:int,foot:Vector2,facing:int,age:float,portrait_size:Vector2=Vector2.ZERO,posed:bool=false)->void:
+func pulverize(id:int,foot:Vector2,facing:int,age:float,portrait_size:Vector2=Vector2.ZERO,posed:bool=false,boss:bool=false,stone:bool=false)->void:
  var family:int=id/3
  var kind:int=Game.GRADE[family]
  var row:int=ARMED_ROW[kind]*ARMED_POSES
  var cell:Rect2=idle_cell(id)
- var extra:int=extra_index(id)
+ var extra:int=extra_index(Game.Tactics.model_id(id))
  var pivot:Vector2=Vector2(ARMED_FEET[row],cell.size.y) if row>=0 else DEMON_PIVOTS[0]
  if id==Game.Tactics.SENTINEL: pivot=Vector2(105,cell.size.y)
- elif id>=Crypt.FIRST: pivot=Vector2(Crypt.STANCE[id-Crypt.FIRST][5]*.01*cell.size.x,cell.size.y)
+ elif id>=Crypt.FIRST and id!=Game.Tactics.ELDER_WOLF: pivot=Vector2(Crypt.STANCE[id-Crypt.FIRST][5]*.01*cell.size.x,cell.size.y)
  elif extra>=0: pivot=Vector2(FORM_PIVOTS[extra],cell.size.y)
  var factor:float=u*Game.ENEMY_HEIGHT[family]/(cell.size.y if id>=Crypt.FIRST or extra>=0 or row>=0 else 396.)
  var source:Texture2D=idle_sheet(id)
@@ -2804,6 +2987,11 @@ func pulverize(id:int,foot:Vector2,facing:int,age:float,portrait_size:Vector2=Ve
   cell=Rect2(Vector2.ZERO,source.get_size())
   pivot=RivalRig.GuardSkin.base_for(id)
   factor=u*Game.ENEMY_HEIGHT[family]*RivalRig.GuardSkin.scale_for(id)
+ if Game.Tactics.is_wolf(id):
+  pivot=RivalRig.WolfSkin.BASE-RivalRig.WolfSkin.CELL.position
+  cell=RivalRig.WolfSkin.CELL
+  source=RivalRig.WolfSkin.ART
+  factor=u*Game.wolf_mount(id)/RivalRig.WolfSkin.SCALE
  if id==Game.Tactics.RODENT:
   pivot=RivalRig.RoedorSkin.BASE
   cell=RivalRig.RoedorSkin.CELL
@@ -2815,20 +3003,31 @@ func pulverize(id:int,foot:Vector2,facing:int,age:float,portrait_size:Vector2=Ve
  if portrait:
   extent=portrait_size
   origin=Vector2(-extent.x*.5,-extent.y)
- var ink:Color=RANK_COLORS[Game.RANKS[kind]]
+ var ink:Color=RANK_COLORS[Game.BOSS_RANK if boss else Game.RANKS[kind]]
  if age<.82 and not posed:
   canvas.draw_set_transform(foot+origin*Vector2(facing,1),0.,extent*Vector2(facing,1))
-  actor_region(source,Rect2(0,0,1,1),cell,Color(ink,maxf(.004,age)),kind)
+  actor_region(source,Rect2(0,0,1,1),cell,Color(ink,maxf(.004,age)),BOSS_ASH_BAND if boss else kind)
  canvas.draw_set_transform(foot,0.,Vector2(facing,1))
- # El reloj retrocede al aparecer. Las brasas recorren la misma trayectoria al volver.
+ if stone and age<=.105:
+  ash_dust.stone_chips(ash_samples[id],origin,extent,age/.105,u,ink)
+  ash_dust.flush(canvas)
+  canvas.draw_set_transform(Vector2.ZERO)
+  return
+ # Las muestras conservan la orientación original para apariciones y retratos.
  var front:float=1.08*age/.82-.06
  var scale_px:float=extent.y/450.
  var wind:float=portrait_wind*32. if portrait else 0.
  var points:PackedVector4Array=ash_samples[id]
+ if boss:
+  ash_dust.cinders(points,origin,extent,front,u,ink,ink.lerp(WHITE,.28))
+  ash_dust.flush(canvas)
+  canvas.draw_set_transform(Vector2.ZERO)
+  return
  for i:int in range(points.size()):
   var grain:Vector4=points[i]
   var weight:float=grain.w
-  var life:float=(front-grain.z)/(.17+.27*weight)
+  var release:float=grain.z+.65*(2.*grain.y-1.) if stone else grain.z
+  var life:float=(front-release)/(.17+.27*weight)
   if life<=0. or life>=1.: continue
   var phase:float=i+(portrait_seed if portrait else 0.)
   var drift:float=(grain.x-.5)*170.+34.*sin(phase+life*5.)+wind
@@ -2840,13 +3039,14 @@ func pulverize(id:int,foot:Vector2,facing:int,age:float,portrait_size:Vector2=Ve
    heat*=smoothstep(100.,140.,point.y+foot.y)*(1.-smoothstep(256.,298.,absf(point.x)))
   if heat<.01: continue
   var radius:float=maxf(1.,(.9+1.5*weight)*scale_px)
-  var tone:Color=ink.lerp(WHITE,.48*(1.-life))
-  ash_dust.halo(point,radius*5.,Color(ink,.64*heat))
+  var tone:Color=ink.lerp(WHITE,(.22 if stone else .48)*(1.-life))
+  ash_dust.halo(point,radius*5.,Color(ink,(.42 if stone else .64)*heat))
   ash_dust.add(point,Vector2(-.52,1.9)*radius,radius,Color(tone,heat))
  ash_dust.flush(canvas)
  canvas.draw_set_transform(Vector2.ZERO)
 
 const RANK_COLORS:={
+ "X":Color("ff6821"),
  "F":Color("b5b5b7"), "C":Color("a5c9a6"), "B":Color("98c5ed"),
  "A":Color("c4be72"), "A+":Color("f1a574"), "S":Color("ff6565"),
  "S+":Color("f3c45f"), "S++":Color("f3c45f")
@@ -2892,6 +3092,10 @@ func rival_parts(id:int,cel:int)->Array:
  return parts
 
 static func build_rival_parts(id:int,cel:int,texture:Texture2D,mask:BitMap)->Array[RivalRig]:
+ if id==Game.Tactics.ELDER_WOLF:
+  var elder:=build_rival_parts(Game.Tactics.WOLF,Cel.REST,texture,mask)
+  elder[0].wolf_skin=RivalRig.WolfSkin.new(id)
+  return elder
  if id==Game.Tactics.SENTINEL:
   var skeleton:=build_rival_parts(Game.Tactics.WATCHMAN,Cel.REST,texture,mask)
   skeleton[0].guard_skin=RivalRig.GuardSkin.new(true)
@@ -2978,11 +3182,12 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->Rival
   draw_set_transform_matrix(head)
   RivalArt.draco(canvas,index,clampf(e.clock/Game.CLAW_START,0.,1.))
  draw_set_transform(Vector2.ZERO)
- if id>=Crypt.FIRST and id!=Game.Tactics.SENTINEL and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
+ if id>=Crypt.FIRST and id not in [Game.Tactics.SENTINEL,Game.Tactics.ELDER_WOLF] and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
   RivalArt.weapon_light(canvas,main.stride,mount,id,e,u,Game.CLAW_START,Game.CLAW_END)
  if m.intensity>0. or m.landing>0.:
   var brow:Vector2=mount*(main.head_pose*(main.neck+Vector2(.012,-.15)))
   if main.guard_skin!=null: brow=mount*main.guard_skin.eye
+  if main.wolf_skin!=null: brow=mount*main.wolf_skin.eye
   if main.roedor_skin!=null: brow=mount*main.roedor_skin.eye
   RivalArt.stagger(canvas,foot,brow,u,m,ink,e.opened>0.)
  if e.brace>0. and e.clock<=0. and e.dazed<=0.: CombatFX.shield(canvas,e,foot,u)
@@ -3017,7 +3222,7 @@ func rival_regalia(kind:int,foot:Vector2,height:float,opacity:float,m:RivalMotio
 
 func rival_step(mark:Vector4,id:int)->void:
  var at:Vector2=pos(mark.x,0)
- var strength:float=mark.w*(.29+Game.Gait.SWAY[id].y*11.)
+ var strength:float=mark.w*(.29+Game.Gait.SWAY[Game.Tactics.model_id(id)].y*11.)
  var key:int=roundi(mark.x*100.)
  if climate()==Air.RAIN: atmosphere.footprint(self,at,mark.y)
  var element:int=Air.CLEAR
@@ -3030,6 +3235,14 @@ func rival_step(mark:Vector4,id:int)->void:
  if weather_strength>0.:
   atmosphere.kick(self,at,mark.y/.36,mark.z,key+7,strength*weather_strength,climate())
 
+const STONE_SET:float=.26
+
+static func defeat_age(seconds:float,duration:float)->float:
+ # El primer tramo del sombreado petrifica sin desprender material.
+ var hold:float=minf(.55,.31+duration*.04)
+ if seconds<hold: return .105*minf(1.,seconds/STONE_SET)
+ return lerpf(.105,ASH_END,inverse_lerp(hold,duration,seconds))
+
 func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
  # La coreografía usa una escala común de 0 a 1.5 en todos los rangos.
  var forming:bool=e.hp>0 and e.arrival>0.
@@ -3038,21 +3251,31 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
  if ash_age>=1.5: return
  var p:=pos(e.x+shift,0)
  if p.x< -230 or p.x>1830: return
+ var duration:float=Game.ash_duration(e) if e.hp<=0 else 0.
+ var seconds:float=ash_age/1.5*duration
+ var boss:bool=e.hp<=0 and Game.is_boss(e)
  var opacity:float=1.-smoothstep(.24,.81,ash_age*ASH_END/1.5)
  var id:int=Game.creature_id(e)
  var height:float=1. if id==Game.Tactics.RODENT else Game.ENEMY_HEIGHT[e.kind]
+ if Game.Tactics.is_wolf(id): height=Game.wolf_mount(id)
  if e.hp<=0 or forming:
   var t:float=1.-ash_age/1.5 if forming else ash_age/1.5
   var state:=RivalMotion.State.ARRIVE if forming else RivalMotion.State.DEFEAT
   choreography.sample(id,state,e.move,t*(RivalMotion.FRAMES-1))
   var drift:Vector4=choreography.body
   var fading:Vector2=p+Vector2(e.side*drift.w,drift.y-e.lift)*u
+  if not forming:
+   var direction:float=e.get("hit_side",-e.side)
+   var impact:float=1.-pow(1.-minf(1.,seconds/.13),3.)
+   fading=p+Vector2(direction*.105*impact,-e.lift)*u
   if opacity>0.: shadow(p,opacity,e.lift,height/2.45)
   if id in [12,18,21]:
-   rival_regalia(e.kind,fading,height,1.-smoothstep(.0,.47,ash_age))
+   var regalia:float=1.-smoothstep(.0,.47,ash_age) if forming else 1.-smoothstep(0.,STONE_SET,seconds)
+   if regalia>0.: rival_regalia(e.kind,fading,height,regalia)
   var age:float=choreography.detail.z*ASH_END/1.5
+  if not forming: age=defeat_age(seconds,duration)
   var flow:RivalMotion.Flow=e.get("_flow")
-  var posed:bool=not forming and flow!=null and flow.id==id and age<.82
+  var posed:bool=not forming and flow!=null and flow.id==Game.Tactics.model_id(id) and age<.82
   if forming and age<.82:
    choreography.solve(e,id,game.elapsed)
    choreography.turn_pose(e.side)
@@ -3062,13 +3285,15 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
     part.ash(self,fading+Vector2.UP*choreography.float_height*u,Vector2(e.side,1.)*height*u,ink,age,Game.GRADE[e.kind],true)
    posed=true
   elif posed:
-   choreography.last_pose(flow,id,t)
-   var ink:Color=RANK_COLORS[Game.RANKS[Game.GRADE[e.kind]]]
+   # La piedra conserva la postura del impacto.
+   var recoil:float=.145*(1.-pow(1.-minf(1.,seconds/.16),3.))
+   choreography.last_pose(flow,id,recoil)
+   var ink:Color=RANK_COLORS[Game.BOSS_RANK if boss else Game.RANKS[Game.GRADE[e.kind]]]
    for part:RivalRig in rival_parts(id,Cel.REST):
     part.pose(choreography)
-    part.ash(self,fading+Vector2.UP*(flow.altitude-e.lift)*u,Vector2(choreography.facing,1.)*height*u,ink,age,Game.GRADE[e.kind])
+    part.ash(self,fading+Vector2.UP*(flow.altitude-e.lift)*u,Vector2(choreography.facing,1.)*height*u,ink,age,BOSS_ASH_BAND if boss else Game.GRADE[e.kind])
   if forming and t>.9: choreography.arriving(e,id,game.elapsed)
-  pulverize(id,fading,e.side,age,Vector2.ZERO,posed)
+  pulverize(id,fading,e.side,age,Vector2.ZERO,posed,boss,not forming)
   return
  choreography.present(e,id,game.elapsed)
  var support:bool=vault_index>=0 and is_same(game.fx[vault_index].target,e)
@@ -3087,10 +3312,13 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
  if atmosphere.mode==Air.RAIN or atmosphere.mode==Air.SNOW:
   var skull:Vector2=rig.head_pose*Vector2(rig.upper.x,rig.upper.y-.085)
   if rig.guard_skin!=null: skull=rig.guard_skin.crown
+  if rig.wolf_skin!=null: skull=rig.wolf_skin.crown
   if rig.roedor_skin!=null: skull=rig.roedor_skin.crown
   var top:=p-Vector2.DOWN*lift*u+skull*Vector2(choreography.facing,1.)*height*u
   var sheet:Texture2D=rig.roedor_skin.visible_sheet() if rig.roedor_skin!=null else rig.source
   if rig.guard_skin!=null: sheet=rig.guard_skin.art
+  if rig.wolf_skin!=null: sheet=rig.wolf_skin.visible_sheet()
+  if rig.turn_view!=null: sheet=rig.turn_view.art
   if not rival_masks.has(sheet):
    var mask:=BitMap.new()
    mask.create_from_image_alpha(sheet.get_image(),.5)
@@ -3102,6 +3330,7 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
  if support or stepping:
   var crown:Vector2=rig.head_pose*Vector2(rig.upper.x,rig.upper.y-.085)
   if rig.guard_skin!=null: crown=rig.guard_skin.crown
+  if rig.wolf_skin!=null: crown=rig.wolf_skin.crown
   if rig.roedor_skin!=null: crown=rig.roedor_skin.crown
   vault_point=p-Vector2.DOWN*lift*u+crown*Vector2(choreography.facing,1.)*height*u
   # Apoyar el pie en el lado del hombro por el que entra el personaje.
@@ -3118,7 +3347,7 @@ func rival_marker_anchor(e:Dictionary)->Vector2:
  var id:int=Game.creature_id(e)
  var cell:Rect2=idle_cell(id)
  var extra:int=extra_index(id)
- if id>=Crypt.FIRST or id==Game.Tactics.RODENT: return pos(e.x,e.lift)
+ if id>=Crypt.FIRST or id in [Game.Tactics.RODENT,Game.Tactics.WOLF,Game.Tactics.ELDER_WOLF]: return pos(e.x,e.lift)
  var row:int=ARMED_ROW[e.kind]*ARMED_POSES
  var pivot:float=DEMON_PIVOTS[0].x
  if extra>=0: pivot=FORM_PIVOTS[extra]
@@ -3129,11 +3358,14 @@ func rival_marker_anchor(e:Dictionary)->Vector2:
 
 func rival_status(e:Dictionary,anchor:Vector2)->void:
  var opacity:float=game.lock_blend
- var tint:Color=RANK_COLORS[Game.RANKS[Game.GRADE[e.kind]]]
+ var tint:Color=RANK_COLORS[Game.rank_for(Game.creature_id(e))]
  var at:Vector2=anchor-Vector2(0,u*(Game.creature_height(e)+.28))
  var pulse:float=.5+.5*sin(clock*4.2)
  at.y=maxf(12.,at.y-27.+4.*pulse)
  var radius:float=10.*(1.+.18*(1.-opacity))
+ if Game.is_boss(e):
+  boss_display.lock(self,at,radius,opacity)
+  return
  diamond(at,radius,Color(tint,opacity))
  diamond(at,radius*.7,Color(OBSIDIAN,opacity))
  diamond(at,radius*.35,Color(IVORY,opacity))
@@ -3627,6 +3859,23 @@ func draw_vital_rows(at:Vector2,capacity:float,fill:float,trail:float,unit:float
   blade_meter(pos,width,height,clampf((current-start)/count,0.,1.),ink,hud)
  return vital_tip(at,current,unit,step)+Vector2(0,(height-1.)*.5)
 
+func draw_parry_meter(base:Vector2,width:float)->void:
+ var progress:float=game.parry_progress()
+ var fade:float=smoothstep(0.,Game.PARRY_FADE,game.remaining("parry_meter"))
+ var ready:bool=game.remaining("parry_cd")<=Game.PARRY_EPSILON
+ var queued:bool=game.remaining("parry_buffer")>0.
+ var tip:Vector2=base+Vector2.RIGHT*width*progress
+ var end:Vector2=base+Vector2.RIGHT*width
+ var blue:Color=Color("559cda").lerp(AQUA,progress*progress)
+ canvas.draw_line(base,end,Color(Color("080e0c"),.9*fade),4.,true)
+ canvas.draw_line(base,end,Color(blue,.24*fade),2.,true)
+ if progress>0.:
+  canvas.draw_line(base,tip,Color(blue,fade),2.,true)
+ canvas.draw_line(end+Vector2.UP*2.,end+Vector2.DOWN*2.,Color(PEARL,fade*(1. if queued else .48)),1.5,true)
+ if queued: shine(end,9.,Color(AQUA,.75*fade))
+ shine(tip,14. if ready else 7.,Color(blue,fade))
+ canvas.draw_circle(tip,2. if ready else 1.4,Color(PEARL,fade),true,-1.,true)
+
 func vital_bars(hp:Vector2,beat:float,kick:float,hud:bool=false)->void:
  var v:=vitals
  var t:=v.time
@@ -3650,10 +3899,8 @@ func vital_bars(hp:Vector2,beat:float,kick:float,hud:bool=false)->void:
  var stamina_color:Color=Color("74bba9") if hud else jade
  var hp_tip:Vector2=draw_vital_rows(hp,life_max,v.hp,v.trail,unit,height,hp_step,ruby.lerp(Color("efece3"),kick),Color("eb885a"),hud,true)
  var en_tip:Vector2=draw_vital_rows(energy,energy_max,v.stamina,v.echo,unit,energy_height,en_step,stamina_color.lerp(Color("efece3"),v.recharge),Color("cf9d5a"),hud,false)
- if hud and game.remaining("parry_cd")>0:
-  var progress:float=1.-game.remaining("parry_cd")/Game.PARRY_COOLDOWN
-  var base:Vector2=energy+Vector2(0,12 if double_energy else 10)
-  if progress>0.: canvas.draw_line(base,base+Vector2(minf(energy_max,VITAL_ROW_POINTS)*unit*progress,0),AQUA,1.5,true)
+ if hud and game.remaining("parry_meter")>0.:
+  draw_parry_meter(energy+Vector2(0,12 if double_energy else 10),minf(energy_max,VITAL_ROW_POINTS)*unit)
  if v.heal>0:
   var sweep:float=(1.-v.heal)*life_max
   if sweep<life_max*v.hp:
@@ -3987,6 +4234,8 @@ func hud()->void:
  minimap()
  draw_vitals(beat)
  day_clock(Vector2(1425,charts.HUB.y))
+ boss_display.draw(self)
+ var rise:float=146.*boss_display.opacity
  speaker_prompt()
  var hint:=g.hint()
  var notice:float=ui.reveal(&"notice",hint)
@@ -3994,7 +4243,7 @@ func hud()->void:
  if remaining>0:
   var age:=Game.Atlas.MESSAGE_DURATION-remaining
   var alpha:=smoothstep(0,0.18,age)*smoothstep(0,0.48,remaining)
-  var y:=814.0+6.0*(1.0-alpha)
+  var y:=814.0-rise+6.0*(1.0-alpha)
   var message:String=tr("Has llegado al destino marcado")
   var width:=serif.get_string_size(message,0,-1,24).x
   var at:=Vector2(800-width/2,y)
@@ -4005,9 +4254,9 @@ func hud()->void:
  elif hint!="":
   var alpha:float=smoothstep(0.,.32,g.remaining("notice"))*notice
   var width:float=minf(688.,serif.get_string_size(hint,0,-1,20).x+108.)
-  veil(Rect2(800-width*.5,773,width,56),.63*alpha,44)
-  rule(Vector2(800,831),width*notice,Color(SILVER,.73*alpha))
-  direction_hint(hint,Vector2(800,809+8.*(1.-notice)),20,Color(PEARL,alpha),true)
+  veil(Rect2(800-width*.5,773-rise,width,56),.63*alpha,44)
+  rule(Vector2(800,831-rise),width*notice,Color(SILVER,.73*alpha))
+  direction_hint(hint,Vector2(800,809-rise+8.*(1.-notice)),20,Color(PEARL,alpha),true)
  var end:=Vector2(1552,858+10.*(1.-ui.reveal(&"hud_keys",hud_device)))
  draw_texture_rect(glow,Rect2(1300,822,300,65),false,Color("08060991"))
  var width:float=key_hint(end,hud_pause,tr("Menú"),15)
@@ -4201,14 +4450,15 @@ const NATURAL_WEATHER:=[0,2,0,2,1]
 
 func advance_weather(delta:float)->void:
  var target:int=game.focus if game.panel=="weather" else game.weather
- if target==0: target=game.realm.climate(game.day_phase(),game.x) if game.tile else NATURAL_WEATHER[game.day_phase()]
+ if game.dev_weather>=0: target=game.dev_weather
+ elif target==0: target=game.realm.climate(game.day_phase(),game.x) if game.tile else NATURAL_WEATHER[game.day_phase()]
  target=WorldWeather.reaching(game.tile,target)
  if game.tile>=Game.Realm.Atlas.FIRST_VAULT:
   active_weather=0
   weather_progress=0.
   target=0
  if active_weather<0:
-  active_weather=target if game.panel!="weather" else game.weather
+  active_weather=target if game.dev_weather>=0 or game.panel!="weather" else game.weather
   weather_progress=0. if active_weather==0 else 1.
  # Switch particle types only when the previous effect has faded completely.
  if active_weather!=target:
@@ -4249,8 +4499,7 @@ func gear_icon(id:int,s:int,n:int,r:Rect2)->void:
   0:
    if id<2: icon(20,Rect2(493 if id==0 else 360,row,105 if id==0 else 66,155),r)
    else:
-    var src:Rect2=[Rect2(435,352,64,254),Rect2(331,352,69,254),Rect2(528,352,99,254)][id-2]
-    icon(18,src,r,[Color.WHITE,Color("ffb098"),Color("94deff"),Color("d89bff")][n])
+    MagicItems.draw(canvas,id+1,r,clock,[Color.WHITE,Color("ffb098"),Color("94deff"),Color("d89bff")][n])
   1: icon(19,Rect2(46,y,146,205),r)
   2: icon(19,Rect2(225,y,178,205),r)
   3: icon(20,Rect2(58,row,64,155),r)
@@ -4900,6 +5149,7 @@ func skin_piece(index:int,n:int,tint:Color,clip:Rect2=FULL_BODY,direction:int=1)
 func mount(base:Transform2D,source:Vector2,target:Vector2,angle:float=0,scale_xy:Vector2=Vector2.ONE)->Transform2D:
  return base*Transform2D(angle,scale_xy,0,target)*Transform2D(0,-source)
 
+const MagicItems=OriginWeapon.MagicItems
 const ORIGIN_ARMS:=OriginWeapon.ART
 const ARM_REGIONS:=OriginWeapon.REGIONS
 const ARM_HEIGHT:=OriginWeapon.HEIGHTS
@@ -4925,7 +5175,9 @@ func axe_socket(anchor:Transform2D,n:int,tint:Color)->void:
   9: grip.x=.28
  var shade:Color=[Color.WHITE,Color("ffb0ac"),Color("b1dcff"),Color("e0bcff")][n]
  var dst:=Rect2(-extent*grip,extent)
- if dialogue_portrait: actor_region(ORIGIN_ARMS,dst,src,tint*shade)
+ var item:=MagicItems.origin(arm)
+ if item>=0: MagicItems.draw(canvas,item,dst,clock,tint*shade)
+ elif dialogue_portrait: actor_region(ORIGIN_ARMS,dst,src,tint*shade)
  else: canvas.draw_texture_rect_region(ORIGIN_ARMS,dst,src,tint*shade)
 
 func joint(row:Array)->Vector2:
@@ -5599,7 +5851,9 @@ func sample_icon(id:int,slot:int,n:int,p:Vector2,h:float)->void:
    var source:Rect2=ARM_REGIONS[arm]
    var size:Vector2=source.size*h/maxf(source.size.x,source.size.y)
    var shade:Color=[Color.WHITE,Color("ffb0ac"),Color("b1dcff"),Color("e0bcff")][n]
-   canvas.draw_texture_rect_region(ORIGIN_ARMS,Rect2(p-size*.5,size),source,shade)
+   var item:=MagicItems.origin(arm)
+   if item>=0: MagicItems.draw(canvas,item,Rect2(p-Vector2.ONE*h*.5,Vector2.ONE*h),clock,shade)
+   else: canvas.draw_texture_rect_region(ORIGIN_ARMS,Rect2(p-size*.5,size),source,shade)
    return
  if id==0 and slot>0:
   if slot==1 and n==0 and game.playing_beta():
@@ -5629,9 +5883,7 @@ func sample_icon(id:int,slot:int,n:int,p:Vector2,h:float)->void:
   return
  if n==0:
   if slot==0:
-   var staff:Rect2=[Rect2(435,352,64,254),Rect2(331,352,69,254),Rect2(528,352,99,254)][id-2]
-   var extent:=staff.size*h/staff.size.y
-   icon(18,staff,Rect2(p-extent*.5,extent))
+   MagicItems.draw(canvas,id+1,Rect2(p-Vector2.ONE*h*.5,Vector2.ONE*h),clock)
   else:
    var original:Rect2=eva_bounds if id==1 and eva_bounds.has_area() else PORTRAITS[id]
    var extent:=original.size*h/original.size.y
@@ -5959,7 +6211,7 @@ func inventory_stats()->void:
  for i:int in range(3):
   var y:float=397+72*i
   txt(labels[i],Vector2(68,y),18,PEARL)
-  var cost:int=g.parry_cost() if i==2 else g.attack_cost(i==1)
+  var cost:int=Game.PARRY_COST if i==2 else g.attack_cost(i==1)
   txt(tr("%d de energía")%cost,Vector2(287,y),17,SILVER,2,215)
  bag_section(tr("Siguiente nivel"),628)
  var price:int=g.level_price()
@@ -7250,7 +7502,9 @@ func draw_arm_guide(index:int)->void:
  var extent:=source.size*minf(254./source.size.x,320./source.size.y)
  var at:=Vector2(864,478)
  shine(at,176,Color("ffffff19"))
- canvas.draw_texture_rect_region(ORIGIN_ARMS,Rect2(at-extent*.5,extent),source)
+ var item:=MagicItems.origin(index)
+ if item>=0: MagicItems.draw(canvas,item,Rect2(at-extent*.5,extent),clock)
+ else: canvas.draw_texture_rect_region(ORIGIN_ARMS,Rect2(at-extent*.5,extent),source)
  txt("%02d   /   %02d"%[Game.ARM_ORDER.find(index)+1,Game.ARMS.size()],Vector2(1042,367),16,SILVER)
  txt(tr(ARM_GUIDE[index][0]),Vector2(1042,416),23,WHITE,0,448,true)
  rule(Vector2(1245,439),410,STROKE)

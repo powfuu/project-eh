@@ -21,34 +21,54 @@ label:has(:checked){background:#1c2921;border-color:#587a61}
 strong{font-size:15px;font-weight:550}
 p,footer{color:#a8b2a9;font-size:13px}
 p{margin:5px 0 0}
-input{appearance:none;flex:none;width:40px;height:23px;border-radius:20px;background:#464e48;margin:0;cursor:pointer;padding:4px}
-input:before{content:"";display:block;width:15px;height:15px;border-radius:50%;background:#eef1e8}
+input[type=checkbox]{appearance:none;flex:none;width:40px;height:23px;border-radius:20px;background:#464e48;margin:0;cursor:pointer;padding:4px}
+input[type=checkbox]:before{content:"";display:block;width:15px;height:15px;border-radius:50%;background:#eef1e8}
 input:checked{background:#9dcda5}
 input:checked:before{transform:translateX(17px);background:#16251a}
 button{color:#d8dfd7;font:inherit;background:transparent;border:1px solid #465148;border-radius:7px;padding:6px 12px;cursor:pointer}
 button:hover,label:hover{border-color:#90ab94}
 :focus-visible{outline:2px solid #e8ce93;outline-offset:4px}
+.environment{display:grid;gap:8px}
+.environment input[type=time],select{font:inherit;color:inherit;background:#1b201d;border:1px solid #465148;border-radius:7px;padding:9px 14px;width:100%}
+h2{grid-column:1/-1;font:500 20px Georgia,serif;margin:12px 0 0}
 </style>
 <main>
 <header>
 <div><small>ECHOES OF DAWN / DESARROLLO</small><h1>Opciones de arranque</h1></div>
 <output id="state" aria-live="polite">Conectando…</output>
-<a hidden style="color:#abd2ad" href="http://127.0.0.1:47834/" target="_blank" rel="noopener">Abrir panel local</a>
+<a hidden style="color:#abd2ad" href="http://127.0.0.1:47838/" target="_blank" rel="noopener">Abrir panel local</a>
 </header>
 <form>
-<fieldset disabled aria-label="Inicio del juego">
+<fieldset disabled aria-label="Opciones de desarrollo">
 <label><span><strong>Omitir presentación de Lemon Studio</strong><p>Salta el vídeo del estudio al iniciar ECHOES OF DAWN.</p></span><input type="checkbox" name="skip_intro"></label>
 <label><span><strong>Omitir menú de inicio</strong><p>Carga la primera partida válida. Si no hay ninguna, crea una en la primera ranura libre.</p></span><input type="checkbox" name="skip_menu"></label>
+<h2>Entorno en directo</h2>
+<div class="environment">
+<label><span><strong>Pausar tiempo</strong><p>Fija la hora del día sin detener el juego.</p></span><input type="checkbox" name="pause_time"></label>
+<input aria-label="Hora del día" type="time" name="time" value="06:00" required>
+</div>
+<div class="environment">
+<label><span><strong>Pausar clima</strong><p>Mantiene el clima elegido con sus efectos en movimiento.</p></span><input type="checkbox" name="pause_weather"></label>
+<select aria-label="Clima" name="weather">
+<option value="0">Despejado</option><option value="1">Lluvia</option><option value="2">Brisa</option><option value="3">Vendaval</option><option value="4">Nieve</option><option value="5">Ascuas</option><option value="6">Hielo</option><option value="7">Galaxia</option>
+</select>
+</div>
+<h2>Trucos en directo</h2>
+<label><span><strong>Almas máximas</strong><p>999.999.999 almas de prueba. Las compras y mejoras se guardan.</p></span><input type="checkbox" name="max_souls"></label>
+<label><span><strong>Todas las almas de criaturas</strong><p>Revela el libro completo mientras esté activo. Conserva los descubrimientos de la partida.</p></span><input type="checkbox" name="all_creatures"></label>
+<label><span><strong>Vida máxima</strong><p>Mantiene la vida al máximo aunque recibas daño.</p></span><input type="checkbox" name="max_life"></label>
+<label><span><strong>Pociones máximas</strong><p>Mantiene cinco frascos llenos incluso al beber.</p></span><input type="checkbox" name="max_potions"></label>
 </fieldset>
-<footer><span>Se aplica al volver a ejecutar el juego desde el editor.</span><button type="button" disabled>Restablecer</button></footer>
+<footer><span>El entorno y los trucos se guardan automáticamente. Las opciones de arranque se aplican al reiniciar.</span><button type="button" disabled>Restablecer</button></footer>
 </form>
 </main>
 <script>
 const statusLine = document.querySelector('output')
 const group = document.querySelector('fieldset')
 const reset = document.querySelector('button')
-const inputs = [...group.querySelectorAll('input')]
-const server = 'http://127.0.0.1:47834'
+const inputs = [...group.querySelectorAll('input,select')]
+const primary = 'http://127.0.0.1:47838'
+let server = primary
 const key = 'c63287df7d4a2dcc6382a8a45178c882'
 const fallback = document.querySelector('a')
 function viaFrame(body) {
@@ -73,13 +93,19 @@ function viaFrame(body) {
 async function requestOptions(body) {
   try {
     const response = await fetch(server + '/options', body ? {
-      method:'POST', headers:{'Content-Type':'application/json','X-Vigilia-Panel':key}, body
+      method:'POST', headers:{'Content-Type':'application/json','X-Echoes-Of-Dawn-Panel':key}, body
     } : {})
     if (!response.ok) throw Error()
     return await response.json()
   } catch {
     return viaFrame(body)
   }
+}
+function restoreOptions(data) {
+  inputs.forEach(i => {
+    if (i.type === 'checkbox') i.checked = data[i.name]
+    else i.value = data[i.name]
+  })
 }
 let retry
 let saved
@@ -88,28 +114,44 @@ async function sync(write = false) {
   group.disabled = reset.disabled = true
   if (write) statusLine.textContent = 'Guardando…'
   try {
-    const body = write ? JSON.stringify(Object.fromEntries(inputs.map(i => [i.name,i.checked]))) : null
-    saved = await requestOptions(body)
+    const body = write ? JSON.stringify(Object.fromEntries(inputs.map(i => [i.name,i.type === "checkbox" ? i.checked : i.value]))) : null
+    let data
+    if (write) {
+      data = await requestOptions(body)
+    } else {
+      const urls = [primary, 'http://127.0.0.1:47839', 'http://127.0.0.1:47840', 'http://127.0.0.1:47841']
+      if (urls.includes(location.origin)) urls.unshift(...urls.splice(urls.indexOf(location.origin), 1))
+      for (const url of urls) {
+        server = url
+        data = await requestOptions(null).catch(() => null)
+        if (data && Object.hasOwn(data, 'all_creatures')) break
+      }
+    }
+    if (!inputs.every(i => Object.hasOwn(data, i.name))) throw Error()
+    saved = data
     fallback.hidden = true
     statusLine.className = ''
     statusLine.textContent = write ? 'Guardado' : 'Conectado'
   } catch {
+    server = primary
     statusLine.className = 'error'
     fallback.hidden = false
     statusLine.textContent = write ? 'No se pudo confirmar el guardado' : 'Sin conexión desde Web'
-    if (saved) inputs.forEach(i => i.checked = saved[i.name])
+    if (saved) restoreOptions(saved)
     saved = null
     retry = setTimeout(() => sync(), 2500)
   }
-  if (saved) inputs.forEach(i => i.checked = saved[i.name])
+  if (saved) restoreOptions(saved)
   group.disabled = !saved
   reset.disabled = false
   reset.textContent = saved ? 'Restablecer' : 'Reconectar'
 }
-group.onchange = () => sync(true)
+group.onchange = () => {
+  if (group.form.reportValidity()) sync(true)
+}
 reset.onclick = () => {
   if (!saved) return sync()
-  inputs.forEach(i => i.checked = false)
+  group.form.reset()
   return sync(true)
 }
 sync()
