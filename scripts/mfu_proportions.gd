@@ -216,7 +216,7 @@ static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
  var data:Image=Image.create(80,sheets.size()*4,false,Image.FORMAT_RGBAF)
  for pose:int in range(sheets.size()):
   var cols:int=6 if pose==6 else 8
-  var rows:int=[3,2,3,2,5,6,4,8,2,2,2][pose]
+  var rows:int=[3,8,3,2,5,6,4,8,2,3,2][pose]
   var cell:Vector2=sheets[pose].get_size()/Vector2(cols,rows)
   var feet:Array=FEET[pose]
   var unit:float=1.7 if pose==0 else 1.0

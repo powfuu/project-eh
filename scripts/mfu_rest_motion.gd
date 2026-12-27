@@ -23,11 +23,10 @@ var source:=PackedVector2Array()
 var target:=PackedVector2Array()
 var weight:float
 var head_turn:float
-var hand_relax:float
 
 func _init()->void:
- var columns:Array=range(0,224,16)+range(224,304,4)+range(304,513,16)
- var rows:Array=range(0,304,16)+range(304,368,4)+range(368,513,16)
+ var columns:Array=range(0,192,16)+range(192,304,4)+range(304,513,16)
+ var rows:Array=range(0,304,16)+range(304,448,4)+range(448,513,16)
  for y:int in rows:
   for x:int in columns:
    var n:int=grid.size()
@@ -58,24 +57,12 @@ func offset(p:Vector2)->Vector2:
   total+=influence
  var face:Vector2=rigid*weight+crown.rotated(head_turn)-crown
  var motion:=face.lerp(shift*(weight/total),smoothstep(42.,105.,crown.length()))*(1.-smoothstep(389.,480.,p.y))
- if hand_relax>0. and p.x>192. and p.x<384. and p.y>288. and p.y<416.:
-  # Girar la palma desde el carpo y repartir la flexión hacia el codo.
-  var wrist:=p-source[2]+Vector2(16.,9.)
-  var reach:=smoothstep(-44.,0.,wrist.x)*(1.-smoothstep(30.,62.,wrist.x))
-  var edge:float=p.y-maxf(0.,p.x-248.)
-  var arm:=smoothstep(-20.,-5.,wrist.y)*(1.-smoothstep(343.,354.,edge))
-  var turn:=smoothstep(-9.,10.,wrist.x)
-  var palm:=wrist.rotated(-.39)-wrist
-  palm.x-=.27*maxf(0.,wrist.y-13.)
-  motion+=(Vector2(1.,4.)+palm*turn)*reach*arm*hand_relax
  return motion
 
 func sample(pose:int,index:int,neighbor:int,amount:float,pivot:Vector2)->void:
  source=_joints(pose,index)
  target=_joints(pose,neighbor)
  weight=amount
- var frame:float=lerpf(index,neighbor,amount)
- hand_relax=smoothstep(10.,15.,frame) if pose==7 else 1.-smoothstep(0.,5.,frame)
  head_turn=deg_to_rad(Hair.HEAD[pose][neighbor].z-Hair.HEAD[pose][index].z)*amount
  for i:int in grid.size():
   points[i]=grid[i]-pivot+offset(grid[i])

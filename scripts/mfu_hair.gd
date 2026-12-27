@@ -10,80 +10,94 @@ const HEAD: Array = [
   Vector3(159,71,0),Vector3(158,72,0),Vector3(158,73,0),Vector3(158,74,0),
   Vector3(158,74,0),Vector3(158,75,0),Vector3(159,76,0),Vector3(159,76,0)],
  # Reposo
- [Vector3(197,55,0),Vector3(197,55,0),Vector3(196,55,0),Vector3(196,55,0),
-  Vector3(195,55,0),Vector3(195,54,0),Vector3(194,54,0),Vector3(194,54,0),
-  Vector3(194,53,0),Vector3(195,53,0),Vector3(195,53,0),Vector3(196,54,0),
-  Vector3(196,54,0),Vector3(197,54,0),Vector3(197,55,0),Vector3(197,55,0)],
+ [Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),
+  Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),
+  Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),
+  Vector3(196,56,0),Vector3(196,56,0),Vector3(196,56,0),Vector3(196,56,0),
+  Vector3(196,56,0),Vector3(196,56,0),Vector3(196,56,0),Vector3(195,56,0),
+  Vector3(195,56,0),Vector3(195,56,0),Vector3(195,56,0),Vector3(195,56,0),
+  Vector3(195,56,0),Vector3(195,56,0),Vector3(195,56,0),Vector3(194,56,0),
+  Vector3(194,56,0),Vector3(194,56,0),Vector3(194,56,0),Vector3(194,56,0),
+  Vector3(194,56,0),Vector3(194,56,0),Vector3(194,56,0),Vector3(194,56,0),
+  Vector3(194,56,0),Vector3(194,56,0),Vector3(194,56,0),Vector3(194,56,0),
+  Vector3(194,56,0),Vector3(195,56,0),Vector3(195,56,0),Vector3(195,56,0),
+  Vector3(195,56,0),Vector3(195,56,0),Vector3(195,56,0),Vector3(195,56,0),
+  Vector3(195,56,0),Vector3(196,56,0),Vector3(196,56,0),Vector3(196,56,0),
+  Vector3(196,56,0),Vector3(196,56,0),Vector3(196,56,0),Vector3(196,56,0),
+  Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),
+  Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0)],
  # Trote
- [Vector3(233,82,6),Vector3(233,86,6),Vector3(234,90,6),Vector3(234,91,6),
-  Vector3(235,91,6),Vector3(235,89,6),Vector3(235,85,6),Vector3(234,80,6),
-  Vector3(233,76,6),Vector3(232,73,6),Vector3(232,73,6),Vector3(232,76,6)],
+ [Vector3(225,70,6),Vector3(226,77,6),Vector3(227,81,6),Vector3(229,83,6),
+  Vector3(229,83,6),Vector3(228,81,6),Vector3(227,77,6),Vector3(226,73,6),
+  Vector3(226,66,6),Vector3(225,64,6),Vector3(224,64,6),Vector3(224,66,6)],
  # Sprint
- [Vector3(252,80,10),Vector3(255,88,10),Vector3(260,89,10),Vector3(262,84,10),
-  Vector3(261,71,10),Vector3(256,61,10),Vector3(251,57,10),Vector3(249,63,10)],
+ [Vector3(236,69,10),Vector3(238,77,10),Vector3(240,80,10),Vector3(242,79,10),
+  Vector3(241,72,10),Vector3(239,64,10),Vector3(237,60,10),Vector3(235,62,10)],
  # Salto
- [Vector3(252,530,7),Vector3(266,543,10),Vector3(281,579,14),Vector3(269,566,12),
-  Vector3(248,520,6),Vector3(235,461,3),Vector3(223,406,1),Vector3(217,358,0),
-  Vector3(212,313,0),Vector3(208,272,-1),Vector3(205,234,-1),Vector3(202,199,-2),
-  Vector3(199,169,-2),Vector3(198,142,-2),Vector3(199,119,-1),Vector3(201,100,-1),
-  Vector3(204,85,0),Vector3(207,72,0),Vector3(212,63,1),Vector3(218,59,2),
-  Vector3(223,58,3),Vector3(227,61,4),Vector3(231,66,5),Vector3(235,76,6),
-  Vector3(238,90,7),Vector3(240,107,8),Vector3(242,126,9),Vector3(244,150,10),
-  Vector3(246,177,10),Vector3(247,207,11),Vector3(246,241,11),Vector3(245,279,11),
-  Vector3(244,319,11),Vector3(243,363,11),Vector3(245,412,11),Vector3(248,465,11),
-  Vector3(263,528,14),Vector3(278,558,12),Vector3(269,565,10),Vector3(252,549,7)],
+ [Vector3(236,517,7),Vector3(250,532,10),Vector3(267,570,14),Vector3(256,558,12),
+  Vector3(241,514,6),Vector3(231,454,3),Vector3(221,400,1),Vector3(216,351,0),
+  Vector3(211,305,0),Vector3(206,264,-1),Vector3(204,226,-1),Vector3(201,192,-2),
+  Vector3(199,162,-2),Vector3(197,134,-2),Vector3(198,112,-1),Vector3(198,93,-1),
+  Vector3(199,77,0),Vector3(202,64,0),Vector3(206,56,1),Vector3(209,51,2),
+  Vector3(213,50,3),Vector3(216,54,4),Vector3(220,60,5),Vector3(223,70,6),
+  Vector3(226,83,7),Vector3(229,100,8),Vector3(232,119,9),Vector3(234,143,10),
+  Vector3(237,169,10),Vector3(237,201,11),Vector3(236,234,11),Vector3(236,272,11),
+  Vector3(235,312,11),Vector3(235,356,11),Vector3(240,405,11),Vector3(246,457,11),
+  Vector3(251,520,14),Vector3(258,550,12),Vector3(264,557,10),Vector3(248,541,7)],
  # Voltereta
- [Vector3(292,60,0),Vector3(295,60,0),Vector3(311,64,3),Vector3(345,80,8),
-  Vector3(369,103,16),Vector3(380,119,20),Vector3(385,130,20),Vector3(380,121,16),
-  Vector3(386,114,16),Vector3(396,116,20),Vector3(403,115,22),Vector3(411,117,24),
-  Vector3(420,124,26),Vector3(429,137,26),Vector3(437,153,30),Vector3(443,172,30),
-  Vector3(450,197,35),Vector3(455,225,38),Vector3(459,257,46),Vector3(462,296,59),
-  Vector3(460,338,79),Vector3(447,382,107),Vector3(425,408,139),Vector3(375,439,164),
-  Vector3(315,461,179),Vector3(257,460,195),Vector3(208,462,219),Vector3(177,462,239),
-  Vector3(156,461,259),Vector3(142,451,281),Vector3(135,439,310),Vector3(138,414,324),
-  Vector3(150,387,338),Vector3(182,330,6),Vector3(236,274,20),Vector3(279,232,32),
-  Vector3(316,202,40),Vector3(346,181,44),Vector3(368,179,44),Vector3(384,169,44),
-  Vector3(397,164,44),Vector3(404,157,42),Vector3(396,138,34),Vector3(375,112,25),
-  Vector3(345,86,12),Vector3(313,68,3),Vector3(297,61,2),Vector3(292,60,0)],
+ [Vector3(293,60,0),Vector3(296,60,0),Vector3(311,65,3),Vector3(339,78,8),
+  Vector3(359,100,16),Vector3(370,117,20),Vector3(379,132,20),Vector3(380,125,16),
+  Vector3(383,115,16),Vector3(388,118,20),Vector3(393,115,22),Vector3(400,121,24),
+  Vector3(407,125,26),Vector3(415,135,26),Vector3(424,145,30),Vector3(433,160,30),
+  Vector3(442,176,35),Vector3(452,216,38),Vector3(460,262,46),Vector3(465,308,59),
+  Vector3(465,350,79),Vector3(457,387,107),Vector3(439,403,139),Vector3(397,424,164),
+  Vector3(330,465,179),Vector3(265,466,195),Vector3(201,465,219),Vector3(147,465,239),
+  Vector3(116,469,259),Vector3(104,466,281),Vector3(104,460,310),Vector3(111,417,324),
+  Vector3(145,350,338),Vector3(204,280,6),Vector3(265,225,20),Vector3(297,186,32),
+  Vector3(327,164,40),Vector3(352,143,44),Vector3(372,171,44),Vector3(378,175,44),
+  Vector3(383,177,44),Vector3(385,165,42),Vector3(388,149,34),Vector3(372,124,25),
+  Vector3(342,97,12),Vector3(313,68,3),Vector3(297,61,2),Vector3(293,60,0)],
  # Dash
- [Vector3(307,77,6),Vector3(319,73,7),Vector3(340,83,9),Vector3(361,106,12),
-  Vector3(375,127,14),Vector3(383,147,15),Vector3(386,157,16),Vector3(388,166,16),
-  Vector3(390,172,16),Vector3(391,175,16),Vector3(391,176,16),Vector3(390,176,16),
-  Vector3(389,176,16),Vector3(388,176,16),Vector3(387,175,16),Vector3(385,171,15),
-  Vector3(381,164,14),Vector3(376,154,13),Vector3(367,133,12),Vector3(356,111,10),
-  Vector3(342,96,9),Vector3(328,87,7),Vector3(319,83,6),Vector3(316,82,6)],
+ [Vector3(302,67,6),Vector3(313,68,7),Vector3(331,79,9),Vector3(351,96,12),
+  Vector3(365,113,14),Vector3(372,128,15),Vector3(376,139,16),Vector3(380,150,16),
+  Vector3(381,154,16),Vector3(382,158,16),Vector3(383,161,16),Vector3(383,162,16),
+  Vector3(382,162,16),Vector3(381,162,16),Vector3(380,162,16),Vector3(378,158,15),
+  Vector3(376,154,14),Vector3(369,142,13),Vector3(360,123,12),Vector3(348,104,10),
+  Vector3(331,88,9),Vector3(317,78,7),Vector3(307,74,6),Vector3(300,69,6)],
  # Descanso
- [Vector3(311,55,0),Vector3(316,58,3),Vector3(325,68,8),Vector3(334,87,13),
-  Vector3(336,113,16),Vector3(332,142,19),Vector3(319,171,19),Vector3(299,198,19),
-  Vector3(274,220,20),Vector3(245,238,18),Vector3(215,254,16),Vector3(189,268,13),
-  Vector3(171,280,10),Vector3(160,287,9),Vector3(156,289,8),Vector3(157,289,7),
-  Vector3(157,289,7),Vector3(157,289,7),Vector3(157,289,7),Vector3(157,289,7),
-  Vector3(156,289,7),Vector3(156,289,7),Vector3(156,289,7),Vector3(156,289,7),
-  Vector3(155,289,7),Vector3(155,289,7),Vector3(155,289,7),Vector3(154,289,7),
-  Vector3(154,289,7),Vector3(153,288,7),Vector3(153,288,7),Vector3(152,288,7),
-  Vector3(152,288,7),Vector3(152,288,7),Vector3(151,288,7),Vector3(151,288,7),
-  Vector3(151,288,7),Vector3(151,288,7),Vector3(151,288,7),Vector3(151,288,7),
-  Vector3(151,287,7),Vector3(151,287,7),Vector3(151,287,7),Vector3(151,287,7),
-  Vector3(151,287,7),Vector3(152,288,7),Vector3(152,288,7),Vector3(153,288,7),
-  Vector3(153,288,7),Vector3(153,288,7),Vector3(153,288,7),Vector3(154,288,7),
-  Vector3(154,288,7),Vector3(154,288,7),Vector3(155,288,7),Vector3(155,288,7),
-  Vector3(155,288,7),Vector3(156,288,7),Vector3(156,288,7),Vector3(156,289,7),
-  Vector3(157,289,7),Vector3(157,289,7),Vector3(157,289,7),Vector3(157,289,7)],
+ [Vector3(310,56,0),Vector3(318,59,3),Vector3(325,67,8),Vector3(330,89,13),
+  Vector3(334,111,16),Vector3(326,140,19),Vector3(317,170,19),Vector3(294,193,19),
+  Vector3(270,219,20),Vector3(239,233,18),Vector3(209,246,16),Vector3(182,257,13),
+  Vector3(161,269,10),Vector3(154,275,9),Vector3(146,280,8),Vector3(146,280,7),
+  Vector3(145,280,7),Vector3(145,280,7),Vector3(145,281,7),Vector3(144,281,7),
+  Vector3(144,281,7),Vector3(144,281,7),Vector3(143,281,7),Vector3(143,281,7),
+  Vector3(143,281,7),Vector3(143,281,7),Vector3(143,281,7),Vector3(143,281,7),
+  Vector3(143,281,7),Vector3(143,281,7),Vector3(143,281,7),Vector3(143,281,7),
+  Vector3(143,281,7),Vector3(143,281,7),Vector3(144,281,7),Vector3(144,281,7),
+  Vector3(145,281,7),Vector3(145,280,7),Vector3(145,280,7),Vector3(146,280,7),
+  Vector3(146,280,7),Vector3(147,280,7),Vector3(147,280,7),Vector3(147,280,7),
+  Vector3(148,280,7),Vector3(148,280,7),Vector3(148,280,7),Vector3(149,280,7),
+  Vector3(149,280,7),Vector3(149,280,7),Vector3(149,280,7),Vector3(149,280,7),
+  Vector3(149,280,7),Vector3(149,280,7),Vector3(149,280,7),Vector3(149,280,7),
+  Vector3(148,280,7),Vector3(148,280,7),Vector3(148,280,7),Vector3(147,280,7),
+  Vector3(147,280,7),Vector3(147,280,7),Vector3(146,280,7),Vector3(146,280,7)],
  # Levantarse
- [Vector3(157,289,7),Vector3(161,289,7),Vector3(172,287,10),Vector3(196,281,13),
-  Vector3(234,272,18),Vector3(275,261,22),Vector3(311,244,21),Vector3(339,218,17),
-  Vector3(353,183,11),Vector3(354,143,8),Vector3(346,108,3),Vector3(332,82,-2),
-  Vector3(319,65,-2),Vector3(310,57,0),Vector3(310,56,-2),Vector3(311,55,0)],
+ [Vector3(146,280,7),Vector3(154,278,7),Vector3(170,273,10),Vector3(193,267,13),
+  Vector3(232,259,18),Vector3(276,237,22),Vector3(313,226,21),Vector3(343,210,17),
+  Vector3(357,184,11),Vector3(352,145,8),Vector3(336,110,3),Vector3(327,82,-2),
+  Vector3(319,65,-2),Vector3(315,61,0),Vector3(310,56,-2),Vector3(310,56,0)],
  # Giro
- [Vector3(209,64,0),Vector3(207,69,0),Vector3(202,75,0),Vector3(197,80,0),
-  Vector3(192,86,0),Vector3(183,91,0),Vector3(177,95,0),Vector3(170,97,0),
-  Vector3(166,97,0),Vector3(162,94,0),Vector3(162,89,0),Vector3(164,82,0),
-  Vector3(167,75,0),Vector3(170,68,0),Vector3(173,62,0),Vector3(174,57,0)],
+ [Vector3(225,70,0),Vector3(224,74,0),Vector3(222,78,0),Vector3(220,81,0),
+  Vector3(217,84,0),Vector3(212,87,0),Vector3(207,90,0),Vector3(199,93,0),
+  Vector3(194,95,0),Vector3(190,97,0),Vector3(184,99,0),Vector3(183,99,0),
+  Vector3(182,100,0),Vector3(179,99,0),Vector3(177,97,0),Vector3(174,95,0),
+  Vector3(173,94,0),Vector3(169,90,0),Vector3(166,87,0),Vector3(164,84,0),
+  Vector3(160,81,0),Vector3(159,79,0),Vector3(158,76,0),Vector3(158,73,0)],
  # Frenada
- [Vector3(219,72,7),Vector3(207,75,4),Vector3(194,81,2),Vector3(183,87,0),
-  Vector3(177,90,-2),Vector3(176,88,-2),Vector3(179,85,0),Vector3(185,78,2),
-  Vector3(192,72,3),Vector3(198,67,3),Vector3(201,61,2),Vector3(198,58,1),
-  Vector3(196,58,0),Vector3(196,58,0),Vector3(196,58,0),Vector3(196,58,0)]
+ [Vector3(219,67,7),Vector3(206,72,4),Vector3(193,78,2),Vector3(186,83,0),
+  Vector3(179,88,-2),Vector3(180,85,-2),Vector3(182,82,0),Vector3(187,76,2),
+  Vector3(192,69,3),Vector3(196,65,3),Vector3(200,60,2),Vector3(199,58,1),
+  Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0),Vector3(197,56,0)]
 ]
 
 var style: int = -1
@@ -107,12 +121,12 @@ func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool
   style=index
  var anchors: Array = HEAD[pose]
  var head: Vector3 = anchors[frame%anchors.size()]
- var origin: Vector3 = HEAD[1][0]
+ var origin:=Vector3(197,55,0)
  var center: Vector2 = Vector2(origin.x,origin.y)
  var tag: Vector2 = Vector2(8,4 if world and pose==6 else (2 if world else 0))
  var uv: Transform2D = Transform2D(0.0,Vector2.ONE/sheet.get_size(),0.0,tag+center/sheet.get_size())
  var at: Vector2 = Vector2(head.x,head.y)
- if pose==0 or (pose==9 and frame in [3,4,5,6]):
+ if pose==0 or (pose==9 and frame>=7 and frame<=15):
   # En frontal, reflejar las sienes y despejar la cara.
   for side:int in [-1,1]:
    var half:=PackedVector2Array([Vector2(0,-52),Vector2(0,-5),Vector2(-9,-7),Vector2(-18,-5),Vector2(-23,-2),Vector2(-27,5),Vector2(-30,19)])
@@ -139,11 +153,9 @@ func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool
  if pose in [2,6]:
   # La última pose del dash coincide con la primera del trote.
   angle-=deg_to_rad(6.0)
-  at-=Vector2(0,6).rotated(angle)
- elif pose==4:
-  at-=Vector2(0,2).rotated(angle)
+
  var transform:=Transform2D(angle,at)
- if pose==9 and frame>=7: transform.x=-transform.x
+ if pose==9 and frame>=16: transform.x=-transform.x
  var top: float = 25.0 if behind else -52.0
  var bottom: float = 25.0 if pose==5 and not behind else 140.0
  var bounds:=PackedVector2Array([Vector2(-100,top),Vector2(75,top),Vector2(75,bottom),Vector2(-100,bottom)])

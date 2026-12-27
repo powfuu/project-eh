@@ -48,12 +48,43 @@ func arm(c:Node2D,base:Transform2D,reach:float,cloth:Color,skin:Color,metal:Colo
   c.draw_texture_rect_region(SHOULDER,Rect2(-9,-7,19,18),Rect2(782,47,411,440),metal)
  return base*(wrist+Vector2(4.*reach,3.))
 
-const PICKUP:Texture2D=preload("res://art/MFU_Alma.res")
+const PICKUP:Texture2D=preload("res://art/MFU/MFU_Alma.res")
+static var contours:ImageTexture
+
+# Límites de la silueta y de cada pierna por fila, relativos al eje de apoyo.
+static func turn_contours()->ImageTexture:
+ if contours!=null: return contours
+ var mask:=BitMap.new()
+ mask.create_from_image_alpha(PICKUP.get_image(),.5)
+ var rows:=Image.create(3,943,false,Image.FORMAT_RGBAF)
+ var centers:Array[int]=[823,1160,1502]
+ for view:int in 3:
+  var center:int=centers[view]
+  for y:int in 943:
+   var left:int=-150
+   var right:int=150
+   while left<150 and not mask.get_bit(center+left,y): left+=1
+   if left==150: continue
+   while right>left and not mask.get_bit(center+right,y): right-=1
+   var split:int=(left+right)/2
+   if view==1: split=roundi(lerpf(-12.,-4.,smoothstep(840.,920.,y)))
+   if view==2: split=0
+   var inner_left:int=split
+   var inner_right:int=split
+   if y>535 and view>0:
+    while inner_left>left and not mask.get_bit(center+inner_left,y): inner_left-=1
+    while inner_right<right and not mask.get_bit(center+inner_right,y): inner_right+=1
+   rows.set_pixel(view,y,Color(left,inner_left+1,inner_right,right+1))
+ contours=ImageTexture.create_from_image(rows)
+ return contours
+
 const TAG:=Vector2(4,0)
 const SEAM:Array[Vector2]=[
- Vector2(1552,166),Vector2(1552,206),Vector2(1555,248),Vector2(1561,294),
- Vector2(1564,322),Vector2(1572,360),Vector2(1582,380),Vector2(1590,400),
- Vector2(1598,425),Vector2(1606,451),Vector2(1609,480),Vector2(1611,515),Vector2(1607,550)]
+ Vector2(1552,166),Vector2(1555,190),Vector2(1559,206),Vector2(1563,220),
+ Vector2(1566,235),Vector2(1564,248),Vector2(1563,260),Vector2(1561,280),
+ Vector2(1560,300),Vector2(1565,320),Vector2(1568,340),Vector2(1573,360),
+ Vector2(1582,380),Vector2(1590,400),Vector2(1599,420),Vector2(1606,440),
+ Vector2(1609,460),Vector2(1610,480),Vector2(1611,500),Vector2(1611,515),Vector2(1607,550)]
 var pickup_body:=PackedVector2Array([Vector2(1334,0),Vector2(1666,0),Vector2(1666,166)])
 var pickup_arm:=PackedVector2Array()
 var arm_indices:=PackedInt32Array()
@@ -62,7 +93,8 @@ var arm_uv:=PackedVector2Array()
 var body_uv:=PackedVector2Array()
 const FRAMES:int=16
 const RETURN_AT:float=1.70
-const GRASP_TIMES:Array[float]=[Game.SoulFlight.TURN,.48,.60,.72,.84,.96,1.08,1.16,1.23,Game.SoulFlight.TAKE,1.40,1.465,1.518,1.57,1.625,RETURN_AT]
+const TURN_SECONDS:float=.26
+const GRASP_TIMES:Array[float]=[TURN_SECONDS,.42,.60,.72,.84,.96,1.08,1.16,1.23,Game.SoulFlight.TAKE,1.40,1.465,1.518,1.57,1.625,RETURN_AT]
 const PICKUP_FRAMES:int=3*FRAMES
 var pickup_poses:PackedVector4Array=PackedVector4Array()
 var pickup_accents:PackedVector4Array=PackedVector4Array()
@@ -70,12 +102,13 @@ var hair_quad:=PackedVector2Array([Vector2(-94,-55),Vector2(94,-55),Vector2(94,1
 var hair_uv:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
 
 func _init()->void:
+ turn_contours()
  var take:float=Game.SoulFlight.TAKE
  for point:Vector2 in SEAM:
   var n:int=pickup_arm.size()
   pickup_body.append(point)
   pickup_arm.append(point)
-  pickup_arm.append(Vector2(1666,point.y))
+  pickup_arm.append(Vector2(1605.+61.*smoothstep(235.,420.,point.y),point.y))
   if n>0: arm_indices.append_array(PackedInt32Array([n-2,n-1,n,n,n-1,n+1]))
  pickup_body.append_array(PackedVector2Array([Vector2(1666,550),Vector2(1666,942),Vector2(1334,942)]))
  var uv:=Transform2D(0.,Vector2.ONE/PICKUP.get_size(),0.,TAG)
@@ -87,13 +120,13 @@ func _init()->void:
   var phase:float=float(f)/(FRAMES-1)
   var t:float=GRASP_TIMES[f]
   if frame<FRAMES:
-   t=lerpf(.075,Game.SoulFlight.TURN,phase)
+   t=lerpf(0.,TURN_SECONDS,phase)
   elif frame>=2*FRAMES:
-   t=lerpf(RETURN_AT,1.925,phase)
-  var pivot:float=smoothstep(.075,Game.SoulFlight.TURN,t)*(1.-smoothstep(RETURN_AT,1.925,t))
-  var reach:float=smoothstep(Game.SoulFlight.TURN,1.04,t)*(1.-smoothstep(take+.035,1.64,t))
-  var fore:float=smoothstep(.42,1.12,t)*(1.-smoothstep(take+.065,1.67,t))
-  var wrist:float=smoothstep(.49,1.19,t)*(1.-smoothstep(take+.10,RETURN_AT,t))
+   t=lerpf(RETURN_AT,Game.SoulFlight.DURATION,phase)
+  var pivot:float=smoothstep(0.,TURN_SECONDS,t)*(1.-smoothstep(RETURN_AT,Game.SoulFlight.DURATION,t))
+  var reach:float=smoothstep(TURN_SECONDS,1.14,t)*(1.-smoothstep(take,1.68,t))
+  var fore:float=smoothstep(.42,1.20,t)*(1.-smoothstep(take+.02,1.69,t))
+  var wrist:float=smoothstep(.49,1.24,t)*(1.-smoothstep(take+.04,RETURN_AT,t))
   var catch:float=smoothstep(1.16,take,t)*(1.-smoothstep(take,1.58,t))
   var recoil:float=smoothstep(take,1.41,t)*(1.-smoothstep(1.41,1.68,t))
   var sway:float=.024*sin(TAU*pivot)+.026*(reach-wrist)-.018*recoil
@@ -103,7 +136,7 @@ func _init()->void:
 func turn_frame(progress:float)->float:
  # Reservar más tiempo para el cambio de perfil a tres cuartos.
  var t:float=clampf(progress,0.,1.)
- return (FRAMES-1)*(t+.055*sin(TAU*t))
+ return (FRAMES-1)*(t+.02*sin(TAU*t))
 
 # Velocidad compartida entre tramos. Frenar al invertir el gesto sin rebasar la pose.
 func grasp_velocity(track:PackedVector4Array,key:int)->Vector4:
@@ -118,10 +151,15 @@ func grasp_velocity(track:PackedVector4Array,key:int)->Vector4:
  return speed
 
 func sample_pickup(track:PackedVector4Array,age:float)->Vector4:
- if age<Game.SoulFlight.TURN or age>RETURN_AT:
-  var cursor:float=turn_frame(inverse_lerp(.075,Game.SoulFlight.TURN,age)) if age<Game.SoulFlight.TURN else 2*FRAMES+turn_frame(inverse_lerp(RETURN_AT,1.925,age))
+ if age<TURN_SECONDS or age>RETURN_AT:
+  var cursor:float=turn_frame(age/TURN_SECONDS) if age<TURN_SECONDS else 2*FRAMES+turn_frame(inverse_lerp(RETURN_AT,Game.SoulFlight.DURATION,age))
   var index:int=mini(floori(cursor),PICKUP_FRAMES-2)
-  return track[index].lerp(track[index+1],cursor-index)
+  var start:int=0 if index<FRAMES else 2*FRAMES
+  var end:int=start+FRAMES-1
+  var t_turn:float=cursor-index
+  var from_speed:Vector4=(track[index+1]-track[index-1])*.5 if index>start else Vector4.ZERO
+  var to_speed:Vector4=(track[index+2]-track[index])*.5 if index+1<end else Vector4.ZERO
+  return track[index].lerp(track[index+1],smoothstep(0.,1.,t_turn))+t_turn*(1.-t_turn)*((1.-t_turn)*from_speed-t_turn*to_speed)
  var key:int=clampi(GRASP_TIMES.bsearch(age)-1,0,FRAMES-2)
  var span:float=GRASP_TIMES[key+1]-GRASP_TIMES[key]
  var t:float=(age-GRASP_TIMES[key])/span
@@ -134,44 +172,50 @@ func draw_pickup(s:Node2D,foot:Vector2,height:float,hand:int,facing:int,age:floa
  var pivot:float=pose.x
  var hair:int=s.game.profile.get("mfu_hair",0)
  var dye:=Color(Portrait.hair_color(Game.HAIR,traits[5]),tint.a)
- var scale_px:float=height/923.
+ # Altura visible del reposo (459 de 469) y de las vistas de Alma.
+ var scale_px:float=height*(459./469.)/925.
  var c:Node2D=s.canvas
- if pivot<.88:
-  var profile:bool=pivot<.29
-  var center:float=823. if profile else 1160.
-  var rect:=Rect2(670 if profile else 1000,0,330,942)
+ if pivot<1.:
+  var center:float=1160.
+  var rect:=Rect2(1000,0,330,942)
   var dip:float=sin(PI*pivot)
-  var width:float=1.+(.16*pivot if profile else .16*(pivot-.55))
-  var turn:=Transform2D(0.,Vector2(facing*width,1.-.016*dip)*scale_px,0.,foot).translated_local(Vector2(-center,-936))
-  if s.projecting_hero: s.project_piece(PICKUP,rect,rect,turn)
+  var turn:=Transform2D(0.,Vector2(facing,1.-.009*dip)*scale_px,0.,foot).translated_local(Vector2(-center,-938))
+  s.stage_ink.set_shader_parameter("soul_turn",pivot*hand*facing)
+  s.stage_ink.set_shader_parameter("soul_contours",turn_contours())
+  if s.projecting_hero:
+   var src:=Rect2(663 if pivot<.3 else (1000 if pivot<.75 else 1342),0,330,942)
+   s.project_piece(PICKUP,rect,src,turn)
   s.pose_transform(turn)
   var quad:=PackedVector2Array([rect.position,Vector2(rect.end.x,0),rect.end,Vector2(rect.position.x,942)])
   var uv:=Transform2D(0.,Vector2.ONE/PICKUP.get_size(),0.,TAG)
   c.draw_colored_polygon(quad,tint,uv*quad,PICKUP)
   if hair>0:
-   var head:=turn*Transform2D(accent.z,Vector2.ONE*1.97,0.,Vector2(center-5.,122))
-   if profile:
+   var head:=turn*Transform2D(accent.z,Vector2.ONE*1.97,0.,Vector2(center-5.*(1.-pivot),122))
+   if pivot+.09*dip<.3:
     s.pose_transform(head.translated_local(Vector2(-197,-55)))
     s.mfu_hair.draw(c,hair,dye,s.MfuPose.IDLE,0,true)
    else: draw_back_hair(s,head,hair,dye)
   s.pose_transform(Transform2D.IDENTITY)
-  return turn*Vector2(center+(12. if profile else 99.),495)
+  return turn*Vector2(center+lerpf(12.,122.*hand*facing,pivot),495.+4.*pivot)
  var body:=Transform2D(0.,Vector2(hand,1.)*scale_px,0.,foot)
  body.y.x-=hand*scale_px*(.028*pose.y-.014*accent.y)
  body.y.y-=scale_px*(.008*pose.y+.009*accent.y)
- body=body.translated_local(Vector2(-1502,-936))
+ body=body.translated_local(Vector2(-1502,-938))
  var shoulder:=Vector2(1571,216)
  var elbow:=Vector2(1599,352)
  var wrist:=Vector2(1619,455)
  var swing:float=-.79*pose.y+.045*accent.y
  var upper:=Transform2D(swing,shoulder).translated_local(-shoulder)
  var lower:=Transform2D(swing-.39*pose.z-.17*accent.w-.13*accent.x,upper*elbow).translated_local(-elbow)
- var palm:=Transform2D(-.35*pose.w+.15*accent.x,lower*wrist).translated_local(-(lower*wrist))
+ var palm:=Transform2D(-.72*pose.w+.22*accent.x,lower*wrist).translated_local(-(lower*wrist))
  for i:int in pickup_arm.size():
   var pt:Vector2=pickup_arm[i]
   var bent:Vector2=(upper*pt).lerp(lower*pt,smoothstep(308.,400.,pt.y))
   bent=bent.lerp(palm*bent,smoothstep(425.,480.,pt.y))
-  arm_points[i]=pt.lerp(bent,smoothstep(166.,268.,pt.y))
+  # Mantener el hombro unido al torso hasta la axila.
+  var outer:bool=i%2==1
+  var blend:float=smoothstep(166.,239.,pt.y) if outer else smoothstep(225.,286.,pt.y)
+  arm_points[i]=pt.lerp(bent,blend)
  if s.projecting_hero:
   c.draw_set_transform_matrix(s.floor_projection*body)
   project_pickup(s,body,pickup_body,body_uv)

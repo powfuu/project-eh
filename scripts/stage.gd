@@ -1623,28 +1623,32 @@ const EVA_DASH: Texture2D = preload("res://art/Eva_Dash_20.png")
 enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND, TURN, BRAKE }
 const MfuProportions=preload("res://scripts/mfu_proportions.gd")
 static var MFU_SHEETS: Array[Texture2D] = [
- preload("res://art/MFU_Idle_Frontal.webp"), preload("res://art/MFU_Idle.webp"),
- preload("res://art/MFU_Trote.webp"), preload("res://art/MFU-Sprint.webp"),
- preload("res://art/MFU-Salto.webp"), preload("res://art/MFU-Voltereta.webp"),
- preload("res://art/MFU-Dash.webp"), preload("res://art/MFU_Descanso.webp"),
- preload("res://art/MFU-Levantarse.webp"), preload("res://art/MFU_Giro.webp"),
- _brake_sheet()]
+ preload("res://art/MFU_Idle_Frontal.webp"),
+ _mfu_sheet(preload("res://art/MFU/MFU-Idle.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Trote.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Sprint.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Salto.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Voltereta.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Dash.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Descanso.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Levantarse.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Giro.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Frenada.webp"))]
 
-static func _brake_sheet() -> Texture2D:
- # Los anclajes de la frenada están medidos en celdas de 384 × 512.
- var source:Texture2D=preload("res://art/MFU_Frenada.webp")
- if source.get_size()==Vector2(3072,1024):
-  return source
+static func _mfu_sheet(source:Texture2D)->Texture2D:
+ # Escala uniforme del atlas para las coordenadas de las articulaciones.
  var sheet:Image=source.get_image()
- sheet.resize(3072,1024,Image.INTERPOLATE_CUBIC)
+ sheet.shrink_x2()
  return ImageTexture.create_from_image(sheet)
 
 const EVA_ICON := preload("res://art/EVA_FULL_BODY (2).png")
 const CAYN_ICON:Texture2D=preload("res://art/Cayn FULL BODY.webp")
 const CAYN_BOUNDS:=Rect2(617,103,1233,3187)
 const CAYN_ANCHOR:float=.405
-const EVA_REFUGE:Texture2D=preload("res://art/EVA FULL BODY.webp")
-const EVA_REFUGE_BOUNDS:=Rect2(665,187,876,3120)
+const EVA_REFUGE:Texture2D=preload("res://art/EVA DISEÑO.webp")
+const EVA_REFUGE_BOUNDS:=Rect2(47,136,521,1670)
+const CAYN_REFUGE:Texture2D=preload("res://art/CAYN DISEÑO.webp")
+const CAYN_REFUGE_BOUNDS:=Rect2(27,26,551,1780)
 const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
 const EVA_IDLE: Texture2D = preload("res://art/Eva_Idle_24_12fps.png")
 const EVA_IDLE_TINT := Color(0.914,0.914,0.914,1.0)
@@ -1762,7 +1766,7 @@ func mfu_soul_hand(pose:MfuPose,index:int,lean:Vector2)->Vector2:
   var joints:Array[Vector4]=mfu_arms.SPRINT if sprint else mfu_arms.TROT
   var joint:Vector4=joints[2*(index%half)+int(index>=half)]
   var hand:Vector2=Vector2(joint.z,joint.w)
-  return hand+lean+hand.direction_to(Vector2(joint.x,joint.y))*(mfu_arms.SPRINT_SHORTEN if sprint else mfu_arms.TROT_SHORTEN)
+  return hand+lean
  if not SOUL_HAND_KEYS.has(pose): return Vector2(194,260)
  var keys:Array=SOUL_HAND_KEYS[pose]
  var step:int=4 if pose==MfuPose.JUMP else (8 if pose==MfuPose.REST else (6 if pose==MfuPose.ROLL else (3 if pose==MfuPose.DASH else 2)))
@@ -1788,7 +1792,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var rows: int = 3 if idle else 6
  var compact_sheet: bool = pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.JUMP,MfuPose.DASH,MfuPose.REST,MfuPose.STAND,MfuPose.TURN,MfuPose.BRAKE]
  if compact_sheet:
-  rows=8 if pose==MfuPose.REST else (5 if pose==MfuPose.JUMP else (3 if pose==MfuPose.TROT else 2))
+  rows=Air.RainContact.GRID[pose].y
   if pose==MfuPose.DASH: rows=4
  var cell: Vector2 = sheet.get_size()/Vector2(cols,rows)
  var cursor:float=fposmod(clock*12.0,cols*rows) if idle else phase*cols*rows
@@ -1819,7 +1823,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
    rest_motion.sample(pose,index,neighbor,absf(cursor-index),pivot)
   unit=height/469.0
  var body:=Transform2D(0.0,Vector2(-1 if face<0 else 1,1)*unit,0.0,at)
- if cursor-index>=0.5 and cursor-index<1.0 and index in MFU_INBETWEENS[pose] and lean.is_zero_approx():
+ if pose==MfuPose.FRONT and cursor-index>=0.5 and cursor-index<1.0 and index in MFU_INBETWEENS[pose] and lean.is_zero_approx():
   body=body*mfu_half_step(pose,index,pivot)
  if projecting_hero and game.is_mfu() and not game.soul_flights.is_empty():
   var hand:Vector2=mfu_soul_hand(pose,index,lean)
@@ -1867,7 +1871,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var dye: Color = Color.WHITE
  if hair_index>0:
   dye=Color(CreatorPortrait.hair_color(Game.HAIR,data.look[5]),tint.a)
-  if pose in [MfuPose.FRONT,MfuPose.ROLL] or (pose==MfuPose.TURN and index in [3,4,5,6]):
+  if pose in [MfuPose.FRONT,MfuPose.ROLL] or (pose==MfuPose.TURN and index>=7 and index<=15):
    canvas.draw_set_transform_matrix(hair_mount)
    mfu_hair.draw(canvas,hair_index,dye,pose,index,world_actors,true)
    canvas.draw_set_transform_matrix(piece_transform)
@@ -1879,7 +1883,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   soul_heart=body*arm*Vector2(194,258)
  elif resting:
   rest_motion.draw(canvas,sheet,src,tag,PackedColorArray([tint]))
- elif (pose in [MfuPose.TROT,MfuPose.SPRINT] or bend!=Transform2D.IDENTITY) and cell==Vector2(384,512):
+ elif bend!=Transform2D.IDENTITY and cell==Vector2(384,512):
   mfu_arms.draw(canvas,sheet,pose==MfuPose.SPRINT,index,src,pivot,tint,tag,lean,bend,idle or pose==MfuPose.BRAKE)
  else:
   var corners:=PackedVector2Array([Vector2.ZERO,Vector2(cell.x,0),cell,Vector2(0,cell.y)])
@@ -2020,7 +2024,7 @@ func draw_beta_player(at: Vector2)->void:
  elif g.remaining("mfu_turn")>0.0:
   pose=MfuPose.TURN
   # Entrar directamente en la segunda pose al invertir la marcha.
-  phase=1.0-(15.0/16.0)*g.remaining("mfu_turn")/Game.MFU_TURN_SECONDS
+  phase=1.0-(23.0/24.0)*g.remaining("mfu_turn")/Game.MFU_TURN_SECONDS
  elif g.remaining("mfu_brake")>0.000001:
   pose=MfuPose.BRAKE
   var duration:float=Game.MFU_SPRINT_BRAKE_SECONDS if g.mfu_brake_sprint else Game.MFU_TROT_BRAKE_SECONDS
@@ -2076,10 +2080,10 @@ func eva_player(p:Vector2,face:int,tint:Color,frame:int)->void:
 func front_pose(id:int,at:Vector2,time:float)->void:
  if id==Game.CAYN_SLOT:
   var height:float=SIZE[id]*u*(1.+.005*sin(time*2.1))
-  var extent:Vector2=CAYN_BOUNDS.size*(height/CAYN_BOUNDS.size.y)
-  var dest:=Rect2(at-extent*Vector2(CAYN_ANCHOR,1.),extent)
-  if world_actors: project_piece(CAYN_ICON,dest,CAYN_BOUNDS,Transform2D.IDENTITY)
-  actor_region(CAYN_ICON,dest,CAYN_BOUNDS,lighting(at))
+  var extent:Vector2=CAYN_REFUGE_BOUNDS.size*(height/CAYN_REFUGE_BOUNDS.size.y)
+  var dest:=Rect2(at-extent*Vector2(.5,1.),extent)
+  if world_actors: project_piece(CAYN_REFUGE,dest,CAYN_REFUGE_BOUNDS,Transform2D.IDENTITY)
+  actor_region(CAYN_REFUGE,dest,CAYN_REFUGE_BOUNDS,lighting(at))
   return
  if id==Game.EVA_SLOT:
   var height:float=SIZE[id]*u*(1.+.005*sin(time*2.1))
@@ -2850,7 +2854,7 @@ func draw_hero()->void:
  var crouch:float=sin(PI*g.roll_progress()) if g.remaining("dash")>0. else 0.
  rain_crown=root-Vector2.DOWN*rain_height*(1.-.44*sit_weight-.56*crouch)
  rain_contact.clear()
- if pickup!=null and pickup.elapsed>=.075 and pickup.elapsed<1.925:
+ if pickup!=null and (g.playing_beta() or (pickup.elapsed>=.075 and pickup.elapsed<1.925)):
   soul_heart=soul_turn.draw(self,root,pickup)
  elif g.playing_beta() and (sit_weight>0. or g.remaining("stand")>0.0 or (frame in [0,28] and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
   draw_beta_player(root)
@@ -3763,7 +3767,7 @@ func current_mfu_portrait()->Texture2D:
  return mfu_portrait_texture
 
 static func mfu_portrait(style:int,dye_index:int)->Image:
- var views:Texture2D=preload("res://art/MFU_Alma.res")
+ var views:Texture2D=preload("res://art/MFU/MFU_Alma.res")
  var face:=Image.create_empty(224,224,false,Image.FORMAT_RGBA8)
  face.blit_rect(views.get_image(),Rect2i(54,0,224,200),Vector2i(0,20))
  if style>0 and style<15:
@@ -4262,7 +4266,7 @@ func hud()->void:
  var width:float=key_hint(end,hud_pause,tr("Menú"),15)
  key_hint(end-Vector2(width+24.,0),hud_shortcut,tr("Inventario") if hud_device>=0 else tr("Mapa"),15)
 
-const EVA_DIALOGUE := EVA_ICON
+const EVA_DIALOGUE := preload("res://art/EVA FULL BODY.webp")
 var eva_bounds:=Rect2()
 
 func full_figure(index:int,p:Vector2)->void:
