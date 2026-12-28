@@ -141,6 +141,10 @@ func run()->void:
   assert(Rect2(Vector2.ZERO,skin.art.get_size()).encloses(cell))
   assert(skin.faces.size()%3==0 and skin.vertices.size()==skin.uv.size())
   var seam:int=-1
+  if id==T.ACOLYTE:
+   assert(skin.art.resource_path=="res://art/conceptos/Acolito29_v3.res")
+   assert(is_equal_approx(T.Read.turn_duration(id,0.),.32))
+   assert(skin.art.get_image().has_mipmaps())
   if id==T.PORTER:
    assert(T.pursuit_speed(id)<1.4 and Game.Gait.haste(id,1.5)==0.)
    assert(skin.art.get_image().has_mipmaps())
@@ -194,6 +198,13 @@ func run()->void:
     total_usec+=Time.get_ticks_usec()-start
     samples+=1
     assert(skin.tip.is_finite() and skin.eye.is_finite() and skin.crown.is_finite())
+    if id==T.ACOLYTE:
+     var parts:Array[Transform2D]=skin.acolyte.poses
+     assert((parts[6]*skin.back_elbow).is_equal_approx(parts[7]*skin.back_elbow))
+     assert((parts[7]*skin.free_wrist).is_equal_approx(parts[8]*skin.free_wrist))
+     assert((parts[9]*skin.elbow).is_equal_approx(parts[10]*skin.elbow))
+     assert((parts[10]*skin.acolyte.CUFF).is_equal_approx(parts[11]*skin.acolyte.CUFF))
+     assert((parts[11]*skin.wrist).is_equal_approx(skin.hand))
     if id==T.PORTER:
      check_bell(skin,foe)
      check_grip(skin,seam)
@@ -201,6 +212,11 @@ func run()->void:
     assert(absf(skin.hand.distance_to(skin.tip)-length)<.0001,"Arma %d / %d"%[id,move])
     if frame==23:
      assert(skin.tip.y<.02,"%d / %d bajo la losa"%[id,move])
+     if id==T.ACOLYTE and T.projectile(move):
+      var ember:Vector2=skin.tip*Game.ENEMY_HEIGHT[foe.kind]
+      assert(absf(ember.x-T.shot_start(foe))<.001)
+      if move==T.Move.BOLT: assert(absf(ember.y+T.shot_height(foe))<.001)
+      else: assert(ember.y < -T.shot_height(foe))
      if physical:
       var reach:float=skin.tip.x*Game.ENEMY_HEIGHT[foe.kind]
       assert(absf(reach-T.span(move,id))<.15,"Contacto %d / %d a %.2f"%[id,move,reach])

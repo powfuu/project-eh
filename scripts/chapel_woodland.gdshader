@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://scripts/chapel_detail.gdshaderinc"
 
 uniform sampler2D clouds : source_color, filter_linear, repeat_disable;
 uniform sampler2D air_noise : filter_linear, repeat_enable;
@@ -11,7 +12,8 @@ void vertex() {
 }
 
 void fragment() {
- vec3 wood = texture(TEXTURE,UV).rgb;
+ // Igualar los medios tonos del bosque original antes de aplicar la luz horaria.
+ vec3 wood = chapel_detail(TEXTURE,UV,TEXTURE_PIXEL_SIZE,texture(TEXTURE,UV).rgb,.85)*vec3(.900,.913,.916);
  float value = dot(wood,vec3(.299,.587,.114));
  vec2 high = UV+sky.xy;
  float flow = sky.z;

@@ -14,7 +14,7 @@ var distant_grove: Sprite2D
 var mist: ShaderMaterial
 const WALL := preload("res://art/mundo/refugio_ceniza/Capilla.png")
 const OPENINGS := preload("res://art/chapel_wall.png")
-const WOODLAND := preload("res://art/chapel_forest.png")
+const WOODLAND := preload("res://art/chapel_ashes.png")
 const BOUGHS := preload("res://art/chapel_grove.png")
 const EAST_PILLAR: float = 1670.0 + 269.0
 const GROVE := preload("res://art/mundo/tinta/Bosque.png")

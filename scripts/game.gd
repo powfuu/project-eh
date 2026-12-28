@@ -170,6 +170,7 @@ const DEV_SOULS:int=999_999_999
 var dev_max_souls:bool=false
 var dev_max_life:bool=false
 var dev_max_potions:bool=false
+var dev_infinite_roll:bool=false
 var _souls:int=START_SOULS
 var souls:int:
  get: return maxi(_souls,DEV_SOULS) if dev_max_souls else _souls
@@ -494,6 +495,7 @@ func _apply_dev_environment(data:Dictionary)->void:
  dev_all_creatures=data.get("all_creatures",false)==true
  dev_max_souls=data.get("max_souls",false)==true
  dev_max_life=data.get("max_life",false)==true
+ dev_infinite_roll=data.get("infinite_roll",false)==true
  dev_max_potions=data.get("max_potions",false)==true
  dev_minute=-1
  dev_weather=-1
@@ -1338,20 +1340,13 @@ func in_combat_area(e:Dictionary)->bool:
  return x>=arena.x and x<=arena.y
 
 func defeat_rival()->void:
- var target:Dictionary={}
- var nearest:float=INF
+ if focus_enemy.is_empty() or focus_enemy.hp<=0 or focus_enemy.tile!=tile: return
+ if absf(focus_enemy.x-x)>LOCK_RANGE+.5: return
  for foe:Dictionary in foes:
-  if foe.tile!=tile or foe.hp<=0: continue
   if is_same(foe,focus_enemy):
-   target=foe
-   break
-  var distance:float=absf(foe.x-x)
-  if distance<nearest:
-   nearest=distance
-   target=foe
- if not target.is_empty():
-  target.arrival=0.
-  strike(target,target.hp)
+   foe.arrival=0.
+   strike(foe,foe.hp)
+   return
 
 func next_rival(change_form:bool=false)->void:
  if foes.is_empty() or foes[0].tile!=tile or foes[0].has("arena"): return
@@ -1925,7 +1920,7 @@ func perform_action(action: StringName)->void:
   &"parry": request_parry()
   &"dodge_roll":
    dodge_roll()
-   if grounded and not jump_pending and remaining("dash")==0.0 and stamina>=ROLL_COST and not exhausted:
+   if grounded and not jump_pending and remaining("dash")==0.0 and (dev_infinite_roll or (stamina>=ROLL_COST and not exhausted)):
     timers.roll_buffer=maxf(RAPID_PRESS_GAP,remaining("land"))
   &"use_flask": drink()
   &"interact": interact()
@@ -2112,7 +2107,7 @@ func _unhandled_input(event:InputEvent)->void:
    timers.erase("roll_buffer")
    perform_action(action)
    return
- if not tile and panel.is_empty() and event.is_action_pressed(&"practice_kill"):
+ if panel.is_empty() and event.is_action_pressed(&"practice_kill"):
   defeat_rival()
   get_viewport().set_input_as_handled()
   return
@@ -2537,16 +2532,18 @@ func dodge_roll(eva_dash: bool = false)->void:
  if not grounded and not eva_dash: return
  var cost: float = EVA_DASH_COST if eva_dash else ROLL_COST
  if not grounded: cost=MFU_AIR_DASH_COST
- if remaining("dash_cd")>0. or stamina<cost or exhausted: return
+ var free_roll:bool=dev_infinite_roll and not eva_dash
+ if remaining("dash_cd")>0. or (not free_roll and (stamina<cost or exhausted)): return
  cancel_light(not eva_dash and remaining("attack")>0. and incoming_strike())
  if action_ready(false,eva_dash):
   timers.erase("roll_buffer")
   timers.parry_buffer=0.
-  stamina-=cost
-  exhausted=stamina<=0.
   var duration: float = roll_duration(eva_dash)
   var recovery_base:float=0.55 if playing_beta() and not eva_dash else ROLL_SECONDS
-  timers.stamina_delay=recovery_base+.35
+  if not free_roll:
+   stamina-=cost
+   exhausted=stamina<=0.
+   timers.stamina_delay=recovery_base+.35
   timers.guard_raise=0
   timers.riposte=0
   timers.parry=0
@@ -4780,6 +4777,7 @@ func verify()->void:
     for phase:float in [0.,.4,.75]:
      foes[0].clock=phase
      await get_tree().process_frame
+    focus_enemy=foes[0]
     defeat_rival()
     await get_tree().process_frame
   lock_blend=1.
@@ -4795,6 +4793,7 @@ func verify()->void:
   var finish:=InputEventAction.new()
   finish.action=&"practice_kill"
   finish.pressed=true
+  focus_enemy=fallen
   _unhandled_input(finish)
   assert(fallen.hp==0 and fallen.fade==ash_duration(fallen)+RESPAWN_DELAY)
   for progress:float in [.02,.18,.36,.59,.88,1.]:

@@ -55,13 +55,19 @@ const REFUGE_SURFACES: Dictionary[String, String] = {
  "Umbral.png": "piedra y glicinas expuestas a lluvia y escarcha",
  "Plano.png": "ilustración del atlas con humo, fuego y campana",
 }
-const SURFACES: Dictionary[String, String] = {
+const GROVE_PATH: String = "res://art/mundo/ValleArboleda.png"
+const SIGN_PATH: String = "res://art/mundo/ValleIndicador.png"
+const TORII_PATH: String = "res://art/mundo/ValleTorii.png"
+const VALLEY_PATH: String = "res://art/mundo/ValleContinuo.png"
+const MINE_EDGE_PATH: String = "res://art/mundo/ValleUmbral.png"
+static var SURFACES: Dictionary[String, String] = {
  "res://art/mundo/refugio_ceniza/Capilla.png": ASH_SURFACES["Capilla.png"],
  "res://art/mundo/tinta/Muro.png": "piedra que se moja, nieva y hiela; hiedra viva",
  "res://art/mundo/tinta/Bosque.png": "ramas con viento, agua y escarcha",
  "res://art/mundo/tinta/Campana.png": "metal que oscila y se hiela; paño",
  "res://art/mundo/tinta/Cielo.png": "nubes que corren con el viento y cambian de luz",
  "res://art/mundo/Arboles.png": "copas con viento, agua y nieve",
+ "res://art/mundo/ValleSantuario.png": "cerezos al viento, pórticos y faroles con lluvia, nieve y hielo",
  "res://art/mundo/Calzadas.png": "camino con charcos, nieve, hielo y polvo",
  "res://art/mundo/ValleCalzada.png": "camino con charcos, nieve, hielo y polvo",
  "res://art/mundo/ValleAcueducto.png": "horizonte con vegetación viva y nieve",
@@ -78,6 +84,19 @@ const SURFACES: Dictionary[String, String] = {
 }
 # Los horizontes comparten reacción: vegetación viva, lluvia, nieve y hielo.
 const HORIZONS: String = "res://art/mundo/Horizonte"
+
+static func _static_init() -> void:
+ if ResourceLoader.exists(TORII_PATH):
+  SURFACES[TORII_PATH] = "madera lacada y piedra bajo lluvia, nieve y hielo"
+ if ResourceLoader.exists(SIGN_PATH):
+  SURFACES[SIGN_PATH] = "madera y bronce con lluvia, nieve y hielo"
+ if ResourceLoader.exists(VALLEY_PATH):
+  SURFACES[VALLEY_PATH] = SURFACES["res://art/mundo/VallePuente.png"]
+ if ResourceLoader.exists(MINE_EDGE_PATH):
+  SURFACES[MINE_EDGE_PATH] = "roca y madera con lluvia, nieve y hielo"
+ if ResourceLoader.exists(GROVE_PATH):
+  SURFACES[GROVE_PATH] = SURFACES["res://art/mundo/ValleSantuario.png"]
+ SURFACES.make_read_only()
 
 # Reino de la marea: está bajo el agua.
 const SUBMERGED: int = 20

@@ -1412,7 +1412,7 @@ func present(e:Dictionary,id:int,time:float)->void:
   footwork.side=facing
   # El relevo de plantas tiene que seguir activo cuando cambia el perfil.
   # El apoyo libre termina de asentarse después de cruzar la mitad del giro.
-  if id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.PORTER]:
+  if id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.PORTER,Tactics.ACOLYTE]:
    footwork.pivot_seconds=flow.turn_span
 
 func arriving(e:Dictionary,id:int,time:float)->void:

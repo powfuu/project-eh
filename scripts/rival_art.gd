@@ -24,7 +24,7 @@ const MARK:Array[Color]=[
  Color("9bdef0"),Color("d1b8ed"),Color("9db795"),Color("ed8962"),Color("e5ad68"),Color("be6459"),
  Color("a4ddfa"),Color("bef5fd"),Color("b7d5c9"),Color("ec7c74"),Color("beb5e4"),Color("5fdacb"),
  Color("ef9fb0"),Color("f8dfbb"),Color("ddb765"),Color("f1c474"),Color("ff853e"),Color("ef515e"),
- Color("e6ba71"), Color("c989bc"), Color("a8d69c"), Color("ff7658"), Color("9dc5e6"), Color("e65bcc"),
+ Color("e6ba71"), Color("c989bc"), Color("a8d69c"), Color("ff7658"), Color("9dc5e6"), Color("e87639"),
  Color("8dcab8"), Color("eeb159"), Color("f48d69"), Color("e8ad51"), Color("f04d65"), Color("d3c8ff"),
  Color("ff7127"), Color("5edad0"), Color("53caff"), Color("85ffdf"), Color("ffcc40"), Color("c0da62"),
  Color("e5754b"), Color("ffde60"), Color("a8df69"), Color("ff6253"), Color("ebdbb5"), Color("e8a952"),
@@ -81,6 +81,11 @@ static func projectile(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,hit:fl
  var axis:Vector2=Vector2.RIGHT*Tactics.shot_direction(e)*u
  var y:float=-Tactics.shot_height(e)
  var at:Vector2=p+Vector2((Tactics.shot_x(e,hit)-e.x) if wind>=1. else e.side*Tactics.SHOT_START,y)*u
+ if wind<1. and e.kind*3+e.form==Tactics.ACOLYTE and e.has("_flow"):
+  var flow:Motion.Flow=e._flow
+  var focus:Vector2=p+flow.edge*Vector2(signf(flow.heading),1.)*Motion.Game.ENEMY_HEIGHT[e.kind]*u
+  at.x=p.x+e.side*Tactics.shot_start(e)*u
+  at=focus.lerp(at,smoothstep(.58,1.,wind))
  if e.move==Move.BOLT and e.kind*3+e.form==Tactics.CROSSBOW:
   if wind<1.: return
   var tail:=at-axis*.46
@@ -98,7 +103,7 @@ static func projectile(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,hit:fl
  if wind<1.:
   fx.play(c,fx.Spell.SPIRIT,at,Vector2(.59,.65)*size,wind*.71,glow,dir,color)
  else:
-  var length:float=minf(1.48,.46+hit*(Tactics.SHAPE[e.move].x-Tactics.SHOT_START))
+  var length:float=minf(1.48,.46+hit*(Tactics.SHAPE[e.move].x-Tactics.shot_start(e)))
   if wave:
    var center:=at-axis*length*.38-Vector2(0,u*.14)
    fx.play(c,fx.Spell.SURF,center,Vector2(length,.77)*u,hit,glow,dir,color)

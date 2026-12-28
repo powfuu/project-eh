@@ -9,9 +9,16 @@ if errorlevel 1 (
     exit /b 1
 )
 for /L %%i in (1,1,5) do (
-    curl.exe --silent --fail --max-time 1 --noproxy "*" http://127.0.0.1:47838/options >nul && exit /b 0
+    for /L %%p in (47838,1,47841) do (
+        curl.exe --silent --fail --max-time 1 --noproxy "*" http://127.0.0.1:%%p/options | findstr.exe /C:"infinite_roll" >nul
+        if not errorlevel 1 (
+            echo Abriendo http://127.0.0.1:%%p/dev_options.html
+            start "" "http://127.0.0.1:%%p/dev_options.html"
+            exit /b 0
+        )
+    )
     timeout /t 1 /nobreak >nul
 )
-echo El panel no responde en 127.0.0.1:47838.
+echo El panel no responde en 127.0.0.1, puertos 47838 a 47841.
 pause
 exit /b 1

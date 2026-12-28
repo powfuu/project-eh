@@ -23,12 +23,27 @@ void fragment() {
  float tips = sin(wind_time*2.5+UV.x*42.0+UV.y*8.0);
  vec2 drift = vec2((3.5*sway+0.85*tips)/2172.0,0.55*tips/724.0);
  vec2 at = UV + crown*crown*(drift*force-vec2(pressure*0.006,0.0));
+ if (misty_grove) {
+  // Distancia a la raíz de cada árbol del atlas. Las puntas ceden después del tronco.
+  float root = UV.x < 1./3. ? 188. : (UV.x < 2./3. ? 340. : 511.);
+  float arm = fract(UV.x*3.)-root/724.;
+  float bend = 1.-smoothstep(.04,.81,UV.y);
+  float lag = wind_time*1.52+phase-2.6*abs(arm)-1.9*bend;
+  float branch = sin(lag)+.32*sin(lag*2.7+arm*9.);
+  float flex = bend*smoothstep(.03,.46,abs(arm));
+  vec2 motion = vec2(5.5*sway*bend*bend,0.) + flex*vec2(4.*branch,arm*(8.*branch+2.*tips));
+  at = UV + (motion*force-vec2(15.*pressure*bend*bend,0.))*TEXTURE_PIXEL_SIZE;
+ }
  // Difuminar las siluetas lejanas sin cruzar la separación del atlas.
  vec2 radius = TEXTURE_PIXEL_SIZE * mix(3.2,1.3,smoothstep(.22,.53,tint.a));
- if (misty_grove) radius = TEXTURE_PIXEL_SIZE*.72;
+ if (misty_grove) {
+  float footprint = length(dFdy(UV)/TEXTURE_PIXEL_SIZE);
+  radius = TEXTURE_PIXEL_SIZE*mix(.28,.72,smoothstep(.35,1.,footprint));
+ }
  float cell = floor(UV.x*3.)/3.;
  float margin = radius.x+TEXTURE_PIXEL_SIZE.x*.5;
  at.x = clamp(at.x,cell+margin,cell+1./3.-margin);
+ at.y = clamp(at.y,radius.y,1.-radius.y);
  vec4 grove = texture(TEXTURE,at)*.24;
  grove += .19*(texture(TEXTURE,at+radius)+texture(TEXTURE,at-radius)
               +texture(TEXTURE,at+vec2(radius.x,-radius.y))+texture(TEXTURE,at+vec2(-radius.x,radius.y)));

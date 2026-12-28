@@ -5,6 +5,34 @@ const Motion=preload("res://scripts/world_motion.gd")
 const WorldWeather=preload("res://scripts/world_weather.gd")
 const Atlas=preload("res://scripts/territories.gd")
 const TREES=preload("res://art/mundo/Arboles.png")
+const SHRINE_PATH: String = "res://art/mundo/ValleSantuario.png"
+const GROVE_PATH: String = WorldWeather.GROVE_PATH
+const GROVE_CELLS: Array[Rect2] = [
+ Rect2(150,30,325,608), Rect2(488,0,766,630),
+ Rect2(15,650,602,596), Rect2(620,632,634,617)
+]
+const SHRINE_CELLS: Array[Rect2] = [
+ Rect2(176,8,274,612), Rect2(551,0,703,632),
+ Rect2(10,660,610,584), Rect2(729,646,417,596)
+]
+static var grove_art: Texture2D = load(GROVE_PATH) if ResourceLoader.exists(GROVE_PATH) else null
+static var shrine: Texture2D = grove_art if grove_art else load(SHRINE_PATH)
+static var torii: Texture2D = load(WorldWeather.TORII_PATH) if ResourceLoader.exists(WorldWeather.TORII_PATH) else null
+
+static func valley_object(s:Node2D, cell:int, foot:Vector2, height:float, tint:Color)->void:
+ if cell==2 and torii:
+  var size:Vector2=torii.get_size()
+  var scale_px:float=height/(size.y*.96)
+  var rect:=Rect2(foot-size*Vector2(.5,.978)*scale_px,size*scale_px)
+  var radius:=rect.size*Vector2(.205,.032)
+  for side:int in [-1,1]:
+   var anchor:=foot+Vector2(side*.33*rect.size.x,0.)
+   s.draw_texture_rect(s.glow,Rect2(anchor-radius,radius*2.),false,Color("100c11ec"))
+  outdoor(s,torii,rect,Rect2(Vector2.ZERO,size),tint)
+  return
+ var src:Rect2=GROVE_CELLS[cell] if grove_art else SHRINE_CELLS[cell]
+ var extent:Vector2=src.size*(height/src.size.y)
+ outdoor(s,shrine,Rect2(foot-extent*Vector2(.5,1.),extent),src,tint)
 const GROUND=preload("res://art/mundo/Calzadas.png")
 const ANGELS: Texture2D = preload("res://art/mundo/AngelesCaidos.png")
 const FALLEN:Texture2D=preload("res://art/mundo/EstatuasDerrumbadas.png")
@@ -15,6 +43,7 @@ const STONE: Color = Color("b8bccb")
 const CampRuins=preload("res://scripts/camp_ruins.gd")
 const CAMP_VARIANTS:int=15
 const SITES=preload("res://art/mundo/Hitos.png")
+static var valley_sign:Texture2D=load(WorldWeather.SIGN_PATH) if ResourceLoader.exists(WorldWeather.SIGN_PATH) else null
 const PEOPLE=preload("res://art/mundo/Viajeros.png")
 const CUT:=[Rect2(0,0,573,497),Rect2(599,1,345,496),Rect2(970,0,566,495),Rect2(38,595,486,362),Rect2(571,505,366,501),Rect2(980,517,540,475)]
 const VIEWS:=[
@@ -121,7 +150,8 @@ func draw(s:Node2D)->void:
  tone=tone.lerp(Color.WHITE,s.atmosphere.flash*.45)
  var view:int=view_at(r,area,x)
  s.stage_ink.set_shader_parameter(&"land_scroll",scroll)
- s.stage_ink.set_shader_parameter(&"refuge_edge",entry)
+ var mine_crossing:bool=joining and left==1 and Valley.mine_edge!=null
+ s.stage_ink.set_shader_parameter(&"refuge_edge",entry or mine_crossing)
  if entry:
   # Cerrar el último arco sobre su pilar, donde la piedra oculta la unión.
   var pillar:float=clampf(s.chapel.position.x+s.chapel.EAST_PILLAR*s.chapel.scale.x,0.,1600.)
@@ -132,7 +162,7 @@ func draw(s:Node2D)->void:
   panorama(s,0,scroll,top,tone,true)
  elif joining:
   panorama(s,view_at(r,left,x),scroll,top,tone,false,true)
-  s.stage_ink.set_shader_parameter(&"land_edge",800.+(edge-x)*100.)
+  s.stage_ink.set_shader_parameter(&"land_edge",s.pos(edge,0.).x if mine_crossing else 800.+(edge-x)*100.)
   panorama(s,view_at(r,right,x),scroll,top,tone,true)
  elif Atlas.vault(area):
   var rooms:Array=Atlas.VAULTS[area-Atlas.FIRST_VAULT][3]
@@ -148,6 +178,7 @@ func draw(s:Node2D)->void:
  else:
   panorama(s,view,scroll,top,tone)
  var valley:float=reveal*(1.-smoothstep(-12.,12.,x-r.world[1].origin-r.world[1].data[2])) if area==1 or (joining and left==1) else 0.
+ s.stage_ink.set_shader_parameter(&"valley_stone",Color(tone,valley))
  s.wash(Rect2(0,0,1600,360),Color(Color("040813"),.51*reveal-.36*valley),Color("05051300"))
  s.wash(Rect2(0,floor_y-310,1600,400),Color(MIST,0),Color(MIST,.66*reveal-.45*valley))
  if joining:
@@ -161,12 +192,18 @@ func draw(s:Node2D)->void:
  while region>0:
   var district:RefCounted=r.world[region]
   if district.origin>x+50.: break
-  distant_landmarks(s,region,district,tone,floor_y)
+  if region!=1 or not shrine: distant_landmarks(s,region,district,tone,floor_y)
   vegetation(s,region,district.origin,tone,floor_y)
-  Motion.fixtures(s,view_at(r,region,x),floor_y,tone,district.origin,district.data[2])
+  if region!=1 or not shrine:
+   Motion.fixtures(s,view_at(r,region,x),floor_y,tone,district.origin,district.data[2])
   if not Atlas.inn(region): scenery(s,region,tone,district.origin,district.points)
   region=district.east
  if entry and s.chapel.gallery: s.chapel.gallery.draw_gate(s,tone)
+ if mine_crossing:
+  var foot:Vector2=s.pos(edge,0.)
+  var height:float=maxf(900.,foot.y+70.)
+  var width:float=height*.48
+  outdoor(s,Valley.mine_edge,Rect2(foot-Vector2(width*.48,height),Vector2(width,height)),Rect2(650,0,604,1254),tone)
  trail(s,tone)
  if not entry: s.draw_tracks()
  s.wash(Rect2(0,680,1600,220),Color("03050b00"),Color(Color("03050b"),.92*reveal-.52*valley))
@@ -216,7 +253,9 @@ func vegetation(s:Node2D,id:int,shift:float,tone:Color,level:float)->void:
  var tree:int=Atlas.LAND[id][5]
  if tree<0: return
  if id==1:
-  grove(s,tree,tone,.72,35.,5.2,level-27,id,shift)
+  if shrine:
+   grove(s,tree,tone,.32,17.28,5.6,level-54,id,shift)
+  grove(s,tree,tone,.72,29.,8.7 if shrine else 5.2,level-27,id,shift)
   return
  var thick:bool=id in [2,7,10,21]
  grove(s,tree,tone,.49,9.3 if thick else 20.1,3.8,level-61,id,shift)
@@ -247,24 +286,33 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
   var at:float=k*pitch+n*pitch*.25+pitch*.27
   if at<0. or at>=Atlas.LAND[id][2]*rate: continue
   var px:float=800+(at-x)*u
-  if px< -480 or px>2080: continue
   var size:float=height*u*(1.+.26*n)
+  var margin:float=size*.72 if id==1 else 480.
+  if px< -margin or px>1600.+margin: continue
   var depth:float=s.game.realm.elevation(at/rate+shift)*rate
   var foot:float=level-depth*u+s.game.realm.elevation(s.game.cam.x)*rate*u
+  var cherry:bool=id==1 and shrine!=null
+  var sheet:Texture2D=shrine if cherry else TREES
+  var region:Rect2=GROVE_CELLS[3 if rate<.6 or k%2==0 else 1] if cherry and grove_art else SHRINE_CELLS[1]
   var cell:=Vector2(tree%3,tree/3)
   var wind:float=(sin(stamp*1.6+at)+.32*sin(stamp*3.+n))*.012*sway+.02*s.breeze()*minf(1.,sway)
   var tint:Color=tone*Color("939da9" if rate<.6 else "b4b1b8")
+  if cherry and rate<.6:
+   tint=tone*Color("a7a5a9bd")
   # Root stays fixed. The crown bends farther than the lower branches.
   var last:=Vector2(px,foot)
-  var half:=Vector2(size*.5,0.)
+  var half:=Vector2(size*.5*(region.size.aspect() if cherry else 1.),0.)
+  var span:Vector2=region.size/sheet.get_size() if cherry else Vector2(1./3.,.5)
+  var start:Vector2=region.position/sheet.get_size() if cherry else cell*span
+  if cherry: start.y+=8.
   for step:int in range(1,9):
    var t:=step/8.
    var lag:float=.004*sway*(sin(stamp*1.6+at-t*.85)-sin(stamp*1.6+at))
    var next:=Vector2(px+(wind+lag)*size*t*t,foot-size*t)
-   var uv:=TREE_TAG+Vector2(cell.x/3.,(cell.y+1.-t)*.5)
-   var du:=Vector2(1./3.,0)
-   var dv:=Vector2(0,1./16.)
-   s.draw_colored_polygon(PackedVector2Array([next-half,next+half,last+half,last-half]),tint,PackedVector2Array([uv,uv+du,uv+du+dv,uv+dv]),TREES)
+   var uv:=TREE_TAG+start+Vector2(0,(1.-t)*span.y)
+   var du:=Vector2(span.x,0)
+   var dv:=Vector2(0,span.y/8.)
+   s.draw_colored_polygon(PackedVector2Array([next-half,next+half,last+half,last-half]),tint,PackedVector2Array([uv,uv+du,uv+du+dv,uv+dv]),sheet)
    last=next
   if rate>.6 and tree in [0,1,4]:
    for leaf:int in 3:
@@ -272,7 +320,7 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
     var life:float=fposmod(phase,1.)
     var drift:float=sin(phase*8.)*.07+s.breeze()*.12
     var point:=Vector2(px+size*(drift*sway+.17*(leaf-1)),foot-size*.78*(1.-life))
-    var color:Color=tint*Color("b49867" if tree!=4 else "8196ac")
+    var color:Color=tint*Color("ffe2db" if cherry else "b49867" if tree!=4 else "8196ac")
     color.a*=sin(life*PI)
     Motion.falling_leaf(s,point,4.2,phase*9.,Motion.rime(s,color))
 
@@ -310,30 +358,48 @@ func trail(s:Node2D,tone:Color)->void:
   var mix_b:float=smoothstep(-4.,4.,i+1.-boundary) if left!=right else 0.
   if i==first:
    pavement(s,a,b,u0,u1,left,Color(tint,0.),tint)
+  elif left==-1 and mix_b>0. and mix_a<1.:
+   pavement(s,a,b,u0,u1,left,tint,tint,Vector2(mix_a,mix_b))
   elif mix_a<1.: pavement(s,a,b,u0,u1,left,tint,tint)
   if mix_b>0.: pavement(s,a,b,u0,u1,right,Color(tint,mix_a),Color(tint,mix_b))
 
-const VALLEY_LEVELS:=[-118.,-62.,116.,465.]
+const VALLEY_LEVELS:=[-118.,-62.,116.,310.]
 const VALLEY_BANDS:=[.001,.25,.71,.999]
 const LEVELS:=[-79.,-31.,185.,465.]
 const BANDS:=[.006,.046,.244,.006]
 
-func pavement(s:Node2D,a:Vector2,b:Vector2,u0:float,u1:float,ground:int,ca:Color,cb:Color)->void:
+func pavement(s:Node2D,a:Vector2,b:Vector2,u0:float,u1:float,ground:int,ca:Color,cb:Color,join:Vector2=Vector2.ZERO)->void:
  var levels:Array=VALLEY_LEVELS if ground==-1 else LEVELS
  var texture:Texture2D=Valley.ROAD if ground==-1 else GROUND
  for row:int in 3:
   var top:=Vector2(0,levels[row])
   var bottom:=Vector2(0,levels[row+1]+.4)
+  if ground==-1 and row==2:
+   bottom.y=maxf(bottom.y,901.-minf(a.y,b.y))
   var v0:float=VALLEY_BANDS[row] if ground==-1 else ground*.25+BANDS[row]
   var v1:float=VALLEY_BANDS[row+1] if ground==-1 else ground*.25+BANDS[row+1]
   var vertices:=PackedVector2Array([a+top,b+top,b+bottom,a+bottom])
-  var colors:=PackedColorArray([Color(ca,0.) if row==0 else ca,Color(cb,0.) if row==0 else cb,cb,ca])
+  if join!=Vector2.ZERO and row<2:
+   # La hierba termina debajo del borde opaco de la piedra.
+   var rise:float=(-31.-levels[row])
+   vertices[0].y+=rise*join.x
+   vertices[1].y+=rise*join.y
+   if row==0:
+    vertices[2].y+=31.*join.y
+    vertices[3].y+=31.*join.x
+  var fade:bool=row==0 and ground!=-1
+  var colors:=PackedColorArray([Color(ca,0.) if fade else ca,Color(cb,0.) if fade else cb,cb,ca])
+  if ground==-1:
+   v0+=2.
+   v1+=2.
   var uv:=PackedVector2Array([ROAD_TAG+Vector2(u0,v0),ROAD_TAG+Vector2(u1,v0),ROAD_TAG+Vector2(u1,v1),ROAD_TAG+Vector2(u0,v1)])
   s.draw_polygon(vertices,colors,uv,texture)
 
 static func outdoor(canvas:Node2D,tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,area:int=0)->void:
  # El shader elimina la etiqueta antes de muestrear el atlas.
  var tag:Vector2=STONE_TAG if tex==PEOPLE else PROP_TAG
+ if tex==torii: tag.y+=12.
+ elif tex==shrine or tex==valley_sign: tag.y+=8.
  if tex==SITES and src==CUT[5]:
   tag.y=8. if area in [9,10,11,12,21] else 6.
  src.position+=tag*tex.get_size()
@@ -898,23 +964,39 @@ func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
   Motion.sparks(s,pos-Vector2(0,u*.28),p.x,SUN,u*1.9)
   s.shine(pos-Vector2(0,u*.35),u*(1.3+.12*breath),Color(SUN,.32))
  var base:=pos-Vector2(0,8)
- s.draw_texture_rect(s.glow,Rect2(base-Vector2(128,18),Vector2(256,36)),false,Color("060511df"))
+ if not (shrine and torii and p.area==1 and p.kind in ["stairs","road","vault"]):
+  s.draw_texture_rect(s.glow,Rect2(base-Vector2(128,18),Vector2(256,36)),false,Color("060511df"))
  match p.kind:
   "stairs":
-   site(s,0,base,3.8*u,soft)
+   if shrine and p.area==1: valley_object(s,2,base,5.6*u,tone)
+   else: site(s,0,base,3.8*u,soft)
    s.shine(base-Vector2(0,135.),120.+breath*14.,Color("b89bff7d"))
   "vault","road":
    var gate:bool=p.kind=="vault"
    var arch:bool=p.value==0 or p.value>=Atlas.FIRST_INN or p.area>=Atlas.FIRST_INN
-   site(s,2 if gate else 0 if arch else 4,base,(4.8 if gate or arch else 2.67)*u,soft)
    var lamp:=base+Vector2(0,-3.3)*u if gate or arch else base+Vector2(.71,-1.55)*u
-   s.shine(lamp,88.+breath*8.,Color(Color("ff5642") if gate else SUN,.53))
-   if gate or arch:
+   if shrine and p.area==1:
+    valley_object(s,2,base,6.2*u,tone)
+   elif valley_sign and p.value==1 and not gate and not arch:
+    var extent:=Vector2(2.67*u*valley_sign.get_size().aspect(),2.67*u)
+    var dst:=Rect2(base-extent*Vector2(.5,1.),extent)
+    outdoor(s,valley_sign,dst,Rect2(Vector2.ZERO,valley_sign.get_size()),soft)
+    lamp=dst.position+extent*Vector2(.745,.24)
+   else:
+    site(s,2 if gate else 0 if arch else 4,base,(4.8 if gate or arch else 2.67)*u,soft)
+   if shrine and p.area==1:
     for side:int in [-1,1]:
-     var side_light:=base+Vector2(side*1.76,-1.34)*u
-     Motion.flame(s,side_light,32.,time+side,s.breeze())
-     s.box(Rect2(side_light-Vector2(12.,0.),Vector2(24,7)),Color("2a1c24"))
-   else: Motion.sparks(s,lamp,p.x,SUN,60.)
+     var support:Vector2=s.pos(p.x+side*2.52,0.)-Vector2(0,6.)
+     valley_object(s,0,support,1.32*u,tone)
+     s.shine(support-Vector2(0,.84*u),u*(.87+.05*breath),Color(SUN,.32+.24*s.dusk))
+   else:
+    s.shine(lamp,88.+breath*8.,Color(Color("ff5642") if gate else SUN,.53))
+    if gate or arch:
+     for side:int in [-1,1]:
+      var side_light:=base+Vector2(side*1.76,-1.34)*u
+      Motion.flame(s,side_light,32.,time+side,s.breeze())
+      s.box(Rect2(side_light-Vector2(12.,0.),Vector2(24,7)),Color("2a1c24"))
+    else: Motion.sparks(s,lamp,p.x,SUN,60.)
   "fire":
    s.draw_campfire(p.x,posmod((p.area-1)*3+p.value+1,CAMP_VARIANTS))
   "lost_soul":
@@ -966,6 +1048,14 @@ func scenery(s:Node2D,id:int,tone:Color,shift:float,sites:Array[Dictionary])->vo
      break
    if hidden: continue
    var base:Vector2=s.pos(x+shift,.62 if not layer else .38)
+   if id==1 and shrine:
+    if layer==0 and step%3==0:
+     valley_object(s,2,base,5.8*s.u,tone)
+    elif layer==1 and step%2==0:
+     var lamp_height:float=s.u*(1.56+.18*seed_value)
+     valley_object(s,0,base,lamp_height,tone)
+     s.shine(base-Vector2(0,lamp_height*.63),64.,Color(SUN,.35+.06*sin(s.clock*3.+x)))
+    continue
    var h:float=[4.1,2.85,3.2,4.6,3.7,4.5,.57,.99,1.3,1.86,3.18,1.3][unit]
    h*=s.u*(1.+.19*seed_value)
    var src:Rect2=PROPS[unit-6] if unit>=6 else Rect2(512*(unit%3)+2,512*(unit/3),508,508)

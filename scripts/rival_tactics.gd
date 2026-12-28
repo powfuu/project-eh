@@ -126,6 +126,8 @@ const EDGE_REACH:={
  40:Vector3(2.19,2.11,2.04)}
 const SOLDIER:=24
 const PORTER:=25
+const ACOLYTE:=29
+const CENSER_START:=1.10
 const LANCER:=26
 const SENTINEL:=54
 const WATCHMAN_MOVES:=[Move.THRUST,Move.CUT,Move.LOW,Move.RISE,Move.FEINT,Move.CRUSH]
@@ -232,7 +234,7 @@ static func model_id(id:int)->int:
  return WOLF if id==ELDER_WOLF else id
 
 # Duración compartida por la decisión de atacar y la animación.
-const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54, LANCER:.52, SOLDIER:.46, PORTER:.25}
+const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54, LANCER:.52, SOLDIER:.46, PORTER:.25, ACOLYTE:.32}
 const PORTER_TEMPO:={
  Move.SWEEP:Vector3(TEMPO[PORTER].y,TEMPO[PORTER].z,TEMPO[PORTER].w),
  Move.THRUST:Vector3(.51,.21,.46),Move.SLAM:Vector3(.72,.25,.61),
@@ -829,6 +831,7 @@ static func shot_direction(e:Dictionary)->float:
  return e.read.shot_side if e.read.shot_side!=0. else e.side
 
 static func shot_start(e:Dictionary)->float:
+ if e.kind*3+e.form==ACOLYTE: return CENSER_START
  return BOW_START if e.move==Move.BOLT and e.kind*3+e.form==CROSSBOW else SHOT_START
 
 static func shot_height(e:Dictionary)->float:

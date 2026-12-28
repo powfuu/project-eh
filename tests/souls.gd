@@ -80,9 +80,11 @@ func run()->void:
  g.spawn()
  var start:int=g.souls
  g.x=g.foes[0].x
+ g.focus_enemy=g.foes[0]
  g.defeat_rival()
  g.advance_soul_flights(.24)
  g.next_rival()
+ g.focus_enemy=g.foes[0]
  g.defeat_rival()
  var sum:int=Game.SOUL_REWARDS[1]+Game.SOUL_REWARDS[2]
  g.advance_soul_flights(Flight.WAIT)
@@ -98,6 +100,7 @@ func run()->void:
  assert(stage.soul_gain==0 and stage.soul_display==start+sum-45)
  g.spawn()
  g.x=g.foes[0].x
+ g.focus_enemy=g.foes[0]
  g.defeat_rival()
  g.advance_soul_flights(Flight.WAIT+.1)
  var expected:int=g.earned_souls()

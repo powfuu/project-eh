@@ -15,7 +15,8 @@ CONFIG = ROOT / ".lemon" / "dev_options.json"
 STARTUP = {"skip_intro": False, "skip_menu": False}
 ENVIRONMENT = {**STARTUP, "pause_time": False, "time": "06:00", "pause_weather": False, "weather": "0"}
 LEGACY = {**ENVIRONMENT, "max_souls": False, "max_life": False, "max_potions": False}
-DEFAULT = {**LEGACY, "all_creatures": False}
+PREVIOUS = {**LEGACY, "all_creatures": False}
+DEFAULT = {**PREVIOUS, "infinite_roll": False}
 HOST = "127.0.0.1"
 PORT = 47838
 ADDRESS = f"{HOST}:{PORT}"
@@ -24,7 +25,7 @@ ADDRESS = f"{HOST}:{PORT}"
 def validate(data):
     if not isinstance(data, dict):
         raise ValueError
-    if data.keys() in (STARTUP.keys(), ENVIRONMENT.keys(), LEGACY.keys()):
+    if data.keys() in (STARTUP.keys(), ENVIRONMENT.keys(), LEGACY.keys(), PREVIOUS.keys()):
         data = {**DEFAULT, **data}
     if data.keys() != DEFAULT.keys() or any(
         type(data[k]) is not type(v) for k, v in DEFAULT.items()
@@ -114,7 +115,7 @@ class Panel(BaseHTTPRequestHandler):
             if not 0 < length <= 256:
                 return self.send_error(400)
             body = json.loads(self.rfile.read(length))
-            if isinstance(body, dict) and body.keys() in (STARTUP.keys(), ENVIRONMENT.keys(), LEGACY.keys()) and CONFIG.exists():
+            if isinstance(body, dict) and body.keys() in (STARTUP.keys(), ENVIRONMENT.keys(), LEGACY.keys(), PREVIOUS.keys()) and CONFIG.exists():
                 body = {**validate(json.loads(CONFIG.read_bytes())), **body}
             data = validate(body)
             CONFIG.parent.mkdir(exist_ok=True)
@@ -153,7 +154,7 @@ if __name__ == "__main__":
             response = client.getresponse()
             if sys.platform == "win32" and response.getheader("Access-Control-Allow-Origin") != origin:
                 continue
-            if response.status == 200 and "all_creatures" in json.loads(response.read(1024)):
+            if response.status == 200 and "infinite_roll" in json.loads(response.read(1024)):
                 sys.exit(0)
         except (OSError, ValueError):
             continue

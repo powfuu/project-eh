@@ -1,6 +1,7 @@
 extends "res://scripts/guard_skin.gd"
 
 const Atlas=preload("res://scripts/procession_atlas.gd")
+const Acolyte=preload("res://scripts/acolyte_pose.gd")
 const Porter=preload("res://scripts/porter_pose.gd")
 const Move=Motion.Tactics.Move
 const NEAR_WING:=[0,0,355,0,355,169,320,158,340,207,388,251,354,295,302,260,201,321,0,321]
@@ -23,6 +24,7 @@ const STYLE:={
 var rival:int
 var porter:Porter
 var base:Vector2
+var acolyte:Acolyte
 var pupil:Vector2
 var hip:Vector2
 var back_elbow:Vector2
@@ -91,6 +93,9 @@ func sentry()->void:
   piece(polygon([442,374,457,379,376,591,363,590]),Color(.87,.86,.81),Vector2(502,238))
  var blade:=polygon(Atlas.GRIP[rival])
  var cuts:Array[PackedVector2Array]=[blade]
+ if rival==Motion.Tactics.ACOLYTE:
+  acolyte=Acolyte.new()
+  acolyte.cut(self,cuts)
  if rival==5:
   cuts.append(polygon(NEAR_WING))
   cuts.append(polygon(FAR_WING))
@@ -148,6 +153,10 @@ func sentry()->void:
       shade.append(p/art.get_size()-Vector2(2,0))
      faces.append(lookup[p])
  body_end=src.size()
+ if acolyte!=null:
+  weights.resize(acolyte.ends[-1])
+  leg_weights.resize(acolyte.ends[-1])
+  hems.resize(acolyte.ends[-1])
  for i:int in range(weights.size(),body_end): bind_vertex(src[i])
  if Atlas.SLEEVES.has(rival):
   sleeves.append(body_end)
@@ -188,6 +197,13 @@ func sentry()->void:
  ends.append(src.size())
 
 func bind_vertex(p:Vector2)->void:
+ if acolyte!=null:
+  weights.append(Vector4.ZERO)
+  leg_weights.append(Vector4.ZERO)
+  var stole:float=smoothstep(316.,506.,p.y)
+  var mantle:float=1.-smoothstep(222.,382.,p.x)
+  hems.append(Vector4(0.,0.,maxf(stole,mantle),0.))
+  return
  var below:float=inverse_lerp(hip.y,base.y,p.y)
  if Atlas.FOLDS.has(rival) and weights.size()<4:
   leg_weights.append(Vector4.ZERO)
@@ -260,7 +276,9 @@ func place_leg(side:int,boot:Stride.Boot,m:Motion,body:Transform2D)->void:
  var transfer:Vector2=boot.contact-boot.rest
  # Un paso de guardia conserva la separación entre las dos piernas.
  # La fase y el relevo de apoyo siguen la distancia real recorrida.
- if porter==null:
+ if acolyte!=null:
+  at_rest.x+=.119 if side==0 else -.013
+ elif porter==null:
   var width:float=clampf(absf(at_rest.x)*.59,.135,.194)
   transfer.x+=m.weight*(boot.rest.x+width*depth-at_rest.x)
  else:
@@ -341,7 +359,37 @@ func position_skin(s:Stride,m:Motion)->void:
  if rival in [6,8,29]:
   # El farol y los amuletos cuelgan del puño por gravedad.
   pitch+=.15*brace-.21*action+.09*follow
-  if rival==29: drift.x+=.028*action
+  if rival==Motion.Tactics.ACOLYTE:
+   # El puño inicia el arco y la cadena se tensa al descargar.
+   var tuck:float=m.pivot
+   var arc:float=.68 if raised else (.36 if low else .49)
+   pitch=.11*m.weight*cos(m.gait-1.24)+.045*m.vital.y+.38*brace-arc*action+.16*follow
+   pitch=lerpf(pitch,-.18,tuck)
+   launch+=Vector2(-.045*tuck,-.035*tuck)
+   if move==Move.SIGIL:
+    launch.y-=.024*brace
+    pitch+=.13*brace-.09*action
+   elif move==Move.WAVE:
+    launch.y+=.113*brace+.069*action
+    pitch-=.22*brace
+   elif move==Move.BOLT:
+    launch.x-=.046*brace
+    launch.y-=.081*action
+    pitch-=.21*action
+   elif raised:
+    launch.y+=.083*brace
+   elif low:
+    launch.y-=.065*brace
+   # La invocación se sostiene sobre el pie trasero, el barrido traslada
+   # la cadera al delantero y deja que la cadena recobre la vertical.
+   if cast:
+    lean+=.036*brace-.052*action
+    drift.y+=.018*brace-.013*action
+    launch.x-=.056*action
+   else:
+    drift.x+=.028*action
+    drift.y+=(.036 if raised else .013)*brace+(.031 if low else .0)*action
+    pitch+=.48*brace*action
  elif rival==32:
   var aim:=smoothstep(1.,16.,frame)*(1.-smoothstep(25.,33.,frame))
   var recoil:=smoothstep(23.,23.95,frame)*(1.-smoothstep(24.,28.,frame))
@@ -392,12 +440,23 @@ func position_skin(s:Stride,m:Motion)->void:
  var body:=pin(hip,waist,lean)
  var neck:Vector2=pupil+Vector2(-47,51)
  var head:=pin(neck,body*neck,porter.nod if porter!=null else .44*lean+.59*m.detail.x)
+ if rival==Motion.Tactics.ACOLYTE:
+  var nod:float=.027*m.weight*cos(2.*m.gait-1.32)+.054*brace-.043*action+.033*follow
+  head=pin(Acolyte.NECK,body*Acolyte.NECK,head.get_rotation()+nod)
  eye=head*pupil
  crown=head*(pupil-Vector2(31,64))
  var shoulder:Vector2=body*wrist
  var lead:Vector2=launch+Vector2(-.019*swing,.011*lag+.008*m.vital.y)
  var handle:Vector2=wrist.lerp(free_wrist,.51) if two_grips else wrist
  var weapon:=pin(handle,body*handle+lead,pitch+.51*lean)
+ if acolyte!=null:
+  weapon=acolyte.limit_reach(self,body,weapon,m)
+ if rival==Motion.Tactics.ACOLYTE and Motion.Tactics.projectile(move):
+  # La onda cae hasta el suelo. El proyectil alto nace en la brasa.
+  var release:float=smoothstep(12.,23.,frame)*(1.-smoothstep(26.,42.,frame))
+  var source:Vector2=Vector2(Motion.Tactics.CENSER_START,-1.08 if move==Move.BOLT else -.41)/Motion.Game.ENEMY_HEIGHT[rival/3]
+  var angle:float=.23 if move==Move.BOLT else -.08
+  weapon=weapon.interpolate_with(pin(point,source,angle),release)
  if rival==32:
   var target:=Vector2(Motion.Tactics.BOW_START,-Motion.Tactics.BOW_HEIGHT)/Motion.Game.ENEMY_HEIGHT[10]
   var lock:float=smoothstep(6.,19.,frame)*(1.-smoothstep(23.,24.6,frame)) if Motion.Tactics.projectile(move) else 0.
@@ -431,7 +490,11 @@ func position_skin(s:Stride,m:Motion)->void:
   for side:int in range(2): place_leg(side,s.boots[side],m,body)
  var cloth:float=style.w*(.018*sin(m.seconds*3.1)+.022*lag-.039*action+.013*brace)
  if porter!=null: cloth=porter.sway
- for i:int in range(body_end):
+ var first:int=0
+ if acolyte!=null:
+  acolyte.articulate(self,m,body,head,hand,thighs,shins,boots)
+  first=acolyte.ends[-1]
+ for i:int in range(first,body_end):
   if porter!=null and i>=porter.arm_start and i<porter.arm_end: continue
   var p:Vector2=src[i]
   var w:Vector4=weights[i]

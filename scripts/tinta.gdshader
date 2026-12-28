@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://scripts/chapel_detail.gdshaderinc"
 
 varying vec4 paint_tint;
 varying flat float mfu_hair;
@@ -15,6 +16,7 @@ uniform float mfu_preview_breath;
 varying flat vec2 mfu_cell;
 varying flat float landscape_pass;
 varying flat float scenery_kind;
+uniform vec4 valley_stone : source_color = vec4(1.,1.,1.,0.);
 uniform float land_scroll;
 uniform float land_edge;
 uniform bool refuge_edge;
@@ -24,6 +26,7 @@ uniform int east_profile;
 uniform sampler2D horizons : filter_linear, repeat_disable;
 varying flat float floor_shadow;
 varying flat float statue;
+varying flat float valley_road;
 varying flat float camp_variant;
 uniform vec4 shadow_color : source_color = vec4(0.070588,0.058824,0.12549,1.0);
 uniform float floor_scroll;
@@ -125,9 +128,14 @@ void vertex() {
  impact_point=VERTEX;
  // Banda exclusiva de los decorados exteriores. Viajeros y figuras conservan V original.
  scenery_kind=0.;
+ bool torii=UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=13.9 && UV.y<15.1;
+ if (torii) UV.y-=4.;
+ bool valley_art=UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=9.9 && UV.y<13.1;
+ if (valley_art) UV.y-=8.;
  if (UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=1.9 && UV.y<9.1) {
   scenery_kind=floor((UV.y+.1)*.5);
   UV.y-=2.*scenery_kind;
+  if (valley_art) scenery_kind+=torii ? .5 : .25;
  }
  landscape_pass=float(UV.y < -0.75)+float(UV.y < -2.75)+float(UV.y < -4.75);
  UV.y+=landscape_pass*2.0;
@@ -144,6 +152,8 @@ void vertex() {
  }
  statue = float(UV.x < -2.5)+float(UV.x < -4.5)+float(UV.x < -6.5)+float(UV.x < -8.5)+float(UV.x < -10.5);
  UV.x += statue>0.5 ? 2.+2.*statue : 0.;
+ valley_road=float(statue>4.5 && UV.y>1.5);
+ UV.y-=2.*valley_road;
  floor_shadow = float(UV.x < -0.5);
  UV.x += 2.0 * floor_shadow;
  ash_age = -1.0;
@@ -318,7 +328,7 @@ vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
   if (ash_chapel) {
    vec3 facade = texture(paving_art,coord/vec2(1672,941)).rgb;
    vec2 outside = (vec2(screen_x+wobble,wall_y+coord.y*1.14)-forest_rect.xy)/forest_rect.zw;
-   reflected = mix(facade,texture(woodland,outside).rgb*.86,ash_window(coord,reflected,facade.g));
+   reflected = mix(facade,texture(woodland,outside).rgb*vec3(.900,.913,.916)*.86,ash_window(coord,reflected,facade.g));
   } else {
    float window = smoothstep(0.08,0.65,reflected.g-reflected.r);
    reflected = mix(reflected,texture(sky_art,vec2(screen_x/1600.0,coord.y/850.0)).rgb,window);
@@ -387,6 +397,7 @@ vec3 paving(vec2 pixel) {
   footprint = vec2(0.);
  }
  vec3 stone = 0.5*(texture(paving_art,uv-footprint).rgb+texture(paving_art,uv+footprint).rgb);
+ if (ash_chapel) stone = chapel_detail(paving_art,uv,1./vec2(1672.,941.),stone,.72);
  float lip = texture(paving_art,uv-vec2(0.0,0.0016)).g;
  float ridge = smoothstep(0.024,0.105,stone.g-lip);
  float seam = smoothstep(0.025,0.11,lip-stone.g);
@@ -602,7 +613,7 @@ vec3 horizon_weather(vec3 color, vec3 art, vec2 p, float crest, float leaf) {
 
 // Caminos exteriores. p sigue el dibujo de la calzada y p.y crece hacia la cámara.
 vec3 road_weather(vec3 stone, vec2 p, float ridge) {
- if (weather==0) return stone;
+ if (weather==0 || (valley_road>.5 && (weather==2 || weather==3))) return stone;
  vec2 plane=p/vec2(1340.,398.);
  float patchiness=.73*texture(air_noise,plane).r+.27*texture(air_noise,plane*3.71).r;
  if (weather==1 || weather==6) {
@@ -1238,13 +1249,35 @@ void fragment() {
   float veil=texture(air_noise,vec2(shaft*0.00094-weather_time*0.014,0.42+weather_time*0.009)).r;
   float sun=smoothstep(0.52,0.57,veil)+0.4*smoothstep(0.68,0.70,veil);
   vec4 landscape_sample=texture(TEXTURE,art_uv);
+  // El acueducto continúa tras el cedro y desciende hacia el seto del prado.
+  vec2 arcade_uv=art_uv;
+  float arcade=0.;
+  int vista=landscape_pass>1.5 && landscape_pass<2.5 ? east_profile : west_profile;
+  if (vista==24 && size.x==4096. && size.y==850. && art_uv.x>.348 && art_uv.x<.516) {
+   vec2 q=art_uv*vec2(2000.,415.);
+   float run=q.x-696.;
+   float depth=1.+run*.00088;
+   arcade_uv=vec2(574.-run*(.98+run*.00046), (q.y-271.)*depth+277.)/vec2(2000.,415.);
+   float trunk=smoothstep(.22,.49,landscape_sample.r);
+   float cover_trunk=smoothstep(696.,717.,q.x)*mix(trunk,1.,smoothstep(747.,782.,q.x));
+   arcade=cover_trunk*smoothstep(51.,116.,q.y)*(1.-smoothstep(266.,308.,q.y))
+          *(1.-smoothstep(952.,1032.,q.x));
+   landscape_sample.rgb=mix(landscape_sample.rgb,texture(TEXTURE,arcade_uv).rgb,arcade);
+  }
   COLOR=paint_tint*landscape_sample;
   bool east = landscape_pass>1.5 && landscape_pass<2.5;
   if (landscape_pass>1.5) {
    float border=impact_point.x-land_edge;
    if (!refuge_edge) border+=0.12*(impact_point.y-350.)+52.*(veil-.5);
    float cover=refuge_edge ? step(0.,border) : smoothstep(-8.,8.,border);
-   COLOR.a*=east ? cover : 1.-step(8.,border);
+   if (!refuge_edge && west_profile>=24 && west_profile<=26) {
+    // El plano de atrás permanece opaco durante todo el cruce.
+    float mist=texture(air_noise,vec2(border,impact_point.y)*.0014).r;
+    cover=smoothstep(-440.,440.,border+180.*(mist-.5));
+    COLOR.a*=east ? cover : 1.-step(440.,border+180.*(mist-.5));
+   } else {
+    COLOR.a*=east ? cover : 1.-step(8.,border);
+   }
   }
   vec3 art=landscape_sample.rgb;
   int profile=east ? east_profile : west_profile;
@@ -1254,7 +1287,9 @@ void fragment() {
    float height=profile>=24 ? art_uv.y : fract(art_uv.y*2.);
    float haze=profile>=24 ? .018 : .055;
    float light=dot(art,vec3(.299,.587,.114));
-   if (ridge>0.) COLOR.a*=smoothstep(-haze,haze,height-ridge+haze*(.65-light));
+   // The original valley masks cut through the cherry canopy on the new plates.
+   bool canopy=profile>=24 && profile<=26;
+   if (!canopy && ridge>0.) COLOR.a*=smoothstep(-haze,haze,height-ridge+haze*(.65-light));
    sun*=1.-twilight;
   }
   vec3 base=COLOR.rgb;
@@ -1262,6 +1297,7 @@ void fragment() {
   vec3 hue=mix(vec3(1.,0.83,0.55),vec3(0.47,0.66,1.),twilight);
   vec2 d=TEXTURE_PIXEL_SIZE*1.35;
   vec3 flank=(texture(TEXTURE,art_uv+d).rgb+texture(TEXTURE,art_uv-d).rgb)*.5;
+  if (arcade>0.) flank=mix(flank,(texture(TEXTURE,arcade_uv+d).rgb+texture(TEXTURE,arcade_uv-d).rgb)*.5,arcade);
   vec3 edge=clamp((art-flank)*paint_tint.rgb,vec3(-.15),vec3(.15));
   vec3 flat_art=mix(art,flank,.32);
   float level=dot(flat_art,vec3(.299,.587,.114));
@@ -1345,13 +1381,17 @@ void fragment() {
    pixel=hanging_ivy(pixel,leaf);
    vec2 wall_uv=pixel*TEXTURE_PIXEL_SIZE;
    vec4 wall_sample=texture(TEXTURE,wall_uv);
+   if (ash_chapel) wall_sample.rgb=chapel_detail(paving_art,wall_uv,TEXTURE_PIXEL_SIZE,wall_sample.rgb,.82);
    COLOR=paint_tint*wall_sample;
    vec3 facade=wall_sample.rgb;
    if (ash_chapel) {
     vec3 key = texture(masonry,wall_uv).rgb;
     COLOR.a *= 1.-ash_window(pixel,key,facade.g);
     // Evitar que asome el cielo original en las aristas del arco.
-    if (pixel.x > 455. && facade.g > key.g+.17) COLOR.rgb = paint_tint.rgb*key;
+    if (pixel.x > 455.) {
+     float fringe = smoothstep(.10,.24,facade.g-key.g);
+     COLOR.rgb = paint_tint.rgb*mix(facade,key,fringe);
+    }
    }
    if (leaf && (weather==1 || weather==4 || weather==6)) {
     float light=smoothstep(.02,.14,facade.g-texture(TEXTURE,wall_uv-vec2(1.,4.)*TEXTURE_PIXEL_SIZE).g);
@@ -1522,10 +1562,17 @@ void fragment() {
   COLOR.rgb = mix(paint,vec3(0.105,0.05,0.08),0.64*(1.0-smoothstep(0.0,0.65,edge)));
  }
  if (statue>4.5) {
-  bool valley=size.x>3000.;
+  bool valley=valley_road>.5;
   vec4 road_sample=texture(TEXTURE,art_uv);
   COLOR.a=paint_tint.a*road_sample.a;
   vec3 stone=road_sample.rgb;
+  if (valley && art_uv.y<.25) {
+   // La silueta sigue las briznas y queda anclada al dibujo al mover la cámara.
+   float tuft=texture(air_noise,art_uv*vec2(5.,.85)).r;
+   float blade=texture(air_noise,art_uv*vec2(21.,2.)).r;
+   float lip=.12+.09*(tuft-.5)+.055*(blade-.5)-.055*(stone.g-.32);
+   COLOR.a*=smoothstep(lip-.018,lip+.018,art_uv.y);
+  }
   float relief=stone.g-texture(TEXTURE,art_uv-vec2(0.,3.)*TEXTURE_PIXEL_SIZE).g;
   float ridge=smoothstep(.03,.14,relief);
   // La calzada se repite en espejo. El clima sigue el terreno para no delatar la unión.
@@ -1584,6 +1631,12 @@ void fragment() {
              +vec3(.11,.11,.12)*smoothstep(.33,.56,shade);
    stone.rgb*=smoothstep(.0,.105,shade);
   }
+  if (valley_stone.a>0.) {
+   float light=dot(stone.rgb,vec3(.299,.587,.114));
+   vec3 mineral=mix(stone.rgb,light*vec3(1.05,1.,.88),.68);
+   mineral*=mix(vec3(1.),valley_stone.rgb,.62);
+   stone.rgb=mix(stone.rgb,mineral,valley_stone.a);
+  }
   COLOR=stone;
  }
  if (scenery_kind>.5) {
@@ -1606,6 +1659,12 @@ void fragment() {
    float cloth=smoothstep(.08,.27,pigment.r-pigment.g)*(1.-smoothstep(.33,.46,fract(UV.y*2.)));
    vec3 dye=scenery_kind>3.5 ? vec3(.34,.49,.69) : vec3(.55,.21,.32);
    paint=mix(paint,dye*value*1.62,cloth);
+  }
+  if (fract(scenery_kind)>.1) {
+   paint=mix(raw_art.rgb,paint,.16);
+   if (scenery_kind==1.5) {
+    paint*=mix(vec3(1.),vec3(.56,.51,.48),smoothstep(.79,.985,UV.y));
+   }
   }
   COLOR.rgb=paint*paint_tint.rgb;
  }
