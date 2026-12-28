@@ -363,9 +363,10 @@ void fragment(){
  if(close_view){c.a*=1.-smoothstep(863.,1000.,p.y);}
 
  if(dialogue_view){
-  vec2 offset=(UV*vec2(2222.,3333.)-eye_anchor)*.4;
-  float x=offset.x/250.;
-  c.a*=1.-smoothstep(393.,619.,offset.y+86.*x*x);
+  float scale=min(1./(SCREEN_PIXEL_SIZE.x*1600.),1./(SCREEN_PIXEL_SIZE.y*900.));
+  vec2 canvas=(SCREEN_UV-.5)/SCREEN_PIXEL_SIZE/scale+vec2(800.,450.);
+  float x=(canvas.x-273.)/250.;
+  c.a*=1.-smoothstep(668.,894.,canvas.y+86.*x*x);
  }
  COLOR=c*portrait_tint;
 }

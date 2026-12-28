@@ -737,7 +737,7 @@ func _process(dt:float)->void:
   if dialogue_front.last!=traits:
    front_details(traits,dialogue_front)
    dialogue_front.present(traits,false,Game.VALUES)
-   dialogue_front.scale=Vector2.ONE*.4*Vector2(2222,3333)/dialogue_front.texture.get_size()
+   dialogue_front.scale=Vector2.ONE*DIALOGUE_SCALE*Vector2(2222,3333)/dialogue_front.texture.get_size()
   dialogue_front.show()
  elif dialogue_front.visible and not fading_out:
   dialogue_front.hide()
@@ -1791,6 +1791,7 @@ const EVA_ROLL: Texture2D = preload("res://art/Eva_Voltereta_48.png")
 const EVA_DASH: Texture2D = preload("res://art/Eva_Dash_20.png")
 enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND, TURN, BRAKE }
 const MfuProportions=preload("res://scripts/mfu_proportions.gd")
+const MFU_FULL_BODY:Texture2D=preload("res://art/MFU/MFU FULL BODY.webp")
 static var MFU_SHEETS: Array[Texture2D] = [
  preload("res://art/MFU_Idle_Frontal.webp"),
  _mfu_sheet(preload("res://art/MFU/MFU-Idle.webp")),
@@ -1965,6 +1966,14 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   if pose==MfuPose.DASH: rows=4
  var cell: Vector2 = sheet.get_size()/Vector2(cols,rows)
  var cursor:float=fposmod(clock*12.0,cols*rows) if idle else phase*cols*rows
+ var preview_lift:float=0.
+ if pose==MfuPose.FRONT and (dialogue_portrait or creator_view):
+  # El fotograma 13 mantiene la cabeza centrada en la vista ampliada de BETA.
+  cursor=13. if creator_view else 0.
+  if creator_view:
+   var breath:float=.32*sin(clock*TAU/4.2)
+   preview_lift=-1.65*breath
+   stage_ink.set_shader_parameter(&"mfu_preview_breath",breath)
  var index:int=clampi(floori(cursor),0,cols*rows-1)
  var resting:bool=pose in [MfuPose.REST,MfuPose.STAND]
  if resting:
@@ -2016,7 +2025,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  stage_ink.set_shader_parameter(&"mfu_world_shape" if world_actors else &"mfu_preview_shape",MfuProportions.shape(data.look))
  var hair_index: int = int(data.get("mfu_hair",0))
  var head:Vector2=MfuProportions.pivot(pose,index)
- var hair_mount:Transform2D=mount(piece_transform,head,head-pivot+lean,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
+ var hair_mount:Transform2D=mount(piece_transform,head,head-pivot+lean+Vector2.DOWN*preview_lift,0.0,Vector2.ONE*MfuProportions.HEAD_SCALE)
  if resting:
   hair_mount=mount(piece_transform,head,head-pivot+rest_motion.offset(head),rest_motion.head_turn)
  var bend:=Transform2D.IDENTITY
@@ -2040,6 +2049,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var dye: Color = Color.WHITE
  if hair_index>0:
   dye=Color(CreatorPortrait.hair_color(Game.HAIR,data.look[5]),tint.a)
+  if dialogue_portrait: dye=Color(CreatorPortrait.hair_color(Game.HAIR,data.look[5]))*tint
   if pose in [MfuPose.FRONT,MfuPose.ROLL] or (pose==MfuPose.TURN and index>=7 and index<=15):
    canvas.draw_set_transform_matrix(hair_mount)
    mfu_hair.draw(canvas,hair_index,dye,pose,index,world_actors,true)
@@ -2050,6 +2060,11 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   canvas.draw_colored_polygon(arm*soul_arm_outline,tint,uv*soul_arm_outline,sheet)
   canvas.draw_colored_polygon(Transform2D(0.,-pivot)*soul_body_outline,tint,uv*soul_body_outline,sheet)
   soul_heart=body*arm*Vector2(194,258)
+ elif pose==MfuPose.FRONT and (creator_view or dialogue_portrait):
+  # Reservar las siguientes 24 celdas para el retrato con los mismos anclajes.
+  var uv_origin:=tag+Vector2(0,96 if dialogue_portrait else 48)
+  var quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+  canvas.draw_colored_polygon(Transform2D(0.,cell,0.,-pivot)*quad,tint,Transform2D(0.,uv_origin)*quad,MFU_FULL_BODY)
  elif resting:
   rest_motion.draw(canvas,sheet,src,tag,PackedColorArray([tint]))
  elif bend!=Transform2D.IDENTITY and cell==Vector2(384,512):
@@ -2165,11 +2180,11 @@ func draw_beta_player(at: Vector2)->void:
   var progress: float = 1.0-g.remaining("mfu_crouch")/Game.MFU_CROUCH_SECONDS
   var step:int=clampi(ceili(progress*Game.MFU_CROUCH_FRAMES)-1,0,Game.MFU_CROUCH_FRAMES-1)
   phase=step/40.0
- elif not g.grounded or g.remaining("land")>0.0:
+ elif g.grounded and g.remaining("land")>0. and g.moving==0:
+  pose=MfuPose.IDLE
+ elif not g.grounded:
   pose=MfuPose.JUMP
-  if g.grounded:
-   phase=(35.0+5.0*(1.0-g.remaining("land")/Game.MFU_LAND_SECONDS))/40.0
-  elif g.vy>=0.0:
+  if g.vy>=0.0:
    phase=(19.5-15.5*g.vy/Game.MFU_JUMP_SPEED)/40.0
   else:
    var impact_speed:float=sqrt(g.vy*g.vy+2.0*Game.FALL_GRAVITY*g.y)
@@ -3092,7 +3107,7 @@ func draw_hero()->void:
  var crouch:float=sin(PI*g.roll_progress()) if g.remaining("dash")>0. else 0.
  rain_crown=root-Vector2.DOWN*rain_height*(1.-.44*sit_weight-.56*crouch)
  rain_contact.clear()
- if pickup!=null and (g.playing_beta() or (pickup.elapsed>=.075 and pickup.elapsed<1.925)):
+ if pickup!=null and (pickup.elapsed<soul_turn.RETURN_END if g.playing_beta() else (pickup.elapsed>=.075 and pickup.elapsed<1.925)):
   soul_heart=soul_turn.draw(self,root,pickup)
  elif g.playing_beta() and (sit_weight>0. or g.remaining("stand")>0.0 or (frame in [0,28] and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
   draw_beta_player(root)
@@ -4509,6 +4524,13 @@ func hud()->void:
  key_hint(end-Vector2(width+24.,0),hud_shortcut,tr("Inventario") if hud_device>=0 else tr("Mapa"),15)
 
 const EVA_DIALOGUE := preload("res://art/EVA FULL BODY.webp")
+const DIALOGUE_HEIGHT:float=1240.
+# Encuadre de referencia a 1600 × 900. La silueta de MFU mide 349 px de ancho.
+const MFU_DIALOGUE_HEIGHT:float=1100.
+const MFU_DIALOGUE_TOP:float=51.
+# Altura que añade cada peinado sobre la coronilla en la vista frontal.
+const MFU_DIALOGUE_HAIR:Array[float]=[0.,36.,41.,41.,33.,52.,33.,42.,31.,40.,45.,32.,40.,37.,35.]
+const DIALOGUE_SCALE:float=MFU_DIALOGUE_HEIGHT/3120.
 var eva_bounds:=Rect2()
 
 func full_figure(index:int,p:Vector2)->void:
@@ -4523,7 +4545,7 @@ func full_figure(index:int,p:Vector2)->void:
   tex=CAYN_ICON
   src=CAYN_BOUNDS
  var anchor:float=[0.54,0.5,0.48,0.52,0.55,CAYN_ANCHOR][index]
- var h:=1240.0
+ var h:float=DIALOGUE_HEIGHT
  var w:=h*src.size.x/src.size.y
  var dest:=Rect2(p.x-w*anchor,p.y,w,h)
  var alpha:=smoothstep(0,0.115,clock-entered)
@@ -4581,22 +4603,29 @@ var entered:=0.0
 func talk()->void:
  var g:=game
  g.boxes.clear()
- menu_wash(360,.41)
+ menu_wash(360,.20,.8,260.)
  var lead:=g.hero
  var actor:int=lead if g.speaker==0 else [0,4,1,2,3,Game.CAYN_SPEAKER][g.speaker]
  if last_voice!=actor:
   last_voice=actor
   entered=clock
  var slide:=1.0-smoothstep(0.0,0.22,clock-entered)
+ var portrait_at:=Vector2(273-18*slide,90-2.2*sin(clock*1.83+actor))
  dialogue_portrait=true
  if actor==0 and g.speaker==0 and g.playing_beta():
-  draw_mfu(Vector2(273-18*slide,1341),1240.,1,Color(Color.WHITE,smoothstep(0.,.115,clock-entered)),MfuPose.FRONT,0.)
+  var style:int=g.profile.get("mfu_hair",0)
+  var hair_margin:float=MFU_DIALOGUE_HAIR[style] if style>=0 and style<MFU_DIALOGUE_HAIR.size() else 0.
+  var foot:Vector2=portrait_at+Vector2.DOWN*(MFU_DIALOGUE_TOP+hair_margin+MFU_DIALOGUE_HEIGHT)
+  var h:float=MFU_DIALOGUE_HEIGHT
+  var alpha:float=smoothstep(0.,.115,clock-entered)
+  draw_mfu(foot+Vector2(-6,4),h,1,Color(.01,.02,.05,.45*alpha),MfuPose.FRONT,0.)
+  draw_mfu(foot,h,1,Color(Color.WHITE,alpha),MfuPose.FRONT,0.)
  elif dialogue_front.visible:
-  dialogue_front.position=Vector2(273-18*slide,205)-Vector2(585,456)*.4
+  dialogue_front.position=portrait_at+Vector2.DOWN*MFU_DIALOGUE_TOP-Vector2(585,170)*DIALOGUE_SCALE
   dialogue_front.modulate.a=smoothstep(0.,.115,clock-entered)
  elif actor==0 and g.speaker==0:
   cayn_pose(Vector2(257-18*slide,1330),1240,1,breathing(0,clock),Color.WHITE)
- else: full_figure(actor,Vector2(273-18*slide,90-2.2*sin(clock*1.83+actor)))
+ else: full_figure(actor,portrait_at)
  dialogue_portrait=false
  veil(Rect2(493,458,1107,442),0.70,158)
  heading(g.title,Vector2(726,525),30,IVORY,600,1)
@@ -6149,15 +6178,17 @@ const EQUIPMENT_TONES:=[Color("c5cad1"),Color("c87570"),Color("87b7d5"),Color("b
 const IRON:=Color("858589")
 
 # Keep the world visible at the focal point and darken only the reading edges.
-func menu_wash(axis:float,opacity:float)->void:
+func menu_wash(axis:float,opacity:float,vignette:float=1.,clear_width:float=0.)->void:
  box(FULL,Color("030304",opacity))
  var glow_area:=Rect2(axis-500,-170,1000,1220)
  canvas.draw_texture_rect(glow,glow_area,false,Color("c4c6cf",.085))
  canvas.draw_texture_rect(atmosphere.noise,FULL,false,Color(WHITE,.022))
- wash(Rect2(0,0,axis,900),Color("050505ee"),Color("05050500"),false)
- wash(Rect2(axis,0,1600-axis,900),Color("05050500"),Color("050505ee"),false)
- wash(Rect2(0,0,1600,181),Color("000000ce"),Color("00000000"))
- wash(Rect2(0,655,1600,245),Color("00000000"),Color("000000ec"))
+ var edge:Color=Color("050505",vignette*238./255.)
+ wash(Rect2(0,0,axis,900),edge,Color("05050500"),false)
+ var fade_start:float=axis+clear_width
+ wash(Rect2(fade_start,0,1600-fade_start,900),Color("05050500"),edge,false)
+ wash(Rect2(0,0,1600,181),Color(Color.BLACK,vignette*206./255.),Color("00000000"))
+ wash(Rect2(0,655,1600,245),Color("00000000"),Color(Color.BLACK,vignette*236./255.))
 
 func inventory_surface(rect:Rect2)->void:
  veil(rect,.64,54.)

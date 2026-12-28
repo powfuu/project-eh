@@ -11,6 +11,7 @@ uniform float mfu_damage;
 uniform float soul_turn;
 uniform sampler2D soul_contours : filter_nearest, repeat_disable;
 uniform vec3 mfu_preview_shape;
+uniform float mfu_preview_breath;
 varying flat vec2 mfu_cell;
 varying flat float landscape_pass;
 uniform float land_scroll;
@@ -90,6 +91,11 @@ void vertex() {
   vec2 tag=vec2(40.+22.*world,0.);
   mfu_cell=floor((UV-tag+.1)*.5);
   UV-=tag+2.*mfu_cell;
+  // La celda frontal 48 usa la imagen del creador con el degradado de diálogo.
+  if (mfu_cell.x==0. && mfu_cell.y==48.) {
+   mfu_cell.y=24.;
+   UV.y+=2.;
+  }
   UV.x+=4.*world;
  }
  mfu_hair=float(UV.x>=7.9 && UV.x<9.1);
@@ -1006,11 +1012,12 @@ void fragment() {
   COLOR.rgb=mfu_skin_marks(COLOR.rgb,(p-vec2(552.,315.))*.34,(p-vec2(467.,477.))*.27,(p-vec2(552.,745.))*.34,mfu_damage);
  }
  if (mfu_cell.x>=0.) {
-  ivec2 key=ivec2(int(mfu_cell.y),3*int(mfu_cell.x));
+  bool portrait=mfu_cell.x==0. && mfu_cell.y>=24.;
+  ivec2 key=ivec2(int(mfu_cell.y)-(portrait ? 24 : 0),3*int(mfu_cell.x));
   vec4 head=texelFetch(mfu_anchors,key,0);
   vec4 feet=texelFetch(mfu_anchors,key+ivec2(0,1),0);
   vec4 cell=texelFetch(mfu_anchors,key+ivec2(0,2),0);
-  vec2 p=UV*size-cell.xy;
+  vec2 p=portrait ? UV*cell.zw : UV*size-cell.xy;
   vec3 figure=actor>0.5 ? mfu_world_shape : mfu_preview_shape;
   bool customized=mfu_cell.x==0. && any(notEqual(figure,vec3(0.)));
   bool marked=actor>.5 && mfu_damage>0.;
@@ -1046,8 +1053,23 @@ void fragment() {
   if (mfu_cell.x==0.) {
    // Conservar la respiración de la vista frontal y anclar las plantas al suelo.
    vec2 drift=(head.xy-vec2(160.,113.1))*(1.-smoothstep(185.,850.,p.y));
-   vec2 front_px=(p-drift-vec2(160.,867.))*(923./839.)+vec2(166.,936.);
-   pixel=texture(mfu_views,clamp(front_px,vec2(.5),vec2(332.,942.))/vec2(textureSize(mfu_views,0)));
+   vec2 local=p-drift-vec2(160.,867.);
+   if (portrait) {
+    if (dialogue<.5) {
+     // El cuello acompaña la inspiración sin modificar las facciones.
+     float chest=smoothstep(128.,202.,p.y)*(1.-smoothstep(235.,380.,p.y));
+     float lift=1.65*(1.-smoothstep(220.,420.,p.y))+3.85*chest;
+     local.y+=lift*mfu_preview_breath;
+     local.x-=local.x*.008*chest*mfu_preview_breath;
+    }
+    // El dibujo ocupa 2966 px de alto, con los pies en la fila 3284.
+    vec2 art=local*(2966./839.)+vec2(1111.,3285.);
+    edge_uv=art*TEXTURE_PIXEL_SIZE;
+    pixel=texture(TEXTURE,clamp(edge_uv,vec2(0.),vec2(1.)));
+   } else {
+    vec2 front_px=local*(923./839.)+vec2(166.,936.);
+    pixel=texture(mfu_views,clamp(front_px,vec2(.5),vec2(332.,942.))/vec2(textureSize(mfu_views,0)));
+   }
   }
   COLOR=paint_tint*pixel;
   bool stride=mfu_cell.x==2. || mfu_cell.x==3. || mfu_cell.x==10.;

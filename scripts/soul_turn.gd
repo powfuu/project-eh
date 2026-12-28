@@ -93,6 +93,7 @@ var arm_uv:=PackedVector2Array()
 var body_uv:=PackedVector2Array()
 const FRAMES:int=16
 const RETURN_AT:float=1.70
+const RETURN_END:float=RETURN_AT+.20
 const TURN_SECONDS:float=.26
 const GRASP_TIMES:Array[float]=[TURN_SECONDS,.42,.60,.72,.84,.96,1.08,1.16,1.23,Game.SoulFlight.TAKE,1.40,1.465,1.518,1.57,1.625,RETURN_AT]
 const PICKUP_FRAMES:int=3*FRAMES
@@ -122,8 +123,8 @@ func _init()->void:
   if frame<FRAMES:
    t=lerpf(0.,TURN_SECONDS,phase)
   elif frame>=2*FRAMES:
-   t=lerpf(RETURN_AT,Game.SoulFlight.DURATION,phase)
-  var pivot:float=smoothstep(0.,TURN_SECONDS,t)*(1.-smoothstep(RETURN_AT,Game.SoulFlight.DURATION,t))
+   t=lerpf(RETURN_AT,RETURN_END,phase)
+  var pivot:float=smoothstep(0.,TURN_SECONDS,t)*(1.-smoothstep(RETURN_AT,RETURN_END,t))
   var reach:float=smoothstep(TURN_SECONDS,1.14,t)*(1.-smoothstep(take,1.68,t))
   var fore:float=smoothstep(.42,1.20,t)*(1.-smoothstep(take+.02,1.69,t))
   var wrist:float=smoothstep(.49,1.24,t)*(1.-smoothstep(take+.04,RETURN_AT,t))
@@ -152,7 +153,7 @@ func grasp_velocity(track:PackedVector4Array,key:int)->Vector4:
 
 func sample_pickup(track:PackedVector4Array,age:float)->Vector4:
  if age<TURN_SECONDS or age>RETURN_AT:
-  var cursor:float=turn_frame(age/TURN_SECONDS) if age<TURN_SECONDS else 2*FRAMES+turn_frame(inverse_lerp(RETURN_AT,Game.SoulFlight.DURATION,age))
+  var cursor:float=turn_frame(age/TURN_SECONDS) if age<TURN_SECONDS else 2*FRAMES+turn_frame(inverse_lerp(RETURN_AT,RETURN_END,age))
   var index:int=mini(floori(cursor),PICKUP_FRAMES-2)
   var start:int=0 if index<FRAMES else 2*FRAMES
   var end:int=start+FRAMES-1

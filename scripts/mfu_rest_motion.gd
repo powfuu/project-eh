@@ -23,9 +23,11 @@ var source:=PackedVector2Array()
 var target:=PackedVector2Array()
 var weight:float
 var head_turn:float
+var seated_weight:float
 
 func _init()->void:
- var columns:Array=range(0,192,16)+range(192,304,4)+range(304,513,16)
+ var columns:Array=range(0,128,16)+range(128,304,4)+range(304,513,16)
+ # Una sola malla mantiene el contacto entre el antebrazo y la rodilla.
  var rows:Array=range(0,304,16)+range(304,448,4)+range(448,513,16)
  for y:int in rows:
   for x:int in columns:
@@ -57,12 +59,27 @@ func offset(p:Vector2)->Vector2:
   total+=influence
  var face:Vector2=rigid*weight+crown.rotated(head_turn)-crown
  var motion:=face.lerp(shift*(weight/total),smoothstep(42.,105.,crown.length()))*(1.-smoothstep(389.,480.,p.y))
+ if seated_weight>0. and p.x>124. and p.x<304. and p.y>308. and p.y<464.:
+  # Dar grosor por arriba sin hundir el codo en el pecho.
+  var arm:float=smoothstep(136.,172.,p.x)*(1.-smoothstep(211.,263.,p.x))
+  var elbow:float=1.-smoothstep(0.,53.,absf(p.x-193.))
+  var lift:float=1.-smoothstep(338.,360.,p.y)
+  var flex:float=4.*elbow-5.5*lift
+  motion.y+=seated_weight*arm*flex*smoothstep(308.,332.,p.y)*(1.-smoothstep(360.,386.,p.y))
+  # Seguir el borde de la tibia sin arrastrar la rótula, la pantorrilla ni el pie.
+  if p.y>372. and p.y<444.:
+   var t:float=(p.y-372.)/72.
+   var edge:float=lerpf(240.,301.,t)
+   var band:float=1.-smoothstep(6.,24.,absf(p.x-edge))
+   motion.x+=seated_weight*band*16.*t*(1.-t)
  return motion
 
 func sample(pose:int,index:int,neighbor:int,amount:float,pivot:Vector2)->void:
  source=_joints(pose,index)
  target=_joints(pose,neighbor)
  weight=amount
+ var frame:float=lerpf(index,neighbor,amount)
+ seated_weight=smoothstep(13.,15.,frame) if pose==7 else 1.-smoothstep(0.,2.,frame)
  head_turn=deg_to_rad(Hair.HEAD[pose][neighbor].z-Hair.HEAD[pose][index].z)*amount
  for i:int in grid.size():
   points[i]=grid[i]-pivot+offset(grid[i])
