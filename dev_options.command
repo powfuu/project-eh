@@ -36,10 +36,16 @@ def validate(data):
 
 
 class Panel(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        # pythonw se ejecuta sin consola en Windows.
+        if sys.stderr is not None:
+            super().log_message(fmt, *args)
+
     def panel_origin(self):
         origin = self.headers.get("Origin", "")
         return origin in ("null", "file://", "tauri://localhost", "asset://localhost",
-                          "http://tauri.localhost", "https://tauri.localhost") or re.fullmatch(
+                          "http://tauri.localhost", "https://tauri.localhost",
+                          "http://asset.localhost", "https://asset.localhost") or re.fullmatch(
             r"https?://(?:127\.0\.0\.1|localhost)(?::[0-9]+)?", origin)
 
     def end_headers(self):
@@ -62,7 +68,9 @@ class Panel(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
-        if self.path != "/bridge":
+        if sys.platform == "win32" and self.path == "/dev_options.html":
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self' http://tauri.localhost https://tauri.localhost http://asset.localhost https://asset.localhost")
+        elif self.path != "/bridge":
             self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -126,6 +134,9 @@ if __name__ == "__main__":
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
         sys.exit()
+    # En Windows SO_REUSEADDR permite que dos paneles escuchen en el mismo puerto.
+    if sys.platform == "win32":
+        ThreadingHTTPServer.allow_reuse_address = False
     # Las versiones anteriores pueden seguir abiertas durante la recarga del editor.
     for port in range(PORT, PORT + 4):
         ADDRESS = f"{HOST}:{port}"
@@ -133,12 +144,15 @@ if __name__ == "__main__":
             server = ThreadingHTTPServer((HOST, port), Panel)
             break
         except OSError as error:
-            if error.errno != errno.EADDRINUSE:
+            if error.errno != errno.EADDRINUSE and getattr(error, "winerror", None) != 10048:
                 raise
         client = HTTPConnection(HOST, port, timeout=2)
         try:
-            client.request("GET", "/options")
+            origin = "http://asset.localhost"
+            client.request("GET", "/options", headers={"Origin": origin})
             response = client.getresponse()
+            if sys.platform == "win32" and response.getheader("Access-Control-Allow-Origin") != origin:
+                continue
             if response.status == 200 and "all_creatures" in json.loads(response.read(1024)):
                 sys.exit(0)
         except (OSError, ValueError):

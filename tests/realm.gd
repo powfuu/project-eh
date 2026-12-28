@@ -102,11 +102,39 @@ func run()->void:
  var g:G=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.test_mode=true
+ g.dev_max_souls=false
+ g.dev_max_life=false
+ g.dev_max_potions=false
  g.set_physics_process(false)
  g.realm=R.new()
  var r:=g.realm
  r.build(0)
+ var original_practice:int=g.practice_id
+ g.practice_id=G.Tactics.ELDER_WOLF
  g.spawn()
+ assert(g.remaining("notice")>0.)
+ g.x=G.PRACTICE_WEST
+ var boss_hud:=preload("res://scripts/boss_display.gd").new()
+ g.foes[0].arrival=0.
+ boss_hud.advance(g,1.)
+ assert(boss_hud.opacity==1.)
+ g.hurt(g.max_life)
+ boss_hud.advance(g,1./60.)
+ assert(boss_hud.target.is_empty() and boss_hud.opacity==0.)
+ g.practice_id=original_practice
+ for frame:int in range(120):
+  g._physics_process(1./60.)
+ assert(g.life==0 and g.death_time>=1.99)
+ g._physics_process(G.DEATH_SECONDS)
+ assert(g.life==0 and g.death_time==G.DEATH_WAIT)
+ var confirm:=InputEventAction.new()
+ confirm.action=&"ui_accept"
+ confirm.pressed=true
+ g._unhandled_input(confirm)
+ g._physics_process(G.DEATH_SECONDS-G.DEATH_WAIT+.02)
+ assert(g.life==g.max_life and g.tile==0 and g.death_time==0.)
+ boss_hud.advance(g,1./60.)
+ assert(boss_hud.opacity==0. and g.remaining("notice")==0.)
  check_refuge_map(g)
  g.souls=100
  g.interact()
@@ -121,6 +149,16 @@ func run()->void:
  g.x=r.origin+11.
  g.hurt(999)
  g._physics_process(.02)
+ assert(g.life==0 and g.souls==100 and r.grave.is_empty())
+ for frame:int in range(roundi(G.DEATH_SECONDS*60.)):
+  g._physics_process(1./60.)
+ assert(g.life==0 and r.grave.is_empty())
+ var click:=InputEventMouseButton.new()
+ click.position=G.DEATH_ROWS[0].get_center()
+ click.pressed=true
+ click.button_index=MOUSE_BUTTON_LEFT
+ g._unhandled_input(click)
+ g._physics_process(G.DEATH_SECONDS-G.DEATH_WAIT+.02)
  assert(g.x==r.origin+8. and g.life==g.max_life and g.souls==75)
  g.x=r.origin+11.
  g.interact()

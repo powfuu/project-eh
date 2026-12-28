@@ -13,6 +13,13 @@ var hold:float=0.
 var meter:=preload("res://scripts/vital_motion.gd").new()
 
 func advance(g,dt:float)->void:
+ if g.life<=0 or g.remaining("death_reveal")>0.:
+  if not target.is_empty():
+   target={}
+   hold=0.
+   reveal=0.
+   opacity=0.
+  return
  var next:Dictionary={}
  var distance:float=g.LOCK_RANGE
  for e:Dictionary in g.foes:

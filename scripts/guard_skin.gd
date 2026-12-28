@@ -9,14 +9,22 @@ const KNIGHT=preload("res://art/conceptos/Vigia_sin_carne_Enemigo_v9.png")
 const SENTRY=preload("res://art/conceptos/Vigia_sin_carne_F_v2.png")
 var art:Texture2D
 var veteran:bool
+const SOLDIER_ART=preload("res://art/conceptos/Soldado24_v1.png")
+const LANCE_ART=preload("res://art/conceptos/Lancero26_v3.png")
 
 static func texture_for(id:int)->Texture2D:
+ if id==Motion.Tactics.SOLDIER: return SOLDIER_ART
+ if id==Motion.Tactics.LANCER: return LANCE_ART
  return KNIGHT if id==Motion.Tactics.SENTINEL else SENTRY
 
 static func base_for(id:int)->Vector2:
+ if id==Motion.Tactics.SOLDIER: return Vector2(586,1135)
+ if id==Motion.Tactics.LANCER: return Vector2(504,990)
  return Vector2(425,1458) if id==Motion.Tactics.SENTINEL else Vector2(414,1341)
 
 static func scale_for(id:int)->float:
+ if id==Motion.Tactics.SOLDIER: return 1./1075.
+ if id==Motion.Tactics.LANCER: return 1./975.
  return 1./(1310. if id==Motion.Tactics.SENTINEL else 1301.)
 
 var unit:float

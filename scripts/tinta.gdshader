@@ -827,10 +827,10 @@ float scar_cut(vec2 p, vec2 a, vec2 b, float width) {
 
 vec3 elder_coat(vec3 tex, vec2 p, bool profile) {
  float l=dot(tex,vec3(.30,.59,.11));
- vec3 fur=mix(vec3(.042,.036,.063),vec3(.20,.223,.294),smoothstep(.059,.102,l));
- fur=mix(fur,vec3(.58,.615,.69),smoothstep(.116,.17,l));
- fur=mix(fur,vec3(.84,.855,.871),smoothstep(.195,.227,l));
- fur=mix(fur,vec3(1.,.983,.914),smoothstep(.278,.367,l));
+ vec3 fur=mix(vec3(.065,.065,.082),vec3(.22,.235,.275),smoothstep(.059,.102,l));
+ fur=mix(fur,vec3(.50,.525,.57),smoothstep(.116,.17,l));
+ fur=mix(fur,vec3(.68,.695,.715),smoothstep(.195,.227,l));
+ fur=mix(fur,vec3(.83,.825,.80),smoothstep(.278,.367,l));
  // Mantener la trufa, las encías, los colmillos y la tinta de contorno.
  vec2 eye=vec2(1406.,502.);
  vec2 flank=vec2(725.,355.);

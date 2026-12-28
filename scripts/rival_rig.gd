@@ -541,6 +541,10 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   if stride.oracle!=null and not m.articulation.is_zero_approx(): advance*=.21
   sole.y+=advance*(.61 if stride.scythe!=null else 1.)
   stride.update(posed,gait,amount,m.run,m.foot_lock,sole,paths,m.detail.w,m.effort.x,m.footwork)
+  if rival in [Motion.Tactics.LANCER,Motion.Tactics.SOLDIER] and guard_skin!=null:
+   guard_skin.position_skin(stride,m)
+   if m.live!=null: m.live.edge=guard_skin.tip
+   return
   if stride.striking_arm!=null: stride.crypt_arm(posed,dynamics.skin,m)
   if stride.free_hand!=null: stride.counterweight(posed,dynamics.skin,m)
   if stride.striking_arm!=null:
@@ -949,4 +953,6 @@ func ash(canvas:Node2D,foot:Vector2,scale_px:Vector2,ink:Color,age:float,rank:in
  canvas.draw_set_transform(foot+start*scale_px,0.,extent*scale_px)
  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),triangles,normalized,
   pigment,tagged,PackedInt32Array(),PackedFloat32Array(),texture.get_rid())
+ if not forming and wolf_skin!=null and wolf_skin.axe!=null:
+  wolf_skin.axe.draw(canvas,tone,false,tag,Rect2(start,extent))
  canvas.draw_set_transform(Vector2.ZERO)

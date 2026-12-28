@@ -1,5 +1,9 @@
 # ECHOES OF DAWN · Historial técnico de enemigos
 
+## Lancero de ronda · 26 · diseño aprobado V3
+
+[Arte definitivo](art/conceptos/Lancero26_v3.png) · [Escala y paleta](docs/enemigos/Lancero26_v3_escala.png). La V1 tenía exceso de textura y la V2 resultaba infantil y saturada. La V3 comparte anatomía con el Vigía y el Centinela. Conservar casco de ala baja, hombrera, bufanda oliva rasgada, costillas expuestas, estrella pequeña y lanza a dos manos. Revisar cada propuesta junto a estos tres soldados. La aprobación corresponde al diseño.
+
 Empezar por la [guía breve vigente](REFERENCIA_ENEMIGOS.md). Este anexo reúne decisiones aprobadas, pruebas e historial. Para los giros del Ratero y el Homúnculo prevalece la [toma de 200 ms](docs/enemigos/Giros-00-03-200ms.mp4).
 
 **3 referencias aprobadas · 4 diseños con movimiento en revisión · 56 criaturas** · Fantasía oscura de estética anime

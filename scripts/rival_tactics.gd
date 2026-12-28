@@ -109,6 +109,8 @@ const SHAPE:Array[Vector4]=[
  Vector4(1.72,2.36,.27,.54),Vector4(1.94,.72,0,1.13),Vector4(2.13,1.84,0,.61),
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
 const WATCHMAN:=2
+const SOLDIER:=24
+const LANCER:=26
 const SENTINEL:=54
 const WATCHMAN_MOVES:=[Move.THRUST,Move.CUT,Move.LOW,Move.RISE,Move.FEINT,Move.CRUSH]
 # Alcance desde la planta tras el paso, altura, elevación y fondo.
@@ -207,7 +209,7 @@ static func model_id(id:int)->int:
  return WOLF if id==ELDER_WOLF else id
 
 # Duración compartida por la decisión de atacar y la animación.
-const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54}
+const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54, LANCER:.52, SOLDIER:.46}
 const TURN_INERTIA:=.024
 const WOLF_TEMPO:={
  Move.POUNCE:Vector3(.52,.11,.41), Move.LOW:Vector3(.31,.10,.31),

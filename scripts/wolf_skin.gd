@@ -17,6 +17,7 @@ var proportion:float
 const HIP:=Vector2(481,389)
 const NECK:=Vector2(1124,412)
 const JAW:=Vector2(1354,564)
+const AXE_BITE:=Vector2(1400,600)
 const EAR:=Vector2(1300,397)
 # Par lejano y par cercano. Cada planta se resuelve en su propio plano.
 const ROOTS:Array[Vector2]=[Vector2(539,427),Vector2(1045,469),HIP,Vector2(958,412)]
@@ -43,6 +44,8 @@ var arc:=PackedVector2Array()
 var cursor:int
 var fore_indices:=PackedInt32Array()
 var attack_order:=PackedInt32Array()
+var behind_axe:PackedInt32Array=PackedInt32Array()
+var above_axe:PackedInt32Array=PackedInt32Array()
 var raised_paw:=false
 
 func cut(coords:Array)->void:
@@ -104,8 +107,17 @@ func _init(id:int=T.WOLF)->void:
   Vector3(972,1190,839),Vector3(982,1190,905)],6,9,12)
  # Gola, cabeza, mandíbula inferior y oreja más próxima.
  cut([987,466,1098,357,1230,380,1345,529,1236,639,1146,612,1118,606,1060,639,1074,607,1032,633,998,593])
- cut([1045,464,1150,335,1293,293,1453,262,1535,540,1535,642,1474,618,1420,589,1360,570,1343,596,1290,609,1216,642,1147,605,1103,513])
- cut([1271,554,1346,548,1390,577,1426,593,1478,615,1471,654,1373,661,1293,622])
+ var muzzle_start:int=0
+ if axe!=null:
+  # El hocico y el cráneo comparten el mismo movimiento.
+  cut([1045,464,1150,335,1293,293,1453,262,1535,540,1380,540,1375,583,1360,570,1343,596,1290,609,1216,642,1147,605,1103,513])
+  muzzle_start=ends[-1]
+  ends.resize(ends.size()-1)
+  cut([1380,540,1535,540,1535,642,1474,622,1446,615,1443,607,1419,617,1433,585,1428,590,1426,579,1407,586,1413,568,1391,571,1388,558,1371,566,1361,579,1350,549])
+  cut([1310,578,1350,572,1364,579,1381,579,1385,578,1398,580,1410,588,1426,600,1440,615,1475,625,1471,654,1373,661,1310,610])
+ else:
+  cut([1045,464,1150,335,1293,293,1453,262,1535,540,1535,642,1474,618,1420,589,1360,570,1343,596,1290,609,1216,642,1147,605,1103,513])
+  cut([1271,554,1346,548,1390,577,1426,593,1478,615,1471,654,1373,661,1293,622])
  cut([1222,368,1381,262,1382,311,1354,345,1351,414,1283,415])
  # La garra próxima pasa delante del hocico al cortar, sin copiar el hombro.
  for i:int in range(0,indices.size(),3):
@@ -114,6 +126,13 @@ func _init(id:int=T.WOLF)->void:
    if front: fore_indices.append(indices[j])
    else: attack_order.append(indices[j])
  attack_order.append_array(fore_indices)
+ if axe!=null:
+  # El asta se apoya en la mandíbula y los caninos superiores la sujetan.
+  for index:int in indices:
+   if index>=muzzle_start and index<ends[-3]:
+    above_axe.append(index)
+   else:
+    behind_axe.append(index)
  posed=points.duplicate()
  for rect:Rect2 in CELLS:
   var layer:=MeshLayer.new(rect,Vector2(rect.size.x*.5,rect.size.y-3.),rect.size.y*SCALE/780.,TURN_ART,12,8)
@@ -271,11 +290,15 @@ func position_skin(m:Motion)->void:
  cursor=1
  var strike:int=1 if move==Move.FEINT else 3
  var reach_px:=T.span(move,breed)*UNIT/proportion if attack else 0.
+ var chest_start:int=0
+ var mane_end:int=0
  for i:int in range(4):
   if i==2:
+   chest_start=ends[cursor]
    put(body)
    var mane:=Vector2(1030,358)
    put(pivot_at(mane,body*mane,roll+.018*breath+.045*coil-.034*reach+.027*walk*sin(beat-.3)))
+   mane_end=ends[cursor]
   var fore:=i%2==1
   # Mezclar posiciones y no adelantar la fase al cambiar de marcha.
   var trot:=fposmod(cycle+leg_phase[i],1.)
@@ -338,19 +361,22 @@ func position_skin(m:Motion)->void:
  head_angle+=.061*shift-.08*m.intensity+reach*(.11 if low else (-.19 if rise else .014))
  var socket:=body*NECK+Vector2(12.*growl,-12.*listen+7.*sin(pulse*t-.5))
  var swing:=smoothstep(13.,23.,f)*(1.-smoothstep(29.,44.,f))
- var axe_angle:float=-.14+.03*breath+.039*walk*sin(beat-1.25)
+ var axe_angle:float=.24+.03*breath+.039*walk*sin(beat-1.25)
  if axe!=null:
   # El cuello sostiene el peso durante la carga y acelera en el último tercio.
   var prepare:=smoothstep(0.,14.,f)*(1.-smoothstep(17.,23.,f))
   swing=smoothstep(16.,23.,f)*(1.-smoothstep(29.,44.,f))
-  var windup:=.47 if rise else (-.32 if dash else (-.69 if leap else -.67))
+  var windup:=.74 if rise else (-.84 if dash else (-1.24 if leap else -1.19))
   var strike_angle:float=-.39 if rise else (.39 if leap else (.49 if low else .24))
   if spell:
    windup=[-.62,-.23,-.81,-.56,-.92][m.spell_style]
    strike_angle=[.15,.42,-.31,.04,.47][m.spell_style]
    prepare=smoothstep(.6,11.8,f)*(1.-smoothstep(17.,23.,f))
    swing=smoothstep(15.,23.,f)*(1.-smoothstep(26.,43.,f))
+  if not spell:
+   socket+=Vector2(-51.,-4. if rise else -32.)*prepare
   axe_angle=lerpf(lerpf(axe_angle,windup,prepare),strike_angle,swing)
+  head_angle-=.25
   head_angle=lerpf(head_angle,.03 if rise else -.31,prepare)
   head_angle=lerpf(head_angle,-.21 if rise else (-.14 if low or leap else -.08),swing)
   if spell:
@@ -361,18 +387,18 @@ func position_skin(m:Motion)->void:
    # absorber el peso con la mandíbula cerrada y recuperar sin rebote.
    var lift_head:=smoothstep(4.,15.,f)*(1.-smoothstep(15.,22.,f))
    var nod:=smoothstep(15.,22.,f)*(1.-smoothstep(26.,42.,f))
-   head_angle=lerpf(head_angle,-.52,lift_head)
+   head_angle=lerpf(head_angle,-.58,lift_head)
    head_angle=lerpf(head_angle,.18,nod)
    socket+=Vector2(-13.,-23.)*lift_head+Vector2(7.,13.)*nod
  var head:=pivot_at(NECK,socket,head_angle)
  if axe!=null and attack and not spell:
   # Ajustar la nuca antes de cerrar las fauces. El filo marca el alcance.
   var stop:=reach_px+BASE.x-Axe.LIP.x*cos(axe_angle)
-  head.origin.x+=(stop-(head*Vector2(1422,610)).x)*swing
+  head.origin.x+=(stop-(head*AXE_BITE).x)*swing
  elif spell and m.spell_style==T.Magic.Art.FAULT:
   var plant:=smoothstep(17.,23.,f)*(1.-smoothstep(25.,36.,f))
   var contact:=Vector2(BASE.x+T.Magic.BITE*UNIT/proportion,BASE.y-3.)
-  head.origin+=(contact-Vector2.from_angle(axe_angle)*Axe.LIP.x-head*Vector2(1422,610))*plant
+  head.origin+=(contact-Vector2.from_angle(axe_angle)*Axe.LIP.x-head*AXE_BITE)*plant
  elif bite and attack and axe==null:
   head.origin.x+=(BASE.x+reach_px-(head*Vector2(1430,599)).x)*hit
  var open:=.026+.026*breath+.092*growl+.047*walk+.22*fake
@@ -381,21 +407,36 @@ func position_skin(m:Motion)->void:
   axe.clench=3.*coil+2.*swing
   if leap and attack:
    axe.clench+=5.*smoothstep(12.,20.,f)*(1.-smoothstep(26.,38.,f))
-  open=.265+.009*breath-axe.clench/76.
+  open=-.075+.003*breath-axe.clench/250.
   # El borde inferior del hacha nunca atraviesa el suelo.
   var floor_y:=BASE.y-(3. if spell and m.spell_style==T.Magic.Art.FAULT else 10.)-maxf(Axe.LIP.x*sin(axe_angle),110.)
-  head.origin.y-=maxf(0.,(head*Vector2(1422,610)).y-floor_y)
+  head.origin.y-=maxf(0.,(head*AXE_BITE).y-floor_y)
  var jaw:=pivot_at(JAW,head*JAW,head_angle+open)
+ if axe!=null:
+  # Prolongar el mentón hacia el hocico sin desplazar la articulación.
+  var extension:Vector2=head.x*.045
+  jaw.x+=extension
+  jaw.origin-=extension*JAW.x
  var ear:=.082*sin(3.9*t)+.21*Motion.Homunculus.pulse(t,3.8,.12,.08)-.128*listen
  ear-=.22*coil+.11*walk+.15*shift
- # La gola une el pecho y el cráneo incluso al estirar el hocico.
+ # Repartir el tirón del hacha entre la cruz y la nuca, sin mover las patas.
+ var tension:float=0.
+ if axe!=null:
+  tension=smoothstep(24.,104.,(head*NECK).distance_to(body*NECK))
+  if tension>0.:
+   for j:int in range(chest_start,mane_end):
+    var p:=src[j]
+    if p.x<=820.: continue
+    var weight:float=smoothstep(820.,1280.,p.x)*tension*(1.-smoothstep(410.,585.,p.y))
+    posed[j]=posed[j].lerp((head*p-BASE)/SCALE,weight)
+ # La gola comparte la transición de la crin hasta la base del cráneo.
  for j:int in range(ends[cursor],ends[cursor+2]):
   var p:=src[j]
-  var follow:=smoothstep(1005.,1265.,p.x)
+  var follow:=lerpf(smoothstep(1005.,1265.,p.x),smoothstep(820.,1280.,p.x),tension*(1.-smoothstep(410.,585.,p.y)))
   posed[j]=((body*p).lerp(head*p,follow)-BASE)/SCALE
  cursor+=2
  put(jaw)
- put(pivot_at(EAR,head*EAR,head_angle+ear))
+ put(head if axe!=null else pivot_at(EAR,head*EAR,head_angle+ear))
  assert(cursor+1==ends.size())
  crown=(body*Vector2(1045,121)-BASE)/SCALE
  eye=(head*Vector2(1406,502)-BASE)/SCALE
@@ -417,8 +458,8 @@ func position_skin(m:Motion)->void:
  if m.live!=null and absf(m.live.heading)<.74 and pivot>.13:
   pose_turn(m,absf(m.live.heading))
  if axe!=null:
-  axe.mouth=Transform2D(head_angle,Vector2.ONE/SCALE,0.,Vector2.ZERO)
-  var grip:Vector2=(head*Vector2(1422,610)-BASE)/SCALE
+  axe.in_profile=view==null
+  var grip:Vector2=(head*AXE_BITE-BASE)/SCALE
   var yaw:=0.
   if view!=null:
    var idx:=views.find(view)
@@ -426,7 +467,7 @@ func position_skin(m:Motion)->void:
    var cell_rect:Rect2=CELLS[idx]
    var q:Vector2=(uv-cell_rect.position)/cell_rect.size
    grip=view.posed[0]+(view.posed[12]-view.posed[0])*q.x+(view.posed[104]-view.posed[0])*q.y
-   yaw=1.-smoothstep(.0,.8,absf(m.live.heading))
+   if not attack: yaw=1.-smoothstep(.0,.8,absf(m.live.heading))
   axe.magic=prepare_magic(f) if spell else 0.
   edge=axe.pose(grip,axe_angle,SCALE,t,maxf(walk,swing),flash,yaw)
   if flash>.01:
@@ -502,10 +543,15 @@ func draw(canvas:Node2D,tint:Color,shadow:=false)->void:
    mesh.colors[i]=Color(clampf(.25-.5*mesh.posed[i].y,0.,1.),0.,0.,tint.a)
   pigment=mesh.colors
  var order:=attack_order if raised_paw and view==null else mesh.indices
+ var profile_axe:bool=axe!=null and view==null and not shadow
+ if profile_axe: order=behind_axe
  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),order,mesh.posed,pigment,
   mesh.floor_uv if shadow else mesh.uv,PackedInt32Array(),PackedFloat32Array(),visible_sheet().get_rid())
  if axe!=null:
   axe.draw(canvas,tint,shadow)
+  if profile_axe:
+   RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),above_axe,posed,pigment,
+    uv,PackedInt32Array(),PackedFloat32Array(),ART.get_rid())
   if not shadow and not arc.is_empty(): blood_arc(canvas,tint)
  if shadow or view!=null: return
  if blink>.1: canvas.draw_line(eye-Vector2(.013,.009),eye+Vector2(.012,.009),Color(.05,.024,.048,blink),.017)

@@ -18,6 +18,7 @@ func run()->void:
  var stage:Stage=g.get_node("Stage")
  for id:int in [T.WOLF,T.ELDER_WOLF]:
   breed=id
+  if breed==T.ELDER_WOLF: check_openings(g)
   assert(is_equal_approx(Game.wolf_mount(id),2.38*(.72 if id==T.WOLF else 1.105*1.20)))
   for hz:int in [30,60,120]:
    if breed==T.ELDER_WOLF: check_sigil(g,stage,hz)
@@ -33,6 +34,20 @@ func run()->void:
    print("PASS Lobo ",breed,", apoyos y contactos interiores y exteriores a ",hz," Hz")
  g.free()
  quit()
+
+func check_openings(g:Game)->void:
+ g.foes.clear()
+ g.add_creature(breed,g.tile,-13.)
+ var e:Dictionary=g.foes[0]
+ var mind:=g.rival_mind(e,breed) as Game.RivalMind
+ assert(mind.opening in Game.RivalMind.WOLF_OPENINGS)
+ for move:int in Game.RivalMind.WOLF_OPENINGS:
+  mind.opening=move
+  var reach:float=T.reach(move,breed)
+  assert(mind.select(e,reach+.1,false,false,0.,false)==-1)
+  assert(mind.select(e,reach,false,false,0.,false)==move)
+  assert(mind.select(e,1.8,false,false,0.,false) in [T.Move.CUT,T.Move.LOW])
+  assert(mind.select(e,1.8,false,true,0.,false)==T.Move.RISE)
 
 func check_stride(g:Game,stage:Stage,hz:int,speed:float)->void:
  g.foes.clear()
@@ -107,6 +122,14 @@ func strike(g:Game,stage:Stage,move:int,side:float,hz:int,offset:float)->void:
    var reach:float=skin.edge.x*Game.wolf_mount(breed)
    assert(absf(T.span(move,breed)-reach)<.05,"Alcance %d %.3f"%[move,reach])
    assert(e._flow.edge==skin.edge and e.lift<.001)
+   if breed==T.ELDER_WOLF:
+    var grip:Vector2=skin.axe.grip
+    var blade:Vector2=skin.edge
+    var frozen:=Motion.new()
+    frozen.sample(breed,Motion.State.DEFEAT,move,0.)
+    frozen.last_pose(e._flow,breed,.145)
+    var statue:=stage.posed_rival(breed,frozen).wolf_skin
+    assert(statue.axe.grip.is_equal_approx(grip) and statue.edge.is_equal_approx(blade))
    if breed==T.WOLF and T.closing(move):
     assert(widest>.055 and skin.tooth.distance_to(skin.lower)<.023)
    else: assert(skin.flash>0.)
@@ -146,6 +169,9 @@ func check_leap(g:Game,hz:int,side:float)->void:
  e.side=side
  e.cool=0.
  e.velocity=side*T.pursuit_speed(breed)
+ if breed==T.ELDER_WOLF:
+  var mind:=g.rival_mind(e,breed) as Game.RivalMind
+  mind.opening=T.Move.POUNCE
  g.x=e.x+side*(T.reach(T.Move.POUNCE,breed)-.07)
  g.timers.clear()
  g.life=g.max_life

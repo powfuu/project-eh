@@ -36,7 +36,6 @@ h2{grid-column:1/-1;font:500 20px Georgia,serif;margin:12px 0 0}
 <header>
 <div><small>ECHOES OF DAWN / DESARROLLO</small><h1>Opciones de arranque</h1></div>
 <output id="state" aria-live="polite">Conectando…</output>
-<a hidden style="color:#abd2ad" href="http://127.0.0.1:47838/" target="_blank" rel="noopener">Abrir panel local</a>
 </header>
 <form>
 <fieldset disabled aria-label="Opciones de desarrollo">
@@ -68,9 +67,9 @@ const group = document.querySelector('fieldset')
 const reset = document.querySelector('button')
 const inputs = [...group.querySelectorAll('input,select')]
 const primary = 'http://127.0.0.1:47838'
+const embeddedWindows = /Windows/i.test(navigator.userAgent) && window.self !== window.top
 let server = primary
 const key = 'c63287df7d4a2dcc6382a8a45178c882'
-const fallback = document.querySelector('a')
 function viaFrame(body) {
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe')
@@ -85,19 +84,32 @@ function viaFrame(body) {
     }
     frame.hidden = true
     channel.port1.onmessage = event => finish(event.data)
-    frame.onload = () => frame.contentWindow.postMessage({key, body}, server, [channel.port2])
+    // Web puede heredar un origen opaco en los marcos anidados.
+    frame.onload = () => {
+      frame.onload = null
+      const target = window.origin === 'null' ? '*' : server
+      frame.contentWindow.postMessage(body ? {key, body} : {}, target, [channel.port2])
+    }
     frame.src = server + '/bridge'
     document.body.append(frame)
   })
 }
 async function requestOptions(body) {
+  if (embeddedWindows && location.origin !== server) {
+    try {
+      return await viaFrame(body)
+    } catch {
+      // Si Web bloquea el marco, probar la consulta directa.
+    }
+  }
   try {
     const response = await fetch(server + '/options', body ? {
       method:'POST', headers:{'Content-Type':'application/json','X-Echoes-Of-Dawn-Panel':key}, body
     } : {})
     if (!response.ok) throw Error()
     return await response.json()
-  } catch {
+  } catch (error) {
+    if (embeddedWindows && location.origin !== server) throw error
     return viaFrame(body)
   }
 }
@@ -129,14 +141,13 @@ async function sync(write = false) {
     }
     if (!inputs.every(i => Object.hasOwn(data, i.name))) throw Error()
     saved = data
-    fallback.hidden = true
     statusLine.className = ''
     statusLine.textContent = write ? 'Guardado' : 'Conectado'
   } catch {
     server = primary
     statusLine.className = 'error'
-    fallback.hidden = false
-    statusLine.textContent = write ? 'No se pudo confirmar el guardado' : 'Sin conexión desde Web'
+    statusLine.textContent = write ? 'No se pudo confirmar el guardado' :
+      embeddedWindows ? 'Sin conexión · Haz doble clic en dev_options.cmd desde el Explorador' : 'Sin conexión desde Web'
     if (saved) restoreOptions(saved)
     saved = null
     retry = setTimeout(() => sync(), 2500)
@@ -154,6 +165,32 @@ reset.onclick = () => {
   group.form.reset()
   return sync(true)
 }
-sync()
+const panelUrl = primary + '/dev_options.html'
+if (embeddedWindows && location.hostname !== '127.0.0.1') {
+  // Web también dispara load cuando bloquea la navegación. Esperar al propio panel.
+  const probe = document.createElement('iframe')
+  probe.hidden = true
+  const timeout = setTimeout(() => finishProbe(false), 1500)
+  function onPanelReady(event) {
+    if (event.source === probe.contentWindow && event.origin === primary && event.data === 'panel-ready') {
+      finishProbe(true)
+    }
+  }
+  function finishProbe(ready) {
+    clearTimeout(timeout)
+    window.removeEventListener('message', onPanelReady)
+    probe.remove()
+    if (ready) location.replace(panelUrl)
+    else sync()
+  }
+  window.addEventListener('message', onPanelReady)
+  probe.src = panelUrl
+  document.body.append(probe)
+} else if (/Windows/i.test(navigator.userAgent) && location.hostname !== '127.0.0.1') {
+  location.replace(panelUrl)
+} else {
+  if (embeddedWindows) parent.postMessage('panel-ready', '*')
+  sync()
+}
 </script>
 </html>

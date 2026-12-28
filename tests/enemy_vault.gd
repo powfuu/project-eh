@@ -61,6 +61,19 @@ func _init()->void:
  g.equipped_blessings[1]=Game.Blessing.DOUBLE_JUMP
  for hz:int in [30,60,120]:
   var dt:float=1./hz
+  for side:int in [-1,1]:
+   setup(Tactics.ELDER_WOLF/3,side*2.0,2.4,-1.)
+   foe.form=Tactics.ELDER_WOLF%3
+   g.moving=side
+   assert(not g.start_vault(foe))
+   foe.x=g.x+side*.95
+   assert(g.start_vault(foe))
+   var entry:float=g.x
+   g.timers.vault=Game.VAULT_HOLD_SECONDS*.5
+   g.advance_vault()
+   assert(absf(g.x-entry)<=.48)
+   g.cancel_vault()
+   g.moving=0
   for kind:int in range(Game.ENEMY_HEIGHT.size()):
    var crown:float=Game.ENEMY_HEIGHT[kind]*Game.VAULT_CROWN
    for side:int in [-1,1]:

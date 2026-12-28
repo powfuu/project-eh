@@ -451,6 +451,13 @@ func pay(price:int)->bool:
  return true
 
 var max_life: int = BASE_LIFE
+const PETRIFICATION_SECONDS:float=2.2
+const DEATH_SECONDS:float=6.2
+var death_time:float=0.
+const DEATH_WAIT:float=3.35
+const DEATH_ROWS:=[Rect2(610,660,380,50),Rect2(610,716,380,50)]
+var death_focus:int=0
+var death_confirmed:bool=false
 var _life:int=BASE_LIFE
 var life:int:
  get: return max_life if dev_max_life and _life>0 else _life
@@ -1404,6 +1411,10 @@ func set_rival(id:int)->void:
  if is_inside_tree(): _autosave()
 
 func spawn()->void:
+ var respawning:bool=death_time>0.
+ death_time=0.
+ death_focus=0
+ death_confirmed=false
  realm.hero_entry=realm.soul_clock
  mfu_jump_rate=1.0
  vault_flash_pending=false
@@ -1450,7 +1461,8 @@ func spawn()->void:
   realm.world[0].foes[0]=foes[0]
   realm.population[0]=foes[0]
   realm.active_cell=-999
- notify(tr("E   Salir al valle       ·       M   Mapa       ·       Tab   Mundo"))
+ if not respawning:
+  notify(tr("E   Salir al valle       ·       M   Mapa       ·       Tab   Mundo"))
 
 func remaining(key:String)->float:
  return timers.get(key,0.0)
@@ -1548,7 +1560,6 @@ const CAMP_REACH:float=2.24
 var seated:bool=false
 var camp_target:String=""
 var seat_x:float=0.
-var seat_face:int=1
 
 func near_fire()->bool:
  if tile or y>0.0: return false
@@ -1561,8 +1572,7 @@ func near_fire()->bool:
 
 func sit_at_camp(key:String,statue_x:float)->void:
  var fire:float=statue_x+Realm.WOOD_OFFSET
- seat_face=1 if x<=fire else -1
- seat_x=fire-seat_face*Realm.SEAT_DISTANCE
+ seat_x=fire+Realm.SEAT_DISTANCE
  camp_target=key
  focus_enemy={}
  guarding=false
@@ -1577,7 +1587,7 @@ func sit_at_camp(key:String,statue_x:float)->void:
 
 func finish_camp_walk()->void:
  x=seat_x
- side=seat_face
+ side=-1
  moving=0
  settle()
  seated=true
@@ -1863,6 +1873,9 @@ func choose(n:int)->void:
     shop(slot,true)
    elif n==1: edit_profile()
    elif n==2:
+    book_rank=""
+    book_matches.clear()
+    filter_focused=false
     folio=creature_id(foes[0]) if not foes.is_empty() else 0
     menu("bestiary",tr("Libro de criaturas"),"",[])
    elif n==3:
@@ -2054,7 +2067,26 @@ func practice_input(event:InputEvent)->void:
     practice_move(-stride if i==0 or i==3 else stride)
     return
 
+func death_input(event:InputEvent)->void:
+ if death_confirmed or death_time<2.58: return
+ if event is InputEventMouseMotion or event is InputEventMouseButton:
+  for index:int in DEATH_ROWS.size():
+   if DEATH_ROWS[index].has_point(event.position):
+    death_focus=index
+    death_confirmed=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+    return
+ elif event.is_action_pressed(&"ui_up"):
+  death_focus=0
+ elif event.is_action_pressed(&"ui_down"):
+  death_focus=1
+ elif event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"equipment_confirm"):
+  death_confirmed=true
+
 func _unhandled_input(event:InputEvent)->void:
+ if life<=0 and panel.is_empty():
+  death_input(event)
+  get_viewport().set_input_as_handled()
+  return
  if camp_rest or not camp_target.is_empty(): return
  if panel=="practice":
   practice_input(event)
@@ -2098,10 +2130,19 @@ func _unhandled_input(event:InputEvent)->void:
   get_viewport().set_input_as_handled()
   return
  if panel=="bestiary":
-  if event.is_action_pressed(&"ui_left"): _select_folio(folio-1)
-  elif event.is_action_pressed(&"ui_right"): _select_folio(folio+1)
-  elif event.is_action_pressed(&"ui_up"): _select_folio(folio-BOOK_COLUMNS)
-  elif event.is_action_pressed(&"ui_down"): _select_folio(folio+BOOK_COLUMNS)
+  var slot:int=book_slot(folio)
+  if event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"ui_right"):
+   var step:int=-1 if event.is_action_pressed(&"ui_left") else 1
+   if filter_focused: cycle_book_rank(step)
+   else: _select_folio(slot+step)
+  elif event.is_action_pressed(&"ui_up"):
+   if filter_focused: filter_focused=false
+   elif slot%BOOK_PAGE>=BOOK_COLUMNS: _select_folio(slot-BOOK_COLUMNS)
+  elif event.is_action_pressed(&"ui_down"):
+   if slot%BOOK_PAGE+BOOK_COLUMNS>=BOOK_PAGE or slot+BOOK_COLUMNS>=book_count():
+    filter_focused=true
+   else: _select_folio(slot+BOOK_COLUMNS)
+  elif filter_focused and event.is_action_pressed(&"ui_accept"): filter_focused=false
   elif event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"): close_pause_panel()
   else: return
   get_viewport().set_input_as_handled()
@@ -2283,16 +2324,47 @@ const BESTIARY_BACK:=Rect2(64,814,176,56)
 static func book_arrow(step:int)->Rect2:
  return Rect2(706 if step<0 else 894,817,60,48)
 
+const BOOK_FILTER:=Rect2(260,814,344,56)
+static var book_ranks:Array=[""]+RANKS+[BOSS_RANK]
+var book_rank:String=""
+var book_matches:Array[int]=[]
+var filter_focused:bool=false
+
+func book_count()->int:
+ return CREATURES.size() if book_rank.is_empty() else book_matches.size()
+
+func book_id(slot:int)->int:
+ return slot if book_rank.is_empty() else book_matches[slot]
+
+func book_slot(id:int)->int:
+ return id if book_rank.is_empty() else book_matches.find(id)
+
+func cycle_book_rank(step:int)->void:
+ filter_focused=true
+ var choice:int=book_ranks.find(book_rank)
+ for attempt:int in range(book_ranks.size()):
+  choice=wrapi(choice+step,0,book_ranks.size())
+  book_rank=book_ranks[choice]
+  book_matches.clear()
+  if book_rank.is_empty(): return
+  for id:int in range(CREATURES.size()):
+   if rank_for(id)==book_rank: book_matches.append(id)
+  if not book_matches.is_empty():
+   folio=book_matches[0]
+   return
+
 func _select_folio(index:int)->void:
- if index>=0 and index<CREATURES.size(): folio=index
+ if index>=0 and index<book_count(): folio=book_id(index)
 
 func turn_folio(step:int)->void:
- _select_folio((folio/BOOK_PAGE+step)*BOOK_PAGE)
+ _select_folio((book_slot(folio)/BOOK_PAGE+step)*BOOK_PAGE)
 
 static func creature_slot(id:int)->Rect2:
  return Rect2(71+150*(id%BOOK_COLUMNS),191+200*int((id%BOOK_PAGE)/BOOK_COLUMNS),134,134)
 
 func _input(event:InputEvent)->void:
+ if life<=0 and panel.is_empty():
+  return
  if camp_rest or not camp_target.is_empty():
   get_viewport().set_input_as_handled()
   return
@@ -2315,19 +2387,24 @@ func _input(event:InputEvent)->void:
   if event is InputEventMouseMotion or event is InputEventMouseButton:
    var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
    if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-    turn_folio(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+    var direction:int=-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1
+    if BOOK_FILTER.has_point(event.position): cycle_book_rank(direction)
+    else: turn_folio(direction)
+   elif click and BOOK_FILTER.has_point(event.position):
+    cycle_book_rank(-1 if event.position.x<BOOK_FILTER.get_center().x else 1)
    elif click and BESTIARY_BACK.has_point(event.position):
     close_pause_panel()
    elif click or event is InputEventMouseMotion:
-    var first:int=folio/BOOK_PAGE*BOOK_PAGE
+    var first:int=book_slot(folio)/BOOK_PAGE*BOOK_PAGE
     if click:
      for step:int in [-1,1]:
       if book_arrow(step).has_point(event.position):
        turn_folio(step)
        break
-    for id:int in range(first,mini(first+BOOK_PAGE,CREATURES.size())):
+    for id:int in range(first,mini(first+BOOK_PAGE,book_count())):
      if creature_slot(id).has_point(event.position):
-      folio=id
+      filter_focused=false
+      folio=book_id(id)
       break
    get_viewport().set_input_as_handled()
   if not (event is InputEventKey and event.keycode==KEY_F11): return
@@ -2611,7 +2688,7 @@ func hurt(amount:int,axis:Vector2=Vector2.ZERO,heavy:bool=false)->void:
  guarding=false
  timers.parry_buffer=0.
  timers.precision=0.
- var damage:int=clampi(amount,0,life if tile else life-1)
+ var damage:int=clampi(amount,0,life)
  if not dev_max_life: _life-=damage
  vitals.impact()
  timers.sip=0
@@ -2724,6 +2801,8 @@ func start_vault(e:Dictionary)->bool:
  var distance:float=absf(x-e.x)/creature_gap(e)
  # Desde el borde del cuerpo solo se busca el apoyo si el personaje avanza hacia el rival.
  if distance>(1.04 if (e.x-x)*moving>0.0 else 0.55): return false
+ # El hacha y el hocico ensanchan la colisión, pero el pie solo alcanza el lomo cercano.
+ if creature_id(e)==Tactics.ELDER_WOLF and absf(x-e.x)>height*VAULT_SHOULDER+0.48: return false
  var clearance:float=y+realm.elevation(x)-e.lift-realm.elevation(e.x)
  # Subiendo deprisa solo se apoya si el pie llega a la cabeza. Nunca se la succiona desde arriba.
  var margin:float=VAULT_DROP if vy<MFU_JUMP_SPEED*0.5 else 0.12
@@ -3358,7 +3437,11 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
     Tactics.Hunt.RIFT: axis.y=-1.42
     Tactics.Hunt.HEART: axis=Vector2(1.55*facing,-.48)
     Tactics.Hunt.PIN: axis.y=1.65
+  var life_before:int=life
   hurt(power,axis,Tactics.heavy_contact(id,e.move))
+  if id==Tactics.ELDER_WOLF and life<life_before and not Tactics.ranged(e.move):
+   timers.freeze=maxf(remaining("freeze"),.085)
+   timers.shake=maxf(remaining("shake"),.11)
   if Tactics.projectile(e.move) and fx.size()>before_hit:
    fx.back().projectile=id
    fx.back().contact=Vector2(x-Tactics.shot_direction(e)*Tactics.SHOT_RADIUS,.22 if e.move==Tactics.Move.WAVE else 1.08)
@@ -3377,6 +3460,18 @@ func _physics_process(dt:float)->void:
   var shift:float=Input.get_axis(&"preview_down",&"preview_up")
   if magnify!=0. or shift!=0.: move_preview(exp(magnify*dt*1.35),380.,shift*dt*760.)
  if not world_running(): return
+ if life<=0:
+  death_time=death_time+dt if death_confirmed else minf(DEATH_WAIT,death_time+dt)
+  for event:Dictionary in fx: event.age+=dt
+  collect()
+  impacts.advance(dt)
+  if death_time<DEATH_SECONDS: return
+  var leave:bool=death_focus==1
+  if tile: realm.advance(self,dt)
+  else: spawn()
+  timers.death_reveal=.45
+  if leave: return_to_title.call_deferred()
+  return
  if realm.advance(self,dt): return
  var world_dt:float=dt
  var absorbing:bool=statue_flight()!=null
@@ -4201,8 +4296,7 @@ func verify()->void:
  assert(vitals.demo<0 and vitals.hp>0.99 and life==max_life and energy==BASE_ENERGY)
  hurt(3)
  assert(life==max_life-3)
- hurt(max_life)
- hurt(2)
+ hurt(life-1)
  assert(life==1)
  for tick:int in range(120):
   _physics_process(1./60.)
@@ -4228,7 +4322,7 @@ func verify()->void:
  _input(key)
  _input(key)
  assert(vitals.demo<0)
- print("PASS HUD animado, daño persistente, mínimo de 1 HP, frascos y F6")
+ print("PASS HUD animado, daño persistente, frascos y F6")
  key.keycode=KEY_M
  _input(key)
  assert(panel=="map" and life==max_life)
@@ -4535,14 +4629,14 @@ func verify()->void:
   var reach:float=Realm.CAMP_LEFT_REACH if direction<0 else CAMP_REACH
   x=CAMP_X+direction*(reach+.01)
   assert(not near_fire())
-  x=CAMP_X+Realm.WOOD_OFFSET+direction*.55
+  x=CAMP_X-CAMP_REACH if direction<0 else CAMP_X+.4
   interact()
   assert(not seated and panel.is_empty())
-  for tick:int in 60:
+  for tick:int in 240:
    _physics_process(1./60.)
    if seated: break
-  assert(seated and panel=="camp" and side==-direction)
-  assert(is_equal_approx(x,CAMP_X+Realm.WOOD_OFFSET+direction*Realm.SEAT_DISTANCE))
+  assert(seated and panel=="camp" and side==-1)
+  assert(is_equal_approx(x,CAMP_X+Realm.WOOD_OFFSET+Realm.SEAT_DISTANCE))
   assert(near_fire() and realm.nearest(x).is_empty())
   close_pause_panel()
  x=CAMP_X-CAMP_REACH

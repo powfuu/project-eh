@@ -235,6 +235,12 @@ static func gesture(id:int,phase:float)->Vector4:
 # que frenar antes de salir hacia el otro lado. El retroceso es más corto.
 static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float)->float:
  id=Tactics.model_id(id)
+ if id==Tactics.LANCER:
+  walk*=.62
+  top*=.62
+ elif id==Tactics.SOLDIER:
+  walk*=.55
+  top*=.55
  var approach:float=smoothstep(.46,2.8,space)
  var speed:float=lerpf(minf(walk,top),top,approach)
  # De lejos corren; a pocos pasos bajan el ritmo y acechan.
@@ -291,6 +297,9 @@ static func stride(id:int,run:float)->Vector4:
   # evitando compensar toda la velocidad con la frecuencia de los pies.
   step.x=maxf(.52,step.x)+.31*run
   if PACE.has(id): step.x=lerpf(PACE[id].x,PACE[id].y,run)
+  elif id in [Tactics.SOLDIER,Tactics.LANCER]:
+   step.x=lerpf(.80,1.02,run)
+   step.y*=.79
   elif id==3:
    # El Homúnculo arrastra el peso con pasos bajos. Al correr despeja la rodilla.
    step.x+=.17+.1*run

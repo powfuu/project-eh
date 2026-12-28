@@ -5,11 +5,22 @@ render_mode unshaded, blend_add;
 uniform vec2 extent;
 uniform sampler2D title_frame : source_color, filter_linear;
 uniform float picker;
+uniform float ambient_strength = -1.0;
 
 void vertex() {
  float id = float(INSTANCE_ID);
  vec2 seed = vec2(ash_hash(vec2(id,3.0)), ash_hash(vec2(id,7.0)));
  float weight = ash_hash(vec2(id,17.0));
+ if (ambient_strength >= 0.0) {
+  float phase = fract(seed.y + TIME * (.035 + .049 * weight));
+  float sway = .029 * sin(id + phase * 7.) + .045 * phase;
+  vec2 spot = vec2(fract(seed.x + sway), 1. - phase);
+  float pulse = .68 + .32 * sin(id + TIME * 2.4);
+  float heat = ambient_strength * pulse * smoothstep(.0,.18,phase) * (1.-smoothstep(.72,1.,phase));
+  heat *= mix(.18,1.,smoothstep(.12,.34,abs(spot.x-.5)));
+  VERTEX = spot * extent + VERTEX * (8. + 19. * weight * weight);
+  COLOR = vec4(1.,.28 + .34 * weight,.09,heat);
+ } else {
  float power = 1.0;
  vec2 origin;
  if (id < 1200.0) {
@@ -27,6 +38,7 @@ void vertex() {
  heat *= 0.78 + 0.22 * sin(id + life * 20.0);
  VERTEX = origin * extent + (travel + VERTEX * (9.0 + 15.0 * weight) * step(0.001,heat)) * extent.y / 900.0;
  COLOR = vec4(1.0,0.28 + 0.34 * (1.0-life),0.09,heat);
+ }
 }
 
 void fragment() {

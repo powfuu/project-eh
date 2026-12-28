@@ -487,7 +487,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
  paw_phase=e.get("paw_phase",0.)
  paw_weight=e.get("paw_weight",0.)
  paw_stride=e.get("paw_stride",0.)
- hunt_move=move if id in [Tactics.WOLF,Tactics.THIEF,Tactics.HOMUNCULUS,Tactics.RODENT,Tactics.WATCHMAN,Tactics.SENTINEL] else -1
+ hunt_move=move if id in [Tactics.WOLF,Tactics.THIEF,Tactics.HOMUNCULUS,Tactics.RODENT,Tactics.WATCHMAN,Tactics.SENTINEL,Tactics.SOLDIER,Tactics.LANCER] else -1
  var read:Tactics.Read=e.read
  cel=Cel.REST
  swivel.sample(1.,1.)
@@ -823,6 +823,10 @@ func solve(e:Dictionary,id:int,time:float)->void:
 # El atlas y las pistas se comparten. El enlace entre poses guarda sólo el
 # último apoyo de cada criatura, incluso si hay dos ejemplares iguales.
 class Flow:
+ var hunt_move:int=-1
+ var spell_style:int=0
+ var bite_progress:float=0.
+ var landing:float=0.
  var id:int
  var time:float
  var frame:float
@@ -1258,6 +1262,11 @@ func present(e:Dictionary,id:int,time:float)->void:
  flow.seconds=seconds
  flow.state=state
  flow.frame=frame
+ if id==Tactics.WOLF:
+  flow.hunt_move=hunt_move
+  flow.spell_style=spell_style
+  flow.bite_progress=bite_progress
+  flow.landing=landing
  flow.time=time
  if id not in Gait.GLIDE:
   if flow.footwork==null: flow.footwork=Footwork.new()
@@ -1397,6 +1406,13 @@ func arriving(e:Dictionary,id:int,time:float)->void:
  flow.run=run
 
 func last_pose(flow:Flow,id:int,t:float)->void:
+ if id==Tactics.ELDER_WOLF:
+  state=flow.state
+  frame=flow.frame
+  hunt_move=flow.hunt_move
+  spell_style=flow.spell_style
+  bite_progress=flow.bite_progress
+  landing=flow.landing
  id=Tactics.model_id(id)
  var recoil:float=sin(PI*smoothstep(0.,.29,t))
  cel=flow.drawing

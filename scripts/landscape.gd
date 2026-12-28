@@ -683,6 +683,7 @@ var ruins:=CampRuins.new()
 
 func camp_statue(s:Node2D,rect:Rect2,variant:int,key:int)->void:
  var relief:Texture2D=ruins.texture(s,variant)
+ s.draw_camp_shadow(relief,rect)
  var tag:=Vector2(-14.,0.)
  var corners:=PackedVector2Array()
  var uv:=PackedVector2Array()

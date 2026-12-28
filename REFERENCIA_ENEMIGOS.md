@@ -18,6 +18,8 @@
 
 ## Arte y montaje
 
+**Referencia aprobada para la tropa esquelética** · [Lancero de ronda 26 V3](art/conceptos/Lancero26_v3.png) y [comparativa con los guardias](docs/enemigos/Lancero26_v3_escala.png). Abrir también el Vigía y el Centinela antes de dibujar. Conservar hueso marfil apagado, cuencas profundas con una brasa mínima, mandíbula adulta, hierro oscuro y telas desaturadas. Resolver el volumen con dos o tres planos de sombra recortada. Reservar el latón para detalles pequeños. Descartar ojos redondos luminosos, ribetes amarillos extensos, acero azul brillante y textura pictórica. Las versiones V1 y V2 del Lancero quedan descartadas como referencias.
+
 - **Cel shading anime obligatorio.** Fantasía oscura, seria y legible. Silueta propia, anatomía de la especie y desgaste funcional. Usar BETA MFU y, de EVA, únicamente `eva full body (2).png` como referencias de acabado.
 - Bases planas, sombras recortadas que describan volumen y reflejos selectivos según el material. Dejar visibles ojos, boca y arma. Evitar brillos blancos extensos y sombras que borren la expresión. La paleta puede cambiar al rediseñar. Fijar HEX solo por petición expresa.
 - Separar piezas por articulación. Cubrir las uniones también en las poses extremas. Mantener longitudes, volumen, agarre y sombra. Revisar la textura, el tinte y la luz en sala y libro.

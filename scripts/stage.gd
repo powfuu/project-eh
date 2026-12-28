@@ -165,6 +165,8 @@ var page_ink:=ShaderMaterial.new()
 var page_progress:float=1.
 var previous_folio:int=-1
 var book_binding:Node2D
+var shown_rank:String=""
+var rank_age:float=1.
 var shown_folio:int=-1
 const PRACTICE_IDLE_SPEED:float=0.5
 var practice_last_usec:int=0
@@ -248,8 +250,15 @@ func advance_menu(dt:float)->void:
    page_progress=move_toward(page_progress,1.,dt/PAGE_SECONDS)
    page_ink.set_shader_parameter(&"progress",page_progress)
    turning_page.visible=page_progress<1.
+  rank_age=minf(1.,rank_age+dt/.22)
+  if shown_rank!=game.book_rank:
+   shown_rank=game.book_rank
+   rank_age=0.
+   shown_folio=-1
+   page_progress=1.
+   if is_instance_valid(turning_page): turning_page.hide()
   if shown_folio!=game.folio:
-   if shown_folio>=0 and shown_folio/Game.BOOK_PAGE!=game.folio/Game.BOOK_PAGE:
+   if shown_folio>=0 and game.book_slot(shown_folio)/Game.BOOK_PAGE!=game.book_slot(game.folio)/Game.BOOK_PAGE:
     _turn_book_page(shown_folio,game.folio)
    shown_folio=game.folio
    revealing=false
@@ -393,6 +402,15 @@ func _prepare_ash_palette()->void:
  stage_ink.set_shader_parameter(&"ash_palette",palette)
 
 func _lemon_hot_reload()->void:
+ rigs.erase(Game.Tactics.SOLDIER*8+Cel.REST)
+ if book_poses.size()>Game.Tactics.SOLDIER:
+  var soldier_pose:BookPose=book_poses[Game.Tactics.SOLDIER]
+  soldier_pose.rig.guard_skin=preload("res://scripts/soldier_skin.gd").new(false)
+  soldier_pose.rig.pose(soldier_pose.motion)
+ for cel:int in [Cel.REST,Cel.LOAD,Cel.STRIKE]:
+  rigs.erase(Game.Tactics.ELDER_WOLF*8+cel)
+ _prepare_death_title()
+ _prepare_death()
  hud_name=""
  _prepare_book_binding()
  _prepare_save_indicator()
@@ -403,6 +421,8 @@ func _lemon_hot_reload()->void:
  queue_redraw()
 
 func _ready()->void:
+ _prepare_death_title()
+ _prepare_death()
  _prepare_save_indicator()
  Input.joy_connection_changed.connect(refresh_hud_keys)
  atmosphere.build()
@@ -711,7 +731,7 @@ func _process(dt:float)->void:
   dialogue_front.show()
  elif dialogue_front.visible and not fading_out:
   dialogue_front.hide()
- if game.panel=="" and game.is_mfu() and not game.playing_beta():
+ if game.life>0 and game.panel=="" and game.is_mfu() and not game.playing_beta():
   var look:Array=appearance()
   if hud_face.last!=look:
    front_details(look,hud_face)
@@ -1028,7 +1048,7 @@ static func impact_focus(events:Array[Dictionary])->float:
 func _draw()->void:
  if not is_node_ready(): return
  u=game.unit*(1.+impact_focus(game.fx))
- var shake:=game.remaining("shake")*21
+ var shake:=game.remaining("shake")*21 if game.life>0 else 0.
  center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
  if shake<=0.: center+=impact_offset(game.fx)
  # The chapel shader also matches the atlas texture dimensions.
@@ -1112,7 +1132,11 @@ func _draw()->void:
  for e:Dictionary in game.foes:
   if e.hp>0 and e.tile==game.tile and Game.creature_id(e)==Game.Tactics.ELDER_WOLF and e.move==Game.Tactics.Move.SIGIL:
    boss_display.sigil(self,e,true)
- draw_hero()
+ if game.life>0:
+  death_captured=false
+  draw_hero()
+ else:
+  draw_death()
  for index:int in foreground_beasts:
   monster(game.foes[index],0.,index)
  for e:Dictionary in game.foes:
@@ -1131,10 +1155,128 @@ func _draw()->void:
  if game.tile or game.cam.x>1.: landscape.foreground(self)
  atmosphere.layer(self,true)
  draw_texture_rect(vignette,FULL,false)
+ if game.life<=0:
+  draw_death_screen()
+  return
+ death_title.hide()
+ death_sparks.hide()
  if game.panel.is_empty():
   last_voice=-1
   hud()
   if game.realm.arrival>3.1: box(FULL,Color(Color.BLACK,smoothstep(3.1,3.4,game.realm.arrival)))
+ if game.remaining("death_reveal")>0.:
+  box(FULL,Color(Color.BLACK,smoothstep(0.,.45,game.remaining("death_reveal"))))
+
+var death_title:Sprite2D
+var death_sparks:MultiMeshInstance2D
+var death_fire:ShaderMaterial
+var title_mask:SubViewport
+var title_letters:Node2D
+var title_dust:ShaderMaterial
+var death_caption:String
+var death_font:FontVariation=FontVariation.new()
+
+func _prepare_death_title()->void:
+ death_font.base_font=preload("res://fonts/Cinzel.ttf")
+ death_font.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("wght"):400}
+ death_font.spacing_glyph=10
+ if not is_instance_valid(death_sparks):
+  var batch:=MultiMesh.new()
+  batch.transform_format=MultiMesh.TRANSFORM_2D
+  batch.mesh=QuadMesh.new()
+  batch.instance_count=220
+  batch.custom_aabb=AABB(Vector3.ZERO,Vector3(1600,900,1))
+  for i:int in batch.instance_count:
+   batch.set_instance_transform_2d(i,Transform2D.IDENTITY)
+  death_fire=ShaderMaterial.new()
+  death_fire.shader=preload("res://scripts/title_sparks.gdshader")
+  death_fire.set_shader_parameter(&"extent",FULL.size)
+  death_sparks=MultiMeshInstance2D.new()
+  death_sparks.name="DeathSparks"
+  death_sparks.multimesh=batch
+  death_sparks.material=death_fire
+  death_sparks.hide()
+  add_child(death_sparks)
+ if is_instance_valid(death_title):
+  death_caption=""
+  return
+ title_mask=SubViewport.new()
+ title_mask.name="DeathTitleMask"
+ title_mask.size=Vector2i(1280,384)
+ title_mask.disable_3d=true
+ title_mask.transparent_bg=true
+ title_mask.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ add_child(title_mask)
+ title_letters=Node2D.new()
+ title_letters.name="Letters"
+ title_mask.add_child(title_letters)
+ title_letters.draw.connect(_draw_title_mask)
+ death_title=Sprite2D.new()
+ death_title.name="DeathTitle"
+ death_title.position=Vector2(800,450)
+ death_title.texture=title_mask.get_texture()
+ title_dust=ShaderMaterial.new()
+ title_dust.shader=preload("res://scripts/death_title.gdshader")
+ death_title.material=title_dust
+ death_title.hide()
+ add_child(death_title)
+
+func _draw_title_mask()->void:
+ var size:int=92
+ while size>16 and death_font.get_string_size(death_caption,0,-1,size).x>1000.: size-=2
+ var baseline:=Vector2(90,192+roundf(size*.31))
+ title_letters.draw_string(death_font,baseline,death_caption,1,1100,size,Color.WHITE)
+
+func draw_death_screen()->void:
+ var t:float=game.death_time
+ var fade:float=smoothstep(Game.DEATH_SECONDS-.65,Game.DEATH_SECONDS,t)
+ box(FULL,Color(Color.BLACK,lerpf(.72*smoothstep(.72,2.52,t),1.,fade)))
+ var reveal:float=smoothstep(1.72,2.58,t)
+ var alpha:float=reveal*(1.-fade)
+ death_title.visible=alpha>0.
+ death_sparks.visible=alpha>0.
+ death_fire.set_shader_parameter(&"ambient_strength",alpha*.86)
+ if alpha<=0.: return
+ var center_at:=Vector2(800,450)
+ var shadow:=Color(Color.BLACK,.76*alpha)
+ wash(Rect2(0,272,1600,178),Color(Color.BLACK,0.),shadow)
+ wash(Rect2(0,450,1600,178),shadow,Color(Color.BLACK,0.))
+ draw_texture_rect(glow,Rect2(240,312,1120,276),false,Color(BLOOD,.17*alpha))
+ var progress:float=clampf(inverse_lerp(Game.DEATH_WAIT,Game.DEATH_SECONDS,t),0.,1.)
+ var border:float=alpha*(1.-smoothstep(.04,.31,progress))
+ var span:float=1050.*smoothstep(1.62,2.94,t)
+ var border_at:Vector2=center_at+Vector2(0,92)
+ rule(border_at,span,Color(GOLD,.62*border))
+ diamond(border_at,10.*reveal,Color(GOLD,.86*border))
+ diamond(border_at,6.*reveal,Color(Color.BLACK,border))
+ for direction:int in [-1,1]:
+  diamond(border_at+Vector2(direction*19.*reveal,0),3.,Color(GOLD,.8*border))
+ var title:String=tr("Has caído").to_upper()
+ if death_caption!=title:
+  death_caption=title
+  title_letters.queue_redraw()
+  title_mask.render_target_update_mode=SubViewport.UPDATE_ONCE
+ var zoom:float=1.09-.09*smoothstep(1.72,3.72,t)
+ death_title.scale=Vector2.ONE*zoom
+ var ink:Color=BLOOD.lerp(GOLD,.24*(1.-smoothstep(2.26,3.1,t)))
+ death_title.modulate=Color(ink,alpha)
+ title_dust.set_shader_parameter(&"progress",progress)
+ const BUTTON_PT:int=22
+ var exit_amount:float=smoothstep(Game.DEATH_WAIT,3.8,t)
+ if t<=2.02 or exit_amount>=1.: return
+ for i:int in Game.DEATH_ROWS.size():
+  var row:Rect2=Game.DEATH_ROWS[i]
+  var label:String=tr("Reintentar") if i==0 else tr("Volver al menú de inicio")
+  var entry:float=smoothstep(2.02,2.46,t-.12*i)
+  var opacity:float=entry*(1.-exit_amount)
+  var focus:float=ui.weight(row.position,game.death_focus==i)
+  var at:Vector2=row.get_center()+Vector2.DOWN*(16.*(1.-entry)-9.*exit_amount)
+  if focus>0.:
+   var width:float=serif.get_string_size(label,0,-1,BUTTON_PT).x
+   var pulse:float=.89+.11*sin(clock*2.7)
+   item_style.draw_selection(canvas,at,at.y,row.size.x,width,BUTTON_PT,focus*opacity*pulse)
+  var color:=Color(item_style.SILVER.lerp(item_style.WHITE,focus),opacity)
+  item_style.draw_title_text(canvas,serif,at,label,row.size.x,color,focus,opacity,BUTTON_PT)
 
 func draw_bag_content()->void:
  if game.panel!="inventory": return
@@ -1151,7 +1293,7 @@ func draw_menu()->void:
 func creature_tint(id:int)->Color:
  var ink:Color=RivalArt.INK[id]
  match id:
-  Game.Tactics.WATCHMAN,Game.Tactics.SENTINEL,Game.Tactics.HOMUNCULUS,Game.Tactics.WOLF,Game.Tactics.ELDER_WOLF: return Color.WHITE
+  Game.Tactics.WATCHMAN,Game.Tactics.SENTINEL,Game.Tactics.SOLDIER,Game.Tactics.LANCER,Game.Tactics.HOMUNCULUS,Game.Tactics.WOLF,Game.Tactics.ELDER_WOLF: return Color.WHITE
   12: return ink*Color(.78,1.08,1.25)
   18: return ink*Color(1.34,.72,.81)
   21: return ink*Color(1.18,1.07,.83)
@@ -1291,11 +1433,12 @@ func _make_book_shadows(parent:Node2D,snapshot:bool)->Node2D:
 
 func _draw_book_shadows(layer:Node2D,snapshot:bool)->void:
  var id:int=previous_folio if snapshot else game.folio
- var first:int=id/Game.BOOK_PAGE*Game.BOOK_PAGE
+ var first:int=game.book_slot(id)/Game.BOOK_PAGE*Game.BOOK_PAGE
  canvas=layer
- for index:int in range(first,mini(first+Game.BOOK_PAGE,Game.CREATURES.size())):
+ for position_index:int in range(first,mini(first+Game.BOOK_PAGE,game.book_count())):
+  var index:int=game.book_id(position_index)
   if game.creature_known(index): continue
-  var slot:Rect2=Game.creature_slot(index)
+  var slot:Rect2=Game.creature_slot(position_index)
   book_creature(index,Vector2(slot.get_center().x,slot.end.y-20.),THUMB_UNIT,index==id)
  if snapshot and not game.creature_known(id): book_creature(id,BOOK_BASE,BOOK_UNIT,true)
  canvas=self
@@ -1369,11 +1512,12 @@ func draw_bestiary(snapshot:int=-1)->void:
  rule(Vector2(512,119),886,STROKE)
  canvas.draw_texture_rect_region(Game.WeatherWheel.ICONS,Rect2(88,43,42,42),Rect2(256,0,128,128),IVORY)
  heading(game.title,Vector2(150,74),26,IVORY,662)
- txt("%02d / %02d"%[id+1,Game.CREATURES.size()],Vector2(820,72),18,STAMINA_GOLD,2,128)
- var page_index:int=id/Game.BOOK_PAGE
+ txt("%02d / %02d"%[game.book_slot(id)+1,game.book_count()],Vector2(820,72),18,STAMINA_GOLD,2,128)
+ var page_index:int=game.book_slot(id)/Game.BOOK_PAGE
  var first:int=page_index*Game.BOOK_PAGE
- for index:int in range(first,mini(first+Game.BOOK_PAGE,Game.CREATURES.size())):
-  var slot:Rect2=Game.creature_slot(index)
+ for position_index:int in range(first,mini(first+Game.BOOK_PAGE,game.book_count())):
+  var index:int=game.book_id(position_index)
+  var slot:Rect2=Game.creature_slot(position_index)
   var selected:bool=index==id
   var center:Vector2=slot.get_center()
   var focus:float=ui.weight(slot,selected) if snapshot<0 else float(selected)
@@ -1384,7 +1528,7 @@ func draw_bestiary(snapshot:int=-1)->void:
   canvas.draw_texture_rect(glow,slot,false,Color(SILVER.lerp(GOLD,focus),backlight))
   book_poses[index].update(book_rest,book_time,selected)
   if known: book_creature(index,Vector2(center.x,slot.end.y-20.),THUMB_UNIT,selected)
- if snapshot<0: focus_frame(Game.creature_slot(id),&"folio")
+ if snapshot<0: focus_frame(Game.BOOK_FILTER if game.filter_focused else Game.creature_slot(game.book_slot(id)),&"folio")
  shine(Vector2(1289,325),254.,Color(SILVER,.14))
  if game.creature_known(id):
   if snapshot>=0:
@@ -1405,12 +1549,26 @@ func draw_bestiary(snapshot:int=-1)->void:
   middle(role+"    ·    "+tr("Rango")+" "+Game.rank_for(id),Vector2(1289,662),17,SILVER,true)
  canvas.draw_multiline_string(serif,Vector2(1045,708),tr(entry[1]),HORIZONTAL_ALIGNMENT_CENTER,488,18,5,SILVER)
  rule(Vector2(512,798),886,STROKE)
- var pages:int=ceili(float(Game.CREATURES.size())/Game.BOOK_PAGE)
+ var pages:int=ceili(float(game.book_count())/Game.BOOK_PAGE)
  middle("%d   /   %d"%[page_index+1,pages],Vector2(830,848),20,PEARL,true)
  for direction:int in [-1,1]:
   var arrow:=Game.book_arrow(direction)
   var enabled:bool=page_index+direction>=0 and page_index+direction<pages
   tab_key(arrow,&"bag_prev" if direction<0 else &"bag_next",get_viewport().get_mouse_position(),enabled)
+ var selector:Rect2=Game.BOOK_FILTER
+ var pointer:Vector2=get_viewport().get_mouse_position()
+ ui_tile(selector,game.filter_focused,selector.has_point(pointer))
+ var center:Vector2=selector.get_center()+Vector2(0,7)
+ var fade:float=smoothstep(0.,1.,rank_age)
+ var value:String=tr("Todos") if game.book_rank.is_empty() else game.book_rank
+ var ink:Color=RANK_COLORS.get(game.book_rank,PEARL)
+ middle(tr("Rango"),center-Vector2(54,0),19,SILVER,true)
+ middle(value,center+Vector2(50,6.*(1.-fade)),20,Color(ink,.4+.6*fade),true)
+ for side:int in [-1,1]:
+  var tip:Vector2=selector.get_center()+Vector2(side*(142.+4.*(1.-fade)),0)
+  var tint:Color=GOLD if game.filter_focused or selector.has_point(pointer) else SILVER
+  for sign_y:int in [-1,1]:
+   canvas.draw_line(tip,tip+Vector2(-side*7,sign_y*7),tint,1.6,true)
  var back:Rect2=Game.BESTIARY_BACK
  ui_tile(back,false,back.has_point(get_viewport().get_mouse_position()))
  if hud_device>=0:
@@ -2492,6 +2650,16 @@ func draw_camp_eye(statue:Rect2,heat:float)->void:
  canvas.draw_colored_polygon(camp_glint,Color("ffebaa",.89*strength))
  canvas.draw_set_transform(Vector2.ZERO)
 
+func draw_camp_shadow(relief:Texture2D,statue:Rect2)->void:
+ var slope:float=shadow_shift/110.
+ var depth:float=.18
+ # El borde inferior del pedestal queda por encima del margen transparente.
+ shadow_floor=statue.position.y+statue.size.y*.975
+ shadow_height=statue.size.y
+ shadow_opacity=lerpf(.52,.32,dusk)
+ floor_projection=Transform2D(Vector2.RIGHT,Vector2(-slope,-depth),Vector2(slope,1.+depth)*shadow_floor)
+ project_piece(relief,statue,Rect2(Vector2.ZERO,relief.get_size()),Transform2D.IDENTITY)
+
 func draw_campfire(at:float=Game.CAMP_X,variant:int=0)->void:
  var hearth:Vector2=pos(at,0)
  var size_px:float=u*CAMP_SCALE
@@ -2816,6 +2984,65 @@ func roll_trail(p:Vector2,face:int,t:float,ink:Color)->void:
 var rain_crown:Vector2
 var rain_contact:=Air.RainContact.new()
 
+var death_view:SubViewport
+var death_body:Node2D
+var death_captured:bool=false
+var death_points:PackedVector4Array=PackedVector4Array()
+
+func _prepare_death()->void:
+ if is_instance_valid(death_view): return
+ death_view=SubViewport.new()
+ death_view.name="DeathPose"
+ death_view.size=Vector2i(512,512)
+ death_view.transparent_bg=true
+ death_view.disable_3d=true
+ death_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ add_child(death_view)
+ death_body=Node2D.new()
+ death_body.name="Body"
+ death_body.material=stage_ink
+ death_view.add_child(death_body)
+ death_body.draw.connect(_capture_death)
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=427
+ for i:int in range(420):
+  var v:float=rng.randf_range(.15,.92)
+  var width:float=.05 if v<.26 else .13
+  var release:float=.65*(1.-v)+.1725+rng.randf_range(-.075,.075)
+  death_points.append(Vector4(.5+rng.randf_range(-width,width),v,release,rng.randf()))
+
+func _capture_death()->void:
+ var previous:Node2D=canvas
+ canvas=death_body
+ world_actors=true
+ character(game.hero,22,pos(game.x,game.y),game.side,Color.WHITE)
+ world_actors=false
+ canvas=previous
+
+func draw_death()->void:
+ var foot:Vector2=pos(game.x,game.y)
+ var extent:Vector2=Vector2.ONE*SIZE[game.hero]*u*1.3
+ var origin:Vector2=foot-extent*Vector2(.5,.92)
+ if game.death_time>=Game.PETRIFICATION_SECONDS: return
+ var age:float=defeat_age(game.death_time,Game.PETRIFICATION_SECONDS)
+ if not death_captured:
+  death_captured=true
+  var factor:float=512./extent.x
+  death_view.canvas_transform=Transform2D(0.,Vector2.ONE*factor,0.,-origin*factor)
+  death_body.queue_redraw()
+  death_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+  character(game.hero,22,foot,game.side,Color.WHITE)
+  return
+ if age<.82:
+  canvas.draw_set_transform(origin,0.,extent)
+  actor_region(death_view.get_texture(),Rect2(0,0,1,1),Rect2(0,0,512,512),Color(landscape.SUN,maxf(.004,age)),0)
+  canvas.draw_set_transform(Vector2.ZERO)
+ if age<=.105:
+  ash_dust.stone_chips(death_points,origin,extent,age/.105,u,landscape.SUN)
+ else:
+  ash_dust.cinders(death_points,origin,extent,1.08*age/.82-.06,u,landscape.SUN,landscape.SOUL_PEARL)
+ ash_dust.flush(canvas)
+
 func draw_hero()->void:
  var g:=game
  stage_ink.set_shader_parameter(&"mfu_damage",clampf(1.-float(g.life)/maxi(1,g.max_life),0.,1.) if g.is_mfu() else 0.)
@@ -2943,7 +3170,7 @@ func prepare_ash()->void:
    mask.create_from_image_alpha(image,.5)
    rival_masks[sheet]=mask
   var cell:Rect2=idle_cell(id)
-  if id in [Game.Tactics.WATCHMAN,Game.Tactics.SENTINEL]:
+  if id in [Game.Tactics.WATCHMAN,Game.Tactics.SENTINEL,Game.Tactics.SOLDIER,Game.Tactics.LANCER]:
    sheet=RivalRig.GuardSkin.texture_for(id)
    cell=Rect2(Vector2.ZERO,sheet.get_size())
    if not rival_masks.has(sheet):
@@ -2986,7 +3213,7 @@ func pulverize(id:int,foot:Vector2,facing:int,age:float,portrait_size:Vector2=Ve
  elif extra>=0: pivot=Vector2(FORM_PIVOTS[extra],cell.size.y)
  var factor:float=u*Game.ENEMY_HEIGHT[family]/(cell.size.y if id>=Crypt.FIRST or extra>=0 or row>=0 else 396.)
  var source:Texture2D=idle_sheet(id)
- if id in [Game.Tactics.WATCHMAN,Game.Tactics.SENTINEL]:
+ if id in [Game.Tactics.WATCHMAN,Game.Tactics.SENTINEL,Game.Tactics.SOLDIER,Game.Tactics.LANCER]:
   source=RivalRig.GuardSkin.texture_for(id)
   cell=Rect2(Vector2.ZERO,source.get_size())
   pivot=RivalRig.GuardSkin.base_for(id)
@@ -3108,7 +3335,10 @@ static func build_rival_parts(id:int,cel:int,texture:Texture2D,mask:BitMap)->Arr
   var n:int=id-Crypt.FIRST
   var cell:Rect2=Crypt.CELLS[n]
   var foot:=Vector2(cell.size.x*Crypt.STANCE[n][5]*.01,cell.size.y)
-  return [RivalRig.new(id,Cel.REST,texture,cell,foot,cell.size.y,0,-1,mask,cell)]
+  var rig:=RivalRig.new(id,Cel.REST,texture,cell,foot,cell.size.y,0,-1,mask,cell)
+  if id==Game.Tactics.SOLDIER: rig.guard_skin=preload("res://scripts/soldier_skin.gd").new(false)
+  if id==Game.Tactics.LANCER: rig.guard_skin=preload("res://scripts/lancer_skin.gd").new(false)
+  return [rig]
  var base:int=extra_index(id)
  var sheet:int=ARMED_ROW[id/3]
  var src:Rect2
@@ -3186,7 +3416,7 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->Rival
   draw_set_transform_matrix(head)
   RivalArt.draco(canvas,index,clampf(e.clock/Game.CLAW_START,0.,1.))
  draw_set_transform(Vector2.ZERO)
- if id>=Crypt.FIRST and id not in [Game.Tactics.SENTINEL,Game.Tactics.ELDER_WOLF] and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
+ if id>=Crypt.FIRST and id not in [Game.Tactics.SENTINEL,Game.Tactics.ELDER_WOLF,Game.Tactics.SOLDIER,Game.Tactics.LANCER] and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
   RivalArt.weapon_light(canvas,main.stride,mount,id,e,u,Game.CLAW_START,Game.CLAW_END)
  if m.intensity>0. or m.landing>0.:
   var brow:Vector2=mount*(main.head_pose*(main.neck+Vector2(.012,-.15)))
@@ -3806,6 +4036,7 @@ func hud_portrait(center_at:Vector2,tint:Color,origin_at:Vector2)->void:
   # Align the eye midpoint with the HUD anchor, retaining the collar fade.
   hud_face.position=origin_at+center_at-Vector2(415,456)*.11
   hud_face.modulate=tint
+  hud_face.modulate.a*=1.-smoothstep(0.,.45,game.remaining("death_reveal"))
   return
  var tex:Texture2D=EVA_ICON if id==1 else cast_art
  var src:Rect2=FACE[id]

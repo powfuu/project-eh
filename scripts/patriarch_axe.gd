@@ -2,7 +2,7 @@ extends RefCounted
 
 # Medidas en píxeles de la ilustración. El origen está entre los caninos.
 const CREST:=preload("res://art/conceptos/Lobo_del_Hacha.svg")
-const EXTRA:=preload("res://scripts/rival_tactics.gd").AXE_EXTENSION
+const POMMEL_EXTENSION:float=186.
 const ART:=preload("res://art/conceptos/Hacha_Patriarca.png")
 # Perfil en píxeles de la referencia. Se conservan las texturas originales
 # de las dos hojas, incluida la plata clara que comparte color con el fondo.
@@ -27,10 +27,9 @@ const SHAFT:=[424,435, 460,501, 503,566, 560,631, 563,623, 597,621, 611,631, 623
 var vertices:=PackedVector2Array()
 var uv:=PackedVector2Array()
 var indices:=PackedInt32Array()
+var in_profile:bool=false
 var posed:=PackedVector2Array()
-const INK:=Color("160f1b")
-const LIP:=Vector2(552.+EXTRA,0)
-var mouth:Transform2D
+const LIP:=Vector2(552.,0)
 var clench:float
 var grip:Vector2
 var axis:Vector2
@@ -57,7 +56,8 @@ func _init()->void:
   for i:int in range(0,section.size(),2):
    var pixel:=Vector2(section[i],section[i+1])
    var local:=local_pixel(pixel)
-   local.x+=EXTRA if start==0 else lerpf(-192.,EXTRA,smoothstep(-28.,134.,local.x))
+   if start>0:
+    local.x-=POMMEL_EXTENSION*(1.-smoothstep(-28.,134.,local.x))
    boundary.append(local)
    # Evitar que el filtrado mezcle el fondo blanco con el borde del asta.
    var sample:=pixel
@@ -96,7 +96,7 @@ func ribbon(length:float,drop:float,phase:float,base:Color,rim:Color)->void:
  var root:=point(173,12)
  var unit:=normal.length()
  # Al levantar el mango, la tela cae por fuera de las fauces.
- var raised:=smoothstep(.42,.91,-axis.normalized().y)
+ var raised:=smoothstep(.16,.45,-axis.normalized().y) if in_profile else smoothstep(.42,.91,-axis.normalized().y)
  var prev:=PackedVector2Array()
  var hem:=Color("260b18")*color
  for i:int in range(21):
@@ -128,20 +128,28 @@ func ribbon(length:float,drop:float,phase:float,base:Color,rim:Color)->void:
     canvas.draw_line(prev[1],row[1],Color("510919")*color,unit*2.,true)
   prev=row
 
-func draw(c:Node2D,tint:Color,is_shadow:bool)->void:
+func draw(c:Node2D,tint:Color,is_shadow:bool,ash_tag:Vector2=Vector2.ZERO,bounds:Rect2=Rect2())->void:
  canvas=c
  shadow=is_shadow
  color=Color(.06,.038,.09,tint.a*.42) if shadow else tint
  # La ilustración y la sombra comparten el pivote del mango y el alcance del filo.
  var mount:=Transform2D(axis,normal,grip)
+ var blade_uv:PackedVector2Array=uv
+ var crest_uv:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+ if ash_tag!=Vector2.ZERO:
+  # El frente de petrificación usa las mismas coordenadas que el cuerpo.
+  mount=Transform2D(axis/bounds.size,normal/bounds.size,(grip-bounds.position)/bounds.size)
+  blade_uv=uv.duplicate()
+  for i:int in range(blade_uv.size()): blade_uv[i]+=ash_tag
+  for i:int in range(crest_uv.size()): crest_uv[i]+=ash_tag
  for i:int in range(vertices.size()): posed[i]=mount*vertices[i]
- RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,posed,PackedColorArray([color]),uv,PackedInt32Array(),PackedFloat32Array(),ART.get_rid())
+ RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,posed,PackedColorArray([color]),blade_uv,PackedInt32Array(),PackedFloat32Array(),ART.get_rid())
  var relief:=PackedVector2Array()
  for pixel:Vector2 in [Vector2(190,230),Vector2(395,230),Vector2(395,395),Vector2(190,395)]:
-  relief.append(mount*(local_pixel(pixel)+Vector2.RIGHT*EXTRA))
- canvas.draw_polygon(relief,PackedColorArray([color]),PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]),CREST)
- if shadow: return
- var eye:=mount*(local_pixel(Vector2(314,244))+Vector2.RIGHT*EXTRA)
+  relief.append(mount*local_pixel(pixel))
+ canvas.draw_polygon(relief,PackedColorArray([color]),crest_uv,CREST)
+ if shadow or ash_tag!=Vector2.ZERO: return
+ var eye:=mount*local_pixel(Vector2(314,244))
  if magic>.01:
   var beat:=.5+.5*sin(time*10.)
   var unit:=normal.length()
@@ -153,12 +161,12 @@ func draw(c:Node2D,tint:Color,is_shadow:bool)->void:
    canvas.draw_circle(eye,unit*(10.+i*(5.+beat)),Color(1.,.008,.01,magic*.081))
   var ruby:=PackedVector2Array()
   for px:Vector2 in [Vector2(293,256),Vector2(303,239),Vector2(334,232),Vector2(320,249)]:
-   ruby.append(mount*(local_pixel(px)+Vector2.RIGHT*EXTRA))
+   ruby.append(mount*local_pixel(px))
   canvas.draw_colored_polygon(ruby,Color("ffdb91",magic*(.63+.37*beat)))
  if swing>.01:
   for i:int in range(4):
    canvas.draw_circle(eye,normal.length()*(18.+14.*i),Color(1.,.04,.01,swing*.15))
- var anchor:=local_pixel(Vector2(429,470))+Vector2.RIGHT*EXTRA
+ var anchor:=local_pixel(Vector2(429,470))
  grip=mount*anchor-axis*173.
  ribbon(329.,218.,2.3,Color("270b18"),Color("75142b"))
  ribbon(280.,277.,.1,Color("4a0b1c"),Color("c62834"))
@@ -169,24 +177,3 @@ func draw(c:Node2D,tint:Color,is_shadow:bool)->void:
  shape([173,30,198,-22,201,13,188,28,165,40],Color("a41e29"))
 
  grip=mount.origin
- # El labio y los caninos pertenecen al cráneo, no rotan con el mango.
- if turn<.05:
-  var handle:=Transform2D(axis,normal,grip)
-  axis=mouth.x
-  normal=mouth.y
-  shape([-63,-25,-42,-47,-11,-44,27,-29,48,-17,15,-18,-16,-24,-39,-18,-55,-6],INK)
-  shape([-57,-28,-39,-43,-15,-40,15,-28,-20,-33,-42,-25],Color("632331"))
-  shape([-45,-28,-33,-25,-34,-10],Color("cebfaa"))
-  shape([-31,-29,1,-29,-3,-5,-11,11,-24,20,-21,1],INK)
-  shape([-27,-25,-4,-24,-8,-5,-19,12,-17,0],Color("b69e89"))
-  shape([-18,-23,-5,-24,-8,-7,-18,10,-13,-6],Color("fff1d2"))
-  shape([8,-25,29,-20,17,0,13,-8],INK)
-  shape([12,-21,24,-19,17,-8],Color("e7d6bc"))
-  # El colmillo inferior encaja en el hueco entre los superiores.
-  grip-=normal*clench
-  shape([-39,20,-16,15,-5,18,4,-3,15,17,28,23,11,34,-23,31],INK)
-  shape([-3,23,4,4,12,22],Color("ebdbbe"))
-  shape([-28,25,-5,23,20,26,8,33],Color("92848a"))
-  axis=handle.x
-  normal=handle.y
-  grip=handle.origin

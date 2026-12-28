@@ -75,15 +75,29 @@ var menu_amount:float=0.0
 var last_touch:int=-1000
 var skip_menu:bool=false
 
+func _start_windows_panel(panel:String)->void:
+ var paths:PackedStringArray=OS.get_environment("PATH").split(";",false)
+ paths.append(OS.get_environment("USERPROFILE").path_join(".cache/codex-runtimes/codex-primary-runtime/dependencies/python"))
+ for directory:String in paths:
+  if directory.to_lower().ends_with("windowsapps"): continue
+  for executable:String in ["pythonw.exe","pyw.exe"]:
+   var interpreter:String=directory.path_join(executable)
+   if FileAccess.file_exists(interpreter) and OS.create_process(interpreter,[panel,"--background"])>0:
+    return
+ push_warning("dev_options requiere Python 3 para Windows (pythonw.exe o pyw.exe).")
+
 func _dev_options()->Dictionary:
  const OPTIONS:String="res://.lemon/dev_options.json"
  if not OS.has_feature("editor") or get_tree().has_meta(&"return_to_title") or "--verify" in OS.get_cmdline_user_args():
   return {}
  const PANEL:String="res://dev_options.command"
- if OS.has_feature("macos") and FileAccess.file_exists(PANEL):
+ if FileAccess.file_exists(PANEL):
   for argument:String in OS.get_cmdline_user_args():
    if argument.begins_with("--lemon-port="):
-    OS.create_process("/usr/bin/env",["python3",ProjectSettings.globalize_path(PANEL),"--auto"])
+    if OS.has_feature("macos"):
+     OS.create_process("/usr/bin/env",["python3",ProjectSettings.globalize_path(PANEL),"--auto"])
+    elif OS.has_feature("windows"):
+     _start_windows_panel(ProjectSettings.globalize_path(PANEL))
     break
  if not FileAccess.file_exists(OPTIONS): return {}
  var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(OPTIONS))

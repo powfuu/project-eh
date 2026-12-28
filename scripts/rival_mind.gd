@@ -33,6 +33,8 @@ var skill:float
 var reaction:float
 var kit:Array[int]=[]
 var spells_used:=0
+const WOLF_OPENINGS:Array[int]=[Move.POUNCE,Move.RUSH,Move.CUT,Move.LOW]
+var opening:int=NONE
 
 func _init(creature:int,grade:float)->void:
  super()
@@ -41,6 +43,7 @@ func _init(creature:int,grade:float)->void:
  skill=grade
  reaction=lerpf(.27,REACTION,skill)
  kit.assign([Tactics.PRIMARY[id],Tactics.SECONDARY[id]]+Tactics.EXTRA[id])
+ if id==Tactics.ELDER_WOLF: opening=WOLF_OPENINGS.pick_random()
 
 func longest_chain(e:Dictionary)->int:
  return 2+int(id in Tactics.CHAINS or (wounded(e) and (skill>.6 or concept.blood==Blood.FRENZY)))
@@ -125,6 +128,13 @@ func provoked(e:Dictionary,far:float,cornered:bool)->bool:
 
 func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,cornered:bool)->int:
  if e.retort: return Tactics.choose(id,e,far,healing,airborne,drift,cornered)
+ if id==Tactics.ELDER_WOLF and e.step==0:
+  if airborne and within(Move.RISE,far): return Move.RISE
+  # Mantener la intención durante la aproximación, incluso fuera de alcance.
+  if far<POINT_BLANK:
+   if opening==Move.POUNCE: return Move.CUT
+   if opening==Move.RUSH: return Move.LOW
+  return opening if far<=Tactics.reach(opening,id) else NONE
  if id==Tactics.SENTINEL:
   if air_seen>=reaction and fits(e,Move.RISE,far):
    linking=false

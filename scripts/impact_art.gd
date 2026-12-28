@@ -17,7 +17,8 @@ static func tint(move:int,base:Color)->Color:
 # La banda X identifica la pasada de tinta, Y la variación de ruido.
 # Usar vectores de base permite inclinar las estelas sin tocar el transform del actor.
 static func sheet(c:Node2D,layer:int,p:Vector2,w:Vector2,h:Vector2,ink:Color,t:float,key:int)->void:
- var uv:=Vector2(10+2*layer,2*key)
+ # U=34 pertenece al giro del Ratero. La grieta sigue a las llamas de U=124.
+ var uv:=Vector2(126 if layer==Layer.RIFT else 10+2*layer,2*key)
  c.draw_colored_polygon(PackedVector2Array([p-w-h,p+w-h,p+w+h,p-w+h]),
   Color(ink,clampf(t,.004,1.)),PackedVector2Array([uv,uv+Vector2.RIGHT,uv+Vector2.ONE,uv+Vector2.DOWN]))
 

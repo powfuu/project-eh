@@ -23,6 +23,30 @@ func check_entry(game:Game,stage:Stage)->void:
     assert(stage.book_ash_age()<=before)
     if stage.portrait_layer.visible and stage.book_ash_age()>0.: mixed=true
    assert(mixed and stage.book_ash_age()==0. and stage.portrait_layer.self_modulate.a==1.)
+ var nav:=InputEventAction.new()
+ nav.pressed=true
+ game.folio=Game.BOOK_PAGE
+ nav.action=&"ui_up"
+ game._unhandled_input(nav)
+ assert(game.folio==Game.BOOK_PAGE)
+ game.folio=Game.BOOK_PAGE-1
+ nav.action=&"ui_down"
+ game._unhandled_input(nav)
+ assert(game.filter_focused and game.folio==Game.BOOK_PAGE-1)
+ nav.action=&"ui_right"
+ var total:int=0
+ for rank:String in Game.RANKS+[Game.BOSS_RANK]:
+  game._unhandled_input(nav)
+  stage.advance_menu(.016)
+  assert(game.book_rank==rank and game.book_count()>0)
+  for slot:int in range(game.book_count()):
+   assert(Game.rank_for(game.book_id(slot))==rank)
+   total+=1
+ game._unhandled_input(nav)
+ assert(game.book_rank.is_empty() and total==Game.CREATURES.size())
+ nav.action=&"ui_up"
+ game._unhandled_input(nav)
+ assert(not game.filter_focused)
  game.folio=5
  game.turn_folio(-1)
  assert(game.folio==5)
