@@ -126,9 +126,9 @@ const TABLE:={
  24:[Vector4(.48,.86,2.35,.44),Stalk.BEAT,Blood.WARY,Vector4(.7,.9,.7,.8),
   [[Move.CUT,Move.LOW],[Move.LOW,Move.THRUST],[Move.THRUST,Move.CUT]],
   Vector4(-.012,.012,.22,.01),Vector4(.006,1.,.04,.010),Vector4(.05,.07,.02,.003)],
- # Porteador: tambalea bajo una campana que ya no lleva.
+ # Porteador cargado de campanas. Empuja con el hombro antes del mazazo.
  25:[Vector4(.56,1.08,2.10,.34),Stalk.SWAY,Blood.DOOM,Vector4(.7,.6,.3,1.),
-  [[Move.SWEEP,Move.SLAM],[Move.LOW,Move.SWEEP],[Move.POUNCE,Move.SLAM]],
+  [[Move.SWEEP,Move.SLAM],[Move.LOW,Move.SWEEP],[Move.THRUST,Move.SLAM]],
   Vector4(.070,.020,.0,-.04),Vector4(.024,.70,.05,.012),Vector4(.06,.08,.05,.005)],
  # Lancero: mantiene la punta entre los dos y cuenta sus pasos.
  26:[Vector4(.42,.74,2.80,.48),Stalk.BEAT,Blood.STEADY,Vector4(.9,1.1,.5,1.1),
@@ -162,10 +162,10 @@ const TABLE:={
  33:[Vector4(.52,.92,2.10,.38),Stalk.PRESS,Blood.DOOM,Vector4(1.,1.,.7,.7),
   [[Move.LOW,Move.SLAM],[Move.SWEEP,Move.SLAM],[Move.RUSH,Move.SLAM],[Move.RISE,Move.SWEEP]],
   Vector4(.020,.014,.14,-.03),Vector4(.008,.70,.03,.022),Vector4(.07,.09,.04,.004)],
- # Polilla: revolotea junto a la luz y clava el aguijón.
- 34:[Vector4(.26,.60,2.70,.60),Stalk.DART,Blood.WARY,Vector4(.9,1.1,1.,.8),
-  [[Move.THRUST,Move.CUT],[Move.DIVE,Move.THRUST],[Move.CUT,Move.REAP]],
-  Vector4(-.020,.004,.14,.03),Vector4(.012,1.9,.04,.016),Vector4(.04,.07,.01,.002)],
+ # Escribano de espinas. Mide con la punta y castiga el paso atrás.
+ 34:[Vector4(.33,.72,2.36,.52),Stalk.BEAT,Blood.WARY,Vector4(.9,1.1,1.,.8),
+  [[Move.THRUST,Move.CUT],[Move.FEINT,Move.THRUST],[Move.CUT,Move.REAP]],
+  Vector4(-.020,.008,.14,.03),Vector4(.012,1.1,.04,.016),Vector4(.04,.07,.01,.002)],
  # Vicario: ceremonia pausada. Guarda el rito más largo para el final.
  35:[Vector4(.42,.84,3.55,.24),Stalk.BEAT,Blood.DOOM,Vector4(1.,.8,.8,1.),
   [[Move.REAP,Move.THRUST],[Move.THRUST,Move.RISE],[Move.RISE,Move.REAP]],

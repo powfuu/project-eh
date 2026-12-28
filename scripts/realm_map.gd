@@ -35,7 +35,6 @@ func draw_axis(s:Node2D,unit:float)->void:
  var c:Node2D=s.canvas
  var facing:float=s.ui.slide(&"compass_turn",Rect2(g.side,0,0,0),0.17).position.x
  var pulse:float=0.5+0.5*sin(s.clock*2.35)
- var movement:float=s.ui.weight(&"compass_walk",g.moving!=0)
  c.draw_texture_rect(s.glow,Rect2(HUB-Vector2(304,40),Vector2(608,80)),false,Color(INK,0.42))
  for sign_x:int in [-1,1]:
   var weight:float=(1.0+sign_x*facing)*0.5
@@ -44,9 +43,9 @@ func draw_axis(s:Node2D,unit:float)->void:
   var dim:=Color(light,0.025)
   var hairline:float=maxf(1.0,1.0/s.get_screen_transform().get_scale().x)
   s.wash(Rect2(left,HUB.y+0.5-hairline*0.5,179,hairline),dim if sign_x<0 else light,light if sign_x<0 else dim,false)
-  if movement>0.0 and weight>0.0:
-   var trail:=HUB+Vector2(sign_x*41,0)
-   c.draw_texture_rect(s.glow,Rect2(trail-Vector2(39,5),Vector2(78,10)),false,Color(GOLD,0.28*weight*movement))
+  if weight>0.0:
+   var trail:=HUB+Vector2(sign_x*(41.0+12.0*pulse),0)
+   c.draw_texture_rect(s.glow,Rect2(trail-Vector2(39,5),Vector2(78,10)),false,Color(GOLD,weight*(0.42+0.48*pulse)))
   var end:=HUB+Vector2(sign_x*206,0)
   s.shine(end,25,Color(INK,0.57))
   s.heading(s.tr("O") if sign_x<0 else s.tr("E"),end+Vector2(-13,5),15,Color.WHITE,26,1)
@@ -61,7 +60,7 @@ func draw_axis(s:Node2D,unit:float)->void:
  # Aguja de dos facetas. Al girar se pliega sobre su eje sin dar una vuelta completa.
  s.shine(HUB,21,Color(INK,0.72))
  s.shine(HUB,18+3*pulse,Color(Color.WHITE,0.21+0.10*pulse))
- var dir:=Vector2.RIGHT*facing*(1.0+0.13*movement)
+ var dir:=Vector2.RIGHT*facing*(1.0+0.32*pulse)
  var tip:=HUB+dir*11
  var tail:=HUB-dir*8
  var notch:=HUB-dir*3
@@ -155,12 +154,6 @@ func compass(s:Node2D)->void:
   var at:=HUB+Vector2(side*(225+1.5*sin(s.clock*3.0)),0)
   s.canvas.draw_polyline(PackedVector2Array([at+Vector2(0,-5),at+Vector2(side*6,0),at+Vector2(0,5)]),GOLD,1.5,true)
   s.middle("%s   ·   %.0f m"%[Atlas.zone(r.next_exit)[0],absf(target-g.x)],Vector2(800,89 if area.is_empty() else 111),17,GOLD,true)
- if refuge: return
- if r.arrival>0 and g.hint().is_empty():
-  var alpha:=smoothstep(0.,.65,r.arrival)*(1.-smoothstep(2.94,3.4,r.arrival))
-  s.rule(Vector2(800,820),502.*alpha,Color(GOLD,alpha*.8))
-  s.middle(r.data[0].to_upper(),Vector2(800,803+10*(1-alpha)),34,Color(Color.WHITE,alpha),true)
-  s.diamond(Vector2(800,820),5,Color(GOLD,alpha))
 
 func draw(s:Node2D)->void:
  var g:Node=s.game
@@ -258,9 +251,10 @@ func refuge(s:Node2D,origin:Vector2,scale_by:Vector2,offset:Vector2)->void:
   var star:=origin+p*scale_by
   if star.x<0. or star.x>1600. or star.y<0. or star.y>900.: continue
   Motion.sparkle(s,star,(2.3+1.9*sin(t*2.+i))*minf(1.,scale_by.x),Color.WHITE)
- var forge:=origin+Vector2(1367,481)*scale_by
- var shrine:=origin+Vector2(1039,419)*scale_by
- var chimney:=origin+Vector2(1426,243)*scale_by
+ var dawn:bool=s.chapel.gallery!=null
+ var forge:=origin+(Vector2(1448,485) if dawn else Vector2(1367,481))*scale_by
+ var shrine:=origin+(Vector2(1060,419) if dawn else Vector2(1039,419))*scale_by
+ var chimney:=origin+(Vector2(1450,236) if dawn else Vector2(1426,243))*scale_by
  if forge.x<1850 and forge.x> -250:
   s.shine(forge,112.*scale_by.x,Color("ff8638",.54+.15*sin(t*7.)))
   Motion.flame(s,forge,23.*scale_by.y,2.)
@@ -285,7 +279,7 @@ func preview(s:Node2D,selected:int)->void:
   view_code=selected
  var fade:=smoothstep(0.,.2,t-preview_since)
  var view:=Atlas.view(selected,1)
- var tex:Texture2D=Art.VIEWS[view/2] if selected else s.REFUGE_PLATE
+ var tex:Texture2D=Art.VIEWS[view/2] if selected else s.refuge_plate()
  if selected==1: tex=Art.Valley.VISTAS[1]
  var src:=tex.get_size()*Vector2(1.,.5 if selected>1 else 1.)
  var width:=minf(src.x,src.y*1.95)

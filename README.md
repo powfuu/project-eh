@@ -56,7 +56,7 @@ El número de la ficha empieza en 1. Los identificadores internos empiezan en 0.
 | 25–27 | Soldado del umbral | Porteador febril | Lancero de ronda |
 | 28–30 | Salteador de nichos | Carcelero del hierro | Acólito del rescoldo |
 | 31–33 | Fosero de la peste | Necrófago errante | Ballestero de guardia |
-| 34–36 | Decapitador de leva | Polilla del lacre | Vicario menguante |
+| 34–36 | Decapitador de leva | Escribano de espinas | Vicario menguante |
 | 37–39 | Horno ambulante | Corsario de la sima | Buzo del arrecife |
 | 40–42 | Novia de la resaca | Señuelo abisal | Prior del musgo |
 | 43–45 | Jabalí del diezmo | Avispa de ámbar | Tocón de la horca |
@@ -89,7 +89,7 @@ En el patio, aléjate del enemigo con el personaje aún dentro de la zona de com
 
 ## Animación de los rivales
 
-El **cel shading anime es obligatorio** para cada actualización y alta del bestiario. Consultar la [guía de arte, movimiento y combate](REFERENCIA_ENEMIGOS.md) y copiar la [ficha de trabajo](REFERENCIA_ENEMIGOS.md#ficha-de-trabajo). El [anexo técnico](REFERENCIA_ENEMIGOS_DETALLE.md#13-cómo-dirigir-al-siguiente-enemigo) distingue rediseño y alta nueva, explica las pruebas de color, marcha y contacto y enumera los puntos de integración en Godot. Aprobar primero el diseño del enemigo elegido. Cada rediseño puede cambiar toda la paleta. Comprobar la propuesta en la sala y el libro.
+El **cel shading anime es obligatorio** para cada actualización y alta del bestiario. Consultar la [guía de arte, movimiento y combate](REFERENCIA_ENEMIGOS.md) y copiar la [ficha de trabajo](REFERENCIA_ENEMIGOS.md#ficha-de-trabajo). El [anexo técnico](REFERENCIA_ENEMIGOS_DETALLE.md#13-cómo-dirigir-al-siguiente-enemigo) distingue rediseño y alta nueva, explica las pruebas de color, marcha y contacto y enumera los puntos de integración en Godot. Aprobar primero el diseño del enemigo elegido. Consultar la [galería F, C y X](REFERENCIA_ENEMIGOS.md#galería-de-referencia) y conservar la paleta salvo petición expresa. Comprobar la propuesta en la sala y el libro.
 
 | Referencia aprobada | Qué conviene estudiar |
 |---|---|

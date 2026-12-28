@@ -117,6 +117,7 @@ func _start_first_slot()->bool:
  return true
 
 func _ready() -> void:
+ preload("res://scripts/menu_item.gd").configure_text(get_window())
  _prepare_menu()
  if "--verify" not in OS.get_cmdline_user_args():
   if SaveSlot.migrate()!=OK:
@@ -317,6 +318,7 @@ func _show_title() -> void:
  _display(Page.PROMPT,0)
 
 func _lemon_hot_reload()->void:
+ preload("res://scripts/menu_item.gd").configure_text(get_window())
  _clear_portraits()
  _prepare_menu()
  if title_active:

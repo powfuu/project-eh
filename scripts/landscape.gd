@@ -111,6 +111,10 @@ func draw(s:Node2D)->void:
  var weight:float=smoothstep(-12.,12.,x-edge)
  var indoor:float=float(area>=Atlas.FIRST_VAULT)
  if joining: indoor=lerpf(float(left>=Atlas.FIRST_VAULT),float(right>=Atlas.FIRST_VAULT),weight)
+ # El jugador puede estar bajo techo mientras la cámara aún muestra cielo entre las siluetas.
+ if indoor<1. and not s.world_sky.visible:
+  s.world_sky.show()
+  s.world_sky.update_light(s.clock,800.-s.center.x,s.daylight,s.dusk,s.climate(),s.weather_strength,s.atmosphere.flow,s.atmosphere.flash)
  var weather:Color=Color.WHITE.lerp(s.WEATHER_LIGHT[s.climate()],s.weather_strength*.55)
  var outdoor:Color=s.daylight*weather*Color.WHITE.lerp(Color("99aecf"),s.dusk)
  var tone:Color=outdoor.lerp(Color.WHITE.lerp(s.daylight,.14),indoor)
@@ -157,10 +161,12 @@ func draw(s:Node2D)->void:
  while region>0:
   var district:RefCounted=r.world[region]
   if district.origin>x+50.: break
+  distant_landmarks(s,region,district,tone,floor_y)
   vegetation(s,region,district.origin,tone,floor_y)
   Motion.fixtures(s,view_at(r,region,x),floor_y,tone,district.origin,district.data[2])
   if not Atlas.inn(region): scenery(s,region,tone,district.origin,district.points)
   region=district.east
+ if entry and s.chapel.gallery: s.chapel.gallery.draw_gate(s,tone)
  trail(s,tone)
  if not entry: s.draw_tracks()
  s.wash(Rect2(0,680,1600,220),Color("03050b00"),Color(Color("03050b"),.92*reveal-.52*valley))
@@ -174,6 +180,36 @@ func draw(s:Node2D)->void:
     fallen_angel(s,site,s.pos(site.x,0.0),(site.area*5+site.value*4)%9)
    if r.active(site): landmark(s,site,tone)
   region=district.east
+ if entry and s.chapel.gallery and s.climate()==s.Air.SNOW:
+  # La nieve sobre las aristas del portal compite con la silueta del jugador.
+  # Una capa de bruma entre el portal y los actores se disipa al dejar el umbral.
+  var density:float=smoothstep(-12.,-4.,entrance)*(1.-smoothstep(4.,12.,entrance))
+  var veil:=Color(MIST,.28*density*s.weather_strength*(1.-s.dusk))
+  var height:float=s.pos(0.,0.).y-126.
+  s.wash(Rect2(0,height-310.,1600,310.),Color(MIST,0.),veil)
+  s.wash(Rect2(0,height,1600,190.),veil,Color(MIST,0.))
+
+# Las tres siluetas se leen antes de alcanzar cada tercio del camino.
+const LANDMARKS:=[.20,.50,.85]
+
+func distant_landmarks(s:Node2D,area:int,district:RefCounted,tone:Color,level:float)->void:
+ if Atlas.inn(area): return
+ var width:float=district.data[2]
+ var parent:int=Atlas.parent(area)
+ if Atlas.vault(parent): parent=Atlas.VAULTS[parent-Atlas.FIRST_VAULT][1]
+ var motif:int=DECOR[parent][0]
+ if motif>=6: motif=parent%6
+ for i:int in LANDMARKS.size():
+  var at:float=district.origin+width*LANDMARKS[i]
+  var dx:float=at-s.game.cam.x
+  if absf(dx)>32.: continue
+  var unit:int=motif if i==1 else (motif+area+i+1)%6
+  var h:float=s.u*(8.4 if i==1 else 5.2)*(.72 if area>=Atlas.FIRST_VAULT else 1.)
+  var foot:=Vector2(800.+dx*s.u*.59,level-48.)
+  var src:=Rect2(512*(unit%3)+2,512*(unit/3),508,508)
+  var shade:Color=tone*Color("787887")
+  shade.a*=.68*(1.-smoothstep(24.,32.,absf(dx)))
+  outdoor(s,RUINS,Rect2(foot-Vector2(h*.5,h),Vector2(h,h)),src,shade)
 
 func vegetation(s:Node2D,id:int,shift:float,tone:Color,level:float)->void:
  if id>=Atlas.FIRST_VAULT: return
@@ -223,19 +259,40 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
   var half:=Vector2(size*.5,0.)
   for step:int in range(1,9):
    var t:=step/8.
-   var next:=Vector2(px+wind*size*t*t,foot-size*t)
-   var uv:=STONE_TAG+Vector2(cell.x/3.,(cell.y+1.-t)*.5)
+   var lag:float=.004*sway*(sin(stamp*1.6+at-t*.85)-sin(stamp*1.6+at))
+   var next:=Vector2(px+(wind+lag)*size*t*t,foot-size*t)
+   var uv:=TREE_TAG+Vector2(cell.x/3.,(cell.y+1.-t)*.5)
    var du:=Vector2(1./3.,0)
    var dv:=Vector2(0,1./16.)
    s.draw_colored_polygon(PackedVector2Array([next-half,next+half,last+half,last-half]),tint,PackedVector2Array([uv,uv+du,uv+du+dv,uv+dv]),TREES)
    last=next
+  if rate>.6 and tree in [0,1,4]:
+   for leaf:int in 3:
+    var phase:float=stamp*.23+at+leaf*.33
+    var life:float=fposmod(phase,1.)
+    var drift:float=sin(phase*8.)*.07+s.breeze()*.12
+    var point:=Vector2(px+size*(drift*sway+.17*(leaf-1)),foot-size*.78*(1.-life))
+    var color:Color=tint*Color("b49867" if tree!=4 else "8196ac")
+    color.a*=sin(life*PI)
+    Motion.falling_leaf(s,point,4.2,phase*9.,Motion.rime(s,color))
+
+# Longitudes alternas sin salto de UV en las juntas ni cambio de apoyo.
+static func road_phase(index:int)->float:
+ var cycle:int=posmod(index,74)
+ if cycle<=16: return 1.-cycle/16.
+ if cycle<=37: return (cycle-16)/21.
+ if cycle<=56: return 1.-(cycle-37)/19.
+ return (cycle-56)/18.
 
 func trail(s:Node2D,tone:Color)->void:
  var r:RefCounted=s.game.realm
  var index:int=floori(s.game.cam.x-r.THRESHOLD)
  var tint:Color=tone*Color("e4dfe2")
  s.stage_ink.set_shader_parameter(&"road_floor_tint",tint)
- for i:int in range(maxi(-1,index-13),index+14):
+ # Bajo la galería el valle debe ser opaco antes del pilar, incluso con
+ # la diferencia de paralaje entre el muro y el plano de los pies.
+ var first:int=-4 if s.chapel.gallery else -1
+ for i:int in range(maxi(first,index-13),index+14):
   var x:float=r.THRESHOLD+i
   var a:Vector2=s.pos(x,0.)
   var b:Vector2=s.pos(x+1.,0.)
@@ -246,11 +303,12 @@ func trail(s:Node2D,tone:Color)->void:
   var right:int=-1 if east==1 else r.world[east].data[4]
   var boundary:float=r.world[east].origin-r.THRESHOLD
   var n:int=i
-  var u0:float=absf(posmod(n,36)/18.-1.)
-  var u1:float=absf(posmod(n+1,36)/18.-1.)
+
+  var u0:float=road_phase(n)
+  var u1:float=road_phase(n+1)
   var mix_a:float=smoothstep(-4.,4.,i-boundary) if left!=right else 0.
   var mix_b:float=smoothstep(-4.,4.,i+1.-boundary) if left!=right else 0.
-  if i==-1:
+  if i==first:
    pavement(s,a,b,u0,u1,left,Color(tint,0.),tint)
   elif mix_a<1.: pavement(s,a,b,u0,u1,left,tint,tint)
   if mix_b>0.: pavement(s,a,b,u0,u1,right,Color(tint,mix_a),Color(tint,mix_b))
@@ -273,17 +331,20 @@ func pavement(s:Node2D,a:Vector2,b:Vector2,u0:float,u1:float,ground:int,ca:Color
   var uv:=PackedVector2Array([ROAD_TAG+Vector2(u0,v0),ROAD_TAG+Vector2(u1,v0),ROAD_TAG+Vector2(u1,v1),ROAD_TAG+Vector2(u0,v1)])
   s.draw_polygon(vertices,colors,uv,texture)
 
-static func outdoor(canvas:Node2D,tex:Texture2D,dst:Rect2,src:Rect2,tint:Color)->void:
+static func outdoor(canvas:Node2D,tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,area:int=0)->void:
  # El shader elimina la etiqueta antes de muestrear el atlas.
- src.position+=STONE_TAG*tex.get_size()
+ var tag:Vector2=STONE_TAG if tex==PEOPLE else PROP_TAG
+ if tex==SITES and src==CUT[5]:
+  tag.y=8. if area in [9,10,11,12,21] else 6.
+ src.position+=tag*tex.get_size()
  RenderingServer.canvas_item_add_texture_rect_region(canvas.get_canvas_item(),dst,tex.get_rid(),src,tint,false,false)
 
-static func site(s:Node2D,i:int,p:Vector2,h:float,col:Color)->void:
+static func site(s:Node2D,i:int,p:Vector2,h:float,col:Color,area:int=0)->void:
  var src:Rect2=CUT[i]
  var w:=h*src.size.x/src.size.y
  var dst:=Rect2(p-Vector2(w*.5,h),Vector2(w,h))
  if s.canvas==s and s.material!=null:
-  outdoor(s,SITES,dst,src,col)
+  outdoor(s,SITES,dst,src,col,area)
  else:
   s.canvas.draw_texture_rect_region(SITES,dst,src,col)
 
@@ -326,6 +387,16 @@ func soul_veil(s: Node2D, core: Vector2, height: float, width: float, t: float, 
  RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),soul_indices,soul_vertices,soul_colors)
 
 var statue_cells: Array[Rect2] = []
+var statue_bases: Array[float] = []
+
+func statue_base(atlas:Image,cell:Rect2i)->float:
+ for y:int in range(cell.end.y-1,cell.position.y-1,-1):
+  for x:int in range(cell.position.x,cell.end.x,3):
+   if atlas.get_pixel(x,y).a>.5:
+    return float(y+1-cell.position.y)/cell.size.y
+ return 1.
+const TREE_TAG:=Vector2(-4.,4.)
+const PROP_TAG:=Vector2(-4.,2.)
 const STONE_TAG:=Vector2(-4.,0.)
 const ROAD_TAG:=Vector2(-12.,0.)
 const STATUE_TAG:=Vector2(-6.,0.)
@@ -434,6 +505,7 @@ func prepare_angel_dust()->void:
   var cell: Rect2 = Rect2(atlas.get_region(Rect2i(origin,Vector2i(512,512))).get_used_rect())
   cell.position+=Vector2(origin)
   statue_cells.append(cell)
+  statue_bases.append(statue_base(atlas,Rect2i(cell)))
   var fallen:=PackedVector2Array()
   var tile:Vector2=Vector2(frame%3,floori(frame/3.0))
   for corner:Vector2 in statue_quad:
@@ -709,15 +781,18 @@ func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->voi
  var extent: Vector2 = src.size*(size/src.size.y)
  var dst: Rect2 = Rect2(ground-extent*Vector2(0.5,1.0),extent)
  var shadow: Vector2 = Vector2(size*0.57,size*0.085)
- s.canvas.draw_texture_rect(s.glow,Rect2(ground-shadow,shadow*2.0),false,Color("080613d9"))
  var sheet: Texture2D = GARGOYLES if frame>=6 else ANGELS
  var age: float = realm.soul_clock-site.released_at-s.game.SoulFlight.BREAK if site.has("released_at") else ASH_DURATION
  var intact: bool = realm.active(site)
+ var base_ratio:float=statue_bases[frame]-.012
+ var contact:Vector2=ground-Vector2.UP*size*(base_ratio-1.) if intact else ground
+ s.canvas.draw_texture_rect(s.glow,Rect2(contact-shadow,shadow*2.0),false,Color("080613d9"))
  if intact:
   var forming: float = realm.assembly_age(site)
   if forming<realm.FORM_SECONDS:
    fracture(s,sheet,frame,ground,assembly_phase(forming,realm.FORM_SECONDS))
   else:
+   s.draw_camp_shadow(sheet,dst,src,base_ratio)
    s.canvas.draw_set_transform(ground,0.,Vector2.ONE*s.u)
    s.canvas.draw_colored_polygon(statue_faces[frame],STONE,statue_uv[frame],sheet)
    s.canvas.draw_set_transform(Vector2.ZERO)
@@ -819,6 +894,9 @@ func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
  var breath:=cos(time*2.7+p.x)
  var u:float=s.u
  var soft:=tone.lerp(Color.WHITE,.43)
+ if p.kind in ["stairs","road","vault"] and p.area==s.game.realm.id and is_equal_approx(p.x,s.game.realm.route_x):
+  Motion.sparks(s,pos-Vector2(0,u*.28),p.x,SUN,u*1.9)
+  s.shine(pos-Vector2(0,u*.35),u*(1.3+.12*breath),Color(SUN,.32))
  var base:=pos-Vector2(0,8)
  s.draw_texture_rect(s.glow,Rect2(base-Vector2(128,18),Vector2(256,36)),false,Color("060511df"))
  match p.kind:
@@ -848,7 +926,7 @@ func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
    var job:int=p.value
    if job in [0,2,3] and p.area<Atlas.FIRST_INN:
     var stall:=base+Vector2(108,-19)
-    site(s,5,stall,3.7*u,tone)
+    site(s,5,stall,3.7*u,tone,p.area)
     var lantern:=stall+Vector2(1.48,-2.62)*u
     Motion.suspended(s,lantern,0,49.,p.x,tone)
     Motion.sparkle(s,stall+Vector2(-.5,-1.62)*u,4.+breath*3.,ICE)
@@ -860,7 +938,7 @@ func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
 
  if p.kind!="lost_soul":
   var realm: RefCounted = s.game.realm
-  var start: float = maxf(realm.world_entry,p.get("lit_at",0.0))
+  var start: float = maxf(realm.world_entry,p.get("lit_at",realm.world_entry))
   var height: float = 1.2 if p.kind=="grave" else 2.5 if p.kind=="npc" else 3.4
   soul_entry(s,pos,height*u,realm.soul_clock-start)
 
@@ -896,7 +974,7 @@ func scenery(s:Node2D,id:int,tone:Color,shift:float,sites:Array[Dictionary])->vo
    if unit==8 and layer==0: h*=2.6; w*=2.6
    var rect:=Rect2(base-Vector2(w*.5,h),Vector2(w,h))
    if unit==6 or unit==10:
-    src.position+=STONE_TAG*RELICS.get_size()
+    src.position+=PROP_TAG*RELICS.get_size()
     Motion.ripple(s,RELICS,src,rect,tint,x,unit==10)
    else: outdoor(s,RELICS if unit>=6 else RUINS,rect,src,tint)
    if unit==9: Motion.flame(s,base-Vector2(0,h*.76),h*.35,x,s.breeze())

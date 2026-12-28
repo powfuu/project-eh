@@ -205,7 +205,7 @@ func run()->void:
  key(g,KEY_E)
  assert(g.panel=="" and g.tile==10 and r.home=="10/0" and r.nearest(g.x).key=="10/0")
  r.warp(g,"0/0")
- # The compass follows the contiguous terrain independently of shortcuts.
+ # Follow the compass through real doors and borders.
  r.open_map(g,true)
  r.select_region(25)
  key(g,KEY_R)
@@ -214,8 +214,14 @@ func run()->void:
  while r.goal!=-1 and steps<A.TERRAIN.size():
   var target:float=r.marker(g.x)
   assert(is_finite(target))
-  g.x=target+.01
-  r.locate(g)
+  var before_area:int=r.id
+  g.x=target
+  if target==r.origin or (r.east>=0 and target==r.world[r.east].origin):
+   g.x+=.01 if r.next_exit==r.east else -.01
+   r.locate(g)
+  else:
+   r.interact(g)
+  assert(r.id!=before_area)
   steps+=1
  assert(g.tile==25 and r.goal==-1)
  var types:Dictionary={}
@@ -297,8 +303,8 @@ func run()->void:
   await process_frame
  r.travel(g,1,1)
  r.goal=25
- r.guide()
- assert(r.next_exit==r.east and r.marker(g.x)>g.x)
+ r.guide(g.x)
+ assert(r.next_exit!=r.east and is_finite(r.marker(g.x)))
  # Kills in a hunting area return after the cooldown. The others wait for rest.
  var prey:Dictionary={}
  for e:Dictionary in r.world[r.id].foes:
@@ -346,15 +352,18 @@ func run()->void:
  assert(other.state()==r.state())
  assert(lost_souls==120 and other.spoils.size()==lost_souls)
  print("Mundo ",length," m, ",count," enemigos, ",types.size()," tipos, ",markets," NPC, ",lost_souls, " almas perdidas, ",camps," hogueras, ",hunts," cotos")
- for i:int in G.CREATURES.size():
-  if not types.has(i): print("Ausente ",i)
- assert(types.size()==G.CREATURES.size() and hunts==18)
+ # El bestiario incluye criaturas sin encuentro asignado en el mundo.
+ var roster:Dictionary={}
+ for area:int in range(1,A.LAST+1):
+  for unit:int in A.zone(area)[6]: roster[unit]=true
+  if A.vault(area): roster[A.VAULTS[area-A.FIRST_VAULT][4]]=true
+ assert(types==roster and count==590 and hunts==18)
  for id:int in range(A.LAST+1):
   r.travel(g,id)
   for dest:int in range(A.FIRST_INN):
    if id==dest: continue
    r.goal=dest
-   r.guide()
+   r.guide(g.x)
    assert(is_finite(r.marker(g.x)))
   # Exercise the actual transition and return through every open road.
   for link:int in A.neighbors(id):

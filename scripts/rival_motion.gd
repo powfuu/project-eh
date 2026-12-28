@@ -200,6 +200,8 @@ const SCYTHE_SNAP:=.29
 
 static func attack_frame(clock:float,wind:float=0.,id:int=-1,move:int=-1)->float:
  id=Tactics.model_id(id)
+ # El Porteador reparte la inercia de la campana a lo largo de toda la carga.
+ if id==Tactics.PORTER and clock<Game.CLAW_START: return CONTACT*clock/Game.CLAW_START
  if id==Tactics.HOMUNCULUS:
   if move==Tactics.Hunt.PIN and clock<Game.CLAW_START: return Homunculus.pin_frame(clock,wind,Game.CLAW_START)
   if clock<Game.CLAW_START: return Homunculus.windup_frame(wind*(1.-clock/Game.CLAW_START),wind,move)
@@ -228,6 +230,30 @@ static func attack_frame(clock:float,wind:float=0.,id:int=-1,move:int=-1)->float
   var t:float=inverse_lerp(Game.CLAW_START,Game.CLAW_END,clock)
   return CONTACT+(RELEASE-CONTACT)*(1.-pow(1.-t,1.3))
  return lerpf(RELEASE,FRAMES-1,clampf((clock-Game.CLAW_END)/.26,0.,1.))
+
+# Acercar el pie trasero, plantar el delantero y recuperar la guardia.
+# Cada fase mueve una sola bota. Descontar el avance físico de la cadera.
+func porter_support()->Vector4:
+ var distance:float=stroke.z
+ var stride:float=smoothstep(0.,.16,distance)
+ var travel:float=smoothstep(CONTACT*.4/Game.CLAW_START,CONTACT,frame)
+ var gather:float=smoothstep(4.,11.5,frame)
+ var lead:float=smoothstep(11.5,20.5,frame)
+ var follow:float=smoothstep(20.5,28.,frame)
+ var release:float=smoothstep(32.,43.,frame)
+ if footwork!=null:
+  # Si el pie trasero sigue en el aire, el delantero debe aguantar la frenada.
+  if not footwork.previous_strike and footwork.soles[0].y<0.: footwork.catching=0.
+  footwork.entry=smoothstep(0.,4.,frame)
+  footwork.gather_phase=gather
+  footwork.lead_phase=lead
+ var heel:float=distance*(.65*gather+.35*follow-travel)
+ # A quemarropa basta un apoyo corto para terminar el paso que traía.
+ var plant:float=lerpf(.55,1.,stride)
+ var toe:float=distance*(lead-travel)+.071*plant*(lead-release)
+ var back_lift:float=absf(sin(PI*(gather+follow)))
+ var front_lift:float=absf(sin(PI*(lead+release)))
+ return Vector4(heel,-.045*stride*back_lift,toe,-.045*plant*front_lift)
 
 # Pose compartida entre el final del golpe y el primer apoyo de la recuperación.
 static func finish(id:int,move:int)->Vector4:
@@ -487,7 +513,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
  paw_phase=e.get("paw_phase",0.)
  paw_weight=e.get("paw_weight",0.)
  paw_stride=e.get("paw_stride",0.)
- hunt_move=move if id in [Tactics.WOLF,Tactics.THIEF,Tactics.HOMUNCULUS,Tactics.RODENT,Tactics.WATCHMAN,Tactics.SENTINEL,Tactics.SOLDIER,Tactics.LANCER] else -1
+ hunt_move=move
  var read:Tactics.Read=e.read
  cel=Cel.REST
  swivel.sample(1.,1.)
@@ -662,6 +688,15 @@ func solve(e:Dictionary,id:int,time:float)->void:
   var extend:float=swing*release
   var follow:float=smoothstep(19.,26.,frame)*(1.-smoothstep(27.,36.,frame))
   stroke=Vector4(pull,extend*arc.y,extend*arc.z,follow*arc.w)
+  if id==Tactics.PORTER:
+   # Cargar, extender y dejar caer el peso. Conservar estas tres fases
+   # en Flow para que el aturdimiento recoja la postura alcanzada.
+   var cast_off:float=smoothstep(13.4,23.,frame)
+   var settle:float=smoothstep(24.,32.,frame)
+   var carry:float=1.-smoothstep(32.,46.,frame)
+   var step_length:float=maxf(0.,e.lunge-e.plant)/Game.ENEMY_HEIGHT[e.kind]
+   stroke=Vector4(smoothstep(0.,12.8,frame)*(1.-cast_off),
+    cast_off*(1.-settle),step_length,settle*carry)
   if move in [Move.DIVE,Move.POUNCE] and id not in [20,22]:
    # Las rodillas se recogen al despegar y se abren antes del contacto.
    var jump:float=clampf((e.clock-.22)/.54,0.,1.)
@@ -1262,8 +1297,8 @@ func present(e:Dictionary,id:int,time:float)->void:
  flow.seconds=seconds
  flow.state=state
  flow.frame=frame
+ flow.hunt_move=hunt_move
  if id==Tactics.WOLF:
-  flow.hunt_move=hunt_move
   flow.spell_style=spell_style
   flow.bite_progress=bite_progress
   flow.landing=landing
@@ -1295,6 +1330,7 @@ func present(e:Dictionary,id:int,time:float)->void:
    if id==Tactics.HOMUNCULUS and e.move in [Tactics.Hunt.HEART,Tactics.Hunt.GAZE]:
     reach=Vector2(.065,.032)
    footwork.strike(e.clock,Game.CLAW_START,launch,travel,frame,reach)
+   if id==Tactics.PORTER: footwork.support_step=porter_support()
    if id==Tactics.HOMUNCULUS and e.move==Tactics.Hunt.PIN:
     footwork.support_step=Homunculus.pin_feet(e.clock,e.wind,Game.CLAW_START,frame)
  if swordsman:
@@ -1376,7 +1412,7 @@ func present(e:Dictionary,id:int,time:float)->void:
   footwork.side=facing
   # El relevo de plantas tiene que seguir activo cuando cambia el perfil.
   # El apoyo libre termina de asentarse después de cruzar la mitad del giro.
-  if id in [Tactics.HOMUNCULUS,Tactics.THIEF]:
+  if id in [Tactics.HOMUNCULUS,Tactics.THIEF,Tactics.PORTER]:
    footwork.pivot_seconds=flow.turn_span
 
 func arriving(e:Dictionary,id:int,time:float)->void:
@@ -1406,7 +1442,7 @@ func arriving(e:Dictionary,id:int,time:float)->void:
  flow.run=run
 
 func last_pose(flow:Flow,id:int,t:float)->void:
- if id==Tactics.ELDER_WOLF:
+ if id==Tactics.ELDER_WOLF or Tactics.EDGE_REACH.has(id):
   state=flow.state
   frame=flow.frame
   hunt_move=flow.hunt_move

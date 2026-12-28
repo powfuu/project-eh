@@ -5,6 +5,7 @@ uniform sampler2D air_noise : filter_linear, repeat_enable;
 uniform int weather;
 uniform float weather_strength;
 uniform float weather_time;
+uniform bool aged = false;
 
 varying vec4 tint;
 
@@ -51,6 +52,11 @@ float bell_reach(vec2 p) {
 
 void fragment() {
  vec4 art = texture(TEXTURE,UV);
+ if (aged) {
+  float luma = dot(art.rgb,vec3(.30,.59,.11));
+  art.rgb = mix(vec3(luma),art.rgb,UV.x>.70 ? .64 : .43)*.67 + vec3(.105,.098,.092);
+  art.rgb = mix(vec3(.38),max(vec3(.015), (art.rgb-.38)*1.5+.38),.85);
+ }
  COLOR = tint*art;
  if ((weather==4 || weather==6) && weather_strength>0. && art.a>.01) {
   vec2 px = TEXTURE_PIXEL_SIZE;

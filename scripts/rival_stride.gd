@@ -267,6 +267,9 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
   boot.rest=Vector2(home.x+extent.x*stance[3+side]*.01,0.)
   # La V5 abre los pies desde el apoyo, también al frenar y girar.
   if rival==Motion.Repertoire.THIEF: boot.rest.x+=.128 if side==1 else -.142
+  # El faldón del Porteador ya separa los tobillos 0,192 alturas por lado.
+  # Compensarlo en reposo, antes de fijar la planta en el mundo.
+  if rival==Motion.Tactics.PORTER: boot.rest.x=.0726 if side==1 else -.05865
   boot.root=Vector2(stance[2]*(2*side-1),-h)
   if kind==4: boot.root.x-=.034
   if kind==13: boot.root.x+=.016

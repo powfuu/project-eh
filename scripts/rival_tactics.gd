@@ -12,7 +12,7 @@ const TEMPO:Array[Vector4]=[
  Vector4(3.37,.58,.16,.49), Vector4(3.906,.69,.15,.62), Vector4(2.77,.84,.27,.68),
  Vector4(4.14,.63,.21,.51), Vector4(4.65,.57,.17,.53), Vector4(2.57,1.02,.2,.61),
  Vector4(3.61,.71,.18,.46), Vector4(2.95,1.14,.28,.74), Vector4(3.89,.77,.15,.44),
- Vector4(2.88,0.55,0.15,0.68), Vector4(2.52,0.73,0.22,0.82), Vector4(3.07,0.62,0.16,0.54),
+ Vector4(2.88,0.55,0.15,0.68), Vector4(1.20,.56,.24,.49), Vector4(3.07,0.62,0.16,0.54),
  Vector4(3.269,0.42,0.13,0.55), Vector4(2.64,0.86,0.23,0.85), Vector4(2.87,0.78,0.19,0.63),
  Vector4(3.27,0.69,0.18,0.73), Vector4(3.656,0.49,0.15,0.51), Vector4(3.17,0.64,0.16,0.58),
  Vector4(2.71,0.82,0.21,0.78), Vector4(3.512,0.48,0.14,0.49), Vector4(2.56,0.87,0.2,0.65),
@@ -37,7 +37,7 @@ const SECONDARY:=[Move.LOW,Move.POUNCE,Move.CUT,Move.POUNCE,Move.LOW,Move.CUT,
  Move.SWEEP,Move.LOW,Move.FROST,Move.SWEEP,Move.SLAM,Move.RUSH,
  Move.FROST,Move.SLAM,Move.REAP,Move.CUT,Move.THRUST,Move.SLAM,
  Move.REAP,Move.DIVE,Move.THRUST,Move.SIGIL,Move.SWEEP,Move.RUSH,
- Move.LOW, Move.POUNCE, Move.CUT, Move.LOW, Move.SWEEP, Move.SWEEP,
+ Move.LOW, Move.THRUST, Move.CUT, Move.LOW, Move.SWEEP, Move.SWEEP,
  Move.SLAM, Move.RISE, Move.CUT, Move.LOW, Move.REAP, Move.REAP,
  Move.SWEEP, Move.REAP, Move.SLAM, Move.FROST, Move.LOW, Move.REAP,
  Move.SLAM, Move.THRUST, Move.SWEEP, Move.FEINT, Move.THRUST, Move.REAP,
@@ -77,9 +77,9 @@ const EXTRA:Array[Array]=[
  [Move.BOLT,Move.LOW,Move.RISE,Move.WAVE,Move.REAP],
  [Move.LOW,Move.RISE,Move.THRUST,Move.FEINT],
  [Move.SWEEP,Move.FEINT,Move.RUSH,Move.QUAKE],
- [Move.LOW,Move.WAVE,Move.THRUST,Move.SLAM,Move.FEINT],
+ [Move.LOW,Move.RISE,Move.THRUST,Move.SLAM,Move.FEINT],
  [Move.CRUSH,Move.RISE,Move.SWEEP,Move.RUSH],
- [Move.DIVE,Move.CUT,Move.RISE,Move.FEINT,Move.SLAM],
+ [Move.RUSH,Move.CUT,Move.RISE,Move.FEINT,Move.SLAM],
  [Move.WAVE,Move.FROST,Move.BOLT,Move.RISE,Move.THRUST],
  [Move.QUAKE,Move.CRUSH,Move.RUSH,Move.RISE,Move.ERUPTION],
  [Move.SWEEP,Move.LOW,Move.SLAM,Move.RISE,Move.WAVE],
@@ -109,7 +109,23 @@ const SHAPE:Array[Vector4]=[
  Vector4(1.72,2.36,.27,.54),Vector4(1.94,.72,0,1.13),Vector4(2.13,1.84,0,.61),
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
 const WATCHMAN:=2
+const DEVOURER:=12
+const CROSSBOW:=32
+# Alcance en unidades de mundo en la clave 23, medido desde el apoyo.
+# Componentes para ataque horizontal, ascendente y a plomo. No incluye
+# el avance del cuerpo, que ya se integra en la posición del rival.
+const EDGE_REACH:={
+ 25:Vector3(1.61,1.49,1.52),27:Vector3(2.,1.83,1.89),28:Vector3(1.97,1.71,1.83),
+ 29:Vector3(1.52,1.49,1.48),5:Vector3(1.62,1.58,1.59),
+ 6:Vector3(1.68,1.6,1.6),7:Vector3(1.97,1.81,1.91),8:Vector3(1.79,1.75,1.7),
+ 30:Vector3(1.95,2.04,1.92),31:Vector3(2.12,2.09,2.),32:Vector3(1.82,1.74,1.84),
+ 9:Vector3(2.36,2.31,2.33),10:Vector3(2.29,2.27,2.22),11:Vector3(2.27,2.23,2.13),
+ 33:Vector3(2.70,2.31,2.48),34:Vector3(2.42,2.12,2.18),35:Vector3(2.38,2.08,2.27),
+ 12:Vector3(2.34,2.26,2.22),13:Vector3(2.03,1.94,1.93),36:Vector3(2.11,1.92,1.94),
+ 37:Vector3(2.32,2.14,2.21),38:Vector3(2.3,2.23,2.16),39:Vector3(2.06,1.89,1.93),
+ 40:Vector3(2.19,2.11,2.04)}
 const SOLDIER:=24
+const PORTER:=25
 const LANCER:=26
 const SENTINEL:=54
 const WATCHMAN_MOVES:=[Move.THRUST,Move.CUT,Move.LOW,Move.RISE,Move.FEINT,Move.CRUSH]
@@ -172,6 +188,13 @@ static func strike_shape(id:int,move:int)->Vector4:
   return sword
  if id==RODENT and BITE_SHAPE.has(move): return BITE_SHAPE[move]
  if id==HOMUNCULUS and HUNT_SHAPE.has(move): return HUNT_SHAPE[move]
+ if EDGE_REACH.has(id) and not ranged(move) and move!=Move.QUAKE and move!=Move.FROST:
+  var edge:Vector3=EDGE_REACH[id]
+  var contact:Vector4=SHAPE[move]
+  contact.x=edge.y if move==Move.RISE else (edge.z if move==Move.SLAM else edge.x)
+  # El Verdugo cubre la distancia de apertura con el paso del hachazo.
+  if id==9 and move==Move.SLAM: contact.w+=SHAPE[move].x-contact.x
+  return contact
  return SHAPE[move]
 # Preparación, contacto y salida. El salto consume los últimos 380 ms
 # de preparación, incluso cuando el Ratero retiene el golpe.
@@ -209,7 +232,11 @@ static func model_id(id:int)->int:
  return WOLF if id==ELDER_WOLF else id
 
 # Duración compartida por la decisión de atacar y la animación.
-const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54, LANCER:.52, SOLDIER:.46}
+const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54, LANCER:.52, SOLDIER:.46, PORTER:.25}
+const PORTER_TEMPO:={
+ Move.SWEEP:Vector3(TEMPO[PORTER].y,TEMPO[PORTER].z,TEMPO[PORTER].w),
+ Move.THRUST:Vector3(.51,.21,.46),Move.SLAM:Vector3(.72,.25,.61),
+ Move.LOW:Vector3(.59,.23,.51),Move.RISE:Vector3(.52,.21,.48)}
 const TURN_INERTIA:=.024
 const WOLF_TEMPO:={
  Move.POUNCE:Vector3(.52,.11,.41), Move.LOW:Vector3(.31,.10,.31),
@@ -348,6 +375,8 @@ const CHAINS:=[4,15,19,23,
 const FENCE_DURATION:=.56
 const FENCE_START:=.34
 const FENCE_END:=.15
+const BOW_START:=1.4
+const BOW_HEIGHT:=1.22
 const SHOT_START:=.58
 const SHOT_RADIUS:=.16
 const BAIT_TIME:=.44
@@ -443,6 +472,7 @@ class Read:
   aim=0.
 
  func turn_time(id:int,move:int)->float:
+  if id==PORTER: return .56-.015*crosses
   var heavy:bool=STYLE[id]==Style.HEAVY or move in CHARGED
   return maxf(.18,.20+.20*TEMPO[id].y-.038*crosses)+(.09 if heavy else 0.)
 
@@ -606,6 +636,8 @@ static func reach(move:int,id:int)->float:
 # La técnica se decide una vez. La orientación sigue al jugador durante el gesto.
 static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool=false,drift:float=0.,blocked:bool=false)->int:
  var preferred:int=signature(id,e,distance,healing)
+ if id==CROSSBOW and distance>=2.25 and distance<=OPENING[id] and can_cast(id,e,healing) and not blocked:
+  return Move.BOLT
  if is_wolf(id) and distance<=span(Move.LOW,id):
   if airborne: return Move.RISE
   if e.step==0: return Move.LOW
@@ -726,11 +758,22 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
    e.recovery=maxf(.86,timing.w)
   Move.BOLT,Move.WAVE:
    e.wind=clampf(timing.y,.53,.85)
-   e.active=(SHAPE[move].x-SHOT_START)/(7.8 if move==Move.BOLT else 5.65)
+   e.active=(SHAPE[move].x-shot_start(e))/(7.8 if move==Move.BOLT else 5.65)
  # Acortar la espera de los gestos largos sin comprimir los golpes rápidos.
  if not charged(move): e.wind=minf(e.wind,maxf(.61,e.wind*.76))
  e.wind*=COMPASS[move].x
  e.recovery*=COMPASS[move].y
+ if id==CROSSBOW and move==Move.BOLT:
+  e.wind=.84
+  e.recovery=.87
+ elif id==DEVOURER:
+  e.recovery=maxf(.37,e.recovery*.87)
+ elif id==14 and move==Move.RUSH:
+  e.wind=.83
+  e.recovery=.68
+ elif id==41 and move==Move.THRUST:
+  e.wind=.78
+  e.recovery=.66
  if (id==SENTINEL or (id==WATCHMAN and move in WATCHMAN_MOVES)) and SWORD_TEMPO.has(move):
   var sword:Vector3=SWORD_TEMPO[move]
   e.wind=sword.x*(1.29 if id==WATCHMAN else (.86 if not closing(move) else 1.))
@@ -756,7 +799,12 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  e.evaded=false
  # Un giro anticipado desemboca en una respuesta legible. Conservar
  # siempre el aviso, el alcance y las ventanas activas del golpe.
- if read.rear>0. and move in [Move.REAP,Move.SWEEP,Move.LOW,Move.CUT]:
+ if id==PORTER and PORTER_TEMPO.has(move):
+  var bell:Vector3=PORTER_TEMPO[move]
+  e.wind=bell.x
+  e.active=bell.y
+  e.recovery=bell.z
+ elif read.rear>0. and move in [Move.REAP,Move.SWEEP,Move.LOW,Move.CUT]:
   e.wind=maxf(.27 if is_wolf(id) else .37,e.wind*(.91-.045*read.crosses))
  # Alternar el compás sin acortar el aviso ni cambiar un ataque en curso.
  read.target_x=target
@@ -780,8 +828,15 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
 static func shot_direction(e:Dictionary)->float:
  return e.read.shot_side if e.read.shot_side!=0. else e.side
 
+static func shot_start(e:Dictionary)->float:
+ return BOW_START if e.move==Move.BOLT and e.kind*3+e.form==CROSSBOW else SHOT_START
+
+static func shot_height(e:Dictionary)->float:
+ if e.move==Move.WAVE: return .22
+ return BOW_HEIGHT if e.kind*3+e.form==CROSSBOW else 1.08
+
 static func shot_x(e:Dictionary,progress:float)->float:
- return e.origin+shot_direction(e)*lerpf(SHOT_START,SHAPE[e.move].x,clampf(progress,0.,1.))
+ return e.origin+shot_direction(e)*lerpf(shot_start(e),SHAPE[e.move].x,clampf(progress,0.,1.))
 
 # Solo cuenta el tramo del paso físico en que el proyectil estaba en vuelo.
 # Se barren ambos cuerpos para que una rodada rápida no atraviese el frente.
@@ -820,6 +875,11 @@ static func melee_limit(id:int,move:int,active:float)->float:
  if id==ELDER_WOLF:
   # Al recoger el hacha, el extremo de la hoja abandona la zona lejana.
   return outer-.30*AXE_SCALE*smoothstep(.55,1.,active)
+ if id==PORTER:
+  # El borde de la campana retrocede entre las poses 24 y 32.
+  return outer-.12*smoothstep(1./9.,1.,active)
+ if EDGE_REACH.has(id) and move!=Move.FROST:
+  return outer-.12*smoothstep(.66,1.,active)
  if id==THIEF:
   var pull:=.18 if move==Move.LOW else .41
   return outer-pull*smoothstep(.04,.83,active)
@@ -846,7 +906,8 @@ static func in_arc(e:Dictionary,player:float,height:float,active:float=0.)->bool
   return Magic.contains(e,player,height,active)
  if height>shape.y or projectile(e.move): return false
  if marked(e.move): return absf(player-e.mark)<=shape.x
- if e.move==Move.REAP or e.move==Move.QUAKE: return absf(ahead)<=shape.x
+ if e.move==Move.QUAKE or (e.move==Move.REAP and not EDGE_REACH.has(id)): return absf(ahead)<=shape.x
+ if ahead<0. and EDGE_REACH.has(id): return false
  var limit:float=melee_limit(id,e.move,active)
  # Al deshacer el paso de la finta, la suma de avances puede dejar la
  # garra a unas milmillonésimas del límite exacto.

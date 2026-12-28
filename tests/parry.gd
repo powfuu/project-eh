@@ -64,8 +64,9 @@ func incoming(id:int,move:int,lead:float,distance:float=1.5)->Dictionary:
  e.bait=0.
  var flight:float=0.
  if Tactics.projectile(move):
-  var travel:float=absf(distance)-Tactics.SHOT_START-Tactics.SHOT_RADIUS
-  flight=e.active*travel/(Tactics.span(move,id)-Tactics.SHOT_START)
+  var start:float=Tactics.shot_start(e)
+  var travel:float=absf(distance)-start-Tactics.SHOT_RADIUS
+  flight=e.active*maxf(0.,travel)/(Tactics.span(move,id)-start)
   e.read.shot_side=e.side
  if lead<flight:
   e.clock=Game.CLAW_START+(flight-lead)*(Game.CLAW_END-Game.CLAW_START)/e.active

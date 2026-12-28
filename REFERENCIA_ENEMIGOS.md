@@ -1,8 +1,45 @@
 # Echoes of Dawn · Guía de enemigos
 
-**Una criatura por vez.** Empieza por el arte. Presenta el diseño a escala de juego junto a la protagonista y espera aprobación antes de animar o cambiar el combate. Si el encargo se limita al movimiento, conserva el diseño aprobado.
+## Criterio vigente para altas y modificaciones
 
-> Para retomar en otro ordenador, pide «Lee REFERENCIA_ENEMIGOS.md y trabaja únicamente en [nombre e ID]. Empieza por el diseño y espera mi aprobación».
+**Una criatura por vez.** El listón para todo el bestiario lo marcan **el rango F completo, los jefes X, el Homúnculo y el Lobo del Alba de rango C**. El rango determina la amenaza. Todos reciben el mismo cuidado en dibujo, articulación y respuesta al jugador.
+
+1. **Delimitar el encargo.** Confirmar nombre, ID y rango con `Game.rank_for(id)`. Abrir las referencias activas y observar al rival actual en sala y libro. Si se pide movimiento, conservar dibujo, proporciones y paleta. Para un alta o rediseño, presentar el arte junto a la protagonista a escala de juego y esperar aprobación antes de animar o cambiar el combate.
+2. **Elegir modelos por función.** Comparar la silueta con un F, estudiar el movimiento del referente de anatomía más próxima y revisar en X cómo se anuncia el peligro. Anotar qué se toma de cada uno. Conservar la identidad, el peso y el repertorio propios del enemigo.
+3. **Probar la secuencia completa.** Pasar de guardia a marcha, invertir el sentido, atacar, fallar y recuperar. Repetir con impacto, interrupción y cruce del jugador. Revisar la [dirección por partes del cuerpo](REFERENCIA_ENEMIGOS_DETALLE.md#revisión-por-partes-del-cuerpo) incluso si solo cambia una articulación.
+
+> Al retomar, leer esta guía y la ficha del enemigo. Identificar la última versión aprobada y el cambio pendiente antes de tocar archivos.
+
+## Galería de referencia
+
+**Anime serio de fantasía oscura.** Mantener las proporciones adultas o las propias de la especie, el trazo fino y continuo y dos o tres planos claros de sombra. Expresar amenaza mediante la postura, la mirada y el peso del equipo. Evitar la caricatura extrema, especialmente las sonrisas permanentes, ojos redondos luminosos, puños y pies sobredimensionados y contornos gruesos uniformes. Respetar los rasgos ya aprobados del rival.
+
+Antes de aprobar un diseño, comprobar la [lectura a escala de juego](REFERENCIA_ENEMIGOS_DETALLE.md#lectura-a-escala-de-juego) junto a la protagonista y al referente más próximo.
+
+**Abrir antes de crear o retocar un enemigo.** Las nueve capturas proceden de la misma escena de Godot, con la misma escala y el mismo recorte. Leer cada fila de izquierda a derecha.
+
+![Comparación en el patio de los seis F, los dos referentes C y el jefe X](docs/enemigos/Referentes_F_C_X.png)
+
+| Fila | Izquierda | Centro | Derecha |
+|---|---|---|---|
+| F | Ratero · 0 | Roedor · 1 | Vigía · 2 |
+| F | Soldado · 24 | Porteador · 25 | Lancero · 26 |
+| C y X | Homúnculo · 3 | Lobo del Alba · 4 | Patriarca del Alba · 55 |
+
+### Qué abrir según el encargo
+
+| Material local | Qué comparar antes y después |
+|---|---|
+| [Giros del Ratero y del Homúnculo · MP4 a 60 fps](docs/enemigos/Giros-00-03-200ms.mp4) | Seguir mirada, pie de apoyo y arma o garras al pasar por el frontal. A 200 ms, el cambio de perfil ocupa 12 fotogramas a 60 fps. Es el ritmo de estos dos rivales. |
+| [Marcha y mazazo · WebP animado](docs/enemigos/Porteador25_osario_marcha.webp) · [Paso a paso](docs/enemigos/Porteador25_osario_paso.png) | Seguir primero la planta del pie contra la losa. Repetir mirando solo nuca, codo libre y campanas. Distinguir impulso, retraso y asentamiento. |
+| [Cinco golpes del Porteador](docs/enemigos/Porteador25_osario_golpes.png) · [Agarre y tiempos](docs/enemigos/Porteador25_trazo.md) | Tapar mentalmente el arma. Identificar el ataque por cadera y hombros. Volver a mirar el mango y comprobar qué parte puede hacer daño. |
+| [Lancero V3 junto a la tropa](docs/enemigos/Lancero26_v3_escala.png) · [Selector a 720p](docs/enemigos/Porteador25_osario_rueda.png) | Comparar grosor de línea, separación de materiales, rostro y silueta pequeña. Mantener el color propio de cada especie. |
+
+Los vídeos y desgloses conservan la versión en que se capturaron. Para medir tiempos actuales, comprobar la escena y [los parámetros del combate](scripts/rival_tactics.gd). Si el visor muestra una imagen fija, abrir el archivo animado en un reproductor.
+
+**Prueba en vivo para C y X.** En práctica, provocar una retirada y un nuevo avance del Homúnculo, un salto del Lobo y una secuencia física y otra mágica del Patriarca. Para magia, seguir el foco antes del lanzamiento, el borde del peligro al activarse y el primer instante seguro. Conservar una captura de cada fase para la comparación. La imagen de perfil solo acredita el aspecto.
+
+**Orden de decisión.** Respetar el encargo y las referencias activas del rival. Usar esta galería para resolver dudas de ejecución. Los estudios descartados y las propuestas pendientes quedan fuera de la selección. Actualizar la galería al aprobar una nueva versión, conservando el historial y anotando el ID, la acción y las condiciones de captura.
 
 ## Qué estudiar en el juego
 
@@ -15,6 +52,26 @@
 | [Lobo del Alba · 4](scripts/wolf_skin.gd) | Trote diagonal, galope y salto largo. Los cuartos traseros impulsan, las patas delanteras amortiguan y la mandíbula cierra en el contacto. |
 | [Centinela del juramento · 54, S](scripts/guard_skin.gd) | Desplaza el peso bajo la armadura, reajusta la espada, desvía y replica. Su rango se reconoce por el control y las decisiones. |
 | [Patriarca del Alba · 55, X](scripts/wolf_skin.gd) | Primer jefe. Ojo dorado, cicatrices y hacha entre los colmillos. El pañuelo rojo sigue al mango con retraso. El salto se impulsa con la nuca. Desviar el hacha. El rubí encendido anuncia magia imposible de desviar. Saltar el frente de fuego que nace del hachazo y las ondas, salir del eclipse, buscar huecos en la lluvia o atravesar las medias lunas con una esquiva. |
+
+### Comparación de referencia
+
+| Grupo | Qué comprobar a velocidad de juego |
+|---|---|
+| F · Ratero, Roedor, Vigía, Soldado, Porteador y Lancero | Distinguir los seis por postura y equipo a 720p. Comparar mano libre del Ratero, apoyos del Roedor y [cabeza, codo y peso de la campana del Porteador](scripts/porter_pose.gd). Contrastar el agarre corto del Soldado con la palanca larga del Lancero. |
+| C · Homúnculo | Seguir mirada, nuca, hombros y garras al cambiar de objetivo. La carga permite distinguir qué ataque viene antes de que salga. |
+| C · Lobo del Alba | Seguir la transferencia de peso entre las cuatro patas, desde el primer impulso hasta la frenada. Comprobar el enlace entre trote, galope, salto y giro. |
+| X · Patriarca del Alba | Estudiar cómo se distinguen cuerpo, arma y hechizo al cambiar de fase. El jugador debe ver el origen, el área peligrosa y la salida incluso con efectos superpuestos. Reservar la escala y las mecánicas de jefe para su encuentro. |
+
+### Perfiles de la cripta y rangos B, A y A+
+
+El [estudio de color del Porteador, el Homúnculo y el Prior](docs/enemigos/Porteador25_trazo.md) complementa las referencias vigentes. Separar los materiales con dos o tres planos de luz y mantener los negros bajo capuchas y placas. Usar matices apagados y reservar los acentos para rasgos o avisos que deban leerse a distancia. Algunos enemigos pueden conservar una gama casi monocroma.
+
+Comparar [los 26 perfiles](docs/enemigos/Corte_Perfiles.png), [la marcha](docs/enemigos/Corte_Marcha.png) y [las fases de combate](docs/enemigos/Corte_Combate.png). Las láminas muestran las mallas de Godot a escala de inspección. En el patio, comprobar el tamaño real frente a la protagonista y el contraste bajo la luz de la sala.
+
+- El Murciélago de sangre empuja con el brazo del ala y deja que la membrana termine la batida. El ala del fondo pasa detrás de la oreja. La cola del Salteador parte de la pelvis y queda libre cuando se cruzan los pies.
+- La Hiladora y el Fosero mantienen ambas manos en un mango rígido. Al girar la herramienta, resolver cada codo desde el hombro hasta el borde de la manga. El Ballestero encara la culata, suelta la cuerda y vuelve a tensarla al bajar el arma. Medir el origen del virote sobre el carril.
+- El Escribano de espinas conserva el ID 34 y la ficha 35. El Devorador de escarcha baja la cabeza entre los hombros al cargar. El Necrófago extiende primero una garra y deja la otra en contrapeso. El Ciervo del hambre y el Prior del musgo conservan sus ilustraciones originales.
+- Consultar [anclajes y recortes](scripts/procession_atlas.gd) y [articulaciones](scripts/procession_skin.gd). Si cambia un filo, medir la clave 23, revisar `EDGE_REACH` en [rival_tactics.gd](scripts/rival_tactics.gd) y ejecutar [la prueba de poses, contactos y disparo](tests/procession.gd).
 
 ## Arte y montaje
 
@@ -57,6 +114,8 @@
 - Comparar vídeo normal y cuadro a cuadro a escala real. Ver un ciclo completo en sala y libro. Probar giros y contactos a 30, 60 y 120 Hz. Registrar lo aprobado antes de pasar al siguiente.
 
 ## Ficha de trabajo
+
+Copiar la [ficha detallada](REFERENCIA_ENEMIGOS_DETALLE.md#14-ficha-para-copiar-al-empezar-cada-enemigo) para un alta o actualizar la existente para una revisión. Registrar solo lo comprobado y separar las propuestas de los resultados.
 
 - Nombre, ID, rango, especie, amenaza y rasgos que conservar.
 - Diseño aprobado, escala, paleta, materiales y archivos.

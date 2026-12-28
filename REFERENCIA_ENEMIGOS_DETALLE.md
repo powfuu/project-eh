@@ -1,5 +1,59 @@
 # ECHOES OF DAWN · Historial técnico de enemigos
 
+## Cómo usar este documento
+
+Abrir la [galería de referencia con imágenes y vídeos](REFERENCIA_ENEMIGOS.md#galería-de-referencia) antes de consultar el historial. En la ficha, vincular el archivo usado y el momento concreto que se comparó.
+
+La [guía del bestiario](REFERENCIA_ENEMIGOS.md) fija las referencias vigentes para altas y retoques. Las decisiones históricas sobre color, tiempos o repertorio corresponden al enemigo y a la versión que se estudiaron. Ante discrepancias, comprobar la versión aprobada en juego antes de trasladar una solución.
+
+- **Preparación** · [Dirección del siguiente enemigo](#13-cómo-dirigir-al-siguiente-enemigo) y [ficha de trabajo](#14-ficha-para-copiar-al-empezar-cada-enemigo).
+- **Casos estudiados** · [Lancero](#lancero-de-ronda--26--diseño-aprobado-v3), [Homúnculo](#del-dibujo-antiguo-al-resultado-aprobado), [Ratero](#11-ratero-de-la-cripta--id-0), [Roedor](#12-roedor-del-osario--id-1) y [Porteador](docs/enemigos/Porteador25_trazo.md).
+- **Comparación en movimiento** · [Giros](#giros-aprobados-del-ratero-y-el-homúnculo), [Lobo y Patriarca](scripts/wolf_skin.gd) y [tiempos de combate](scripts/rival_tactics.gd).
+
+## Lectura a escala de juego
+
+Comparar ambos perfiles con la misma cámara, iluminación y línea de suelo a 720p. Revisar primero la figura completa y después ampliar las articulaciones.
+
+| Si domina este rasgo | Qué revisar en la propuesta |
+|---|---|
+| Una mueca cómica en un cráneo | Comprobar el ángulo de la mandíbula, la sombra de la cuenca y el contraste de los dientes. Evitar una hilera blanca que parezca una sonrisa. |
+| Manos o botas que parecen guantes y bloques | Comparar su tamaño con el antebrazo y la tibia. Mantener legibles los dedos que cierran el agarre y el apoyo del talón. |
+| Tela rígida con picos repetidos | Dibujar pliegues desde los puntos de tensión, variar los desgarros y dejar que los paños pesados caigan por gravedad. |
+| Adornos o brillos que eclipsan la acción | Reducir el contraste secundario. Comprobar que se distinguen la mano, el arma y el origen de la magia sin depender de un halo. |
+
+En movimiento, revisar que la intención se lea por el cambio de apoyo y la dirección de la mirada. Evitar el rebote elástico de todo el cuerpo y las deformaciones exageradas de cráneo, huesos y metal.
+
+## Revisión por partes del cuerpo
+
+Para cada gesto, identificar qué parte lo inicia, cuál sostiene el peso y cuál termina de moverse. Revisar primero la silueta sin efectos y después la escena completa. Adaptar la revisión a la anatomía real.
+
+| Zona | Movimiento buscado | Señal que exige corregir |
+|---|---|---|
+| Mirada, cabeza y cuello | La mirada localiza al jugador. La nuca amortigua la pisada. El mentón acompaña la trayectoria del golpe y vuelve a guardia con un breve retraso. | Cabeza soldada al pecho, cabeceo continuo en pausa o hueco bajo la capucha. |
+| Columna, pelvis y hombros | La cadera recibe el apoyo y transmite el impulso al pecho. El hombro armado conduce la herramienta. | Tronco que se estira, placas que se doblan o todas las piezas que suben a la vez. |
+| Brazo libre | Seguir hombro, codo, muñeca y dedos en ese orden. El codo flexiona cerca del costado y la mano compensa la carga sin rozar la pierna. | Brazo en arco, mano que atraviesa la cadera o dedos que vibran con cada paso. |
+| Mano armada | Mantener el puño fijo sobre el mango. Para dos manos, comprobar ambas distancias al pomo y resolver cada codo desde su hombro. | Mango que patina, arma elástica o muñeca invertida en el cambio de perfil. |
+| Piernas y patas | Marcar la huella en el suelo. Comprimir rodilla o corvejón, despegar, pasar y recibir el peso. Al frenar, acortar la zancada. | Pie plantado que desliza, rodilla que se invierte o salto sin impulso. |
+| Alas, cola y telas | El hombro impulsa el ala, el codo la pliega y la membrana cede después. Cola y tela se asientan desde su anclaje hasta la punta. | Aleteo plano, piezas sueltas al girar o balanceo idéntico en reposo y carrera. |
+
+### Del giro al siguiente ataque
+
+Probar izquierda → derecha → izquierda y la secuencia opuesta, en reposo y en marcha. Cruzar detrás durante carga, contacto y recuperación. Seguir un pie, la mirada y el extremo del arma. Comprobar que el daño conserva el lado anunciado y que al terminar el giro no se repite el golpe. Medir aparte la espera para reaccionar y el tiempo del giro.
+
+El [Porteador](scripts/porter_pose.gd) sirve para separar peso y velocidad. Su paso es lento, el giro base dura 0,25 s y el empuje se prepara en 0,51 s frente a 0,72 s del mazazo. En el ascendente levanta la mirada y en el mazazo acompaña la caída. Conservar esa relación entre intención y gesto al elegir tiempos propios para cada rival.
+
+### Lectura de golpes, proyectiles y magia
+
+| Acción | Antes del contacto | Durante y después |
+|---|---|---|
+| Golpe físico | Distinguir altura y dirección por el apoyo, el codo y el arma. | Comparar el primer y último fotograma de daño con el recorrido del filo o la maza. Probar acierto, parada y fallo al borde del alcance. |
+| Disparo | Mostrar cómo se carga, se apunta y se libera el proyectil. | Comprobar la salida desde el arma en ambos perfiles, la trayectoria y la recarga. Verificar qué sucede si se interrumpe antes de soltar. |
+| Hechizo | Anclar el aviso al ojo, mano, foco o suelo. Mostrar cuándo se fija el objetivo y dónde queda espacio para esquivar. | Separar lanzamiento, peligro activo y residuo visual. Probar dentro y fuera del límite, tras una pausa y al morir el lanzador. Documentar qué efectos persisten y por qué. |
+
+Revisar a velocidad normal y por fotogramas a 30, 60 y 120 Hz. Conservar el mismo encuadre para el antes y el después. Registrar los fallos por fase y repetir la transición completa tras corregirlos.
+
+## Archivo de casos y decisiones
+
 ## Lancero de ronda · 26 · diseño aprobado V3
 
 [Arte definitivo](art/conceptos/Lancero26_v3.png) · [Escala y paleta](docs/enemigos/Lancero26_v3_escala.png). La V1 tenía exceso de textura y la V2 resultaba infantil y saturada. La V3 comparte anatomía con el Vigía y el Centinela. Conservar casco de ala baja, hombrera, bufanda oliva rasgada, costillas expuestas, estrella pequeña y lanza a dos manos. Revisar cada propuesta junto a estos tres soldados. La aprobación corresponde al diseño.
@@ -669,13 +723,17 @@ Al cerrar la ficha, incorporar el nuevo caso a la tabla inicial, actualizar el r
 - **Tres rasgos que deben sobrevivir al redibujo** ____________________
 - **Referencia visual aprobada y captura anterior** ____________________
 - **Referencias elegidas y motivo** ____________________
+- **Comparación con F, X, Homúnculo y Lobo del Alba** Indicar el gesto observado, qué se adapta y qué se conserva del rival.
+- **Cadena de movimiento** Anotar apoyo, articulación que inicia, seguimiento de cabeza y extremidades, y pose final.
+- **Cruce en ambos sentidos** Registrar tiempo de reacción, duración del giro y continuidad del siguiente ataque.
+- **Por golpe o hechizo** Registrar aviso, origen, fijación del objetivo, intervalo de daño, defensa, interrupción y recuperación.
 - **Paleta propuesta y efecto que se busca** ____________________
 - **Escala junto a la protagonista y origen del daño** ____________________
 - **Qué se conserva y qué cambio de concepto se ha autorizado** ____________________
 
 ### Hoja de arte y color
 
-La paleta puede cambiar por completo. Usar muestras, nombres o códigos de color según convenga. Sólo fijar un HEX si se solicita expresamente.
+Conservar la paleta aprobada salvo petición expresa de cambio. Para un diseño nuevo o un cambio autorizado, documentar las muestras de las referencias activas y comprobarlas en la iluminación de la sala y del libro.
 
 - **Trabajo** Actualización o alta nueva. Familia, forma, ID y otros rivales que comparten recursos.
 - **Silueta** Apoyo dominante, línea de la columna, parte amenazante y diferencia respecto al rival más parecido.

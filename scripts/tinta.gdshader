@@ -14,6 +14,7 @@ uniform vec3 mfu_preview_shape;
 uniform float mfu_preview_breath;
 varying flat vec2 mfu_cell;
 varying flat float landscape_pass;
+varying flat float scenery_kind;
 uniform float land_scroll;
 uniform float land_edge;
 uniform bool refuge_edge;
@@ -32,6 +33,7 @@ uniform float candle_pulse;
 uniform vec3 combat_light;
 uniform vec4 combat_tint : source_color;
 uniform int weather;
+uniform bool book_view = false;
 uniform float weather_strength;
 uniform float weather_time;
 uniform float wind_pressure;
@@ -44,6 +46,8 @@ uniform float hearth_heat;
 uniform float twilight;
 uniform sampler2D air_noise : filter_linear, repeat_enable;
 uniform sampler2D masonry : source_color, filter_linear, repeat_disable;
+uniform sampler2D woodland : source_color, filter_linear, repeat_disable;
+uniform vec4 forest_rect;
 uniform sampler2D sky_art : source_color, filter_linear, repeat_disable;
 uniform vec2 sources[5];
 // Agrupar las marcas de UV para respetar el límite de 16 varyings de GLES3.
@@ -56,12 +60,22 @@ varying vec2 ash_uv;
 varying vec3 ash_color;
 uniform vec3 ash_palette[8];
 uniform sampler2D paving_art : source_color, filter_linear, repeat_disable;
+uniform bool chapel_cels = false;
+uniform bool ash_chapel = false;
+uniform bool painted_chapel = false;
 
 // Bandas de UV de impact_art.gd, separadas de los atlas de personajes.
 varying flat vec2 impact_pass;
 varying vec2 impact_point;
 
 void vertex() {
+ // Las bandas U=122 y U=124 distinguen las tintas de Porteador y Prior.
+ float crypt_ink=0.;
+ if (UV.x>=121.9 && UV.x<125.1) {
+  float prior=step(123.9,UV.x);
+  UV.x-=116.+2.*prior;
+  crypt_ink=4.+prior;
+ }
  // U=34 reserva las vistas del Ratero sin afectar a los otros atlas de giro.
  float thief_turn=float(UV.x>=33.9 && UV.x<35.1);
  UV.x-=28.0*thief_turn;
@@ -109,6 +123,12 @@ void vertex() {
  }
  impact_pass=vec2(-1.,0.);
  impact_point=VERTEX;
+ // Banda exclusiva de los decorados exteriores. Viajeros y figuras conservan V original.
+ scenery_kind=0.;
+ if (UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=1.9 && UV.y<9.1) {
+  scenery_kind=floor((UV.y+.1)*.5);
+  UV.y-=2.*scenery_kind;
+ }
  landscape_pass=float(UV.y < -0.75)+float(UV.y < -2.75)+float(UV.y < -4.75);
  UV.y+=landscape_pass*2.0;
  if (UV.x>=9.9) {
@@ -160,7 +180,7 @@ void vertex() {
  UV.x -= rival*4.0;
  float eva = step(3.9,UV.x);
  UV.x -= (actor+eva)*2.0;
- actor_flags = vec3(actor, eva, rival+homunculus+2.*elder+3.*thief_turn);
+ actor_flags = vec3(actor, eva, rival+homunculus+2.*elder+3.*thief_turn+crypt_ink);
  layer_flags = vec4(dialogue, travel_piece, hearth, flask);
  paint_tint = COLOR;
 }
@@ -185,6 +205,11 @@ float grain(vec2 p) {
 // Keep the light shafts fixed to the openings as the camera moves.
 vec4 atmosphere(vec2 pixel) {
  vec2 wall = (pixel-vec2(wall_x,wall_y))/1.14;
+ if (ash_chapel) {
+  float drift = texture(air_noise,wall*vec2(.0016,.005)-vec2(weather_time*.009+airflow*.004,0.)).r;
+  float veil = smoothstep(285.,565.,wall.y)*(1.-smoothstep(565.,768.,wall.y));
+  return vec4(vec3(.69,.67,.71),veil*drift*.085*(1.-twilight));
+ }
  if (wall.x<0.0) wall.x+=1236.0;
  if (wall.x>1672.0) wall.x-=1184.0;
  float x = wall.x+(wall.y-370.0)*0.46;
@@ -215,6 +240,15 @@ vec4 atmosphere(vec2 pixel) {
   hue=mix(vec3(0.26,0.87,1.0),vec3(0.68,0.36,1.0),smoothstep(750.0,1177.0,x));
   rays=0.16;
  }
+ if (!painted_chapel) {
+  // Penumbra ancha alrededor de las tres lancetas y polvo suspendido a contraluz.
+  float penumbra = 1.-smoothstep(42.,324.,abs(x-956.));
+  float veil = texture(air_noise,vec2(wall.x*.0014-airflow*.006,wall.y*.004+weather_time*.008)).r;
+  float haze = smoothstep(316.,560.,wall.y)*(1.-smoothstep(560.,745.,wall.y));
+  float halo = 1.-smoothstep(.0,1.,length((wall-vec2(962.,323.))/vec2(340.,316.)));
+  beam = beam*(chapel_cels ? .94 : .74) + halo*.88 + penumbra*haze*(.32+.52*veil);
+  beam += .44*(1.-smoothstep(.0,1.,length((wall-vec2(298.,476.))/vec2(262.,238.))));
+ }
  float alpha = beam*mix(0.18,rays,weather_strength);
  alpha = alpha*(1.0-0.64*twilight)+sheet_light*0.14;
  return vec4(mix(sun,hue,weather_strength),alpha);
@@ -238,9 +272,12 @@ bool ivy(vec2 p, bool west) {
 // procede de la misma hilada, fuera de la hiedra pintada en Muro.png.
 vec2 hanging_ivy(vec2 p, out bool leaf) {
  leaf=false;
+ if (ash_chapel) return p;
  bool west=p.x>529. && p.x<608. && p.y>324. && p.y<462.;
  bool east=p.x>1305. && p.x<1366. && p.y>191. && p.y<354.;
  if (!west && !east) return p;
+ // El bisel dorado del fuste comparte color con las hojas del capitel.
+ if (chapel_cels && east && p.x < 1318.+12.*smoothstep(278.,300.,p.y)) return p;
  float hang=west ? smoothstep(328.,450.,p.y) : smoothstep(194.,347.,p.y);
  float wave=sin(weather_time*1.9-p.y*.035)+.32*sin(weather_time*4.3-p.y*.065);
  vec2 offset=vec2(wave*1.35+wind_pressure*1.6,.38*sin(weather_time*2.7-p.y*.04))*give.x*hang;
@@ -249,6 +286,13 @@ vec2 hanging_ivy(vec2 p, out bool leaf) {
  if (leaf) return q;
  if (!ivy(p,west)) return p;
  return vec2((west ? 605. : 1359.)+mod(p.x,4.),p.y);
+}
+
+// La máscara del muro antiguo no incluye las cadenas del campanario.
+float ash_window(vec2 pixel, vec3 key, float value) {
+ float opening_mask = smoothstep(.03,.94,key.g-max(key.r,key.b));
+ if (pixel.x < 455. && pixel.y < 248.) opening_mask *= smoothstep(.31,.52,value);
+ return opening_mask;
 }
 
 vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
@@ -264,14 +308,21 @@ vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
   float wave = texture(air_noise,plane*vec2(2.0,12.0)-vec2(airflow*0.12,t*0.18)).r;
   float wobble = rain ? (wave-0.5)*16.0 : (patchiness-0.5)*7.0;
   float x = (screen_x-wall_x+wobble)/1.14;
-  if (x<0.0) x+=1236.0;
+  if (ash_chapel && x < -624.) x = -12.-x;
+  else if (x<0.0) x+=1236.0;
   if (x>1672.0) x-=1184.0;
   vec2 coord = vec2(x,728.0-p.y*1.85+wobble);
   bool reflected_leaf;
   coord=hanging_ivy(coord,reflected_leaf);
   vec3 reflected = texture(masonry,coord/vec2(1672,941)).rgb;
-  float window = smoothstep(0.08,0.65,reflected.g-reflected.r);
-  reflected = mix(reflected,texture(sky_art,vec2(screen_x/1600.0,coord.y/850.0)).rgb,window);
+  if (ash_chapel) {
+   vec3 facade = texture(paving_art,coord/vec2(1672,941)).rgb;
+   vec2 outside = (vec2(screen_x+wobble,wall_y+coord.y*1.14)-forest_rect.xy)/forest_rect.zw;
+   reflected = mix(facade,texture(woodland,outside).rgb*.86,ash_window(coord,reflected,facade.g));
+  } else {
+   float window = smoothstep(0.08,0.65,reflected.g-reflected.r);
+   reflected = mix(reflected,texture(sky_art,vec2(screen_x/1600.0,coord.y/850.0)).rgb,window);
+  }
   reflected += vec3(1.0,0.58,0.23)*candle_pulse*(1.0-smoothstep(0.0,48.0,length(coord-vec2(1520,510))));
   stone = mix(stone*(rain ? 0.82 : 1.0),reflected*vec3(0.74,0.87,1.0),pool*0.49);
   float rim = pool*(1.0-pool);
@@ -330,6 +381,11 @@ vec3 paving(vec2 pixel) {
  float tile = fract(world/1320.0+0.37*floor(course*5.0));
  vec2 uv = vec2(tile,course);
  vec2 footprint = vec2(0.0,0.28*fwidth(course));
+ if (ash_chapel) {
+  // Extender las losas por reflexión sin repetir el muro al mover la cámara.
+  uv = vec2(1.-abs(mod(world/1672.,2.)-1.),(729.+depth*.61)/941.);
+  footprint = vec2(0.);
+ }
  vec3 stone = 0.5*(texture(paving_art,uv-footprint).rgb+texture(paving_art,uv+footprint).rgb);
  float lip = texture(paving_art,uv-vec2(0.0,0.0016)).g;
  float ridge = smoothstep(0.024,0.105,stone.g-lip);
@@ -341,8 +397,30 @@ vec3 paving(vec2 pixel) {
  float glow = (1.0-smoothstep(0.0,125.0,abs(x-1520.0)))*exp(-depth*0.015);
  // Match the neutral masonry, keeping the window tint in the reflected light.
  float value = dot(stone,vec3(0.299,0.587,0.114));
- stone = mix(vec3(value),stone,0.23)*vec3(1.015,1.0,0.976);
- stone = (stone-0.25)*1.16+0.25;
+ if (ash_chapel) {
+  light *= .16;
+  ridge *= .26;
+  stone *= 1.07;
+ } else if (painted_chapel) {
+  float pool = 1.-smoothstep(80.,610.,abs(x-951.));
+  stone = mix(vec3(value),stone,.72)*(.74+.44*pool);
+  light = pool*.66;
+  ridge *= .35;
+ } else if (chapel_cels) {
+  // Mantener la pizarra neutra en sombra y recoger el sol en los cantos.
+  float spill = (1.-smoothstep(28.,466.,abs(x-940.)))*(1.-smoothstep(58.,275.,depth));
+  stone = mix(vec3(value),stone,.46)*(.86+.21*spill);
+  stone += vec3(.052,.042,.024)*light*smoothstep(.10,.19,value);
+  light = .81*light + spill;
+  ridge *= .60;
+ } else {
+  stone = mix(vec3(value),stone,0.23)*vec3(1.015,1.0,0.976);
+  stone = (stone-0.25)*1.04+0.25;
+  float spill = 1.-smoothstep(28.,466.,abs(x-940.));
+  light = .55*light + spill*1.14*(1.-smoothstep(58.,275.,depth));
+  stone *= .89+.19*spill;
+  ridge *= .60;
+ }
  stone *= 0.81+0.19*smoothstep(0.0,33.0,depth)-0.16*smoothstep(160.0,330.0,depth);
  stone += vec3(0.89,0.93,1.0)*(light*stone.g*0.28+ridge*(0.065+0.085*light));
  stone += vec3(1.0,0.58,0.26)*glow*(0.092+0.009*sin(TIME*5.2));
@@ -889,6 +967,35 @@ vec4 spell_cel(vec4 src, vec4 dye, bool patriarch) {
  return vec4(mix(pigment,flat_ink,patriarch ? .64 : .85),coverage*dye.a);
 }
 
+// Cuatro subpíxeles con su propio nivel de mipmap. Conservar la cobertura
+// original en bordes transparentes para no mezclar tinta con el fondo.
+vec4 actor_detail(vec4 base, vec2 span, vec4 p, vec4 q, vec4 r, vec4 s) {
+ float strength=smoothstep(1.,2.,max(span.x,span.y));
+ if (strength<=0. || base.a<.01) return base;
+ float coverage=p.a+q.a+r.a+s.a;
+ vec3 weighted=(p.rgb*p.a+q.rgb*q.a+r.rgb*r.a+s.rgb*s.a)/max(coverage,.0001);
+ vec4 fine=vec4(weighted,coverage*.25);
+ vec3 detail=fine.rgb-base.rgb;
+ float contrast=max(max(abs(detail.r),abs(detail.g)),abs(detail.b));
+ float gain=.65*(1.-smoothstep(.03,.16,contrast));
+ vec3 ink=fine.rgb+clamp(detail*gain,vec3(-.035),vec3(.035));
+ float opaque=smoothstep(.85,1.,min(base.a,fine.a));
+ vec3 color=mix(weighted,clamp(ink,0.,1.),opaque);
+ return vec4(mix(base.rgb,color,strength*smoothstep(.05,.7,fine.a)),base.a);
+}
+
+// La luz se agrupa antes del tinte horario. La tinta cae en la cara oscura del corte.
+vec3 painted_planes(vec3 pigment, float value, float contour, float strength) {
+ float middle=smoothstep(.235,.285,value);
+ float light=smoothstep(.52,.59,value);
+ float plane=.124+.211*middle+.302*light+.19*smoothstep(.72,.93,value);
+ vec3 dye=pigment-vec3(value);
+ vec3 shade=mix(vec3(.016,.022,.069),vec3(.055,.016,-.025),light);
+ vec3 paint=vec3(mix(value,plane,.62))+dye*1.08+shade*(1.-middle+light);
+ paint=mix(paint,vec3(.057,.061,.105),contour*.8);
+ return mix(pigment,max(paint,vec3(.0)),strength);
+}
+
 void fragment() {
  float dialogue = layer_flags.x;
  float travel_piece = layer_flags.y;
@@ -899,6 +1006,13 @@ void fragment() {
  float rival = actor_flags.z;
  vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
  vec2 edge_uv=UV;
+ if (actor>.5 && dialogue<.5 && rival<.5 && mfu_cell.x==-1. && floor_shadow<.5) {
+  COLOR=paint_tint*actor_detail(texture(TEXTURE,UV),fwidth(UV)*size,
+   texture(TEXTURE,UV+.25*(dFdx(UV)+dFdy(UV)),-1.),
+   texture(TEXTURE,UV-.25*(dFdx(UV)+dFdy(UV)),-1.),
+   texture(TEXTURE,UV+.25*(dFdx(UV)-dFdy(UV)),-1.),
+   texture(TEXTURE,UV-.25*(dFdx(UV)-dFdy(UV)),-1.));
+ }
  vec2 rain_coord=UV*size*(rival>.5 ? .54 : .28);
  // Eva frontal usa 24 celdas con la misma postura de apoyo.
  if (eva>.5 && size==vec2(2560.,2640.)) rain_coord=mod(UV*size,vec2(320.,880.))*.28;
@@ -1050,6 +1164,11 @@ void fragment() {
   rain_coord=p*(cell.w>700. ? .26 : .46);
   edge_uv=coord*TEXTURE_PIXEL_SIZE;
   vec4 pixel=texture(TEXTURE,edge_uv);
+  if (actor>.5 && mfu_cell.x>0.) pixel=actor_detail(texture(TEXTURE,edge_uv),fwidth(edge_uv)*size,
+   texture(TEXTURE,edge_uv+.25*(dFdx(edge_uv)+dFdy(edge_uv)),-1.),
+   texture(TEXTURE,edge_uv-.25*(dFdx(edge_uv)+dFdy(edge_uv)),-1.),
+   texture(TEXTURE,edge_uv+.25*(dFdx(edge_uv)-dFdy(edge_uv)),-1.),
+   texture(TEXTURE,edge_uv-.25*(dFdx(edge_uv)-dFdy(edge_uv)),-1.));
   if (mfu_cell.x==0.) {
    // Conservar la respiración de la vista frontal y anclar las plantas al suelo.
    vec2 drift=(head.xy-vec2(160.,113.1))*(1.-smoothstep(185.,850.,p.y));
@@ -1068,7 +1187,14 @@ void fragment() {
     pixel=texture(TEXTURE,clamp(edge_uv,vec2(0.),vec2(1.)));
    } else {
     vec2 front_px=local*(923./839.)+vec2(166.,936.);
-    pixel=texture(mfu_views,clamp(front_px,vec2(.5),vec2(332.,942.))/vec2(textureSize(mfu_views,0)));
+    vec2 front_uv=clamp(front_px,vec2(.5),vec2(332.,942.))/vec2(textureSize(mfu_views,0));
+    pixel=texture(mfu_views,front_uv);
+    if (actor>.5) {
+     vec2 a=(dFdx(front_uv)+dFdy(front_uv))*.25;
+     vec2 b=(dFdx(front_uv)-dFdy(front_uv))*.25;
+     pixel=.25*(texture(mfu_views,front_uv+a)+texture(mfu_views,front_uv-a)
+               +texture(mfu_views,front_uv+b)+texture(mfu_views,front_uv-b));
+    }
    }
   }
   COLOR=paint_tint*pixel;
@@ -1134,12 +1260,16 @@ void fragment() {
   vec3 base=COLOR.rgb;
   float luma=dot(base,vec3(0.299,0.587,0.114));
   vec3 hue=mix(vec3(1.,0.83,0.55),vec3(0.47,0.66,1.),twilight);
-  float planes=0.84+0.10*smoothstep(0.21,0.25,luma)+0.10*smoothstep(0.52,0.56,luma);
-  vec3 ink=mix(vec3(luma),base,0.79)*planes;
-  vec2 d=TEXTURE_PIXEL_SIZE*0.85;
-  vec3 around=texture(TEXTURE,art_uv+d).rgb+texture(TEXTURE,art_uv-d).rgb;
-  vec3 edge=clamp(base*2.-around*paint_tint.rgb,vec3(-0.15),vec3(0.15));
-  COLOR.rgb=ink+0.24*edge+hue*sun*(0.025+0.11*luma);
+  vec2 d=TEXTURE_PIXEL_SIZE*1.35;
+  vec3 flank=(texture(TEXTURE,art_uv+d).rgb+texture(TEXTURE,art_uv-d).rgb)*.5;
+  vec3 edge=clamp((art-flank)*paint_tint.rgb,vec3(-.15),vec3(.15));
+  vec3 flat_art=mix(art,flank,.32);
+  float level=dot(flat_art,vec3(.299,.587,.114));
+  float line=smoothstep(.045,.15,-edge.g);
+  vec3 ink=painted_planes(flat_art,level,line,.67);
+  // Veladura fría en la distancia y luces cálidas en los claros.
+  ink=mix(ink,vec3(.245,.275,.397),.12*(1.-smoothstep(.38,.8,level)));
+  COLOR.rgb=ink*paint_tint.rgb+hue*sun*(.02+.09*luma);
   if (weather==1) {
    float gleam=smoothstep(.025,.135,edge.g)*smoothstep(.42,.69,veil);
    COLOR.rgb=mix(COLOR.rgb,COLOR.rgb*vec3(.86,.9,.95)+vec3(.06,.09,.13)*gleam,weather_strength);
@@ -1217,6 +1347,12 @@ void fragment() {
    vec4 wall_sample=texture(TEXTURE,wall_uv);
    COLOR=paint_tint*wall_sample;
    vec3 facade=wall_sample.rgb;
+   if (ash_chapel) {
+    vec3 key = texture(masonry,wall_uv).rgb;
+    COLOR.a *= 1.-ash_window(pixel,key,facade.g);
+    // Evitar que asome el cielo original en las aristas del arco.
+    if (pixel.x > 455. && facade.g > key.g+.17) COLOR.rgb = paint_tint.rgb*key;
+   }
    if (leaf && (weather==1 || weather==4 || weather==6)) {
     float light=smoothstep(.02,.14,facade.g-texture(TEXTURE,wall_uv-vec2(1.,4.)*TEXTURE_PIXEL_SIZE).g);
     if (weather==1) facade=mix(facade,facade*vec3(.74,.84,.86)+vec3(.30,.38,.42)*light,weather_strength);
@@ -1224,15 +1360,20 @@ void fragment() {
     COLOR.rgb=paint_tint.rgb*facade;
    }
    float green = max(0.0,facade.g-max(facade.r,facade.b));
-   COLOR.a *= 1.0-smoothstep(0.025,0.85,green);
-   COLOR.g = min(COLOR.g,max(COLOR.r,COLOR.b)+0.012);
-   if (green < 0.012 && pixel.y < 726.0) {
+   COLOR.a *= 1.0-smoothstep(painted_chapel ? .13 : .025,.85,green);
+   if (!painted_chapel || green>.13) COLOR.g = min(COLOR.g,max(COLOR.r,COLOR.b)+0.012);
+   if (!ash_chapel && !painted_chapel && green < 0.012 && pixel.y < 726.0) {
     vec2 step_uv = TEXTURE_PIXEL_SIZE * 1.35;
     float detail = masonry_detail(facade, texture(TEXTURE, wall_uv + vec2(step_uv.x, 0.0)).rgb)
                  + masonry_detail(facade, texture(TEXTURE, wall_uv - vec2(step_uv.x, 0.0)).rgb)
                  + masonry_detail(facade, texture(TEXTURE, wall_uv + vec2(0.0, step_uv.y)).rgb)
                  + masonry_detail(facade, texture(TEXTURE, wall_uv - vec2(0.0, step_uv.y)).rgb);
-    COLOR.rgb += paint_tint.rgb * clamp(detail * 0.21, -0.035, 0.035);
+    float rim = smoothstep(.16,.60,facade.r)*(1.-smoothstep(188.,452.,abs(pixel.x-940.)));
+    if (chapel_cels) {
+     COLOR.rgb += paint_tint.rgb*(clamp(detail*.06,-.015,.015)+rim*vec3(.106,.092,.068));
+    } else {
+     COLOR.rgb += paint_tint.rgb*(clamp(-detail*.115,-.032,.032)+rim*vec3(.135,.113,.083));
+    }
    }
    COLOR.rgb += vec3(0.21,0.29,0.39)*sheet_light*(0.14+facade.r);
    if (weather==1 && COLOR.a>.01) {
@@ -1250,8 +1391,33 @@ void fragment() {
     COLOR.rgb=mix(COLOR.rgb,cold,weather_strength*(.36+.64*lip));
    }
   }
-  vec3 stone = max(COLOR.rgb - vec3(0.055), vec3(0.0));
-  COLOR.rgb = stone * vec3(1.015, 1.045, 1.075) + vec3(0.005,0.006,0.009);
+  if (ash_chapel) {
+   // Medir la piedra antes del tinte horario para conservar el contraste de noche.
+   float luminance = dot(COLOR.rgb/max(paint_tint.rgb,vec3(.001)),vec3(.299,.587,.114));
+   // Curva en S con pivote en la piedra media y extremos protegidos.
+   float tone = clamp(luminance,0.,1.);
+   float gain = 1.+1.8*(tone-.39)*(1.-tone)*smoothstep(.0,.18,tone);
+   // Conservar la curva de la piedra y reducir el contraste alrededor del gris medio.
+   float v = tone*gain;
+   float graded = 1.5*v-.19;
+   if (v<.19) graded = .095*pow(v/.19,3.);
+   if (v>.60) graded = 1.-.29*exp(-1.5*(v-.60)/.29);
+   COLOR.rgb *= vec3(1.,.99,.98)*mix(.38,graded,.85)/max(tone,.001);
+  } else if (painted_chapel) {
+   float luminance = dot(COLOR.rgb,vec3(.27,.58,.15));
+   COLOR.rgb = mix(vec3(luminance),COLOR.rgb,.82)*vec3(.95,.94,1.0);
+  } else if (chapel_cels) {
+   if (pixel.y < 728.) {
+    float v = dot(COLOR.rgb,vec3(.299,.587,.114))/max(.05,paint_tint.g);
+    vec3 fill = mix(vec3(.024,.027,.039),vec3(.027,.025,.032),smoothstep(.07,.20,v));
+    fill = mix(fill,vec3(.125,.106,.086),smoothstep(.21,.41,v));
+    float sky = smoothstep(0.,.75,pixel.y/728.)*(1.-smoothstep(.30,.64,v));
+    COLOR.rgb = COLOR.rgb*.76 + paint_tint.rgb*(fill + sky*vec3(.008,.010,.013));
+   }
+  } else {
+   vec3 stone = max(COLOR.rgb - vec3(0.055), vec3(0.0));
+   COLOR.rgb = stone * vec3(1.015, 1.045, 1.075) + vec3(0.005,0.006,0.009);
+  }
  }
  // Ajustar las tintas de las láminas a los planos del perfil antes
  // de aplicar la luz de sala. Se conservan el metal, los ojos y la gema.
@@ -1266,7 +1432,22 @@ void fragment() {
   }
  }
  bool beast_turn=rival>1.5 && rival<2.5 && size==vec2(2172.,724.);
- if (rival>3.5 && COLOR.a>.01) {
+ if (rival>5.5) {
+  // Musgo seco en tres planos. El hueso, el ojo y el filo reciben luz cálida.
+  vec3 ink=texture(TEXTURE,UV).rgb;
+  float leaf=smoothstep(.03,.16,min(ink.g,ink.r)-ink.b)*smoothstep(-.075,.012,ink.g-ink.r);
+  float value=dot(ink,vec3(.30,.59,.11));
+  vec3 moss=mix(vec3(.085,.085,.075),vec3(.24,.26,.145),smoothstep(.12,.43,value));
+  moss=mix(moss,vec3(.45,.46,.265),smoothstep(.44,.69,value));
+  moss+=max(value-.69,0.)*vec3(.74,.67,.59);
+  vec3 relic=mix(ink,vec3(value),.28)*vec3(.81,.79,.78);
+  float ember=smoothstep(.38,.57,ink.r-ink.g);
+  COLOR.rgb=mix(mix(relic,ink,ember),moss,leaf)*paint_tint.rgb;
+ } else if (rival>4.5) {
+  // Conservar los planos originales de hueso, tela y metal del rango F.
+  COLOR=texture(TEXTURE,UV,-.8)*paint_tint;
+  if (COLOR.a<.01) discard;
+ } else if (rival>3.5 && COLOR.a>.01) {
   vec3 ink=texture(TEXTURE,UV).rgb*255.;
   vec3 cloth=mix(vec3(52.,45.,45.),vec3(68.,57.,56.),smoothstep(56.,64.,ink.r));
   cloth=mix(vec3(18.,17.,17.),cloth,smoothstep(27.,47.,ink.r));
@@ -1322,6 +1503,14 @@ void fragment() {
    float crest = 1.-smoothstep(270.,302.,UV.y*size.y*(beast_turn ? 2.2 : 1.));
    float glint = smoothstep(.40,.68,lum)*crest;
    paint = mix(paint,paint*vec3(.54,.54,.69),glint);
+   if (rival<2.5) {
+    // Misma quitina en el perfil y las vistas de giro. Ojo y gema
+    // conservan el rojo que anticipa el ataque.
+    float ruby=smoothstep(.06,.30,paint.r-paint.b);
+    float ash=dot(paint,vec3(.30,.59,.11));
+    vec3 shell=mix(paint,vec3(ash),.32)*vec3(.85,.82,.84);
+    paint=mix(shell,paint,ruby);
+   }
   } else if (rival > 0.5) {
    // Sombras frías, planos de luz limpios y reflejos reservados al filo.
    float band = 0.115 + 0.19*smoothstep(0.19,0.235,lum) + 0.31*smoothstep(0.4,0.46,lum);
@@ -1337,9 +1526,16 @@ void fragment() {
   vec4 road_sample=texture(TEXTURE,art_uv);
   COLOR.a=paint_tint.a*road_sample.a;
   vec3 stone=road_sample.rgb;
-  float ridge=smoothstep(.03,.14,stone.g-texture(TEXTURE,art_uv-vec2(0.,3.)*TEXTURE_PIXEL_SIZE).g);
+  float relief=stone.g-texture(TEXTURE,art_uv-vec2(0.,3.)*TEXTURE_PIXEL_SIZE).g;
+  float ridge=smoothstep(.03,.14,relief);
   // La calzada se repite en espejo. El clima sigue el terreno para no delatar la unión.
   vec2 ground=vec2(mod(impact_point.x+floor_scroll,134000.),valley ? art_uv.y*583. : fract(art_uv.y*4.)*544.);
+  float value=dot(stone,vec3(.299,.587,.114));
+  float joint=smoothstep(.035,.13,-relief);
+  stone=painted_planes(stone,value,joint,.82);
+  float facet=step(.55,ridge)*smoothstep(.17,.48,value);
+  stone+=vec3(.085,.074,.054)*facet;
+  stone*=1.-.26*smoothstep(75.,255.,ground.y);
   COLOR.rgb=paint_tint.rgb*road_weather(stone,ground,ridge);
   if (weather==4) COLOR.rgb=road_snow(COLOR.rgb,stone,ground,ridge);
  } else if (statue>3.5) {
@@ -1382,8 +1578,36 @@ void fragment() {
    }
    float age=floor(camp_variant/5.);
    if (age>0.) stone.rgb=mix(camp_growth(stone.rgb,p,age,camp_variant*.137),stone.rgb,wood);
+  } else {
+   float shade=dot(stone.rgb,vec3(.299,.587,.114));
+   stone.rgb=mix(vec3(.137,.133,.165),vec3(.275,.27,.31),smoothstep(.10,.33,shade))
+             +vec3(.11,.11,.12)*smoothstep(.33,.56,shade);
+   stone.rgb*=smoothstep(.0,.105,shade);
   }
   COLOR=stone;
+ }
+ if (scenery_kind>.5) {
+  bool crown=scenery_kind>1.5 && scenery_kind<2.5;
+  vec2 brush=TEXTURE_PIXEL_SIZE*(crown ? 2.15 : 1.15);
+  vec4 raw_art=texture(TEXTURE,UV);
+  vec4 pair=texture(TEXTURE,UV+brush)+texture(TEXTURE,UV-brush);
+  pair*=2.;
+  vec3 mean=mix(raw_art.rgb,pair.rgb*.25,smoothstep(3.,4.,pair.a));
+  vec3 pigment=mix(raw_art.rgb,mean,crown ? .77 : .47);
+  float value=dot(pigment,vec3(.299,.587,.114));
+  float line=max(smoothstep(.05,.17,mean.g-raw_art.g),1.-smoothstep(2.,3.8,pair.a));
+  vec3 paint=painted_planes(pigment,value,line,.94);
+  if (crown) {
+   float leaf=smoothstep(.008,.066,pigment.g-pigment.r);
+   vec3 canopy=mix(vec3(.074,.131,.157),vec3(.196,.327,.258),smoothstep(.19,.235,value));
+   canopy=mix(canopy,vec3(.538,.619,.323),smoothstep(.405,.46,value));
+   paint=mix(paint,canopy,leaf*.68*(1.-line));
+  } else if (scenery_kind>2.5) {
+   float cloth=smoothstep(.08,.27,pigment.r-pigment.g)*(1.-smoothstep(.33,.46,fract(UV.y*2.)));
+   vec3 dye=scenery_kind>3.5 ? vec3(.34,.49,.69) : vec3(.55,.21,.32);
+   paint=mix(paint,dye*value*1.62,cloth);
+  }
+  COLOR.rgb=paint*paint_tint.rgb;
  }
  bool rubble=statue>2.5 && statue<4.5;
  if (statue>.5 && statue<4.5 && (weather==1 || weather==4 || weather==6 || (rubble && weather!=0))) {
@@ -1518,6 +1742,8 @@ void fragment() {
     float fade = 1.0-smoothstep(24.0,265.0,height);
     result += bounce*fade*(paint+0.48*smoothstep(0.3,0.65,exposed));
    }
+   // Evitar que el contraluz de sala dibuje un segundo borde sobre el metal.
+   if (rival==5.) result=mix(paint,result,.62);
    if (weather!=0 && COLOR.a>.01) {
     float top = 1.0-texture(TEXTURE,edge_uv-dy*2.2).a;
     float glint=0.;
@@ -1594,4 +1820,5 @@ void fragment() {
   COLOR.rgb=mix(COLOR.rgb,pearl,veil);
   COLOR.a*=echo ? .44+.56*rim : mix(1.,.17+.77*rim,veil)/paint_tint.a;
  }
+ if (book_view && all(equal(paint_tint.rgb,vec3(0.)))) COLOR.rgb=vec3(0.);
 }

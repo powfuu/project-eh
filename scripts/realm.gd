@@ -327,6 +327,9 @@ func elevation(x:float)->float:
  var district:District=world[area]
  x-=district.origin
  var amp:float=1.45 if area in [9,11,14,21,23] else .48
+ if area>=Atlas.FIRST_VAULT: amp=.24
+ elif area in [2,7,10]: amp=.78
+ elif area in [3,4]: amp=.36
  var edge:float=smoothstep(0.,14.,minf(x,district.data[2]-x))
  return edge*(amp*sin(x*.097+area)+.19*sin(x*.213))
 
@@ -381,10 +384,9 @@ func locate(g:Node)->void:
  bind_district(g,region)
  g.atlas.arrival_time=0.
  if goal==id: goal=-1
- guide()
+ guide(g.x)
  if not visited.has(id):
   visited[id]=true
-  g.save_progress()
 
 func travel(g:Node,region:int,anchor:int=-1,rest:=false,stair:int=-1)->void:
  var previous:=id
@@ -423,7 +425,7 @@ func travel(g:Node,region:int,anchor:int=-1,rest:=false,stair:int=-1)->void:
 
 func finish_trip(g:Node,shortcut:bool=false)->void:
  if goal==id: goal=-1
- guide()
+ guide(g.x)
  g.timers.notice=0.
  global_view=false
  world_entry=soul_clock
@@ -431,20 +433,18 @@ func finish_trip(g:Node,shortcut:bool=false)->void:
  arrival=3. if shortcut else 3.4
  if not visited.has(id):
   visited[id]=true
-  g.save_progress()
 
 func warp(g:Node,key:String)->void:
  if not stones.has(key): return
  home=key
  travel(g,int(key.get_slice("/",0)),int(key.get_slice("/",1)),true)
- g.save_progress()
 
 func defeated(g:Node,e:Dictionary)->void:
  if not e.has("tag"): return
  if not e.farm: fallen[e.tag]=true
  if e.warden:
   cleared[id]=true
-  guide()
+  guide(g.x)
   for district:District in world:
    for p:Dictionary in district.points:
     if p.kind=="vault" and p.value==id and p.action=="Atajo sellado": p.action="Cruzar"
@@ -511,14 +511,11 @@ func interact(g:Node)->bool:
     batches.append(stone_rng.randi_range(1,65535))
     stone_scatter[p.key]=batches
    g.collect_lost_soul(p.x,reward)
-   if g.save_progress()!=OK:
-    push_warning("No se pudo guardar la recogida del alma perdida.")
   "grave":
    g.recover_souls(grave.amount)
    grave.clear()
    points.erase(p)
    g.notify("Almas recuperadas")
-   g.save_progress()
   "npc":
    service=p.value
    match service:
@@ -564,7 +561,6 @@ func visit(g:Node,n:int)->void:
  elif n==0: warp(g,"0/0")
  else: g.energy=g.effect(4)
  g.combat_sound.emit(&"heal",1.)
- g.save_progress()
 
 var point_x:float=INF
 var mouse_active:bool=false
@@ -698,7 +694,7 @@ func map_input(g:Node,event:InputEvent)->bool:
  if key==KEY_R or (click and ROUTE.has_point(event.position)):
   if goal==-1 and selected==id: return true
   goal=-1 if selected in [id,goal] else selected
-  guide()
+  guide(g.x)
   g.panel=""
   g.notify("Ruta hacia "+Atlas.zone(goal)[0] if goal>=0 else "Ruta borrada")
  elif key in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D,KEY_UP,KEY_W,KEY_DOWN,KEY_S]:
@@ -728,15 +724,73 @@ func map_input(g:Node,event:InputEvent)->bool:
  return true
 
 
-# Route only through open doors. The personal map pin remains independent.
-func guide()->void:
+# Los vértices guardan la coordenada mundial y la región de cada acceso.
+class RouteGraph extends AStar2D:
+ var coordinates:PackedFloat64Array=PackedFloat64Array([0.])
+
+ func _estimate_cost(_a:int,_b:int)->float:
+  return 0.
+
+ func _compute_cost(start:int,end:int)->float:
+  var a:Vector2=get_point_position(start)
+  var b:Vector2=get_point_position(end)
+  if b.y<0.: return 0.
+  if a.y==b.y: return absf(a.x-b.x)
+  return .001 if a.x==b.x else 6.
+
+ func access(area:int,x:float,local:Array[int])->int:
+  var key:int=get_point_count()
+  coordinates.append(x)
+  add_point(key,Vector2(x,area))
+  for other:int in local: connect_points(key,other)
+  local.append(key)
+  return key
+
+var route_x:float=INF
+
+func guide(player_x:float=INF)->void:
  next_exit=-1
- if goal<0 or id==goal or world.is_empty(): return
- next_exit=east if world[goal].origin>origin else west
+ route_x=INF
+ if goal<0 or id==goal or goal>=world.size(): return
+ var graph:=RouteGraph.new()
+ var doors:Dictionary={}
+ var previous:int=-1
+ var start:int=-1
+ graph.add_point(0,Vector2(0,-1))
+ for area:int in Atlas.TERRAIN:
+  var district:District=world[area]
+  var local:Array[int]=[]
+  if area==id:
+   start=graph.access(area,player_x if is_finite(player_x) else origin,local)
+  if previous>=0:
+   graph.connect_points(previous,graph.access(area,district.origin,local))
+  if district.east>=0:
+   previous=graph.access(area,world[district.east].origin,local)
+  for site:Dictionary in district.points:
+   if site.kind not in ["stairs","road","vault"]: continue
+   var dest:int=site.value
+   var stair:int=-1
+   if site.kind=="stairs":
+    dest=Atlas.parent(area) if area>=Atlas.FIRST_DEPTH else Atlas.FIRST_DEPTH+area-Atlas.FIRST_VAULT
+    stair=site.value
+   var seal:int=Atlas.seal(area,dest)
+   if seal and not cleared.has(seal): continue
+   var key:=Vector3i(mini(area,dest),maxi(area,dest),stair)
+   var point_id:int=graph.access(area,site.x,local)
+   if doors.has(key): graph.connect_points(point_id,doors[key])
+   else: doors[key]=point_id
+  if area==goal:
+   for end:int in local: graph.connect_points(end,0,false)
+ var path:PackedInt64Array=graph.get_id_path(start,0)
+ for index:int in range(1,path.size()):
+  var region:int=int(graph.get_point_position(path[index]).y)
+  if region!=id:
+   next_exit=region
+   route_x=graph.coordinates[path[index-1]]
+   return
 
 func marker(_x:float)->float:
- if next_exit<0: return INF
- return world[east].origin if next_exit==east else origin
+ return route_x
 
 const FILTER:=Rect2(922,21,222,58)
 const ROUTE:=Rect2(1186,739,346,52)

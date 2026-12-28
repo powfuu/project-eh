@@ -65,6 +65,7 @@ func judge(e:Dictionary)->void:
  linking=e.move not in HEAVY and not Tactics.ranged(e.move) and chain<longest_chain(e) and rng.randf()<odds
  # Una caída o una cuchillada al vacío deja tiempo para el contragolpe.
  if id==Tactics.SENTINEL and (outcome==Outcome.MISS or e.move==Move.POUNCE): linking=false
+ if id==Tactics.PORTER: linking=false
  if id==Tactics.THIEF and (outcome!=Outcome.HIT or e.move==Move.POUNCE): linking=false
  if id in [Tactics.RODENT,Tactics.WOLF,Tactics.ELDER_WOLF] and (outcome!=Outcome.HIT or e.move in [Move.POUNCE,Move.RUSH]): linking=false
  # Encadenar recoge antes el arma, nunca más deprisa de lo que pesa.

@@ -10,6 +10,8 @@ func run()->void:
  var g:Game=preload("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.test_mode=true
+ g.dev_max_life=false
+ g.dev_max_potions=false
  g.set_physics_process(false)
  g.realm=Game.Realm.new()
  g.realm.build(0)

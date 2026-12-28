@@ -12,6 +12,19 @@ var stroke:=GradientTexture1D.new()
 var halo:=GradientTexture2D.new()
 var escape_key:=StyleBoxFlat.new()
 
+static func configure_text(window:Window)->void:
+ var update:Callable=_update_text_sampling.bind(window)
+ if not window.size_changed.is_connected(update):
+  window.size_changed.connect(update)
+ update.call()
+
+static func _update_text_sampling(window:Window)->void:
+ # Agrupar escalas para reutilizar los atlas de glifos al redimensionar.
+ var scale:float=window.get_final_transform().get_scale().x
+ var sampling:float=clampf(snappedf(scale*2.0,0.5),1.5,4.0)
+ if window.oversampling_override!=sampling:
+  window.oversampling_override=sampling
+
 func _init()->void:
  var gradient:=Gradient.new()
  gradient.offsets=PackedFloat32Array([0.0,0.5,1.0])

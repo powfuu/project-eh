@@ -14,7 +14,7 @@ const STEP:Array[Vector4]=[
  Vector4(.554,.067,.56,.035),Vector4(.602,.085,.54,-.08),Vector4(.534,.063,.59,.085),
  Vector4(.57,.084,.44,-.05),Vector4(.61,.038,.57,.03),Vector4(.53,.048,.58,-.08),
  Vector4(.572,.054,.58,.04),Vector4(.54,.075,.49,.09),Vector4(.58,.041,.65,-.03),
- Vector4(0.5149,0.0652,0.5269,0.03), Vector4(0.4946,0.0599,0.5466,-0.034), Vector4(0.5127,0.0642,0.5307,0.038),
+ Vector4(0.5149,0.0652,0.5269,0.03), Vector4(.675,.043,.585,-.06), Vector4(0.5127,0.0642,0.5307,0.038),
  Vector4(0.5642,0.0768,0.4842,-0.042), Vector4(0.5012,0.0608,0.5432,0.046), Vector4(0.5095,0.0626,0.5365,-0.05),
  Vector4(0.523,0.0657,0.525,0.054), Vector4(0.565,0.076,0.487,-0.058), Vector4(0.5218,0.065,0.5278,0.062),
  Vector4(0.5083,0.0613,0.5413,-0.066), Vector4(0.5623,0.0746,0.4923,0.07), Vector4(0.5056,0.0602,0.5456,-0.074),
@@ -285,6 +285,7 @@ static func fly(e:Dictionary,id:int,distance:float,speed:float,dt:float,diving:b
 # zancada en cuanto cogen velocidad, o acabarían pataleando en el sitio.
 static func haste(id:int,ratio:float)->float:
  id=Tactics.model_id(id)
+ if id==Tactics.PORTER: return 0.
  return smoothstep(.45,1.12,ratio) if PACE.has(id) else smoothstep(1.,1.68,ratio)
 
 static func stride(id:int,run:float)->Vector4:

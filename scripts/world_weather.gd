@@ -25,7 +25,38 @@ const RIME: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.46, 0.0, 0.58, 0.0]
 const RIME_COLOR: Color = Color("c4d9ea")
 
 # Todo arte del mundo declara aquí cómo reacciona. Lo exige tests/world_weather.gd.
+# El juego conserva la capilla original hasta que se importe el conjunto completo.
+const ASH_DIR: String = "res://art/mundo/refugio_ceniza/"
+const ASH_SURFACES: Dictionary[String, String] = {
+ "Capilla.png": "bruma al viento, piedra mojada y escarcha",
+}
+const MIST_DIR: String = "res://art/mundo/refugio_bruma/"
+const MIST_SURFACES: Dictionary[String, String] = {
+ "Muro.png": "piedra húmeda, escarcha y hiedra",
+ "Losas.png": "reflejos, nieve y huellas",
+ "Bosque.png": "niebla y luz filtrada con el viento del bosque",
+}
+const INK_DIR: String = "res://art/mundo/refugio_tinta/"
+const INK_GROVE: String = "Arboleda.png"
+const INK_SURFACES: Dictionary[String, String] = {
+ "Muro.png": "mampostería, hiedra, lluvia y escarcha",
+ "Losas.png": "pavimento con huellas, charcos, nieve y hielo",
+ INK_GROVE: "copas lejanas al viento, lluvia y escarcha",
+}
+const REFUGE_DIR: String = "res://art/mundo/refugio_alba/"
+const REFUGE_SURFACES: Dictionary[String, String] = {
+ "Lejania.png": "bruma de montaña, luz, precipitación y viento",
+ "Claustro.png": "piedra mojada y escarcha, pendones al viento",
+ "Arce.png": "ramas, hojas y cordones al viento, agua y nieve",
+ "Forja.png": "lona al viento, piedra mojada y llama al abrigo",
+ "Enlosado.png": "reflejos, huellas, charcos, nieve y hielo",
+ "Cornisa.png": "hierba, piedra mojada y nieve sobre el canto",
+ "Atalaya.png": "escalera de madera y metal a la intemperie",
+ "Umbral.png": "piedra y glicinas expuestas a lluvia y escarcha",
+ "Plano.png": "ilustración del atlas con humo, fuego y campana",
+}
 const SURFACES: Dictionary[String, String] = {
+ "res://art/mundo/refugio_ceniza/Capilla.png": ASH_SURFACES["Capilla.png"],
  "res://art/mundo/tinta/Muro.png": "piedra que se moja, nieva y hiela; hiedra viva",
  "res://art/mundo/tinta/Bosque.png": "ramas con viento, agua y escarcha",
  "res://art/mundo/tinta/Campana.png": "metal que oscila y se hiela; paño",
@@ -37,6 +68,7 @@ const SURFACES: Dictionary[String, String] = {
  "res://art/mundo/VallePrado.png": "horizonte con vegetación viva y nieve",
  "res://art/mundo/VallePuente.png": "horizonte con vegetación viva y nieve",
  "res://art/mundo/AngelesCaidos.png": "piedra que se moja, nieva y hiela",
+ "res://art/mundo/EstatuasDerrumbadas.png": "escombros de piedra expuestos a lluvia, nieve y escarcha",
  "res://art/mundo/GargolasYRuinas.png": "piedra que se moja, nieva y hiela",
  "res://art/mundo/Vestigios.png": "piedra que se moja, nieva y hiela",
  "res://art/mundo/Hitos.png": "piedra que se moja, nieva y hiela",

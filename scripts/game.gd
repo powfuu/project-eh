@@ -52,7 +52,7 @@ const CREATURES:=[
  ["Necrófago errante","Aprendió a caminar erguido imitando al último viajero que devoró."],
  ["Ballestero de guardia","La torre cayó hace siglos. Aún espera detrás de la primera línea, con la cuerda tensa."],
  [ENEMY[11],"Hace una muesca en su yelmo por cada cabeza. Hace tiempo que se quedó sin espacio."],
- ["Polilla del lacre","Una carta sellada duerme bajo sus alas. Su aguijón protege la última voluntad de la reina."],
+ ["Escribano de espinas","Registraba a los muertos por orden de la reina. Cuando se secó la tinta, afiló la pluma."],
  ["Vicario menguante","Su mitra pierde una esquirla cada luna nueva. Los fragmentos vuelven a él cuando alza el báculo."],
  [ENEMY[12],"Los herreros tapiaron la fragua desde fuera. A medianoche algo salió por la chimenea."],
  ["Corsario de la sima","Arrancó el ancla del pecio que lo arrastró al fondo. Ahora la usa para cobrar sus deudas."],
@@ -97,7 +97,6 @@ func finish_reveal(id:int)->void:
  if not needs_reveal(id): return
  if collected_creatures.has(id):
   viewed_creatures[id]=true
-  _autosave()
  else:
   dev_viewed_creatures[id]=true
 
@@ -129,7 +128,7 @@ static func rank_for(id:int)->String:
 static func is_boss(e:Dictionary)->bool:
  return e.get("warden",false) or creature_id(e) in BOSSES
 
-const ENEMY_HP := [7,12,16,22,28,36,46,60,
+const ENEMY_HP := [7,12,16,22,42,36,46,60,
  8, 14, 17, 23, 31, 34, 39, 45, 53, 68,
  42]
 const SOUL_REWARDS := [20,35,55,80,115,160,230,340,
@@ -284,17 +283,12 @@ static func blessing_key(direction:int)->Rect2:
 
 func toggle_blessing()->void:
  if selected_blessing not in UNLOCKED_BLESSINGS: return
- var previous:PackedInt32Array=equipped_blessings.duplicate()
  var origin:int=equipped_blessings.find(selected_blessing)
  if origin==blessing_cursor:
   equipped_blessings[origin]=-1
  else:
   if origin>=0: equipped_blessings[origin]=equipped_blessings[blessing_cursor]
   equipped_blessings[blessing_cursor]=selected_blessing
- save_failed=save_progress()!=OK
- if save_failed:
-  equipped_blessings=previous
-  return
  timers.erase("run_tap")
  timers.erase("run_released")
  if jump_slot<0:
@@ -348,11 +342,6 @@ func confirm_level()->void:
  if preview_steps==0 or souls<preview_cost: return
  if not pay(preview_cost): return
  for i:int in range(ranks.size()): ranks[i]+=pending_ranks[i]
- save_failed=save_progress()!=OK
- if save_failed:
-  for i:int in range(ranks.size()): ranks[i]-=pending_ranks[i]
-  if not dev_max_souls: _souls+=preview_cost
-  return
  var previous:int=max_life
  max_life=effect(0)
  _life+=max_life-previous
@@ -407,7 +396,6 @@ func earned_souls()->int:
 
 func advance_soul_flights(dt:float,world_dt:float=-1.)->void:
  var absorbed:int=0
- var collected:bool=false
  for i:int in range(soul_flights.size()-1,-1,-1):
   var flight:SoulFlight=soul_flights[i]
   if flight.statue:
@@ -434,7 +422,6 @@ func advance_soul_flights(dt:float,world_dt:float=-1.)->void:
    _collect_creature(flight.source_id)
    flight.direction=1. if x>=flight.origin.x else -1.
    step=minf(dt,flight.elapsed-wait)
-   collected=true
   var flying:bool=flight.age<SoulFlight.ARRIVAL
   flight.age+=step
   if flying and flight.age>=SoulFlight.ARRIVAL: absorbed+=flight.reward
@@ -442,8 +429,6 @@ func advance_soul_flights(dt:float,world_dt:float=-1.)->void:
  if absorbed>0:
   _souls+=absorbed
   combat_sound.emit(&"soul",1.)
- if collected and is_inside_tree() and save_progress()!=OK:
-  push_warning("No se pudo guardar la recompensa de almas.")
 
 func pay(price:int)->bool:
  if price<0 or souls<price: return false
@@ -1123,8 +1108,10 @@ func _ready() -> void:
  elif resume_state.is_empty() and not is_mfu():
   life=maxi(1,roundi(max_life*.01))
  resume_state.clear()
+ # Al cargar, los habitantes y las estatuas ya están presentes.
+ realm.world_entry=realm.soul_clock-realm.FORM_SECONDS
+ realm.hero_entry=realm.world_entry
  _watch_dev_environment()
- if starting_new: _autosave()
  if test_mode:
   call_deferred("verify")
 
@@ -1145,19 +1132,11 @@ func _resume_position()->bool:
    day_offset=fposmod(float(resume_state.get("minute",DAY_START)),DAY_LENGTH)-DAY_START
    cam=Vector2(x+side*0.9,camera_height()+realm.elevation(x))
    realm.update_window(self)
-   realm.guide()
+   realm.guide(x)
    if tile: timers.notice=0.0
    return true
  resume_state.clear()
  return false
-
-func _autosave()->void:
- if not test_mode and life>0 and save_progress()!=OK:
-  notify(tr("No se pudo guardar la partida."))
-
-func _notification(what:int)->void:
- if what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():
-  _autosave()
 
 func save_progress() -> Error:
  if test_mode: return OK
@@ -1332,8 +1311,9 @@ func add_creature(id:int,loc:int,start:float,arena:Vector2=Vector2.ZERO)->void:
  add_minion(id/3,loc,start)
  var foe:Dictionary=foes.back()
  foe.form=id%3
- if id==Tactics.ELDER_WOLF:
-  foe.max=96
+ # Sólo el Devorador recibe la reserva de vida de la forma principal.
+ if id in [Tactics.ELDER_WOLF,13,14]:
+  foe.max=96 if id==Tactics.ELDER_WOLF else 28
   foe.hp=foe.max
   foe.lag=float(foe.max)
  foe.move=Tactics.PRIMARY[id]
@@ -1408,7 +1388,6 @@ func set_rival(id:int)->void:
   focus_enemy=foes[0]
   lock_blend=0.0
  notify("%s  ·  %s"%[tr(CREATURES[practice_id][0]),rank_for(id)])
- if is_inside_tree(): _autosave()
 
 func spawn()->void:
  var respawning:bool=death_time>0.
@@ -1532,7 +1511,6 @@ func transform_into(id:int)->void:
  pulse(x,y+1,Color.AQUAMARINE)
  notify("Ahora juegas como "+hero_name(hero))
  combat_sound.emit(&"heal",.8)
- save_progress()
 
 func conversation(id:int)->void:
  talker=id
@@ -1594,6 +1572,7 @@ func finish_camp_walk()->void:
  realm.home=camp_target
  camp_target=""
  camp_menu()
+ save_camp()
 
 func save_camp()->void:
  if not test_mode:
@@ -1628,13 +1607,11 @@ func _apply_camp_rest()->void:
  refill_stamina()
  refill_drinks()
  vitals.demo=-1.
- save_camp()
  combat_sound.emit(&"heal",1.)
  line=tr("Vida, energía y frascos restaurados")
 
 func camp_menu()->void:
  menu("camp",realm.nearest(x).get("label","Hoguera") if tile else tr("Hoguera del refugio"),"",[tr("Descansar"),tr("Subir de nivel"),tr("Esperar hasta…"),tr("Levantarse")])
- save_camp()
 
 func interact()->void:
  if not action_ready() or charge_held or not camp_target.is_empty(): return
@@ -1754,9 +1731,6 @@ func _lemon_hot_reload()->void:
  elif panel=="shortcuts": open_shortcuts(focus)
 
 func return_to_title()->void:
- if save_progress()!=OK:
-  line=tr("No se pudo guardar la partida.")
-  return
  var tree:SceneTree=get_tree()
  tree.set_meta(&"return_to_title",true)
  if tree.change_scene_to_file("res://scenes/Intro.tscn")!=OK:
@@ -1808,7 +1782,6 @@ func choose(n:int)->void:
   "weather":
    weather=n
    panel=""
-   save_progress()
   "inventory":
    slot=inventory_slots[n]
    var variant_id:=equipment_ids[n]
@@ -1816,7 +1789,6 @@ func choose(n:int)->void:
    equip_entry(variant_id)
    combat_sound.emit(&"equip",1.)
    shop(slot,true)
-   save_progress()
   "shop":
    var entry:int=equipment_ids[n]
    var price:=cost(entry)
@@ -1829,7 +1801,6 @@ func choose(n:int)->void:
    shop(slot)
    focus=n
    line="Ya es tuyo. Que te traiga de vuelta."
-   save_progress()
   "chat":
    if n==2:
     if talker==5 and hero==0: panel=""; return
@@ -2017,6 +1988,22 @@ func practice_switch()->void:
 func practice_apply()->void:
  panel=""
  set_rival(practice_selection())
+ if test_mode or not is_inside_tree(): return
+ var result:Error=save_practice_choice(SaveSlot.source(save_index))
+ if result!=OK: push_warning("practice_id: "+error_string(result))
+
+# Conservar el último descanso y su fecha. La primera hoguera crea la ranura.
+func save_practice_choice(path:String)->Error:
+ if not FileAccess.file_exists(path): return OK
+ var cfg:=ConfigFile.new()
+ var result:Error=cfg.load(path)
+ if result!=OK: return result
+ var section:String=SaveSlot.SECTION if cfg.has_section(SaveSlot.SECTION) else SaveSlot.legacy_folder().to_lower()
+ if not cfg.has_section(section): return ERR_FILE_CORRUPT
+ cfg.set_value(section,"practice_id",practice_id)
+ result=cfg.save(path+".tmp")
+ if result!=OK: return result
+ return DirAccess.rename_absolute(path+".tmp",path)
 
 func practice_move(step:int)->void:
  if practice_form>=0:
@@ -2478,7 +2465,6 @@ func _input(event:InputEvent)->void:
    get_viewport().set_input_as_handled()
   elif panel=="shop" and hero==0 and profile.is_empty() and key==KEY_B:
    female=not female
-   save_progress()
   elif panel=="inventory" and key in [KEY_A,KEY_D]:
    move_equipment(1 if key==KEY_D else -1,0)
   elif panel=="inventory" and key in [KEY_LEFT,KEY_RIGHT]:
@@ -2770,8 +2756,6 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
   if drop.boss: drop.elapsed=-BOSS_ASH_SECONDS*.5
   drop.resting=true
   soul_flights.append(drop)
-  if is_inside_tree() and save_progress()!=OK:
-   push_warning("No se pudo guardar la recompensa de almas.")
 
 # El cuerpo bloquea el avance, pero las armas conservan su propio alcance.
 static func creature_gap(e:Dictionary)->float:
@@ -3444,7 +3428,7 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
    timers.shake=maxf(remaining("shake"),.11)
   if Tactics.projectile(e.move) and fx.size()>before_hit:
    fx.back().projectile=id
-   fx.back().contact=Vector2(x-Tactics.shot_direction(e)*Tactics.SHOT_RADIUS,.22 if e.move==Tactics.Move.WAVE else 1.08)
+   fx.back().contact=Vector2(x-Tactics.shot_direction(e)*Tactics.SHOT_RADIUS,Tactics.shot_height(e))
 
 func consume_attack(e:Dictionary,id:int,collision_x:float)->void:
  e.spent=true
@@ -5918,7 +5902,6 @@ func commit_profile()->void:
   hero=0
   axe_out=false
  panel=""
- save_progress()
  notify("Perfil guardado  ·  "+profile.label)
 
 const FEMALE_TABS:=[0,6,5,1,3,2,7]

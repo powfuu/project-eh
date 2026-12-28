@@ -79,8 +79,17 @@ static func projectile(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,hit:fl
  if e.spent: return
  var wave:bool=e.move==Move.WAVE
  var axis:Vector2=Vector2.RIGHT*Tactics.shot_direction(e)*u
- var y:float=-.22 if wave else -1.08
+ var y:float=-Tactics.shot_height(e)
  var at:Vector2=p+Vector2((Tactics.shot_x(e,hit)-e.x) if wind>=1. else e.side*Tactics.SHOT_START,y)*u
+ if e.move==Move.BOLT and e.kind*3+e.form==Tactics.CROSSBOW:
+  if wind<1.: return
+  var tail:=at-axis*.46
+  c.draw_line(tail,at,Color("1c191b"),u*.041)
+  c.draw_line(tail,at,Color("aa8b65"),u*.019)
+  FX.spike(c,at,-axis*.12,u*.039,Color("dad5ca"))
+  for side:float in [-1.,1.]:
+   c.draw_line(tail+axis*.13,tail+Vector2(0,side*.039*u),Color("b1a59b"),u*.021)
+  return
  var glow:float=smoothstep(.04,.77,wind)*(1.-Motion.phase_at((hit-.8)/.2).x)
  var fx:=preload("res://scripts/ember_forge.gd")
  var dir:=signf(axis.x)
@@ -211,10 +220,11 @@ static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,i
  var tall:float=Motion.Game.ENEMY_HEIGHT[e.kind]*unit
  var foot:Vector2=p+Vector2.UP*flow.altitude*unit
  var tip:Vector2=foot+flow.edge*Vector2(side,1.)*tall
- var radius:float=Tactics.SHAPE[move].x*unit
+ var radius:float=Tactics.strike_shape(id,move).x*unit
  if move in [Move.THRUST,Move.RUSH]:
   # La estocada se prolonga desde la punta hasta el alcance real.
-  var length:float=maxf(.25*unit,radius-absf(tip.x-foot.x))
+  var margin:float=.045 if Tactics.EDGE_REACH.has(id) else .25
+  var length:float=maxf(margin*unit,radius-absf(tip.x-foot.x))
   var point:Vector2=tip+Vector2(side*length*cut,0.)
   Impact.trail(canvas,point,Vector2(-side*(length+.7*tall)*cut,0.),unit*.27*cut,ink,1.-cut,Impact.Layer.BEAM,id)
   FX.star(canvas,point,.13,unit*.3*cut,unit*.05*cut,Color(FX.PEARL,cut))
@@ -251,7 +261,7 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
   fence(canvas,e,p,unit)
   return
  var move:int=e.move
- var shape:Vector4=Tactics.SHAPE[move]
+ var shape:Vector4=Tactics.strike_shape(id,move) if Tactics.EDGE_REACH.has(id) else Tactics.SHAPE[move]
  var ink:Color=Impact.tint(move,MARK[id])
  var wind:float=Motion.phase_at(e.clock/impact).z if e.clock<impact else 1.
  var travel:float=clampf((e.clock-impact)/(finish-impact),0.,1.)
@@ -290,6 +300,9 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
   return
  if move==Move.SLAM:
   Impact.warning(canvas,p+Vector2.RIGHT*e.side*radius*.5,radius*.5,unit,ink,wind,id)
+  return
+ if e.has("_flow") and Tactics.EDGE_REACH.has(id) and move!=Move.QUAKE:
+  blade_slash(canvas,e,id,p,unit,ink)
   return
  if Tactics.charged(move) or move==Move.RISE:
   if move==Move.QUAKE: Impact.warning(canvas,p,radius,unit,ink,wind,id)
