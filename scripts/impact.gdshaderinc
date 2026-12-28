@@ -7,7 +7,7 @@ float mist(vec2 uv) {
 uniform vec4 chapel_floor_tint : source_color = vec4(1.);
 uniform vec4 road_floor_tint : source_color = vec4(1.);
 
-vec4 shattered(vec2 p, vec2 point, vec3 tint, float t, float key, bool rift) {
+vec4 shattered(sampler2D tiles,vec2 p, vec2 point, vec3 tint, float t, float key, bool rift) {
  vec2 uv = p*0.31+key;
  float rough = mist(uv)+0.4*mist(uv*4.0);
  float r = length(p)+rough*0.31;
@@ -73,7 +73,7 @@ vec4 shattered(vec2 p, vec2 point, vec3 tint, float t, float key, bool rift) {
  // En el camino, dejar ver la textura y el clima de la propia calzada.
  bool road = point.x >= chapel_edge;
  vec3 ambient = road ? road_floor_tint.rgb : chapel_floor_tint.rgb;
- vec3 stone = road ? vec3(0.) : paving(pixel)*ambient;
+ vec3 stone = road ? vec3(0.) : paving(tiles,pixel)*ambient;
  float rim = bevel*(0.25+lift)*smoothstep(0.0,0.6,r)*(1.-fit);
  vec3 rock = stone*mix(shade,1.,fit);
  rock += (stone*.65+ambient*.08)*rim;
@@ -223,9 +223,9 @@ vec4 gust(vec2 uv,vec3 ink,float t,float key,bool spiral) {
  return vec4(mix(ink,vec3(1.,.98,.86),core),clamp(alpha*strength,0.,1.));
 }
 
-vec4 impact_pixel(vec2 uv,vec2 point,vec4 paint,float kind,float key) {
+vec4 impact_pixel(sampler2D tiles,vec2 uv,vec2 point,vec4 paint,float kind,float key) {
  vec2 p = uv*2.-1.;
- if (kind<.5 || kind>11.5) return shattered(p,point,paint.rgb,paint.a,key,kind>11.5);
+ if (kind<.5 || kind>11.5) return shattered(tiles,p,point,paint.rgb,paint.a,key,kind>11.5);
  if (kind<2.5) return pressure(p,paint.rgb,paint.a,key,kind<1.5);
  if (kind<6.5) return plume(uv,paint.rgb,paint.a,key,kind);
  if (kind<9.5) return comet(uv,paint.rgb,paint.a,key,kind);

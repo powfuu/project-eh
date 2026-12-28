@@ -1063,12 +1063,12 @@ func impact_color(tr:Game.ImpactField.Trace)->Color:
 func draw_impacts(front:bool)->void:
  if not front:
   for tr:Game.ImpactField.Trace in game.impacts.closing:
-   ImpactArt.ground(self,pos(tr.x,0),u,tr,impact_color(tr))
+   ImpactArt.ground(self,pos(tr.x,0),u,tr,impact_color(tr),chapel.floor_source)
  for tr:Game.ImpactField.Trace in game.impacts.traces:
   var p:=pos(tr.x,0)
   if absf(p.x-800.)>800.+u*(tr.span+2.): continue
   if front: ImpactArt.foreground(self,p,u,tr,impact_color(tr))
-  else: ImpactArt.ground(self,p,u,tr,impact_color(tr))
+  else: ImpactArt.ground(self,p,u,tr,impact_color(tr),chapel.floor_source)
 
 # Un solo impulso para un barrido que conecta con varios cuerpos.
 static func impact_offset(events:Array[Dictionary])->Vector2:
@@ -1828,7 +1828,7 @@ func environment(offset:float=0.)->void:
   flame_sprite.scale.y*=1.-minf(.5,gust.length()*.006)
  world_light(origin)
  stage_ink.set_shader_parameter(&"floor_scroll",800.-center.x+offset*u)
- draw_texture_rect_region(CHAPEL,Rect2(0,horizon,1600,344),Rect2(0,728,1600,213),paving_tint)
+ draw_texture_rect_region(chapel.floor_source,Rect2(0,horizon,1600,344),Rect2(0,728,1600,213),paving_tint)
  draw_tracks()
  if chapel.gallery:
   chapel.gallery.draw_lip(self,800.-center.x+offset*u,floor_y,tone)

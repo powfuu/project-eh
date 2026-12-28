@@ -9,6 +9,7 @@ const Gallery := preload("res://scripts/refuge_gallery.gd")
 var gallery: Gallery
 var pending: PackedStringArray = []
 var masonry: ShaderMaterial
+var floor_source: Texture2D
 var forest: Sprite2D
 var distant_grove: Sprite2D
 var mist: ShaderMaterial
@@ -46,6 +47,7 @@ func section(label: String, tex: Texture2D, area: Rect2, at: Vector2) -> Sprite2
  return part
 
 func build(source: Texture2D, ink: Material) -> void:
+ floor_source = source
  # Stage proyecta la cámara en coordenadas de lienzo.
  ignore_camera_scroll = true
  scroll_scale = Vector2(.86, 1.)
@@ -189,6 +191,7 @@ func install_ash(wall: Texture2D) -> void:
  wind.set_shader_parameter(&"misty_grove",true)
  masonry.set_shader_parameter(&"masonry",OPENINGS)
  masonry.set_shader_parameter(&"woodland",WOODLAND)
+ floor_source = wall
  masonry.set_shader_parameter(&"paving_art",wall)
  masonry.set_shader_parameter(&"chapel_cels",false)
  masonry.set_shader_parameter(&"painted_chapel",false)

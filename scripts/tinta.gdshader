@@ -57,9 +57,7 @@ uniform vec2 sources[5];
 varying vec3 actor_flags;
 varying vec4 layer_flags;
 varying flat float air_pass;
-varying float ash_age;
-varying float ash_stone;
-varying vec2 ash_uv;
+varying vec4 ash_data; // xy: coordenadas locales, z: edad, w: piedra
 varying vec3 ash_color;
 uniform vec3 ash_palette[8];
 uniform sampler2D paving_art : source_color, filter_linear, repeat_disable;
@@ -156,23 +154,22 @@ void vertex() {
  UV.y-=2.*valley_road;
  floor_shadow = float(UV.x < -0.5);
  UV.x += 2.0 * floor_shadow;
- ash_age = -1.0;
- ash_stone = 0.0;
+ ash_data = vec4(0.0,0.0,-1.0,0.0);
  if (UV.y >= 15.9) {
   float ash_rank = floor((UV.y-16.0)*0.5);
   UV.y -= 16.0+2.0*ash_rank;
-  ash_uv = VERTEX;
+  ash_data.xy = VERTEX;
   if (ash_rank >= 8.0 && ash_rank < 16.0) {
    // Al aparecer, el rango colorea solo la ceniza. El cuerpo ya trae su sombreado.
    ash_color = ash_palette[clamp(int(ash_rank)-8,0,7)];
   } else {
    // Al morir, todos los rangos se deshacen desde la cabeza hasta los pies.
-   ash_uv.y = 1.0 - ash_uv.y;
-   ash_stone = 1.0;
+   ash_data.y = 1.0 - ash_data.y;
+   ash_data.w = 1.0;
    ash_color = COLOR.rgb;
    COLOR.rgb = vec3(1.0);
   }
-  ash_age = COLOR.a;
+  ash_data.z = COLOR.a;
   COLOR.a = 1.0;
  }
  air_pass = step(13.9,UV.y);
@@ -305,7 +302,7 @@ float ash_window(vec2 pixel, vec3 key, float value) {
  return opening_mask;
 }
 
-vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
+vec3 surface(sampler2D facade_art, vec3 stone, vec2 p, float screen_x, float light, float ridge) {
  if (weather==0) return stone;
  vec3 dry = stone;
  float t = weather_time;
@@ -326,7 +323,7 @@ vec3 surface(vec3 stone, vec2 p, float screen_x, float light, float ridge) {
   coord=hanging_ivy(coord,reflected_leaf);
   vec3 reflected = texture(masonry,coord/vec2(1672,941)).rgb;
   if (ash_chapel) {
-   vec3 facade = texture(paving_art,coord/vec2(1672,941)).rgb;
+   vec3 facade = texture(facade_art,coord/vec2(1672,941)).rgb;
    vec2 outside = (vec2(screen_x+wobble,wall_y+coord.y*1.14)-forest_rect.xy)/forest_rect.zw;
    reflected = mix(facade,texture(woodland,outside).rgb*vec3(.900,.913,.916)*.86,ash_window(coord,reflected,facade.g));
   } else {
@@ -381,7 +378,7 @@ float contact_y() {
  return wall_y+728.0*1.14+50.0;
 }
 
-vec3 paving(vec2 pixel) {
+vec3 paving(sampler2D tiles, vec2 pixel) {
  // The contact line sits 51 canvas units below the back wall.
  float depth = (pixel.y-728.0)*344.0/213.0;
  float scale = 1.0+(depth-51.0)*0.00155;
@@ -396,9 +393,10 @@ vec3 paving(vec2 pixel) {
   uv = vec2(1.-abs(mod(world/1672.,2.)-1.),(729.+depth*.61)/941.);
   footprint = vec2(0.);
  }
- vec3 stone = 0.5*(texture(paving_art,uv-footprint).rgb+texture(paving_art,uv+footprint).rgb);
- if (ash_chapel) stone = chapel_detail(paving_art,uv,1./vec2(1672.,941.),stone,.72);
- float lip = texture(paving_art,uv-vec2(0.0,0.0016)).g;
+ vec3 stone = ash_chapel ? texture(tiles,uv).rgb : 0.5*(texture(paving_art,uv-footprint).rgb+texture(paving_art,uv+footprint).rgb);
+ if (ash_chapel) stone = chapel_detail(tiles,uv,1./vec2(1672.,941.),stone,.72);
+ vec2 lip_uv = uv-vec2(0.0,0.0016);
+ float lip = ash_chapel ? texture(tiles,lip_uv).g : texture(paving_art,lip_uv).g;
  float ridge = smoothstep(0.024,0.105,stone.g-lip);
  float seam = smoothstep(0.025,0.11,lip-stone.g);
  // Raking light fans out from the three chapel windows.
@@ -443,7 +441,7 @@ vec3 paving(vec2 pixel) {
   reflection += combat_tint.rgb*combat_light.z*reflected_band(ground,hit,ridge);
  }
  float wet = weather==1 ? weather_strength : 0.0;
- stone = surface(stone,vec2(world,depth),pixel.x,light,ridge);
+ stone = surface(tiles,stone,vec2(world,depth),pixel.x,light,ridge);
  stone += reflection*(1.0-seam)*(1.0+wet)*smoothstep(0.0,24.0,depth);
  return max(stone-0.045*seam,vec3(0.0));
 }
@@ -612,7 +610,7 @@ vec3 horizon_weather(vec3 color, vec3 art, vec2 p, float crest, float leaf) {
 }
 
 // Caminos exteriores. p sigue el dibujo de la calzada y p.y crece hacia la cámara.
-vec3 road_weather(vec3 stone, vec2 p, float ridge) {
+vec3 road_weather(sampler2D source_art, vec3 stone, vec2 p, float ridge) {
  if (weather==0 || (valley_road>.5 && (weather==2 || weather==3))) return stone;
  vec2 plane=p/vec2(1340.,398.);
  float patchiness=.73*texture(air_noise,plane).r+.27*texture(air_noise,plane*3.71).r;
@@ -638,7 +636,7 @@ vec3 road_weather(vec3 stone, vec2 p, float ridge) {
   return stone+vec3(.62,.55,.44)*smoothstep(.60,.78,dust)*(weather==3 ? .30 : .10)*weather_strength;
  }
  if (weather==4) return stone;
- return surface(stone,p,impact_point.x,0.,ridge);
+ return surface(source_art,stone,p,impact_point.x,0.,ridge);
 }
 
 // Manto del camino: canto en sombra, cara clara y las losas asomando bajo la capa fina.
@@ -1346,7 +1344,7 @@ void fragment() {
   // U=122 para magia teñida por criatura, U=124 para el Patriarca.
   COLOR=spell_cel(texture(TEXTURE,UV),paint_tint,impact_pass.x==57.);
  } else if (impact_pass.x>=0.) {
-  COLOR=impact_pixel(UV,impact_point,paint_tint,impact_pass.x,impact_pass.y*.173);
+  COLOR=impact_pixel(TEXTURE,UV,impact_point,paint_tint,impact_pass.x,impact_pass.y*.173);
  } else if (air_pass > 0.5) {
   COLOR = atmosphere(UV*vec2(1600.0,900.0));
   COLOR.a *= 1.-smoothstep(chapel_edge-40.,chapel_edge,impact_point.x);
@@ -1375,13 +1373,15 @@ void fragment() {
  } else if (size.x == 1672.0 && size.y == 941.0) {
   vec2 pixel = UV*size;
   if (pixel.y >= 728.0) {
-   COLOR = paint_tint*vec4(paving(pixel),1.0);
+   // La capilla incluye las losas. Usar su textura directa evita solapar el mapa normal en GLES3.
+   vec3 floor_color = paving(TEXTURE,pixel);
+   COLOR = paint_tint*vec4(floor_color,1.0);
   } else {
    bool leaf;
    pixel=hanging_ivy(pixel,leaf);
    vec2 wall_uv=pixel*TEXTURE_PIXEL_SIZE;
    vec4 wall_sample=texture(TEXTURE,wall_uv);
-   if (ash_chapel) wall_sample.rgb=chapel_detail(paving_art,wall_uv,TEXTURE_PIXEL_SIZE,wall_sample.rgb,.82);
+   if (ash_chapel) wall_sample.rgb=chapel_detail(TEXTURE,wall_uv,TEXTURE_PIXEL_SIZE,wall_sample.rgb,.82);
    COLOR=paint_tint*wall_sample;
    vec3 facade=wall_sample.rgb;
    if (ash_chapel) {
@@ -1583,7 +1583,7 @@ void fragment() {
   float facet=step(.55,ridge)*smoothstep(.17,.48,value);
   stone+=vec3(.085,.074,.054)*facet;
   stone*=1.-.26*smoothstep(75.,255.,ground.y);
-  COLOR.rgb=paint_tint.rgb*road_weather(stone,ground,ridge);
+  COLOR.rgb=paint_tint.rgb*road_weather(TEXTURE,stone,ground,ridge);
   if (weather==4) COLOR.rgb=road_snow(COLOR.rgb,stone,ground,ridge);
  } else if (statue>3.5) {
   // La piedra interior conserva el grano, sin repetir el dibujo exterior.
@@ -1832,7 +1832,10 @@ void fragment() {
    }
   }
  }
- if (ash_age >= 0.0) {
+ if (ash_data.z >= 0.0) {
+  vec2 ash_uv = ash_data.xy;
+  float ash_age = ash_data.z;
+  float ash_stone = ash_data.w;
   // La orientación del frente se fija en el vértice según la fase.
   vec2 p = ash_uv * vec2(16.0,9.0);
   float powder = 0.22*grain(p) + 0.09*grain(p*3.7) + 0.035*grain(p*13.0);

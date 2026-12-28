@@ -16,11 +16,11 @@ static func tint(move:int,base:Color)->Color:
 
 # La banda X identifica la pasada de tinta, Y la variación de ruido.
 # Usar vectores de base permite inclinar las estelas sin tocar el transform del actor.
-static func sheet(c:Node2D,layer:int,p:Vector2,w:Vector2,h:Vector2,ink:Color,t:float,key:int)->void:
+static func sheet(c:Node2D,layer:int,p:Vector2,w:Vector2,h:Vector2,ink:Color,t:float,key:int,tiles:Texture2D=null)->void:
  # U=34 pertenece al giro del Ratero. La grieta sigue a las llamas de U=124.
  var uv:=Vector2(126 if layer==Layer.RIFT else 10+2*layer,2*key)
  c.draw_colored_polygon(PackedVector2Array([p-w-h,p+w-h,p+w+h,p-w+h]),
-  Color(ink,clampf(t,.004,1.)),PackedVector2Array([uv,uv+Vector2.RIGHT,uv+Vector2.ONE,uv+Vector2.DOWN]))
+  Color(ink,clampf(t,.004,1.)),PackedVector2Array([uv,uv+Vector2.RIGHT,uv+Vector2.ONE,uv+Vector2.DOWN]),tiles)
 
 static func ring(c:Node2D,p:Vector2,r:float,h:float,ink:Color,t:float,key:int,charge:bool=false)->void:
  sheet(c,Layer.CHARGE if charge else Layer.RING,p,Vector2.RIGHT*r,Vector2.DOWN*h,ink,t,key)
@@ -114,7 +114,7 @@ static func mend(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color,t:float)->v
   c.draw_colored_polygon(PackedVector2Array([at-v,at+h,at+v,at-h]),Color("3b3444",fade))
   c.draw_line(at-v,at+h,Color(pearl,fade),maxf(.6,r*.35),true)
 
-static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
+static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color,tiles:Texture2D=null)->void:
  var r:float=tr.span*u
  var age:float=tr.age
  if tr.fractures:
@@ -124,15 +124,15 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
   if tr.fault:
    var travel:=Tactics.Magic.CHASE_TIME
    life=.25*clampf(age/travel,0.,1.)+.25*clampf((age-travel)/.86,0.,1.)+.5*repair
-   sheet(c,Layer.RIFT,p,Vector2.RIGHT*r*tr.side,Vector2.DOWN*minf(52.,u*.31),Color("a31b37"),life,tr.variant)
+   sheet(c,Layer.RIFT,p,Vector2.RIGHT*r*tr.side,Vector2.DOWN*minf(52.,u*.31),Color("a31b37"),life,tr.variant,tiles)
   elif tr.source==Tactics.HOMUNCULUS and tr.move==Tactics.Hunt.RIFT:
    # Una sola superficie fija. La coordenada horizontal sigue al ataque
    # y la primera cuarta parte del reloj recorre la longitud del surco.
    var duration:float=Tactics.HOMUNCULUS_TEMPO[Tactics.Hunt.RIFT].y
    life=.25*clampf(age/duration,0.,1.)+.25*clampf((age-duration)/.86,0.,1.)+.5*repair
-   sheet(c,Layer.RIFT,p,Vector2.RIGHT*r*tr.side,Vector2.DOWN*minf(50.,u*.27),ink,life,tr.variant)
+   sheet(c,Layer.RIFT,p,Vector2.RIGHT*r*tr.side,Vector2.DOWN*minf(50.,u*.27),ink,life,tr.variant,tiles)
   else:
-   sheet(c,Layer.SCAR,p,Vector2.RIGHT*r*1.26,Vector2.DOWN*minf(50.,r*.39),ink,life,tr.variant)
+   sheet(c,Layer.SCAR,p,Vector2.RIGHT*r*1.26,Vector2.DOWN*minf(50.,r*.39),ink,life,tr.variant,tiles)
   if repair>0.: mend(c,p,u,tr,ink,repair)
  # El eclipse tiene su propia descarga. Conservar la fractura bajo los filos.
  if tr.source==Tactics.ELDER_WOLF and tr.move==Move.SIGIL: return
