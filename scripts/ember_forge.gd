@@ -3,21 +3,25 @@ extends RefCounted
 # Dos secuencias de ocho dibujos por hoja. El surco ocupa la hoja entera.
 enum Spell { COMET, ICE, SPIRIT, SURF }
 const RUBY:=Color("ff303f")
-const CEL_U:=Vector2(122.,0.)
+# U=128 reserva la tinta de hechizos. V codifica el gesto y 128 fases.
+const CEL_U:=128.
+const PHASES:=128
 const FROST=preload("res://art/conceptos/Magia_Hielo.png")
 const SOUL=preload("res://art/conceptos/Magia_Alma.png")
 const SHEETS:=[FROST,FROST,SOUL,SOUL]
 const FIRST:=[0,8,0,8]
 
 static func play(c:Node2D,spell:int,center:Vector2,size:Vector2,phase:float,alpha:float,dir:float=1.,ink:Color=Color.WHITE,angle:float=0.)->void:
- if alpha<.01 or size.x<=0. or size.y<=0.: return
+ if alpha<.01 or size.x<.5 or size.y<.5: return
  var tex:Texture2D=SHEETS[spell]
- var pos:=clampf(phase,0.,1.)*7.
+ var painted:bool=c.material!=null or c.use_parent_material
+ var tick:int=roundi(clampf(phase,0.,1.)*(PHASES-1))
+ var pos:float=tick*7./(PHASES-1)
  var idx:=floori(pos)
- var blend:=smoothstep(.44,.62,pos-idx)
+ var blend:float=0. if painted else smoothstep(.2,.8,pos-idx)
  var x:=Vector2.from_angle(angle)*size.x*.5*dir
  var y:=Vector2.from_angle(angle+PI*.5)*size.y*.5
- var tag:=CEL_U if c.material!=null or c.use_parent_material else Vector2.ZERO
+ var tag:=Vector2(CEL_U,2.*(PHASES*spell+tick)) if painted else Vector2.ZERO
  var quad:=PackedVector2Array([center-x-y,center+x-y,center+x+y,center-x+y])
  for j:int in range(2):
   var weight:=blend if j else 1.-blend

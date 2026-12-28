@@ -80,11 +80,10 @@ static func projectile(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,hit:fl
  var wave:bool=e.move==Move.WAVE
  var axis:Vector2=Vector2.RIGHT*Tactics.shot_direction(e)*u
  var y:float=-Tactics.shot_height(e)
- var at:Vector2=p+Vector2((Tactics.shot_x(e,hit)-e.x) if wind>=1. else e.side*Tactics.SHOT_START,y)*u
+ var at:Vector2=p+Vector2((Tactics.shot_x(e,hit)-e.x) if wind>=1. else e.side*Tactics.shot_start(e),y)*u
  if wind<1. and e.kind*3+e.form==Tactics.ACOLYTE and e.has("_flow"):
   var flow:Motion.Flow=e._flow
   var focus:Vector2=p+flow.edge*Vector2(signf(flow.heading),1.)*Motion.Game.ENEMY_HEIGHT[e.kind]*u
-  at.x=p.x+e.side*Tactics.shot_start(e)*u
   at=focus.lerp(at,smoothstep(.58,1.,wind))
  if e.move==Move.BOLT and e.kind*3+e.form==Tactics.CROSSBOW:
   if wind<1.: return
@@ -95,20 +94,21 @@ static func projectile(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,hit:fl
   for side:float in [-1.,1.]:
    c.draw_line(tail+axis*.13,tail+Vector2(0,side*.039*u),Color("b1a59b"),u*.021)
   return
- var glow:float=smoothstep(.04,.77,wind)*(1.-Motion.phase_at((hit-.8)/.2).x)
+ if hit>=1.: return
  var fx:=preload("res://scripts/ember_forge.gd")
  var dir:=signf(axis.x)
- var size:=u*smoothstep(.03,.81,wind)
- var color:=ink
- if wind<1.:
-  fx.play(c,fx.Spell.SPIRIT,at,Vector2(.59,.65)*size,wind*.71,glow,dir,color)
+ # El núcleo se comprime en el origen mientras la cabeza sale hacia el blanco.
+ var distance:float=hit*(Tactics.SHAPE[e.move].x-Tactics.shot_start(e))
+ var size:float=u*smoothstep(.03,.81,wind)*(1.-smoothstep(0.,.61,distance))
+ if size>=1.:
+  fx.play(c,fx.Spell.SPIRIT,at-axis*distance,Vector2(.59,.65)*size,wind*.71+.29*hit,1.,dir,ink)
+ if wind<1.: return
+ var length:float=minf(1.48,.26+distance)
+ if wave:
+  var center:=at-axis*length*.416-Vector2(0,u*.105)
+  fx.play(c,fx.Spell.SURF,center,Vector2(length,.77)*u,hit,1.,dir,ink)
  else:
-  var length:float=minf(1.48,.46+hit*(Tactics.SHAPE[e.move].x-Tactics.shot_start(e)))
-  if wave:
-   var center:=at-axis*length*.38-Vector2(0,u*.14)
-   fx.play(c,fx.Spell.SURF,center,Vector2(length,.77)*u,hit,glow,dir,color)
-  else:
-   fx.comet(c,at,axis,Vector2(length,.68)*u,hit,glow,color)
+  fx.comet(c,at,axis,Vector2(length,.68)*u,hit,1.,ink)
 
 # Arista de tinta con núcleo incandescente y virutas tangenciales.
 static func slash(c:Node2D,center:Vector2,radius:Vector2,phase:float,width:float,ink:Color,claws:int=1)->void:
@@ -172,7 +172,7 @@ static func weapon_light(c:Node2D,rig:Stride,mount:Transform2D,id:int,e:Dictiona
  var magic:bool=Tactics.ranged(e.move) or e.move==Move.FROST
  var width:float=u*light*(.21 if magic else .13)
  if magic:
-  Impact.Forge.play(c,Impact.Forge.Spell.SPIRIT,tip-Vector2(0,.19*u),Vector2(.6,.76)*u,.72*wind+.28*release,light,1.,ink)
+  Impact.Forge.play(c,Impact.Forge.Spell.SPIRIT,tip-Vector2(0,.19*u*light),Vector2(.6,.76)*u*light,.72*wind+.28*release,1.,1.,ink)
   for i:int in range(4):
    var t:float=fposmod(wind+.618*i,1.)
    var delta:=Vector2.from_angle(2.4*i+wind*3.)*u*(.07+.28*(1.-t)+release*.43)
@@ -216,8 +216,10 @@ static func talon_slash(canvas:Node2D,e:Dictionary,origin:Vector2,unit:float)->v
 # El tajo sale del arma. El borde exterior conserva el alcance del golpe y la
 # cabeza del arco sigue a la punta en cada pose, sin adelantarse ni flotar.
 static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,ink:Color)->void:
- var at:float=Motion.attack_frame(e.clock,e.wind,id)
+ var at:float=Motion.attack_frame(e.clock,e.wind,id,e.move)
  var cut:float=smoothstep(16.,Motion.CONTACT,at)*(1.-smoothstep(25.,Motion.RELEASE,at))
+ if Tactics.direct_strike(id,e.move):
+  cut=smoothstep(19.,23.,at)*(1.-smoothstep(23.,31.,at))
  if cut<=.01: return
  var flow:Motion.Flow=e._flow
  var move:int=e.move
@@ -238,7 +240,7 @@ static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,i
    var spark:Vector2=point+Vector2(-side*radius*t,unit*sin(i*8.)*(.06+.3*t))
    FX.spike(canvas,spark,Vector2(-side*radius*.3*cut,0.),unit*.022*cut,Color(ink,cut*(1.-t)))
   return
- var rise:float=-1. if move==Move.RISE else 1.
+ var rise:float=-1. if move==Move.RISE or (id==27 and move==Move.SWEEP) else 1.
  var low:bool=move in [Move.LOW,Move.FEINT]
  var center:=Vector2(foot.x,foot.y-(.17 if low else .56)*tall)
  # Nace junto a la hoja y se abre hasta donde alcanza el golpe.
@@ -246,7 +248,7 @@ static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,i
  var span:=Vector2(side*spread,rise*tall*(.2 if low else (.46 if move==Move.SWEEP else .74)))
  var ray:Vector2=(tip-center)/span
  var head:float=clampf(ray.angle(),-1.5,1.35)
- var claws:int=3 if id==5 or move in [Move.POUNCE,Move.DIVE] else 1
+ var claws:int=3 if id==5 or (id!=27 and move in [Move.POUNCE,Move.DIVE]) else 1
  var width:float=unit*cut*(.075 if claws>1 else .15)
  for i:int in range(claws):
   var arc:Vector2=span*(1.-.085*i)
@@ -304,6 +306,7 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
   Impact.magic_warning(canvas,p+Vector2.RIGHT*e.side*radius*.5,radius*.5,unit,ink,wind)
   return
  if move==Move.SLAM:
+  if Tactics.impact_rhythm(id) and e.has("_flow") and Tactics.EDGE_REACH.has(id): blade_slash(canvas,e,id,p,unit,ink)
   Impact.warning(canvas,p+Vector2.RIGHT*e.side*radius*.5,radius*.5,unit,ink,wind,id)
   return
  if e.has("_flow") and Tactics.EDGE_REACH.has(id) and move!=Move.QUAKE:

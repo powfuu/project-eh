@@ -105,6 +105,10 @@ func respond(e:Dictionary,far:float)->int:
  if concept.blood==Blood.DOOM and wounded(e):
   var last:int=pick(e,far,FINISHERS)
   if last!=NONE: return last
+ if id==27 and e.move==Move.POUNCE:
+  # Tras aterrizar, aprovechar el espacio que dejó la presa.
+  var reply:int=Move.THRUST if far>1.72 else (Move.SWEEP if far<1.42 else Move.CUT)
+  if fits(e,reply,far) and e.step-e.history.get(reply,-4)>2: return reply
  if outcome==Outcome.HIT or outcome==Outcome.MISS:
   var own:int=concept.next.get(e.move,NONE)
   if own!=NONE and fits(e,own,far): return own

@@ -38,6 +38,7 @@ var indices:=PackedInt32Array()
 var time:float
 var mode:int
 var strength:float
+var exposure:float=1.
 var scroll:float
 var floor_y:float
 var eye:Vector2
@@ -115,6 +116,7 @@ func update(t:float,climate:int,amount:float,center:Vector2,focus:Vector2,dusk:f
  time=t
  mode=climate
  strength=amount
+ exposure=1.
  scroll=800.-center.x
  floor_y=center.y
  eye=focus
@@ -167,6 +169,11 @@ func layer(canvas:Node2D,near:bool)->void:
  if strength<=0.: return
  var split:int=int(COUNT[mode]*.84)
  for i:int in range(split if near else 0,COUNT[mode] if near else split):
+  # Mantener cada trayectoria y su impacto juntos al pasar bajo las copas.
+  var visible_fraction:float=1.
+  if exposure<1.:
+   visible_fraction=smoothstep(0.,.12,exposure+.12-bank[i+COUNT[mode]].x)
+   if visible_fraction<=0.: continue
   var a:=bank[i]
   var d:float=.93+.59*a.x if near else .35+.57*a.x
   var life:float=LIFETIME[mode]*(1.31-.53*a.x-.24*a.z)
@@ -176,11 +183,11 @@ func layer(canvas:Node2D,near:bool)->void:
   var z:=.54+d*.45
   var x:=b.x*1870.
   var y:=floor_y-51.+(67.+232.*a.x if near else 47.*a.x)
-  var opacity:=strength
+  var opacity:=strength*visible_fraction*sqrt(exposure)
   if mode==RAIN:
    y=floor_y-50.+(75.+235.*a.x if near else 270.*a.x*a.x)
    x=b.x*1748.-scroll*(1.+(y-floor_y)*.00155)
-   rain(x,y,d,b,f,life,near)
+   rain(x,y,d,b,f,life,near,visible_fraction)
    continue
   var t:=f*life
   var wave:=TAU*b.w+t*(.72+a.w*1.17)
@@ -211,7 +218,7 @@ func layer(canvas:Node2D,near:bool)->void:
    BREEZE,GALE: foliage(p,d,r,wave,a,b,opacity)
    SNOW:
     # Los copos lejanos son menores, más fríos y tenues que los cercanos.
-    var size:=r*(5.4+3.2*a.w if near else 6.)
+    var size:=r*(5.4+3.2*a.w if near else 6.)*sqrt(exposure)
     var frost:=Color("cfdff0").lerp(Color("f6fbff"),minf(1.,d))
     stamp(Art.SNOW,p,size,size,0.,Color(frost,opacity*(.94 if near else .42+.5*d)))
    EMBERS:
@@ -466,7 +473,7 @@ func crown_splash(at:Vector2,skin:Vector2,age:float,data:Vector4)->void:
 static func ground_fade(age:float)->float:
  return lerpf(.08,.5,smoothstep(0.,.16,age))*(1.-smoothstep(.16,1.,age))
 
-func rain(x:float,y:float,d:float,b:Vector4,f:float,life:float,near:bool)->void:
+func rain(x:float,y:float,d:float,b:Vector4,f:float,life:float,near:bool,visibility:float=1.)->void:
  # The streak ends at a fixed point on the paving. Spray and rings share it.
  var impact:=life*.79
  var until:=impact-f*life
@@ -484,14 +491,14 @@ func rain(x:float,y:float,d:float,b:Vector4,f:float,life:float,near:bool)->void:
    p+=drift_px
    vx-=drift_px.x/maxf(.06,until)
   var axis:=Vector2(vx,speed)
-  var length:=minf(68.,axis.length()*(.012+.019*b.y)*(.52+.55*d))
-  var alpha:=strength*(.32+.54*b.w)*minf(1.,.34+d)
+  var length:=minf(68.,axis.length()*(.012+.019*b.y)*(.52+.55*d))*sqrt(exposure)
+  var alpha:=strength*visibility*sqrt(exposure)*(.32+.54*b.w)*minf(1.,.34+d)
   if near: alpha*=.24+.76*smoothstep(32.,116.,p.distance_to(eye))
   stamp(Art.DROP,p-axis.normalized()*length*.5,length,4.7+5.9*d,axis.angle(),Color("cbe4ff",alpha))
  elif b.y>.46:
   var age:=(-until)/(.21*life)
   var size:=(13.+39.*smoothstep(0.,1.,age))*d
-  var alpha:=strength*ground_fade(age)
+  var alpha:=strength*visibility*exposure*ground_fade(age)
   stamp(Art.RING,at,size,size*.31,0.,Color("bde6ff",alpha*.92))
   if age<.62:
    var spray_alpha:=alpha*.88*(1.-smoothstep(.22,.62,age))

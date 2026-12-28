@@ -140,6 +140,7 @@ var clips:Dictionary[int,Clip]={}
 var frame:=0.
 var knife:=Vector4.ZERO
 var hunt_move:int=-1
+var bat_near:bool=false
 var spell_style:=0
 var bite_frame:float=0.
 var bite_distance:float=0.
@@ -199,7 +200,18 @@ const COILED:=11.7
 const SCYTHE_SNAP:=.29
 
 static func attack_frame(clock:float,wind:float=0.,id:int=-1,move:int=-1)->float:
+ var timed:bool=Tactics.impact_rhythm(id)
  id=Tactics.model_id(id)
+ # La ventana de daño termina antes que la inercia del arma.
+ if timed and id not in [Tactics.HOMUNCULUS,Tactics.PORTER] and Tactics.direct_strike(id,move) and clock>=Game.CLAW_START:
+  if clock<Game.CLAW_END: return lerpf(float(CONTACT),27.,inverse_lerp(Game.CLAW_START,Game.CLAW_END,clock))
+  return lerpf(27.,47.,clampf((clock-Game.CLAW_END)/.26,0.,1.))
+ if timed and id!=Tactics.HOMUNCULUS and clock<Game.CLAW_START and wind>0. and (id==27 or Tactics.grounded_strike(id,move)):
+  # Los filos largos arrancan antes para que el extremo no salte.
+  var left:float=wind*(1.-clock/Game.CLAW_START)
+  var snap:float=minf(.14,wind*.35)
+  if left<snap: return lerpf(13.,float(CONTACT),1.-left/snap)
+  return 13.*smoothstep(0.,.54,clock/Game.CLAW_START)
  # El Porteador reparte la inercia de la campana a lo largo de toda la carga.
  if id==Tactics.PORTER and clock<Game.CLAW_START: return CONTACT*clock/Game.CLAW_START
  if id==Tactics.HOMUNCULUS:
@@ -233,10 +245,10 @@ static func attack_frame(clock:float,wind:float=0.,id:int=-1,move:int=-1)->float
 
 # Acercar el pie trasero, plantar el delantero y recuperar la guardia.
 # Cada fase mueve una sola bota. Descontar el avance físico de la cadera.
-func porter_support()->Vector4:
+func porter_support(advance:float=-1.)->Vector4:
  var distance:float=stroke.z
  var stride:float=smoothstep(0.,.16,distance)
- var travel:float=smoothstep(CONTACT*.4/Game.CLAW_START,CONTACT,frame)
+ var travel:float=advance if advance>=0. else smoothstep(13.,CONTACT,frame)
  var gather:float=smoothstep(4.,11.5,frame)
  var lead:float=smoothstep(11.5,20.5,frame)
  var follow:float=smoothstep(20.5,28.,frame)
@@ -316,10 +328,10 @@ func bake(id:int,action:State,move:int)->Clip:
      5:
       # El carpo describe el tramo rápido antes de que la membrana
       # se tense. Repartir el descenso evita un latigazo de la punta.
-      var beat:float=cycle+.24*(1.-cos(cycle))+.061*sin(2.*cycle)
-      var rise:float=sin(cycle-.65)
+      var beat:float=cycle-.28*(1.-cos(cycle))
+      var rise:float=cos(cycle-1.04)
       b=Vector4(.127-.061*rise,.014*cos(beat),-.151+.117*sin(cycle-.93),.024*sin(cycle+.32))
-      d=Vector4(-.09+.044*rise,-.11+.074*sin(cycle-1.26),cos(beat),.079+.073*rise)
+      d=Vector4(-.09+.044*rise,-.11+.074*sin(cycle-1.26),cos(beat),.122+.085*rise)
      19:
       # Suspensión con el ala abierta, golpe largo, recogida en dos tiempos.
       var beat:float=cycle-.43*sin(cycle)+.22*(1.-cos(cycle))
@@ -514,6 +526,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
  paw_weight=e.get("paw_weight",0.)
  paw_stride=e.get("paw_stride",0.)
  hunt_move=move
+ bat_near=id==5 and e.get("bat_near",false) and not Tactics.ranged(move)
  var read:Tactics.Read=e.read
  cel=Cel.REST
  swivel.sample(1.,1.)
@@ -557,16 +570,20 @@ func solve(e:Dictionary,id:int,time:float)->void:
   air_body.x+=.069*run
   air_detail=Vector4(detail.x,detail.y,0.,0.)
   var glide:float=clampf(e.flight/Gait.FLIGHT[id],0.,1.)
-  var rest_open:float=.13 if id==5 else .16
+  var rest_open:float=.78 if id==5 else .16
   opening=lerpf(rest_open,1.,.29*smoothstep(0.,1.,e.motion)+.71*glide)
   if e.dazed>0.: opening=0.
   elif e.clock>0. and e.bait<=0. and e.fence<=0.:
-   var beat_frame:float=attack_frame(e.clock,e.wind,id)
+   var beat_frame:float=attack_frame(e.clock,e.wind,id,move)
    var fold:float=smoothstep(0.,12.,beat_frame)*(1.-smoothstep(26.,47.,beat_frame))
    opening*=1.-.81*fold
   wing_cycle.x=detail.z
   float_height=detail.w*glide
-  var delay:float=4.5 if id==5 else (6.5 if id==19 else 8.)
+  if id==5:
+   # En suspensión la batida sigue sustentando el cuerpo incluso sin avance.
+   if e.get("stun",0.)>0.: opening=0.
+   float_height=detail.w*opening
+  var delay:float=6.0 if id==5 else (6.5 if id==19 else 8.)
   sample(id,State.FLY,0,fposmod(air_frame-delay,FRAMES))
   wing_cycle.y=detail.z
  var rhythm:float=seconds*Gait.BREATH[id]+id*.381966
@@ -638,7 +655,8 @@ func solve(e:Dictionary,id:int,time:float)->void:
    lean(Homunculus.sample(shown.trunk,at))
   if frame>9. and frame<29.: cel=Cel.READY
  elif e.clock>0.:
-  sample(id,State.ATTACK,move,attack_frame(e.clock,e.wind,id,move))
+  var source_id:int=Game.creature_id(e) if id==Tactics.WOLF else id
+  sample(id,State.ATTACK,move,attack_frame(e.clock,e.wind,source_id,move))
   # El despegue, los apoyos y el cierre usan el mismo reloj que la física.
   if id==Tactics.WOLF:
    var takeoff:=Tactics.lunge_start(e,.22,Game.CLAW_START)
@@ -650,7 +668,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
    bite_frame=frame
    bite_distance=maxf(0.,e.lunge-e.plant)
    bite_progress=smoothstep(launch,Game.CLAW_START,e.clock)
-   if e.clock<Game.CLAW_START:
+   if e.clock<Game.CLAW_START and Tactics.closing(move):
     if e.clock<launch: bite_frame=start*e.clock/launch
     else: bite_frame=lerpf(start,CONTACT,inverse_lerp(launch,Game.CLAW_START,e.clock))
   # El paso ya frena con la velocidad real. Cortarlo de nuevo con el
@@ -688,6 +706,20 @@ func solve(e:Dictionary,id:int,time:float)->void:
   var extend:float=swing*release
   var follow:float=smoothstep(19.,26.,frame)*(1.-smoothstep(27.,36.,frame))
   stroke=Vector4(pull,extend*arc.y,extend*arc.z,follow*arc.w)
+  if id==27:
+   # La pelvis arranca antes que el filo. Flow guarda las cuatro fases
+   # para poder salir de la carga incluso si el golpe se interrumpe.
+   var coil:float=smoothstep(0.,13.,frame)*(1.-smoothstep(14.,21.,frame))
+   var drive:float=smoothstep(13.,21.,frame)*(1.-smoothstep(28.,45.,frame))
+   var cut:float=smoothstep(18.,23.,frame)*(1.-smoothstep(31.,45.,frame))
+   var trail:float=smoothstep(23.,32.,frame)*(1.-smoothstep(32.,46.,frame))
+   stroke=Vector4(coil,cut,drive,trail)
+  if id==5 and not cast:
+   # El pecho lanza el brazo, la muñeca atraviesa el contacto y luego frena.
+   var drive:float=smoothstep(11.,21.,frame)*(1.-smoothstep(27.,43.,frame))
+   var lash:float=smoothstep(14.,22.,frame)*(1.-smoothstep(30.,44.,frame))
+   var carry:float=smoothstep(19.,31.,frame)*(1.-smoothstep(31.,43.,frame))
+   stroke=Vector4(windup*(1.-smoothstep(14.,21.,frame)),lash,drive,carry)
   if id==Tactics.PORTER:
    # Cargar, extender y dejar caer el peso. Conservar estas tres fases
    # en Flow para que el aturdimiento recoja la postura alcanzada.
@@ -859,6 +891,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
 # último apoyo de cada criatura, incluso si hay dos ejemplares iguales.
 class Flow:
  var hunt_move:int=-1
+ var bat_near:bool=false
  var spell_style:int=0
  var bite_progress:float=0.
  var landing:float=0.
@@ -1059,6 +1092,7 @@ func present(e:Dictionary,id:int,time:float)->void:
  id=Tactics.model_id(id)
  solve(e,id,time)
  var flow:Flow=e.get("_flow")
+ var repeated:bool=flow!=null and flow.id==id and flow.time==time
  if flow==null or flow.id!=id or time<flow.time or time-flow.time>.25:
   flow=Flow.new()
   flow.id=id
@@ -1159,7 +1193,7 @@ func present(e:Dictionary,id:int,time:float)->void:
  # Si el jugador cruza detrás tras el impacto, el combate adelanta el
  # reloj a la recogida. Enlazar el brazo desde la postura que alcanzó.
  var releasing:bool=state==State.ATTACK and flow.frame<CONTACT and frame>=CONTACT and frame<RELEASE
- var turn_after_hit:bool=state==State.ATTACK and e.read.crossed and frame>=RELEASE
+ var turn_after_hit:bool=state==State.ATTACK and e.read.crossed and (frame>=RELEASE or (Tactics.impact_rhythm(id) and e.clock>=Game.CLAW_END))
  var retract:bool=turn_after_hit and flow.state==State.ATTACK and flow.frame<RELEASE and frame-flow.frame>2.
  if retract or (changed and not (walking and flow.state in [State.WALK,State.IDLE])):
   flow.duration=.13+step.z*.11
@@ -1220,6 +1254,10 @@ func present(e:Dictionary,id:int,time:float)->void:
   detail+=flow.cloth_carry*flow.age*(1.-s)*(1.-s)
   weight=lerpf(flow.contact,weight,settle)
   float_height=lerpf(flow.lift,float_height,settle)
+ if id==Tactics.WATCHMAN and repeated:
+  # Una segunda presentación durante el impacto conserva el filtro de los brazos.
+  articulation=flow.articulation
+  balance=flow.balance
  if swordsman and dt>0.:
   # Amortiguar la vuelta a la guardia y los enlaces. Soltar el filtro
   # antes de descargar para que el filo llegue en el instante de daño.
@@ -1298,6 +1336,7 @@ func present(e:Dictionary,id:int,time:float)->void:
  flow.state=state
  flow.frame=frame
  flow.hunt_move=hunt_move
+ flow.bat_near=bat_near
  if id==Tactics.WOLF:
   flow.spell_style=spell_style
   flow.bite_progress=bite_progress
@@ -1321,7 +1360,7 @@ func present(e:Dictionary,id:int,time:float)->void:
    var jump:bool=e.move in [Move.POUNCE,Move.DIVE] and id not in [20,22]
    var travel:float=0. if jump else maxf(0.,e.lunge-e.plant)/height
    var launch:float=.54 if Tactics.charged(e.move) else .4
-   if id==Tactics.HOMUNCULUS or Repertoire.has(id): launch=Tactics.lunge_start(e,launch,Game.CLAW_START)
+   if Tactics.grounded_strike(id,e.move) or id==Tactics.HOMUNCULUS or Repertoire.has(id): launch=Tactics.lunge_start(e,launch,Game.CLAW_START)
    var reach:=Vector2(.136 if e.move==Move.THRUST else .114,.066)
    if e.move==Move.QUAKE: reach.y=.128
    elif e.move==Move.CRUSH: reach.y=.074
@@ -1330,7 +1369,7 @@ func present(e:Dictionary,id:int,time:float)->void:
    if id==Tactics.HOMUNCULUS and e.move in [Tactics.Hunt.HEART,Tactics.Hunt.GAZE]:
     reach=Vector2(.065,.032)
    footwork.strike(e.clock,Game.CLAW_START,launch,travel,frame,reach)
-   if id==Tactics.PORTER: footwork.support_step=porter_support()
+   if id==Tactics.PORTER: footwork.support_step=porter_support(smoothstep(launch,Game.CLAW_START,e.clock))
    if id==Tactics.HOMUNCULUS and e.move==Tactics.Hunt.PIN:
     footwork.support_step=Homunculus.pin_feet(e.clock,e.wind,Game.CLAW_START,frame)
  if swordsman:
@@ -1446,6 +1485,7 @@ func last_pose(flow:Flow,id:int,t:float)->void:
   state=flow.state
   frame=flow.frame
   hunt_move=flow.hunt_move
+  bat_near=flow.bat_near
   spell_style=flow.spell_style
   bite_progress=flow.bite_progress
   landing=flow.landing

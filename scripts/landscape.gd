@@ -146,8 +146,15 @@ func draw(s:Node2D)->void:
   s.world_sky.update_light(s.clock,800.-s.center.x,s.daylight,s.dusk,s.climate(),s.weather_strength,s.atmosphere.flow,s.atmosphere.flash)
  var weather:Color=Color.WHITE.lerp(s.WEATHER_LIGHT[s.climate()],s.weather_strength*.55)
  var outdoor:Color=s.daylight*weather*Color.WHITE.lerp(Color("99aecf"),s.dusk)
+ # Entrada y salida graduales, sin alterar la hora ni el clima de las zonas vecinas.
+ var inside:float=smoothstep(0.,10.,minf(entrance,r.world[1].origin+r.world[1].data[2]-x))
+ var exposure:Vector2=WorldWeather.VALLEY_EXPOSURE[s.climate()]
+ s.atmosphere.exposure=lerpf(1.,exposure.x,inside)
+ s.stage_ink.set_shader_parameter(&"valley_finish",exposure.y)
+ # Luz indirecta del cielo en las sombras al caer el sol.
+ outdoor+=Color(.090,.103,.106,0.)*(inside*s.dusk*s.dusk)
  var tone:Color=outdoor.lerp(Color.WHITE.lerp(s.daylight,.14),indoor)
- tone=tone.lerp(Color.WHITE,s.atmosphere.flash*.45)
+ tone=tone.lerp(Color.WHITE,s.atmosphere.flash*.45*s.atmosphere.exposure)
  var view:int=view_at(r,area,x)
  s.stage_ink.set_shader_parameter(&"land_scroll",scroll)
  var mine_crossing:bool=joining and left==1 and Valley.mine_edge!=null
@@ -205,6 +212,7 @@ func draw(s:Node2D)->void:
   var width:float=height*.48
   outdoor(s,Valley.mine_edge,Rect2(foot-Vector2(width*.48,height),Vector2(width,height)),Rect2(650,0,604,1254),tone)
  trail(s,tone)
+ grass.draw(s,Valley.ROAD,r.world[1].origin,r.world[1].data[2])
  if not entry: s.draw_tracks()
  s.wash(Rect2(0,680,1600,220),Color("03050b00"),Color(Color("03050b"),.92*reveal-.52*valley))
  region=first
@@ -324,9 +332,12 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
     color.a*=sin(life*PI)
     Motion.falling_leaf(s,point,4.2,phase*9.,Motion.rime(s,color))
 
+const ValleyGrass = preload("res://scripts/valley_grass.gd")
+var grass: ValleyGrass = ValleyGrass.new(Valley.ROAD,ROAD_TAG+Vector2(0.,4.),road_phase)
+
 # Longitudes alternas sin salto de UV en las juntas ni cambio de apoyo.
 static func road_phase(index:int)->float:
- var cycle:int=posmod(index,74)
+ var cycle:int=posmod(index,ValleyGrass.CYCLE)
  if cycle<=16: return 1.-cycle/16.
  if cycle<=37: return (cycle-16)/21.
  if cycle<=56: return 1.-(cycle-37)/19.

@@ -85,9 +85,9 @@ static func gaze(c:Node2D,p:Vector2,x:Vector2,y:Vector2,eye:Vector2,wind:float,t
  var span:float=front.distance_to(tail)
  var fade:float=1.-smoothstep(.76,T.GAZE_END,t)
  var width:float=u*(.066+.062*flash+.019*sin(PI*t))*(.44+.56*fade)
- if span>1. and fade>.01:
+ if span>1.:
   var length:=span*1.11
-  Forge.comet(c,front,dir,Vector2(length,width*8.6),.26+.74*t,fade,RUBY)
+  Forge.comet(c,front,dir,Vector2(length,width*8.6),.26+.74*t,1.,RUBY)
   halo(c,front,width*1.73,fade)
  var burst:float=clampf((t-T.GAZE_TRAVEL)/.54,0.,1.)
  if burst<=0. or burst>=1.: return
@@ -158,7 +158,7 @@ static func fracture(c:Node2D,p:Vector2,x:Vector2,y:Vector2,claw:Vector2,wind:fl
  var u:float=x.length()
  var sign_x:float=signf(x.x)
  var charge:float=smoothstep(.24,.91,wind)
- var power:float=charge*(1.-smoothstep(.77,1.,t))
+ var power:float=charge if t<1. else 0.
  var strike:float=smoothstep(.72,1.,wind)*(1.-smoothstep(0.,.19,t))
  if wind<1.:
   halo(c,claw,u*(.06+.12*charge),charge)
@@ -173,7 +173,8 @@ static func fracture(c:Node2D,p:Vector2,x:Vector2,y:Vector2,claw:Vector2,wind:fl
  var wake:float=minf(.99,edge-.4)
  var tip:Vector2=front+x*.31+y*.027
  var tail:Vector2=front-x*wake
- Forge.play(c,Forge.Spell.SURF,tail.lerp(tip,.5)+y*.19,Vector2(tip.distance_to(tail),u*.81),t,power,sign_x,RUBY)
+ if t<1.:
+  Forge.play(c,Forge.Spell.SURF,tail.lerp(tip,.584)+y*.11,Vector2(tip.distance_to(tail),u*.81),t,1.,sign_x,RUBY)
  halo(c,tip,u*.178,power)
  for i:int in range(13):
   var age:float=fposmod(t*1.83+i*.618,1.)
@@ -240,8 +241,8 @@ static func pulse(c:Node2D,p:Vector2,x:Vector2,y:Vector2,heart:Vector2,wind:floa
    var launch:Vector2=heart.lerp(p+x*.13+y*1.37,smoothstep(.0,.24,flight))
    var head:Vector2=trajectory(launch,middle,y,flight)
    var tangent:Vector2=(middle-launch+y*ARC_HEIGHT*(1.-2.*flight)).normalized()
-   var power:float=smoothstep(0.,.13,flight)*(1.-smoothstep(0.,.24,t))
-   Forge.comet(c,head,tangent,Vector2(.73,.42)*u,flight,power,RUBY)
+   var scale:float=smoothstep(0.,.13,flight)*(1.-smoothstep(0.,.24,t))
+   Forge.comet(c,head,tangent,Vector2(.73,.42)*u*scale,flight,1.,RUBY)
   if wind<1.: continue
   var fade:float=1.-smoothstep(.59,.91,t)
   var flare:float=sin(PI*smoothstep(0.,.33,t))
@@ -255,7 +256,7 @@ static func pulse(c:Node2D,p:Vector2,x:Vector2,y:Vector2,heart:Vector2,wind:floa
    var tilt:float=facing*lerpf(.24,-.39,smoothstep(.17,.61,t))
    var height:=1.86*u*lift
    var pivot:=root+Vector2.UP.rotated(tilt)*height*.46
-   Forge.play(c,Forge.Spell.SPIRIT,pivot,Vector2(.92*u*lift,height),t,fade,facing,RUBY,tilt)
+   Forge.play(c,Forge.Spell.SPIRIT,pivot,Vector2(.92*u*lift,height),t,1.,facing,RUBY,tilt)
   halo(c,middle+y*.043,u*(.19+.52*flare),fade)
   for i:int in range(13):
    var k:float=sin(i*12.61+i*i)

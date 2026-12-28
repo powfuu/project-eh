@@ -44,6 +44,12 @@ var aim:float=0.
 static func impact(heavy:bool)->float:
  return .43 if heavy else .345
 
+func magic_shot()->bool:
+ return weapon==6 or weapon==10 or weapon==11
+
+func magic_flight(age:float)->float:
+ return clampf(1.+age/.18,0.,1.) if magic_shot() else 0.
+
 func begin(heavy:bool,chain:int,counter:bool,perfect:bool,timed:bool,arm:int,in_air:bool=false)->void:
  aerial=in_air
  aim=0.

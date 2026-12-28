@@ -38,10 +38,10 @@ static func magic_warning(c:Node2D,p:Vector2,span:float,u:float,ink:Color,t:floa
  if t>=1. or t<=.02: return
  var strength:=smoothstep(.02,.31,t)
  for side:float in [-1.,1.]:
-  var h:=u*(.21+.42*t)
+  var h:=u*(.21+.42*t)*strength
   var edge:=p+Vector2(span*.93*side,0)
-  Forge.play(c,Forge.Spell.SPIRIT,edge-Vector2(0,.46*h),Vector2(.44*u,h),t,strength,side,ink)
-  Forge.play(c,Forge.Spell.SURF,p+Vector2(.47*side*span,-.07*u),Vector2(span*1.14,u*.31),t,.9*strength,side,ink)
+  Forge.play(c,Forge.Spell.SPIRIT,edge-Vector2(0,.46*h),Vector2(.44*u*strength,h),t,1.,side,ink)
+  Forge.play(c,Forge.Spell.SURF,p+Vector2(side*span*(.93-.46*strength),-.07*u*strength),Vector2(span*1.14,u*.31)*strength,t,.9,side,ink)
 
 static func warning(c:Node2D,p:Vector2,span:float,u:float,ink:Color,t:float,key:int)->void:
  if t>=1. or t<=.02: return
@@ -159,7 +159,10 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color,tiles:Tex
    var progress:=age/life
    var cell:=Forge.Spell.ICE if layer==Layer.ICE else Forge.Spell.SPIRIT
    var phase:=.18+.31*smoothstep(0.,.14,progress)+.51*smoothstep(.15,.83,progress)
-   Forge.play(c,cell,p-h*(.71 if layer==Layer.ICE else .94),Vector2(2.28*r,h.y*2.),phase,1.-smoothstep(.26,1.,progress),tr.side,ink)
+   # La base permanece en la losa al brotar y replegarse.
+   var rise:float=(.28+.72*smoothstep(0.,.13,progress))*(1.-smoothstep(.47,1.,progress))
+   h*=rise
+   Forge.play(c,cell,p-h*(.71 if layer==Layer.ICE else .94),Vector2(2.28*r,h.y*2.),phase,1.,tr.side,ink)
 
 static func foreground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
  if tr.source==Tactics.ELDER_WOLF and tr.move==Move.SIGIL: return
@@ -170,7 +173,18 @@ static func foreground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->voi
  if shot:
   var f:=clampf(tr.age/.31,0.,1.)
   p.y-=(.22 if tr.move==Move.WAVE else 1.08)*u
-  Forge.play(c,Forge.Spell.SPIRIT,p,Vector2.ONE*u*(.48+.65*f),f,1.-f,tr.side,ink)
+  if tr.source==Tactics.CROSSBOW and tr.move==Move.BOLT:
+   Forge.play(c,Forge.Spell.SPIRIT,p,Vector2.ONE*u*(.48+.65*f),f,1.-f,tr.side,ink)
+   return
+  var tail:float=1.-smoothstep(0.,.38,f)
+  if tail>0.:
+   var axis:=Vector2.RIGHT*tr.side
+   if tr.move==Move.WAVE:
+    Forge.play(c,Forge.Spell.SURF,p-Vector2(.616*tr.side,.105)*u*tail,Vector2(1.48,.77)*u*tail,.72+.28*f,1.,tr.side,ink)
+   else:
+    Forge.comet(c,p,axis,Vector2(1.48,.68)*u*tail,.72+.28*f,1.,ink)
+  var bloom:float=u*(.48+.65*smoothstep(0.,.32,f))*(1.-smoothstep(.32,1.,f))
+  Forge.play(c,Forge.Spell.SPIRIT,p-Vector2(0,.22*bloom),Vector2.ONE*bloom,f,1.,tr.side,ink)
   return
  debris(c,p,u,tr,ink)
  if tr.age>1.23: return

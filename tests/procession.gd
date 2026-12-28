@@ -146,7 +146,7 @@ func run()->void:
    assert(is_equal_approx(T.Read.turn_duration(id,0.),.32))
    assert(skin.art.get_image().has_mipmaps())
   if id==T.PORTER:
-   assert(T.pursuit_speed(id)<1.4 and Game.Gait.haste(id,1.5)==0.)
+   assert(is_equal_approx(T.pursuit_speed(id),2.475) and Game.Gait.haste(id,1.5)==0.)
    assert(skin.art.get_image().has_mipmaps())
    for uv:Vector2 in skin.uv: assert(uv.x>=122. and uv.x<=123.)
    seam=skin.src.find(skin.src[skin.weapon_start])
@@ -175,8 +175,9 @@ func run()->void:
    T.begin(foe,id,move,-10.,1.3)
    foe.bait=0.
    if id==T.PORTER:
-    assert(T.PORTER_TEMPO.has(move) and foe.wind>=.50 and foe.wind<=.73)
-    assert(foe.recovery>=.45 and foe.recovery<=.62)
+    assert(T.PORTER_TEMPO.has(move) and foe.wind>=.38 and foe.wind<=.58)
+    assert(foe.active>=.05 and foe.active<=.06)
+    assert(foe.recovery>=.20 and foe.recovery<=.30)
     assert(is_equal_approx(T.Read.turn_duration(id,0.),.25))
    var physical:bool=not T.ranged(move) and move not in [T.Move.QUAKE,T.Move.FROST]
    if physical:
@@ -205,6 +206,12 @@ func run()->void:
      assert((parts[9]*skin.elbow).is_equal_approx(parts[10]*skin.elbow))
      assert((parts[10]*skin.acolyte.CUFF).is_equal_approx(parts[11]*skin.acolyte.CUFF))
      assert((parts[11]*skin.wrist).is_equal_approx(skin.hand))
+     for pair:Vector2i in skin.acolyte.seams:
+      assert(skin.vertices[pair.x]==skin.vertices[pair.y])
+     var shoulder:Vector2=parts[9]*skin.acolyte.SOCKET
+     var cuff:Vector2=parts[11]*skin.acolyte.CUFF
+     var arm_length:float=skin.acolyte.SOCKET.distance_to(skin.elbow)+skin.elbow.distance_to(skin.acolyte.CUFF)
+     assert(shoulder.distance_to(cuff)<=arm_length*skin.unit+.0001,"Extensión del Acólito")
     if id==T.PORTER:
      check_bell(skin,foe)
      check_grip(skin,seam)

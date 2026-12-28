@@ -10,7 +10,8 @@ const SHEETS:Array[Texture2D]=[
  preload("res://art/conceptos/Escarcha_corte.png"),
  preload("res://art/conceptos/Sima_corte.png"),
  preload("res://art/conceptos/Porteador25_osario.res"),
- preload("res://art/conceptos/Acolito29_v3.res")]
+ preload("res://art/conceptos/Acolito29_v3.res"),
+ preload("res://art/conceptos/Murcielago5_anime.res")]
 
 # Atlas, límites, centro de apoyo, altura de referencia, ojo, cadera,
 # codo libre, muñeca libre, codo de ataque, empuñadura y punto de contacto.
@@ -19,7 +20,7 @@ const POSES:={
  29:[7,Rect2(180,0,580,612),Vector2(421,603),557,Vector2(570,131),Vector2(412,314),Vector2(346,245),Vector2(303,343),Vector2(590,254),Vector2(702,257),Vector2(704,383)],
  28:[0,Rect2(3,642,632,601),Vector2(241,1236),552,Vector2(398,741),Vector2(270,912),Vector2(159,864),Vector2(112,973),Vector2(377,873),Vector2(467,854),Vector2(583,691)],
  27:[0,Rect2(582,711,668,533),Vector2(863,1238),512,Vector2(1064,791),Vector2(875,953),Vector2(780,868),Vector2(727,984),Vector2(993,920),Vector2(1115,917),Vector2(1241,849)],
- 5:[1,Rect2(0,0,622,569),Vector2(318,556),582,Vector2(482,271),Vector2(256,364),Vector2(265,338),Vector2(343,415),Vector2(420,390),Vector2(521,392),Vector2(610,424)],
+ 5:[8,Rect2(0,0,622,569),Vector2(318,556),582,Vector2(494,271),Vector2(256,364),Vector2(265,338),Vector2(343,415),Vector2(420,390),Vector2(521,392),Vector2(610,424)],
  6:[1,Rect2(628,23,620,593),Vector2(874,608),562,Vector2(1036,110),Vector2(937,262),Vector2(872,248),Vector2(841,350),Vector2(1065,224),Vector2(1196,190),Vector2(1201,298)],
  7:[1,Rect2(5,621,624,623),Vector2(222,1236),567,Vector2(345,745),Vector2(235,904),Vector2(156,876),Vector2(208,975),Vector2(306,874),Vector2(391,816),Vector2(615,865)],
  8:[1,Rect2(631,630,623,617),Vector2(856,1239),581,Vector2(1035,726),Vector2(859,911),Vector2(767,894),Vector2(777,959),Vector2(1064,831),Vector2(1205,749),Vector2(1216,919)],
@@ -47,7 +48,7 @@ const GRIP:={
  29:[684,257,729,257,751,423,660,423,660,324],
  28:[411,818,468,813,519,644,634,644,634,901,457,957,404,957,430,895],
  27:[1085,883,1148,872,1247,837,1247,958,1073,961],
- 5:[512,364,617,363,617,479,511,468],
+ 5:[496,366,622,350,622,479,496,468],
  6:[1156,155,1242,151,1242,338,1160,337,1170,207],
  7:[45,1060,184,972,176,951,205,936,231,952,309,899,364,821,373,803,407,758,426,673,330,680,325,622,625,622,625,886,555,746,460,699,444,777,417,839,382,855,380,986,340,986,333,917,228,984,216,1002,191,999,57,1086],
  8:[1156,735,1249,694,1251,943,1176,943,1181,768],

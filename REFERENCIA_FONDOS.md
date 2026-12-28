@@ -2,17 +2,31 @@
 
 ## Criterio vigente para altas y modificaciones
 
-**El Valle de las Campanas es LA REFERENCIA VISUAL del mundo de Echoes of Dawn.** El equipo ha elegido su estilo anime para guiar los fondos, el terreno, la vegetación, la arquitectura, los objetos y la luz de las próximas zonas. Comparar siempre con el valle en juego, con la cámara a escala normal y el personaje sobre el camino.
+**El Refugio y el Valle de las Campanas son las dos referencias principales del proyecto.** El equipo confirmó esta dirección el 29 de diciembre de 2026. Se aplica a fondos, suelos, ambientación, zonas nuevas y transiciones. Antes de dibujar, abrir ambos lugares en Godot con la cámara normal y el personaje en el camino.
 
-La referencia fija el lenguaje visual y el nivel de acabado. Cada lugar conserva su geografía, su historia, sus materiales y su paleta. Una mina puede tomar del valle la manera de iluminar la piedra y separar distancias sin incorporar cerezos ni pórticos.
+| Decisión | Refugio | Valle de las Campanas |
+|---|---|---|
+| Agrupar la luz | Seguir cómo la luz gris recorre una cara del pilar y se rompe en las losas. Las juntas se pierden en sombra. | Seguir los claros entre copas hasta las manchas de luz de la calzada. Dejar descansos entre grupos de hojas. |
+| Separar los planos | Comparar campana y pilares con los árboles que se ven por los arcos. La bruma reduce el contraste a distancia. | Comparar el tronco cercano, el acueducto y las siluetas del fondo. La distancia se lee también por el paralaje. |
+| Elegir el detalle | Reservar aristas precisas para apoyos, cambios de plano y puntos de interés como las velas. | Concentrar pinceladas en raíces, bases de piedra y bordes de luz. Comprobar la silueta del héroe en los claros. |
+
+**Aplicación a otras zonas.** Anotar qué material domina, de dónde viene la luz y qué elemento marca cada distancia. Dibujar primero las masas de luz y sombra, después seleccionar las aristas que necesitan definición. Evitar perfilar cada piedra, repetir motas por toda la superficie o compensar con enfoque global. Cada zona mantiene su geografía, historia y paleta. En una mina se puede tomar del Refugio la piedra en sombra y del Valle la separación entre planos, sin trasladar la campana ni los cerezos.
 
 **Qué puede evolucionar.** Se pueden mejorar las uniones, el dibujo, la profundidad y la respuesta ambiental dentro del encargo. Los cortes de un puente, los patrones en espejo, las sombras flotantes y los fundidos visibles son defectos que corregir. Una prueba nueva solo sustituye al referente cuando el equipo la aprueba. Registrar entonces qué criterio cambia, la fecha y las vistas que lo demuestran.
 
 ## Galería de referencia
 
-Abrir los originales a tamaño nativo antes de dibujar. Para generar una pieza, adjuntar la panorámica, el detalle pertinente y una captura del destino. Consultar también las referencias activas del estudio. Mantener el material de consulta fuera de la exportación.
+Abrir los originales a tamaño nativo antes de dibujar. Para generar una pieza, adjuntar la vista de conjunto del referente más próximo, el detalle pertinente del otro y una captura del destino. Consultar también las referencias activas del estudio. Mantener el material de consulta fuera de la exportación.
 
-### Composición y profundidad
+### Refugio · capilla, luz y piedra
+
+![Refugio, capilla y losas](art/mundo/refugio_ceniza/Capilla.png)
+
+[Abrir la capilla](art/mundo/refugio_ceniza/Capilla.png). Es la base de las paredes y del pavimento. La [escena jugable](scenes/EchoesOfDawn.tscn) añade la campana, las velas, las estatuas y el bosque. Consultar [las capas de la capilla](scripts/chapel_layers.gd) y [su montaje en Stage](scripts/stage.gd). Conservar libres los huecos de los arcos y respetar los recortes de las naves laterales. El suelo empieza en la fila 728 de esta textura de 1672 × 941.
+
+**Encuadres de control.** En el centro, comparar campana, pilar iluminado y suelo. Al caminar hacia el este, detenerse frente a la hornacina de las velas y después en el último pilar. Volver sobre los mismos pasos. Las ramas del bosque se ven a través de los vanos. El muro opaco debe tapar los cerezos exteriores incluso cuando el viento incline la copa. Si aparecen raíces suspendidas o flores delante de las velas, revisar la oclusión y el paralaje antes de retocar el dibujo.
+
+### Valle de las Campanas · composición y profundidad
 
 ![Valle de las Campanas, del Acueducto al Puente del Alba](art/mundo/ValleContinuo.png)
 
@@ -111,7 +125,7 @@ Usar `stage.breeze()`, `atmosphere.flow`, la tabla de materiales de `WorldWeathe
 
 ## Verificación y entrega
 
-- [ ] Comparar antes y después en los mismos encuadres con el valle abierto al lado. Recorrer las dos fronteras en ambos sentidos y grabar el desplazamiento si cambia el paralaje.
+- [ ] Comparar antes y después en los mismos encuadres con el Refugio y el Valle a la misma escala. Recorrer las dos fronteras en ambos sentidos y grabar el desplazamiento si cambia el paralaje.
 - [ ] Revisar clima, hora, pausas, reinicio, partida nueva y partida existente de prueba. Verificar 720p, 1080p y 4K en 16:9, ventana y pantalla completa. Si cambia el mapa, comprobar teclado, ratón, mando, desconexión y reasignación.
 - [ ] Medir tiempo de fotograma, memoria de texturas y cargas al cruzar el límite. Objetivo de 60 FPS, unos 16,7 ms por fotograma. Evitar cargas y asignaciones por cuadro. Registrar el hardware real y las plataformas pendientes.
 - [ ] Ejecutar Godot tras los cambios, revisar consola y correr las pruebas aplicables. Ejemplo en PowerShell desde la raíz para arte, clima y rutas.
@@ -134,7 +148,7 @@ Copiar este bloque en la documentación de la zona al iniciar una intervención.
 ### Nombre, ID y fecha
 - Estado y última aprobación del equipo
 - Encargo, límites y elementos que se conservan
-- Referencia del valle y rasgos propios de la zona
+- Qué se toma del Refugio y del Valle, qué rasgos son propios de la zona
 - Entrada oeste, recorrido, salida este y rutas opcionales
 - Hito que continúa a cada lado y dónde termina
 - Capas, anclajes, escala, cámara y paralaje

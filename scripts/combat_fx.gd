@@ -48,17 +48,24 @@ static func shot(c:Node2D,g:Game,source:Vector2,u:float,tip:Vector2)->void:
   6: ink=Color("69ddff")
   10: ink=Color("b672ff")
   11: ink=Color("ff3751")
- var k:float=smoothstep(-.2,0.,age)*(1.-smoothstep(.0,.25,age))
- if g.duel.weapon in [6,10,11]:
+ if g.duel.magic_shot():
+  if age>=.25: return
   var t:=clampf(age/.25,0.,1.)
-  Forge.play(c,Forge.Spell.SPIRIT,source-Vector2(0,.23*u),Vector2(.73,.92)*u,smoothstep(-.2,.12,age),k,g.side,ink)
+  var charge:float=smoothstep(-.2,0.,age)*(1.-smoothstep(0.,.32,t))
+  var focus:float=u*charge
+  Forge.play(c,Forge.Spell.SPIRIT,source-Vector2(0,.23*focus),Vector2(.73,.92)*focus,smoothstep(-.2,.12,age),1.,g.side,ink)
+  var flight:float=g.duel.magic_flight(age)
+  if flight<=0.: return
+  var path:=tip-source
+  var height:=u*(1.04 if g.strong else .78)
+  var remaining:float=1.-smoothstep(0.,1.,t)
+  var size:=Vector2(path.length()*1.08*remaining*flight,height*sqrt(remaining)*smoothstep(0.,.3,flight))
+  Forge.comet(c,source.lerp(tip,flight),path,size,lerpf(.4*flight,1.,t),1.,ink)
   if g.duel.released:
-   # El daño es instantáneo. La estela nace completa y se disipa sobre el contacto.
-   var path:=tip-source
-   var height:=u*(1.04 if g.strong else .78)
-   Forge.comet(c,tip,path,Vector2(path.length()*1.08,height),t,k,ink)
-   Forge.play(c,Forge.Spell.SPIRIT,tip-Vector2(0,height*.22),Vector2.ONE*height,t,k,g.side,ink)
+   var flare:float=height*(1.-smoothstep(.42,1.,t))
+   Forge.play(c,Forge.Spell.SPIRIT,tip-Vector2(0,flare*.22),Vector2.ONE*flare,t,1.,g.side,ink)
   return
+ var k:float=smoothstep(-.2,0.,age)*(1.-smoothstep(.0,.25,age))
  star(c,source,g.side*age*2.,.4*u*k,6.*k,Color(ink,k))
  if not g.duel.released: return
  var ray:Vector2=tip-source

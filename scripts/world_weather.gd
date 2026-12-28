@@ -16,6 +16,13 @@ const GIVE: Array[Vector4] = [
  Vector4(0.8, 0.75, 0.85, 0.85),
 ]
 
+# Valle de las Campanas. Exposición de las partículas y respuesta del paisaje.
+# Mismo orden que los climas de Atmosphere. El viento de las hojas se conserva.
+const VALLEY_EXPOSURE: Array[Vector2] = [
+ Vector2.ONE, Vector2(.66,.73), Vector2.ONE, Vector2(.78,.78),
+ Vector2(.67,.74), Vector2(.78,.72), Vector2(.70,.58), Vector2(.84,.72)
+]
+
 # Presencia de aves y mariposas, y de hojas sueltas en el aire.
 const FAUNA: Array[float] = [1.0, 0.12, 0.85, 0.0, 0.2, 0.55, 0.08, 1.0]
 const LITTER: Array[float] = [0.6, 0.35, 0.8, 1.0, 0.22, 0.6, 0.12, 0.6]

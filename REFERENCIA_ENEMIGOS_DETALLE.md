@@ -1,5 +1,25 @@
 # ECHOES OF DAWN · Historial técnico de enemigos
 
+**Norma permanente para todo enemigo nuevo o modificado, sin excepción de rango.** Aplicar la [técnica 60/10/30](REFERENCIA_ENEMIGOS.md#ritmo-de-combate-obligatorio) y completar la ficha de verificación en cada intervención.
+
+## Ritmo y contacto en F y C
+
+Revisión de trabajo, pendiente de aprobación visual. Los intervalos de esta revisión sustituyen las cifras históricas de los ataques físicos afectados. Se conservan las ilustraciones y articulaciones de cada rival.
+
+| Rango | Rivales comprobados por ID |
+|---|---|
+| F | 0 Ratero, 1 Roedor, 2 Vigía, 24 Soldado, 25 Porteador, 26 Lancero |
+| C | 3 Homúnculo, 4 Lobo del alba, 5 Murciélago, 27 Salteador, 28 Carcelero, 29 Acólito |
+
+- `rival_tactics.gd` distingue golpe directo y peligro con recorrido. El contacto físico dura 50–60 ms. La preparación base ordinaria dura 360–500 ms y la recuperación unos 200–300 ms. Fintas, lecturas defensivas, fallos y cruces pueden ampliar o alterar los intervalos. La presa aérea del Homúnculo conserva 1,21 s de aviso para no cortar su salto. Los proyectiles y peligros mágicos conservan su trayectoria, duración y zonas seguras.
+- `rival_motion.gd` y `homunculus_motion.gd` coordinan la tensión, la salida y el arrastre con los apoyos. El Porteador debe mantener la campana en el borde del contacto. En el Vigía, comprobar que el paso de finta respeta el alcance propio. El Patriarca comparte ilustración con el Lobo, pero conserva su ritmo de jefe X.
+- `rival_art.gd` presenta la estela. `game.gd`, `stage.gd` y `tinta.gdshader` aplican la respuesta al daño. Pausa de 45 u 82 ms, destello de 25 ms de simulación y sacudida de 2,5 o 4 píxeles de referencia. El retroceso respeta los obstáculos.
+- `tests/rival_impact.gd` comprueba la pertenencia al rango contra `Game.rank_for`, 62 ataques directos en ambos sentidos a 30, 60 y 120 Hz, con blanco dentro y fuera del alcance. Son 744 casos de F y C, más 60 del [Patriarca de rango X](#patriarca-del-alba--ritmo-de-combate-x). La prueba no sustituye la revisión visual de agarres ni la prueba específica de cada hechizo.
+
+- En un cruce por la espalda, el golpe directo reserva 340–420 ms para el cambio de apoyo si la recuperación prevista era más corta. El contacto no se prolonga. La prueba de giro tras contacto de `rival_ai.gd` pasó en las tres frecuencias.
+- Verificación de trabajo en Godot 4.8. Pasaron los 744 casos y `rival_contact.gd`. Se compararon dos ataques por rival en los dos perfiles en vídeo a 30 FPS. La media del visor en M3 fue de 0,565 ms por pose, sin incluir el renderizado. Falta medir en Steam Deck.
+- Pendiente antes de aprobar. En continuidad quedan saltos al invertir o cruzar al Vigía, Homúnculo, Lobo y Carcelero, además de apoyos o giros de arma del Lobo, Soldado y Lancero. Revisar también el cabeceo del Lobo, las persecuciones de los rivales 5, 24 y 26 y la variedad del Ratero en el patio. Las pruebas generales señalan además a los rivales 9 y 32, fuera de estos rangos.
+
 ## Cómo usar este documento
 
 Abrir la [galería de referencia con imágenes y vídeos](REFERENCIA_ENEMIGOS.md#galería-de-referencia) antes de consultar el historial. En la ficha, vincular el archivo usado y el momento concreto que se comparó.
@@ -84,6 +104,20 @@ Empezar por la [guía breve vigente](REFERENCIA_ENEMIGOS.md). Este anexo reúne 
 - **Magia animada.** `patriarch_flames.gd` reproduce por separado el frente (`Patriarca_Surco.png`) y las llamas de cada losa (`Patriarca_Fuego.png`), con 16 dibujos por ciclo a 24 fps. La posición del frente sigue la simulación. Las lanzas, el eclipse y los estallidos usan secuencias de una sola pasada. La exposición sigue el reloj de combate. Anclar cada lanza a la punta, la espuma a la losa y las ascuas a su origen. En la revisión cuadro a cuadro, comprobar que el dibujo cambie incluso durante la espera y que las partículas se disipen fuera de la zona de daño.
 - `patriarch_magic.gd` comparte posiciones y tiempos entre dibujo y daño. La marea se abre a ras de suelo, la lluvia cae del centro hacia fuera en tres columnas (cinco con media vida) y las medias lunas convergen desde ambos lados. Cada lanzamiento puede herir una vez. A distancia el Patriarca intercala un quinto conjuro, la grieta. El hacha fija el origen a 4,16 unidades y la dirección hacia el jugador en el impacto. El fuego recorre hasta 4,28 unidades en 0,76 s. Dañar solo en el frente, conservar la fractura y dejar que se apaguen las brasas. Probar también el cruce por debajo del arma. Al saltar con el hacha, levantar la nuca antes del filo, apretar la mandíbula y mantener el apoyo al aterrizar.
 - Usar `Game.rank_for(id)` para la ficha y `Game.is_boss(e)` para el encuentro. Los guardianes de mazmorra también muestran X durante el combate. Conservar el grado de familia para recompensas y cenizas. La barra de `boss_display.gd` recibe la vida real del encuentro, con la interpolación de daño del jugador, degradado granate de `#AC3543` a `#561222` sin marco ni adornos laterales. En la referencia de 1600 × 900, el centro de la barra queda en Y 797 y la línea base del nombre 35 px más arriba. El diamante de fuego marca al objetivo fijado.
+
+#### Patriarca del Alba · Ritmo de combate X
+
+Revisión de trabajo del ID 55. Conservar los 70 ms adicionales de preparación del hacha sobre el compás común y los 320 ms de vuelo dentro del salto. El apoyo impulsa el torso, la nuca guía la mordida y el filo arrastra el pañuelo. El arco rojo es visual. El daño se comprueba por separado.
+
+| Ataque | Aviso base | Daño | Recogida base | Pausa al acertar |
+|---|---:|---:|---:|---:|
+| Corte y barrido bajo | 430 ms | 50 ms | 241 ms | 45 ms |
+| Ascendente | 530 ms | 60 ms | 297 ms | 82 ms |
+| Embestida y salto | 570 ms | 60 ms | 300 ms | 82 ms |
+
+La adaptación al jugador puede prolongar la espera. El fallo y el cruce pueden alargar la recogida. La cámara sigue la dirección del golpe con 2,5 o 4 píxeles de desplazamiento. Los cinco conjuros conservan sus propios avisos, trayectorias y zonas seguras.
+
+Comprobar con `tests/rival_impact.gd`, `tests/rival_contact.gd` y `tests/wolf.gd`. En Godot 4.8 pasaron los cinco contactos físicos a izquierda y derecha, dentro y fuera del alcance, a 30, 60 y 120 Hz. También pasaron el agarre del hacha, las esquivas, los apoyos, la persecución y los hechizos. La prueba del lobo desactiva la vida infinita únicamente en su instancia. Pendiente de aprobación visual.
 
 ### Contacto de los siete enemigos
 
@@ -716,6 +750,13 @@ Escribir qué situación resuelve cada acción. Si dos preparaciones se distingu
 Al cerrar la ficha, incorporar el nuevo caso a la tabla inicial, actualizar el recuento y añadir al apartado 13 sólo lo que ayude a resolver un problema futuro. Guardar la toma aprobada con ID, versión y condiciones de captura. Rotular como archivo las tomas que muestren una versión anterior.
 
 ## 14. Ficha para copiar al empezar cada enemigo
+
+**Control obligatorio 60/10/30 para cada ataque y cada revisión**
+
+- [ ] Anotar preparación, pose sostenida, duración activa, recuperación y cualquier tiempo adicional.
+- [ ] Comprobar apoyo, pelvis, hombro, extremo que daña, estela independiente y arrastre secundario.
+- [ ] Registrar pausa ligera y pesada, destello, dirección de cámara, avance y retroceso.
+- [ ] Adjuntar resultado en ambos perfiles, a 30, 60 y 120 Hz, con fallo, interrupción y defensa. Distinguir resultados, pendientes y aprobación.
 
 - **Nombre e ID** ____________________
 - **Papel en el combate** ____________________

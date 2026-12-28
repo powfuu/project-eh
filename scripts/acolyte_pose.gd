@@ -23,24 +23,81 @@ const PARTS:=[
  [668,207,737,204,737,257,684,257,680,237],
  [470,132,565,0,610,0,610,161,579,189,546,178,515,183,501,167]
 ]
+var seams:Array[Vector2i]=[]
 var ends:=PackedInt32Array()
 var poses:Array[Transform2D]=[]
 
-func limit_reach(s:Guard,body:Transform2D,weapon:Transform2D,m:Motion)->Transform2D:
- var ring:=Vector2(702,257)
- var root:Vector2=body*SOCKET
- var offset:Vector2=(ring-CUFF).rotated(fist_angle(m))*s.unit
- var axis:Vector2=weapon*ring-offset-root
- var reach:float=133.*s.unit
- if axis.length()<=reach: return weapon
- # Cuando el brazo llega a su extensión, el incensario completa el arco.
- var grip:Vector2=root+axis.limit_length(reach)+offset
- var edge:Vector2=weapon*Vector2(704,383)
- var angle:float=-asin(clampf((edge.x-grip.x)/(126.*s.unit),-.94,.94))+.016
- return s.pin(ring,grip,angle)
+const Move=Motion.Tactics.Move
+# Ángulo y longitud hombro-puño (hasta la venda), giro de la cadena y del puño.
+# Las longitudes están en píxeles del dibujo V3.
+const WINDUP:={
+ Move.REAP:Vector4(-.59,88.,.67,-.42), Move.SWEEP:Vector4(.38,81.,.79,.21),
+ Move.LOW:Vector4(-.42,103.,.48,-.31), Move.RISE:Vector4(.93,99.,.34,.42),
+ Move.SIGIL:Vector4(-.97,115.,.28,-.48), Move.BOLT:Vector4(-.36,74.,.45,-.26),
+ Move.WAVE:Vector4(-.83,108.,.35,-.37)}
+const STRIKE:={
+ Move.REAP:Vector4(.08,134.,-.69,.08), Move.SWEEP:Vector4(-.18,134.,-.81,-.12),
+ Move.LOW:Vector4(.53,134.,-.94,.27), Move.RISE:Vector4(-.51,134.,-1.11,-.33),
+ Move.SIGIL:Vector4(-.86,131.,-.31,-.51), Move.BOLT:Vector4(-.49,131.,-.18,-.21),
+ Move.WAVE:Vector4(.54,122.,-.37,.32)}
+const FINISH:={
+ Move.REAP:Vector4(.53,119.,-.85,.32), Move.SWEEP:Vector4(.15,97.,-1.08,.14),
+ Move.LOW:Vector4(.73,102.,-.65,.36), Move.RISE:Vector4(-.96,110.,-1.24,-.57),
+ Move.SIGIL:Vector4(-.57,103.,-.39,-.27), Move.BOLT:Vector4(-.72,89.,-.51,-.39),
+ Move.WAVE:Vector4(.76,100.,-.51,.38)}
 
-func fist_angle(m:Motion)->float:
- return .16*m.stroke.x-.09*m.stroke.y+.055*m.weight*cos(m.gait-1.42)
+var arm:Vector4
+var coil:float
+var drive:float
+var trail:float
+var release:float
+
+func sample(m:Motion,frame:float)->void:
+ var move:int=m.hunt_move
+ var step:float=m.weight*cos(m.gait-.32)
+ var lag:float=m.weight*cos(m.gait-1.43)
+ var rest:=Vector4(.033+.20*step+.037*m.vital.y,120.-10.*step,.26*lag+.046*m.vital.y,.11*lag)
+ rest=rest.lerp(Vector4(.13,83.,-.18,-.16),m.pivot)
+ arm=rest
+ coil=0.
+ drive=0.
+ trail=0.
+ release=0.
+ if frame<=0. or not WINDUP.has(move): return
+ # La pelvis sale primero. La mano se recoge antes de invertir la cadena.
+ coil=smoothstep(0.,12.,frame)*(1.-smoothstep(12.,21.,frame))
+ drive=smoothstep(11.,22.,frame)*(1.-smoothstep(26.,43.,frame))
+ trail=smoothstep(23.,31.,frame)*(1.-smoothstep(31.,46.,frame))
+ release=smoothstep(15.,23.,frame)*(1.-smoothstep(24.,33.,frame))
+ var wind:Vector4=WINDUP[move]
+ var hit:Vector4=STRIKE[move]
+ var finish:Vector4=FINISH[move]
+ arm=rest.lerp(wind,smoothstep(0.,12.,frame))
+ arm=arm.lerp(hit,smoothstep(12.,23.,frame))
+ arm.z=lerpf(lerpf(rest.z,wind.z,smoothstep(3.,16.,frame)),hit.z,smoothstep(16.,23.,frame))
+ arm=arm.lerp(finish,smoothstep(23.,32.,frame))
+ arm=arm.lerp(rest,smoothstep(32.,47.,frame))
+ arm.z+=.24*sin(PI*smoothstep(33.,47.,frame))
+
+func censer(s:Guard,body:Transform2D,m:Motion)->Transform2D:
+ var root:Vector2=body*SOCKET
+ var offset:Vector2=(s.wrist-CUFF).rotated(arm.w)*s.unit
+ var axis:Vector2=Vector2.from_angle(arm.x)*arm.y*s.unit
+ var pitch:float=arm.z
+ var move:int=m.hunt_move
+ var chain:Vector2=(s.point-s.wrist)*s.unit
+ if release>0.:
+  var height:float=Motion.Game.ENEMY_HEIGHT[Motion.Tactics.ACOLYTE/3]
+  if move in [Move.BOLT,Move.WAVE]:
+   # Resolver desde la brasa antes de limitar el brazo, también al recogerlo.
+   var source:=Vector2(Motion.Tactics.CENSER_START,-1.08 if move==Move.BOLT else -.41)/height
+   axis=axis.lerp(source-chain.rotated(pitch)-root-offset,release)
+  elif move!=Move.SIGIL:
+   var reach:float=Motion.Tactics.span(move,Motion.Tactics.ACOLYTE)/height
+   var dx:float=reach-(root+axis+offset).x
+   pitch=lerpf(pitch,acos(clampf(dx/chain.length(),-.98,.98))-chain.angle(),release)
+ var grip:Vector2=root+axis.limit_length(135.*s.unit)+offset
+ return s.pin(s.wrist,grip,pitch)
 
 func cut(s:Guard,cuts:Array[PackedVector2Array])->void:
  for coords:Array in PARTS:
@@ -54,6 +111,11 @@ func cut(s:Guard,cuts:Array[PackedVector2Array])->void:
   var polygon:PackedVector2Array=s.polygon(coords)
   cuts.append(polygon)
   s.piece(polygon,Color.WHITE)
+  # Un único borde para cada articulación, incluso al cerrar el codo.
+  if ends.size()%3!=0:
+   for i:int in range(ends[-1],s.src.size()):
+    var previous:int=s.src.find(s.src[i])
+    if previous<i: seams.append(Vector2i(previous,i))
   ends.append(s.src.size())
   poses.append(Transform2D.IDENTITY)
 
@@ -62,30 +124,27 @@ func articulate(s:Guard,m:Motion,body:Transform2D,head:Transform2D,grip:Vector2,
   poses[3*side]=thighs[side]
   poses[3*side+1]=shins[side]
   poses[3*side+2]=boots[side]
- var load:float=m.stroke.x
- var hit:float=m.stroke.y
- var settle:float=m.stroke.w
  var lean:float=body.get_rotation()
  var stride:float=m.weight*cos(m.gait-.35)
  var drag:float=m.weight*cos(m.gait-1.42)
- var upper:float=lean-.065-.126*stride-.09*load+.12*hit+.055*settle
- var radius:float=lean-.09-.084*drag-.27*load+.036*hit-.14*m.pivot
+ var upper:float=lean-.065-.29*stride-.29*coil+.34*drive+.12*trail
+ var radius:float=lean-.09-.21*drag-.48*coil+.19*drive+.21*trail-.14*m.pivot
  var elbow:=Vector2(346,245)
  var wrist:=Vector2(303,343)
  poses[6]=s.pin(FREE,body*FREE,upper)
  poses[7]=s.pin(elbow,poses[6]*elbow,radius)
- poses[8]=s.pin(wrist,poses[7]*wrist,radius+.053*stride+.04*m.vital.y)
+ poses[8]=s.pin(wrist,poses[7]*wrist,radius+.12*stride-.13*coil+.14*trail+.04*m.vital.y)
  # Resolver el codo por debajo de la línea hombro-muñeca. La mano
  # mantiene el anclaje de la cadena aunque cambie la dirección del péndulo.
  var hinge:=Vector2(590,254)
  var ring:=Vector2(702,257)
- poses[11]=s.pin(ring,grip,fist_angle(m))
+ poses[11]=s.pin(ring,grip,arm.w)
  var root:Vector2=body*SOCKET
  var end:Vector2=poses[11]*CUFF
  var axis:Vector2=end-root
  var a:float=SOCKET.distance_to(hinge)*s.unit
  var b:float=hinge.distance_to(CUFF)*s.unit
- var t:float=clampf(.5+.5*(a*a-b*b)/maxf(axis.length_squared(),.0001),.06,.55)
+ var t:float=clampf(.5+.5*(a*a-b*b)/maxf(axis.length_squared(),.0001),-.95,.55)
  var r:float=a*a-axis.length_squared()*t*t
  var joint:Vector2=root+axis*t+axis.orthogonal().normalized()*sqrt(.5*(r+sqrt(r*r+.000001)))
  poses[9]=Base.bone(SOCKET,hinge,root,joint,s.unit)
@@ -97,3 +156,7 @@ func articulate(s:Guard,m:Motion,body:Transform2D,head:Transform2D,grip:Vector2,
   for i:int in range(first,ends[part]):
    s.vertices[i]=pose*s.src[i]
   first=ends[part]
+ for pair:Vector2i in seams:
+  var seam:Vector2=s.vertices[pair.x].lerp(s.vertices[pair.y],.5)
+  s.vertices[pair.x]=seam
+  s.vertices[pair.y]=seam

@@ -13,6 +13,7 @@ func run()->void:
  var g:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(g)
  g.test_mode=true
+ g.dev_max_life=false
  g.spawn()
  g.process_mode=Node.PROCESS_MODE_DISABLED
  var stage:Stage=g.get_node("Stage")

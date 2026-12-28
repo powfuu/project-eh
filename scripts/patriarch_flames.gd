@@ -5,31 +5,36 @@ const ASH=preload("res://art/conceptos/Patriarca_Ascuas.png")
 # Exclusivos del Patriarca. Nunca elegir estos dibujos por el ID genérico SIGIL.
 const NIGHT=preload("res://art/conceptos/Magia_Eclipse.png")
 const IRON=preload("res://art/conceptos/Magia_Hierro.png")
-const CEL_U:=Vector2(124.,0.)
+const CEL_U:=130.
+const PHASES=preload("res://scripts/ember_forge.gd").PHASES
 const ATLAS:=[
  preload("res://art/conceptos/Patriarca_Surco.png"),
  NIGHT,
  preload("res://art/conceptos/Patriarca_Fuego.png"),
  IRON,NIGHT,IRON]
 
-# Los ciclos de fuego se muestrean en el reloj del juego. La rotura del
-# metal y el estallido se exponen una vez, sin interpolar contornos.
-static func draw(c:Node2D,clip:int,frame:int,at:Vector2,size:Vector2,alpha:float,dir:float=1.,angle:float=0.)->void:
- if alpha<.01 or size.x<=0. or size.y<=0.: return
+# El reloj original conserva los tiempos de impacto. La tinta interpola
+# entre celdas y sólo vuelve al primer dibujo en las secuencias cíclicas.
+static func draw(c:Node2D,clip:int,frame:float,at:Vector2,size:Vector2,alpha:float,dir:float=1.,angle:float=0.)->void:
+ if alpha<.01 or size.x<1. or size.y<1.: return
  var sheet:Texture2D=ATLAS[clip]
  var count:=4
- var idx:=clampi(frame,0,15)
- if clip==Clip.WAVE or clip==Clip.FIRE: idx=posmod(frame,16)
- if clip==Clip.CRESCENT: idx=posmod(frame,8)
+ var period:int=8 if clip in [Clip.CRESCENT,Clip.SPEAR,Clip.BURST] else 16
+ var looping:bool=clip in [Clip.WAVE,Clip.FIRE,Clip.CRESCENT]
+ var local:float=frame-8. if clip==Clip.BURST else frame
+ var steps:int=PHASES/period
+ var tick:int=roundi(local*steps)
+ tick=posmod(tick,PHASES) if looping else clampi(tick,0,PHASES-1)
+ var idx:int=tick/steps
  if clip==Clip.ECLIPSE: idx=8+(idx>>1)
- if clip==Clip.SPEAR: idx=mini(idx,7)
+ if clip==Clip.BURST: idx+=8
  var extent:=sheet.get_size()
  var cell:=extent/count
  var start:=cell*Vector2(idx%count,floori(float(idx)/count))
  var end:=start+cell
  var pivot:=Vector2(.5,.5)
  if clip==Clip.WAVE or clip==Clip.FIRE or clip==Clip.SPEAR: pivot.y=.956
- var tag:=CEL_U if c.material!=null or c.use_parent_material else Vector2.ZERO
+ var tag:=Vector2(CEL_U,2.*(PHASES*clip+tick)) if c.material!=null or c.use_parent_material else Vector2.ZERO
  var a:=tag+(start+Vector2.ONE*1.5)/extent
  var b:=tag+(end-Vector2.ONE*1.5)/extent
  var x:=Vector2.from_angle(angle)*size.x*dir
@@ -65,17 +70,18 @@ static func draw(c:Node2D,clip:int,frame:int,at:Vector2,size:Vector2,alpha:float
  c.draw_polygon(PackedVector2Array([o,o+x,o+x+y,o+y]),PackedColorArray([tint]),PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)]),sheet)
 
 static func fire(c:Node2D,at:Vector2,size:Vector2,seconds:float,a:float,d:float=1.,angle:float=0.)->void:
- draw(c,Clip.FIRE,floori(seconds*24.),at,size,a,d,angle)
+ draw(c,Clip.FIRE,seconds*24.,at,size,a,d,angle)
 
 static func burst(c:Node2D,at:Vector2,scale:float,time:float,a:float)->void:
  if time<0. or time>=1.: return
- draw(c,Clip.BURST,8+floori(time*8.),at,Vector2.ONE*scale,a*(1.-smoothstep(.76,1.,time)))
+ draw(c,Clip.BURST,8.+time*8.,at,Vector2.ONE*scale*(1.-smoothstep(.76,1.,time)),a)
 
 static func cinders(c:Node2D,at:Vector2,scale:float,t:float,a:float,dir:float=0.)->void:
  if t<0. or t>=1.: return
  var uv:=Rect2(1042,1054,52,61)
- var start:=uv.position/ASH.get_size()
- var end:=uv.end/ASH.get_size()
+ var tag:=Vector2(134.,0.) if c.material!=null or c.use_parent_material else Vector2.ZERO
+ var start:=tag+uv.position/ASH.get_size()
+ var end:=tag+uv.end/ASH.get_size()
  var coords:=PackedVector2Array([start,Vector2(end.x,start.y),end,Vector2(start.x,end.y)])
  for i:int in range(11):
   var age:=clampf((t-.038*(i%4))*(1.12+.09*(i%4)),0.,1.)

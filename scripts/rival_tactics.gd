@@ -12,8 +12,8 @@ const TEMPO:Array[Vector4]=[
  Vector4(3.37,.58,.16,.49), Vector4(3.906,.69,.15,.62), Vector4(2.77,.84,.27,.68),
  Vector4(4.14,.63,.21,.51), Vector4(4.65,.57,.17,.53), Vector4(2.57,1.02,.2,.61),
  Vector4(3.61,.71,.18,.46), Vector4(2.95,1.14,.28,.74), Vector4(3.89,.77,.15,.44),
- Vector4(2.88,0.55,0.15,0.68), Vector4(1.20,.56,.24,.49), Vector4(3.07,0.62,0.16,0.54),
- Vector4(3.269,0.42,0.13,0.55), Vector4(2.64,0.86,0.23,0.85), Vector4(2.87,0.78,0.19,0.63),
+ Vector4(2.88,0.55,0.15,0.68), Vector4(2.25,.44,.15,.40), Vector4(3.07,0.62,0.16,0.54),
+ Vector4(1.33,0.42,0.13,0.55), Vector4(2.64,0.86,0.23,0.85), Vector4(2.87,0.78,0.19,0.63),
  Vector4(3.27,0.69,0.18,0.73), Vector4(3.656,0.49,0.15,0.51), Vector4(3.17,0.64,0.16,0.58),
  Vector4(2.71,0.82,0.21,0.78), Vector4(3.512,0.48,0.14,0.49), Vector4(2.56,0.87,0.2,0.65),
  Vector4(2.46,0.96,0.24,0.83), Vector4(3.55,0.67,0.22,0.69), Vector4(2.29,0.98,0.23,0.94),
@@ -72,7 +72,7 @@ const EXTRA:Array[Array]=[
  [Move.THRUST,Move.RISE,Move.SLAM],
  [Move.SLAM,Move.LOW,Move.RISE],
  [Move.LOW,Move.FEINT,Move.SLAM],
- [Move.CUT,Move.FEINT,Move.RISE,Move.SLAM],
+ [Move.CUT,Move.FEINT,Move.RISE,Move.SLAM,Move.THRUST,Move.SWEEP],
  [Move.CRUSH,Move.RUSH,Move.RISE,Move.LOW],
  [Move.BOLT,Move.LOW,Move.RISE,Move.WAVE,Move.REAP],
  [Move.LOW,Move.RISE,Move.THRUST,Move.FEINT],
@@ -237,8 +237,8 @@ static func model_id(id:int)->int:
 const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54, LANCER:.52, SOLDIER:.46, PORTER:.25, ACOLYTE:.32}
 const PORTER_TEMPO:={
  Move.SWEEP:Vector3(TEMPO[PORTER].y,TEMPO[PORTER].z,TEMPO[PORTER].w),
- Move.THRUST:Vector3(.51,.21,.46),Move.SLAM:Vector3(.72,.25,.61),
- Move.LOW:Vector3(.59,.23,.51),Move.RISE:Vector3(.52,.21,.48)}
+ Move.THRUST:Vector3(.39,.14,.37),Move.SLAM:Vector3(.57,.17,.50),
+ Move.LOW:Vector3(.46,.15,.42),Move.RISE:Vector3(.41,.14,.39)}
 const TURN_INERTIA:=.024
 const WOLF_TEMPO:={
  Move.POUNCE:Vector3(.52,.11,.41), Move.LOW:Vector3(.31,.10,.31),
@@ -251,8 +251,8 @@ const WOLF_LEAP:=Vector4(1.77,1.18,.74,3.52)
 enum Hunt { BITE=Move.SWEEP, PIN=Move.POUNCE, RIFT=Move.LOW,
  SCISSORS=Move.RISE, HEART=Move.SLAM, GAZE=Move.RUSH }
 const HOMUNCULUS_TEMPO:={
- Hunt.BITE:Vector3(.54,.105,.57), Hunt.PIN:Vector3(1.21,.135,.88),
- Hunt.RIFT:Vector3(.71,.38,.62), Hunt.SCISSORS:Vector3(.56,.14,.70),
+ Hunt.BITE:Vector3(.46,.06,.255), Hunt.PIN:Vector3(1.21,.06,.30),
+ Hunt.RIFT:Vector3(.71,.38,.62), Hunt.SCISSORS:Vector3(.49,.06,.275),
  Hunt.HEART:Vector3(1.12,.48,1.03), Hunt.GAZE:Vector3(1.03,.46,.87)}
 # Alcance, altura, elevación del cuerpo y desplazamiento máximo.
 const HUNT_SHAPE:={
@@ -579,6 +579,7 @@ static func can_deflect(id:int,move:int)->bool:
  return true
 
 static func heavy_contact(id:int,move:int)->bool:
+ if id==ELDER_WOLF: return closing(move) or move==Move.RISE
  if charged(move) or move in [Move.SLAM,Move.ERUPTION]: return true
  return STYLE[id]==Style.HEAVY and move in [Move.SWEEP,Move.REAP,Move.RUSH,Move.DIVE]
 
@@ -683,6 +684,13 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
    if closing(move) and distance<2.1: continue
    if move==Move.POUNCE and (e.evaded or read.rolls>.5): score+=3.8
    if move==Move.SWEEP and drift<-.4: score+=3.
+  if id==27:
+   # Reservar el salto para cerrar distancia y variar las entradas cortas.
+   if move==Move.POUNCE and distance<1.8: continue
+   if move==Move.THRUST and distance>=1.8: score+=1.8
+   if move==Move.SWEEP and distance<1.8: score+=1.6
+   if not e.history.has(move): score+=2.4
+   elif age<4: score-=3.
   if move==preferred: score+=1.35
   if e.step>0 and move==e.move: score-=5.
   if airborne and id==RODENT:
@@ -711,7 +719,26 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
 # brazo. El salto y la embestida conservan su propio recorrido.
 const HOMUNCULUS_LUNGE:=.18
 const HUNTER_LUNGE:=.21
+# Rango F y C. El Patriarca comparte dibujo con el Lobo, pero no su ritmo.
+static func impact_rhythm(id:int)->bool:
+ return (id>=0 and id<=5) or (id>=SOLDIER and id<=ACOLYTE) or id==ELDER_WOLF
+
+static func direct_strike(id:int,move:int)->bool:
+ return impact_rhythm(id) and can_deflect(id,move) and not ranged(move) and move not in [Move.QUAKE,Move.FROST]
+
+static func grounded_strike(id:int,move:int)->bool:
+ return direct_strike(id,move) and not closing(move)
+
+# El Salteador reserva el último tramo del salto para el aterrizaje.
+static func raider_leap(clock:float,impact:float,end:float)->float:
+ var t:float=clock/impact
+ var slide:float=clampf((clock-impact)/(end-impact),0.,1.)
+ var brake:float=1.-pow(1.-slide,3.)
+ return .92*smoothstep(.34,1.,t)+.08*brake
+
 static func lunge_start(e:Dictionary,usual:float,impact:float)->float:
+ if grounded_strike(e.kind*3+e.form,e.move):
+  return impact*(1.-.13/e.wind)
  if e.kind*3+e.form==SENTINEL and closing(e.move):
   return impact*(1.-(.46 if e.move==Move.POUNCE else .29)/e.wind)
  if is_wolf(e.kind*3+e.form) and closing(e.move):
@@ -736,6 +763,8 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  e.move=move
  e.step+=1
  e.history[move]=e.step
+ if id==5 and not ranged(move):
+  e.bat_near=not e.get("bat_near",true)
  if ranged(move):
   e.last_cast=e.step
   e.volley+=1
@@ -765,7 +794,13 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  if not charged(move): e.wind=minf(e.wind,maxf(.61,e.wind*.76))
  e.wind*=COMPASS[move].x
  e.recovery*=COMPASS[move].y
- if id==CROSSBOW and move==Move.BOLT:
+ if id==27:
+  # Tres pasos activos a 60 Hz. La finta conserva su amago previo.
+  e.wind=.4
+  if move==Move.LOW: e.wind=.36
+  elif move in [Move.SWEEP,Move.RISE,Move.THRUST]: e.wind=.44
+  elif move in [Move.SLAM,Move.POUNCE]: e.wind=.5
+ elif id==CROSSBOW and move==Move.BOLT:
   e.wind=.84
   e.recovery=.87
  elif id==DEVOURER:
@@ -785,8 +820,8 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
   Magic.prepare(e,enraged)
  elif is_wolf(id):
   var wolf:Vector3=WOLF_TEMPO[move]
-  e.wind=wolf.x+(.07 if id==ELDER_WOLF else 0.)
-  e.active=wolf.y+(.035 if id==ELDER_WOLF else 0.)
+  e.wind=wolf.x
+  e.active=wolf.y
   e.recovery=wolf.z
  elif id==RODENT and BITE_TEMPO.has(move):
   var bite:Vector3=BITE_TEMPO[move]
@@ -808,6 +843,16 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
   e.recovery=bell.z
  elif read.rear>0. and move in [Move.REAP,Move.SWEEP,Move.LOW,Move.CUT]:
   e.wind=maxf(.27 if is_wolf(id) else .37,e.wind*(.91-.045*read.crosses))
+ # El vuelo y las zonas persistentes tienen reloj propio. La presa
+ # aérea del Homúnculo necesita su preparación y su arco completos.
+ if direct_strike(id,move) and id!=HOMUNCULUS:
+  var heavy:bool=heavy_contact(id,move)
+  e.wind=clampf(e.wind,.46 if heavy else .36,.5)
+  if closing(move): e.wind=.5
+  # El peso del hacha añade aviso sin prolongar el daño ni el vuelo.
+  if id==ELDER_WOLF: e.wind+=.07
+  e.active=.06 if heavy or closing(move) else .05
+  e.recovery=clampf(e.wind*.56,.2,.3)
  # Alternar el compás sin acortar el aviso ni cambiar un ataque en curso.
  read.target_x=target
  read.jumped=false

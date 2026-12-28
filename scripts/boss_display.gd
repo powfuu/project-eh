@@ -179,15 +179,15 @@ func sigil(s,e:Dictionary,behind:bool=false)->void:
   var clock:=age+i*.137
   if behind:
    s.shine(base,w*2.15,Color(CRIMSON,power*(.46+.33*charge)))
-   Flames.draw(c,Clip.ECLIPSE,4+floori(6.*charge),base,Vector2(2.54*w,.49*w),power)
+   Flames.draw(c,Clip.ECLIPSE,4.+6.*charge,base,Vector2(2.54*w,.49*w),power)
    for side:float in [-1.,1.]:
     Flames.fire(c,base+Vector2(side*w*.8,0),Vector2(w*.59,.37*u),clock+.11*side+.12,power,side)
    if style==Magic.Art.ECLIPSE:
     var center:=base-Vector2(0,h*(.42+.32*charge-.28*release))
     var size:=w*(1.17+1.4*charge+.49*release)
     s.shine(center,size*.86,Color(CRIMSON,power*.76))
-    var frame:=floori(k*12.) if local<0. else 12+floori(local*16.)
-    Flames.draw(c,Clip.ECLIPSE,frame,center,Vector2.ONE*size,power*(1.-smoothstep(.06,.27,local)),1.,-age*2.6)
+    var frame:float=k*12. if local<0. else 12.+local*16.
+    Flames.draw(c,Clip.ECLIPSE,frame,center,Vector2.ONE*size*(1.-smoothstep(.06,.27,local))*power,1.,1.,-age*2.6)
    continue
   match style:
    Magic.Art.ECLIPSE:
@@ -196,7 +196,7 @@ func sigil(s,e:Dictionary,behind:bool=false)->void:
     for side:float in [-1.,1.]:
      var head:=p+Vector2(side*w*(.83-1.11*close),-h*(.13+.34*close))
      var scale:=Vector2(w*(.46+1.18*close),h*(.23+.82*close))
-     Flames.draw(c,Clip.CRESCENT,floori(age*24.),head,scale,power*(1.-smoothstep(.13,.33,local)),-side,side*(.14+.7*close))
+     Flames.draw(c,Clip.CRESCENT,age*24.,head,scale*(1.-smoothstep(.13,.33,local))*power,1.,-side,side*(.14+.7*close))
     Flames.burst(c,center,w*2.37,local/.31,power)
     Flames.cinders(c,center,w*1.14,local/.48,power)
     s.shine(center,h*.55,Color(FIRE,power*release*(1.-smoothstep(.0,.13,local))))
@@ -208,13 +208,14 @@ func sigil(s,e:Dictionary,behind:bool=false)->void:
     var lift:=.55+.096*charge+.073*sin(PI*release)+.021*sin(clock*8.)
     var point:=base-Vector2(0,h*lift*(1.-fall))
     var length:=u*(.87+.39*build)
-    var frame:=floori(5.*build)
-    if build>=1.: frame=5+floori(clock*12.)%3
-    if local>=-.205: frame=5+clampi(floori((local+.205)*3./.205),0,2)
+    var frame:float=5.*build
+    if build>=1.: frame=5.+pingpong((local+.205)*16.,2.)
+    if local>=-.205: frame=5.+clampf((local+.205)*3./.205,0.,2.)
     var live:=power*smoothstep(0.,.21,build)
     var flame:=smoothstep(.35,1.,build)*(1.-smoothstep(.12,.31,local))
-    Flames.fire(c,point-Vector2(0,length*.53),Vector2(w*2.55,u*(.82+1.54*fall)),clock,live*flame,d)
-    Flames.draw(c,Clip.SPEAR,frame,point,Vector2(w*3.23,length),live*(1.-smoothstep(.0,.11,local)))
+    length*=1.-smoothstep(.0,.11,local)
+    Flames.fire(c,point-Vector2(0,length*.53),Vector2(w*2.55,u*(.82+1.54*fall))*live*flame,clock,1.,d)
+    Flames.draw(c,Clip.SPEAR,frame,point,Vector2(w*3.23,length)*live,1.)
     s.shine(point,w*1.6,Color(FIRE,power*(.23+.56*release)))
     Flames.burst(c,base-Vector2(0,w*.71),w*2.45,local/.28,power)
     Flames.cinders(c,base,w*1.57,local/.42,power,d*.12)
@@ -225,20 +226,20 @@ func sigil(s,e:Dictionary,behind:bool=false)->void:
      var since:float=elapsed-j*.115
      if since<0. or since>.29: continue
      var origin:=p+Vector2(u*Magic.offset(style,i,j*.115/e.active),0.)
-     Flames.fire(c,origin,Vector2(w*1.25,h*.73),since,.86*power*(1.-since/.29),d)
+     Flames.fire(c,origin,Vector2(w*1.25,h*.73)*power*(1.-since/.29),since,.86,d)
      Flames.cinders(c,origin,w*.86,since/.29,power,-d*.48)
-    Flames.draw(c,Clip.WAVE,floori(age*24.),base-Vector2(d*w*.62,0),Vector2(w*3.34,h*1.32)*strength,power,d)
+    Flames.draw(c,Clip.WAVE,age*24.,base-Vector2(d*w*.62*power,0),Vector2(w*3.34,h*1.32)*strength*power,1.,d)
     Flames.burst(c,base-Vector2(0,h*.33),w*2.31,(t-.94)*2.1,power)
    Magic.Art.PINCER:
-    var height:=h*(.21+.79*charge)
+    var height:=h*(.21+.79*charge)*power
     var angle:=d*(.32*(1.-release)+.21*sin(PI*clampf(t,0.,1.)))
     var at:=base+Vector2(d*w*.39,-height*.5)
-    var frame:=floori(age*24.)
+    var frame:=age*24.
     for j:int in range(3):
      var y:=.23+j*.25
      var origin:=base-Vector2(0,height*y)
-     Flames.fire(c,origin,Vector2(w*1.17,w*(1.3+1.44*release)),clock+j*.084,power*.87,d,d*1.26)
-    Flames.draw(c,Clip.CRESCENT,frame,at,Vector2(3.44*w,height*1.1),power,-d,angle)
+     Flames.fire(c,origin,Vector2(w*1.17,w*(1.3+1.44*release))*power,clock+j*.084,.87,d,d*1.26)
+    Flames.draw(c,Clip.CRESCENT,frame,at,Vector2(3.44*w*power,height*1.1),1.,-d,angle)
     s.shine(at,w*1.86,Color(CRIMSON,.57*power))
     if i==0:
      var collision:float=elapsed-.73*e.active
@@ -264,13 +265,13 @@ func fault(s,e:Dictionary,behind:bool,p:Vector2,age:float,elapsed:float,t:float,
    if since<0. or since>.36: continue
    var pos:=p+Vector2(d*at*e.fault_length*u,0.)
    var heat:=1.-smoothstep(.04,.36,since)
-   Flames.fire(c,pos,Vector2(.64,.13+.75*heat*heat)*u,age+.083*i,a*heat,d,d*.18)
+   Flames.fire(c,pos,Vector2(.64,.13+.75*heat*heat)*u*heat,age+.083*i,a,d,d*.18)
    if i%3==0: Flames.cinders(c,pos,w*.86,since/.34,a,d*.42)
   return
  Flames.burst(c,p-Vector2(0,w*.51),w*2.9,elapsed/.34,a)
  Flames.cinders(c,p,w*1.54,elapsed/.54,a)
  if active<=0.: return
  s.shine(front-Vector2(0,w*.43),w*2.26,Color(CRIMSON,active*.72))
- Flames.draw(c,Clip.WAVE,floori(age*24.),front-Vector2(d*w*.73,0),Vector2(w*3.59,u*1.34),active,d)
- Flames.fire(c,front,Vector2(.78,1.21)*u,age,active,d,d*.18)
+ Flames.draw(c,Clip.WAVE,age*24.,front-Vector2(d*w*.73*active,0),Vector2(w*3.59,u*1.34)*active,1.,d)
+ Flames.fire(c,front,Vector2(.78,1.21)*u*active,age,1.,d,d*.18)
  Flames.burst(c,front-Vector2(0,w*.68),w*2.48,(t-.95)*2.35,a)

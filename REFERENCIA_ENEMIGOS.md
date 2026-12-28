@@ -1,5 +1,22 @@
 # Echoes of Dawn · Guía de enemigos
 
+## Ritmo de combate obligatorio
+
+> **SIEMPRE. En cada alta y cada modificación de un enemigo, de cualquier rango, aplicar y verificar la técnica 60/10/30.** Incluirla en su ficha y comprobar el gesto en Godot antes de cerrar. La aprobación de una ilustración no valida el combate.
+
+| Fase | Objetivo | Lectura en pantalla |
+|---|---|---|
+| Anticipación | 50–60 %, normalmente 350–500 ms | Cargar el apoyo, bajar el centro de gravedad y sostener la pose extrema. El jugador debe poder leer la dirección. |
+| Golpe | 10–15 %, normalmente 30–60 ms | Acelerar el extremo del arma. Mostrar una estela breve y activar el daño físico solo en el contacto. |
+| Recuperación | 30–35 %, normalmente 200–300 ms | Sobrepasar el blanco, frenar y recobrar el equilibrio. La tela, cola o cadena termina el gesto dos o tres fotogramas después. |
+
+Usar tiempos de simulación. A 60 Hz cada paso dura 16,67 ms. Los porcentajes orientan el ritmo. Priorizar la ventana de daño, la legibilidad y el recorrido real. Separar amagos, vuelo, impactos sucesivos, lanzamiento, viaje y persistencia de la magia. Documentar las diferencias por ataque.
+
+- **Cadena corporal.** Impulsar desde pie o ala, adelantar pelvis y torso, seguir con hombro y terminar con mano, filo o mandíbula. Respetar la anatomía, los apoyos y el dibujo existente.
+- **Estela independiente.** Seguir la punta durante el barrido con un arco, una prolongación de la estocada o varias trazas de garra. El efecto visual nunca amplía el área de daño.
+- **Impacto confirmado.** Pausar atacante y víctima 40–50 ms en golpes ligeros y 70–100 ms en remates pesados. Mantener ambiente, audio e interfaz en marcha. Aplicar destello blanco o rojo de 1–2 fotogramas a la víctima, cámara direccional de 2–4 píxeles con caída en tiempo real y retroceso amortiguado con colisiones. Integrar una sola vez el avance físico. Una esquiva o fallo no activa la respuesta de daño.
+- **Prueba obligatoria.** Revisar ambos sentidos a velocidad real y cuadro a cuadro. Ensayar a 30, 60 y 120 Hz, con acierto, fallo, cruce, defensa e interrupción. Ejecutar `tests/rival_impact.gd` y `tests/rival_contact.gd`. Ampliar la cobertura al introducir técnicas o familias. Consultar el [registro técnico](REFERENCIA_ENEMIGOS_DETALLE.md#ritmo-y-contacto-en-f-y-c).
+
 ## Criterio vigente para altas y modificaciones
 
 **Una criatura por vez.** El listón para todo el bestiario lo marcan **el rango F completo, los jefes X, el Homúnculo y el Lobo del Alba de rango C**. El rango determina la amenaza. Todos reciben el mismo cuidado en dibujo, articulación y respuesta al jugador.
@@ -114,6 +131,8 @@ Comparar [los 26 perfiles](docs/enemigos/Corte_Perfiles.png), [la marcha](docs/e
 - Comparar vídeo normal y cuadro a cuadro a escala real. Ver un ciclo completo en sala y libro. Probar giros y contactos a 30, 60 y 120 Hz. Registrar lo aprobado antes de pasar al siguiente.
 
 ## Ficha de trabajo
+
+- **Obligatorio en cada revisión** · 60/10/30, tiempos medidos, cadena corporal, estela, ventana de daño, pausa, destello, cámara y retroceso. Anotar excepciones y resultados por sentido.
 
 Copiar la [ficha detallada](REFERENCIA_ENEMIGOS_DETALLE.md#14-ficha-para-copiar-al-empezar-cada-enemigo) para un alta o actualizar la existente para una revisión. Registrar solo lo comprobado y separar las propuestas de los resultados.
 

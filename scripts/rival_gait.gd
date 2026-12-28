@@ -59,12 +59,12 @@ const GLIDE:=[5,19,23]
 const FLIGHT:={5:.43,19:.47,23:.21}
 const WINGED:=[5,19]
 # Frecuencia de la batida o del vaivén del manto. No depende de la marcha.
-const HOVER:={5:2.24,19:1.27,23:.82}
+const HOVER:={5:1.20,19:1.27,23:.82}
 const SHORT_STEP:=[6,7,8,19,20,23]
 # Largo del ciclo al andar y al correr de los cazadores de la cripta.
 const PACE:={54:Vector2(.74,1.12),0:Vector2(.71,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.7,1.14)}
 # Parte de su paso normal que conservan al acechar de cerca o retirarse.
-const STALK:={54:.69,0:.66,1:.72,2:.74,3:.89,4:.81,5:.68}
+const STALK:={27:.81,54:.69,0:.66,1:.72,2:.74,3:.89,4:.81,5:.68}
 
 static func hips(id:int,a:float)->Vector4:
  var step:Vector4=STEP[id]
@@ -134,7 +134,11 @@ static func hips(id:int,a:float)->Vector4:
    drive=.36*sin(a+.45)-.21*load
    drop=.38+.29*load-.09*stride
    arm=.73*cos(a-.42)-.31*push
-  27,31,40: # El depredador se estira y repliega antes de pisar.
+  27:
+   drive=.21*stride+.08*push
+   drop=.38+.25*load
+   arm=.55*cos(a-.61)
+  31,40: # El depredador se estira y repliega antes de pisar.
    drive+=.55*sin(2.*a+.9)
    drop-=.31*sin(a-.62)
    arm=.83*cos(a-.61)+.39*push
@@ -241,6 +245,9 @@ static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float
  elif id==Tactics.SOLDIER:
   walk*=.55
   top*=.55
+ elif id==5:
+  walk*=.75
+  top*=.75
  var approach:float=smoothstep(.46,2.8,space)
  var speed:float=lerpf(minf(walk,top),top,approach)
  # De lejos corren; a pocos pasos bajan el ritmo y acechan.
@@ -254,6 +261,7 @@ static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float
  if id==1: accel=top/.43
  if id==4: accel=top/.255
  if id==3: accel=top/.58
+ if id==5: accel=top/.65
  if absf(target)<absf(e.velocity) or target*e.velocity<0.:
   accel=maxf(top,absf(e.velocity))/(.105+.14*inertia)
   if id==1: accel=maxf(top,absf(e.velocity))/.115
@@ -298,6 +306,11 @@ static func stride(id:int,run:float)->Vector4:
   # evitando compensar toda la velocidad con la frecuencia de los pies.
   step.x=maxf(.52,step.x)+.31*run
   if PACE.has(id): step.x=lerpf(PACE[id].x,PACE[id].y,run)
+  elif id==27:
+   # Dos apoyos bajos por ciclo, con solape al cambiar el peso.
+   step.x=.57+.08*run
+   step.y=.048
+   step.z=.56
   elif id in [Tactics.SOLDIER,Tactics.LANCER,Tactics.ACOLYTE]:
    step.x=lerpf(.80,1.02,run)
    step.y*=.79

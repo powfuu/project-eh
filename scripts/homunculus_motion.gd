@@ -103,7 +103,7 @@ static func snap_time(move:int)->float:
  match move:
   Hunt.HEART,Hunt.GAZE: return .195
   Hunt.RIFT: return .175
-  Hunt.SCISSORS,Hunt.BITE: return .165
+  Hunt.SCISSORS,Hunt.BITE: return .075
   _: return SNAP
 
 static func contact_speed(move:int)->float:
@@ -111,7 +111,7 @@ static func contact_speed(move:int)->float:
   Hunt.PIN: return (CONTACT-DIVE_POSE)*DIVE_POWER/((1.-DIVE_START)*Tactics.PIN_FLIGHT)
   Hunt.HEART,Hunt.GAZE: return 40.
   Hunt.RIFT: return 49.
-  Hunt.SCISSORS,Hunt.BITE: return 79.
+  Hunt.SCISSORS,Hunt.BITE: return 195.
   _: return 119.
 
 static func windup_frame(left:float,wind:float,move:int=-1)->float:
@@ -126,6 +126,10 @@ static func follow_frame(t:float,move:int=-1)->float:
  if move<0: return CONTACT+(RELEASE-CONTACT)*(1.-pow(1.-clampf(t,0.,1.),2.4))
  var active:float=Tactics.HOMUNCULUS_TEMPO[move].y
  var k:float=clampf(t,0.,1.)
+ if move==Hunt.PIN:
+  # Conservar la velocidad y la tangente de la caída en el primer apoyo.
+  var speed:float=active*contact_speed(move)
+  return CONTACT+speed*k+(4.*(RELEASE-CONTACT)-3.*speed)*k*k*k+(2.*speed-3.*(RELEASE-CONTACT))*k*k*k*k
  return lerpf(CONTACT,RELEASE,smoothstep(0.,1.,k))+active*contact_speed(move)*k*(1.-k)*(1.-k)
 
 # Se queda clavado en el final del golpe y luego recupera la guardia.

@@ -18,3 +18,11 @@ Se conserva el dibujo V3. La cabeza, los brazos y las piernas se articulan por t
 - Combate hacia la [derecha](Acolito29_articulado_1.png) y la [izquierda](Acolito29_articulado_-1.png). Filas REAP, SIGIL, BOLT y WAVE. Comparar la elevación del brazo al lanzar con la bajada hacia el suelo en la onda.
 
 Capturas de revisión pendientes de valoración artística. En Godot con renderizador gráfico pasaron el bloque de 7968 poses del conjunto y las pruebas específicas de continuidad e impactos del Acólito. La prueba completa en modo sin pantalla falló en la comprobación de daño del virote y mostró errores de shader de la capilla.
+
+## Revisión del 28 de diciembre de 2026 · pendiente de valoración artística
+
+El dibujo V3 y los tiempos de combate se conservan. La marcha despeja el pie en vuelo y desfasa la mano libre, la cadena y los jirones. En los siete ataques, la cadera inicia el impulso, el brazo se extiende y el incensario completa el arco. El ascendente arranca desde abajo y el golpe bajo flexiona el cuerpo. El sello se sostiene en alto, mientras que la brasa y la onda mantienen sus orígenes de juego.
+
+La revisión a 30 fps en ambos perfiles mostró que el brazo se estiraba al lanzar la brasa. Ahora la distancia del hombro a la venda se limita a 135 píxeles del dibujo. Se unieron los bordes compartidos de las articulaciones. La vista previa muestra la marcha y los siete gestos sin efectos, con ambos perfiles en paralelo. Las capturas anteriores documentan la versión previa.
+
+En Godot se comprobaron cruces en preparación, contacto y recuperación a 30, 60 y 120 Hz. La prueba de 7968 poses pasó en copia aislada sin las ayudas de desarrollo, con comprobaciones de uniones, extensión, alcance y salida de los proyectiles. Persisten los errores conocidos de compilación de shaders sin pantalla. Pendiente de valorar la lectura en partida con los efectos activos.

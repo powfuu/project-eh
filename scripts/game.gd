@@ -3211,7 +3211,8 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   e.clock=.001+.46*sin(PI*e.bait/Tactics.bait_time(id))
   var room:float=clampf(Tactics.reach(e.move,id)-absf(e.mark-e.origin),0.,.38)
   e.x-=e.side*room*(before-smoothstep(0.,half,e.bait))
-  e.lunge=clampf((e.mark-e.x)*e.side-approach,0.,Tactics.SHAPE[e.move].w)
+  var limit:float=Tactics.strike_shape(id,e.move).w if Tactics.impact_rhythm(id) else Tactics.SHAPE[e.move].w
+  e.lunge=clampf((e.mark-e.x)*e.side-approach,0.,limit)
  elif e.clock>0:
   var old:float=e.clock
   # El reloj de pose mantiene el contacto del dibujo y del golpe en la misma ventana.
@@ -3220,7 +3221,10 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   else:
    mind.judge(e)
    var recovery:float=e.recovery
-   if read.crossed and id not in [Tactics.HOMUNCULUS,Tactics.RODENT]: recovery=minf(recovery,read.turn_time(id,e.move))
+   if read.crossed and Tactics.impact_rhythm(id) and Tactics.direct_strike(id,e.move):
+    # Recoger el arma y cambiar de apoyo lleva más tiempo que volver de frente.
+    recovery=maxf(recovery,clampf(read.turn_time(id,e.move),.34,.42))
+   elif read.crossed and id not in [Tactics.HOMUNCULUS,Tactics.RODENT]: recovery=minf(recovery,read.turn_time(id,e.move))
    e.clock+=dt*.26/recovery
   if id==Tactics.ELDER_WOLF and e.move==Tactics.Move.SIGIL and e.clock>=CLAW_START:
    var style:int=e.get("spell",0)
@@ -3243,7 +3247,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     read.shot_side=e.side
    # Después del contacto, la fracción de paso que queda ya pertenece
    # al reloj activo. Evita repetir o saltar una pose en el cambio.
-   if Tactics.TURN_SECONDS.has(id) or Tactics.projectile(e.move):
+   if Tactics.impact_rhythm(id) or Tactics.TURN_SECONDS.has(id) or Tactics.projectile(e.move):
     e.clock=CLAW_START+contact_lag*(CLAW_END-CLAW_START)/e.active
    var sound:StringName=&"enemy_blade"
    match e.move:
@@ -3272,8 +3276,10 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   if Tactics.charged(e.move): launch=.54
   if pin_jump or knife_jump or biting or (vault and Tactics.is_wolf(id)): launch=lock_at
   if old<launch and not read.crossed: mind.track(e,far,approach,dt)
-  if id==Tactics.HOMUNCULUS or Repertoire.has(id): launch=Tactics.lunge_start(e,launch,CLAW_START)
+  if Tactics.grounded_strike(id,e.move) or id==Tactics.HOMUNCULUS or Repertoire.has(id): launch=Tactics.lunge_start(e,launch,CLAW_START)
   var push:float=smoothstep(launch,CLAW_START,e.clock)-smoothstep(launch,CLAW_START,old)
+  if id==27 and e.move==Tactics.Move.POUNCE:
+   push=Tactics.raider_leap(e.clock,CLAW_START,CLAW_END)-Tactics.raider_leap(old,CLAW_START,CLAW_END)
   if vault or knife_jump or (biting and e.move==Tactics.Move.POUNCE):
    push=clampf((minf(e.clock,CLAW_START)-maxf(old,launch))/(CLAW_START-launch),0.,1.)
   if pin_jump:
@@ -3419,10 +3425,19 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
     Tactics.Hunt.HEART: axis=Vector2(1.55*facing,-.48)
     Tactics.Hunt.PIN: axis.y=1.65
   var life_before:int=life
-  hurt(power,axis,Tactics.heavy_contact(id,e.move))
-  if id==Tactics.ELDER_WOLF and life<life_before and not Tactics.ranged(e.move):
-   timers.freeze=maxf(remaining("freeze"),.085)
-   timers.shake=maxf(remaining("shake"),.11)
+  if Tactics.direct_strike(id,e.move):
+   if e.move==Tactics.Move.SWEEP: axis.y=-.6 if id==27 else .08
+   if e.move in [Tactics.Move.LOW,Tactics.Move.FEINT]: axis.y=.05
+   if e.move==Tactics.Move.CRUSH: axis.y=1.65
+   if e.move==Tactics.Move.THRUST: axis.y=0.
+   if id==Tactics.ELDER_WOLF and e.move==Tactics.Move.POUNCE: axis.y=1.65
+  var heavy:bool=Tactics.heavy_contact(id,e.move)
+  hurt(power,axis,heavy)
+  if Tactics.impact_rhythm(id) and life<life_before and fx.size()>before_hit:
+   var impact:Dictionary=fx.back()
+   impact.strike_ms=Time.get_ticks_msec()
+   impact.kick=4. if heavy else 2.5
+   timers.freeze=maxf(remaining("freeze"),.082 if heavy else .045)
   if Tactics.projectile(e.move) and fx.size()>before_hit:
    fx.back().projectile=id
    fx.back().contact=Vector2(x-Tactics.shot_direction(e)*Tactics.SHOT_RADIUS,Tactics.shot_height(e))
@@ -3611,6 +3626,13 @@ func _physics_process(dt:float)->void:
   stride=0.0
  var old_stride:=stride
  var dx:float=0. if absorbing else travel_step(dt)
+ if not absorbing and remaining("flinch")>0.:
+  for event:Dictionary in fx:
+   if not event.has("strike_ms"): continue
+   # Retroceso tras la pausa, limitado por las mismas colisiones del paso.
+   var age:float=.32-remaining("flinch")
+   var force:float=.19 if event.heavy else .09
+   dx+=event.axis.x*force*(exp(-22.*maxf(0.,age-dt))-exp(-22.*age))
  if vaulting() and remaining("dash")<=0.0: dx=0.0
  if remaining("mfu_dash_pose")>0.0 and remaining("dash")==0.0:
   if side!=previous_side or not action_ready(false,true) or charge_held or guarding or remaining("mfu_brake")>0.0:
@@ -3667,8 +3689,9 @@ func _physics_process(dt:float)->void:
   air_time+=dt
   jump_peak=maxf(jump_peak,y)
  if duel.ranged and not duel.released and remaining("attack")>0.:
-  if phase()>=Duel.impact(strong): release_shot()
-  elif duel.aerial: aim_shot()
+  var shot_age:float=phase()-Duel.impact(strong)
+  if shot_age>=0.: release_shot()
+  elif duel.aerial or duel.magic_flight(shot_age)>0.: aim_shot()
  var close:=false
  for e:Dictionary in foes:
 

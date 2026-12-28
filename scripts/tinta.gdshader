@@ -9,6 +9,7 @@ uniform sampler2D mfu_views : source_color, filter_linear, repeat_disable;
 uniform float mfu_foot_scale;
 uniform vec3 mfu_world_shape;
 uniform float mfu_damage;
+uniform bool strike_flash;
 uniform float soul_turn;
 uniform sampler2D soul_contours : filter_nearest, repeat_disable;
 uniform vec3 mfu_preview_shape;
@@ -38,6 +39,7 @@ uniform vec4 combat_tint : source_color;
 uniform int weather;
 uniform bool book_view = false;
 uniform float weather_strength;
+uniform float valley_finish = 1.;
 uniform float weather_time;
 uniform float wind_pressure;
 uniform float airflow;
@@ -150,7 +152,29 @@ void vertex() {
  }
  statue = float(UV.x < -2.5)+float(UV.x < -4.5)+float(UV.x < -6.5)+float(UV.x < -8.5)+float(UV.x < -10.5);
  UV.x += statue>0.5 ? 2.+2.*statue : 0.;
- valley_road=float(statue>4.5 && UV.y>1.5);
+ // V=2, calzada fija. V=4, hojas independientes con el mismo pigmento.
+ valley_road=float(statue>4.5 && UV.y>1.5)+float(statue>4.5 && UV.y>3.5);
+ if (valley_road>1.5) {
+  // RG es el brazo de la hoja en reposo. Se conserva su longitud al inclinarlo.
+  vec2 arm=(COLOR.rg-.5)*vec2(200.,-200.);
+  vec2 root=VERTEX-arm;
+  float h=length(arm);
+  // Trece ondas anchas y setenta cortas cierran el ciclo de 74 metros.
+  float along=root.x*TAU/(74.*84.);
+  float phase=along*13.-airflow*1.72-weather_time*1.07;
+  float lag=.009*h+.017*root.y;
+  float ripple=sin(phase+lag)+.29*sin(phase*2.+lag*1.6+along*44.);
+  // La hierba corta del borde lejano necesita más arco y flexiona antes.
+  bool rear=root.y<0.;
+  float swing=tanh(give.x*(.26*wind_pressure+.36*ripple));
+  float arc=rear ? .70 : .58;
+  // Evitar que una hoja ya inclinada cruce el suelo en un vendaval.
+  if (arm.x*swing>0.) arc=min(arc,max(0.,-arm.y)/max(h,1.));
+  float bend=arc*swing*smoothstep(0.,rear ? 9. : 30.,h);
+  VERTEX=root+mat2(vec2(cos(bend),sin(bend)),vec2(-sin(bend),cos(bend)))*arm;
+  impact_point=vec2((MODEL_MATRIX*vec4(VERTEX,0.,1.)).x,VERTEX.y);
+  COLOR.rgb=vec3(COLOR.b*(1.33+.10*sin(phase+lag)));
+ }
  UV.y-=2.*valley_road;
  floor_shadow = float(UV.x < -0.5);
  UV.x += 2.0 * floor_shadow;
@@ -543,8 +567,9 @@ vec3 winter_surface(vec3 base, vec2 p, float top, float relief, float stone) {
 
 // La nieve recoge el azul del cielo aunque el sol tiña el resto del dibujo.
 vec3 snow_light() {
- float value=dot(paint_tint.rgb,vec3(.299,.587,.114));
- return mix(paint_tint.rgb,value*vec3(.95,1.,1.10),.68);
+ vec3 light=valley_road>1.5 ? valley_stone.rgb : paint_tint.rgb;
+ float value=dot(light,vec3(.299,.587,.114));
+ return mix(light,value*vec3(.95,1.,1.10),.68);
 }
 
 // Nieve asentada en cabeza, hombros, alas y pliegues. Deja libre la piedra vertical.
@@ -617,6 +642,11 @@ vec3 road_weather(sampler2D source_art, vec3 stone, vec2 p, float ridge) {
  if (weather==1 || weather==6) {
   bool rain=weather==1;
   float pool=(rain ? smoothstep(.49,.54,patchiness) : .72)*smoothstep(4.,46.,p.y);
+  if (valley_road>.5) {
+   // El agua queda en las depresiones del sendero, sin reflejos de cielo en la hierba.
+   float path=smoothstep(116.,179.,p.y)*(1.-smoothstep(325.,401.,p.y));
+   pool*=path*(1.-.53*ridge)*smoothstep(.41,.62,patchiness);
+  }
   float wave=texture(air_noise,plane*vec2(2.,12.)-vec2(airflow*.12,weather_time*.18)).r;
   float wobble=rain ? (wave-.5)*.05 : (patchiness-.5)*.03;
   vec3 sky=texture(sky_art,vec2(impact_point.x/1600.+wobble,.52-p.y*.00062+wobble)).rgb;
@@ -646,13 +676,19 @@ vec3 road_snow(vec3 color, vec3 stone, vec2 p, float ridge) {
  float drift=.52*texture(air_noise,plane*vec2(.54,.49)).r+.36*texture(air_noise,plane).r+.12*fine;
  drift+=.20*exp(-p.y*.030)+.05*ridge-.6*(1.-weather_strength);
  float value=dot(stone,vec3(.299,.587,.114));
+ if (valley_road>.5) {
+  // La nieve se conserva en las orillas y se pisa en el centro.
+  drift-=.095*(1.-smoothstep(30.,130.,abs(p.y-245.)))+.038*(1.-ridge);
+ }
  float thin=smoothstep(.43,.47,drift);
  float deep=smoothstep(.475,.487,drift);
  float bright=smoothstep(.505,.52,drift);
  vec3 powder=mix(vec3(.47,.58,.74),vec3(.80,.87,.97),.55*deep+.45*bright);
  powder+=(value-.32)*.26*(1.-.6*bright)+.05*smoothstep(.52,.60,fine);
  float glint=step(.9965,seed(floor(p*.6)))*(.5+.5*sin(weather_time*1.7+p.x*.3));
- return mix(color,(powder+.22*glint*bright)*snow_light(),.36*thin+.57*deep);
+ float cover=.36*thin+.57*deep;
+ if (valley_road>.5) cover*=valley_finish*weather_strength;
+ return mix(color,(powder+.22*glint*bright)*snow_light(),cover);
 }
 
 vec3 weather_light(vec3 result, vec2 pos, float top, vec3 paint, vec2 surface, float glint) {
@@ -950,30 +986,143 @@ vec3 elder_coat(vec3 tex, vec2 p, bool profile) {
  return mix(fur,mix(tex,gold,1.-smoothstep(15.,26.,length(q))),warm);
 }
 
-// Los atlas dan la silueta y el movimiento. Las bandas de tinta conservan
-// el color del lanzador incluso en los dibujos de origen azul oscuro.
-vec4 spell_cel(vec4 src, vec4 dye, bool patriarch) {
- float value=max(src.r,max(src.g,src.b));
- vec3 hue=dye.rgb;
- vec3 shade=hue*.34+vec3(.035,.014,.066);
- vec3 middle=hue*.76;
- vec3 light=hue;
- vec3 core=mix(hue,vec3(1.,.96,.79),.59);
- if (patriarch) {
-  // Acero ennegrecido, granate y ascua. Respetar los negros del eclipse.
-  shade=vec3(.105,.042,.105);
-  middle=vec3(.49,.042,.126);
-  light=vec3(.89,.104,.158);
-  core=vec3(1.,.65,.33);
-  value=mix(value,dot(src.rgb,vec3(.3,.55,.15)),.32);
+// Cada familia conserva su foco. La luz recorre la silueta desde él y
+// los filamentos se separan de la masa antes de apagarse.
+vec4 spell_cel(vec4 src, vec2 uv, vec4 dye, vec2 pass_id) {
+ float tick=mod(pass_id.y,128.);
+ float clip=floor(pass_id.y/128.);
+ bool royal=pass_id.x==60.;
+ vec3 flash=vec3(1.);
+ vec3 black_ink=vec3(.009,.006,.023);
+ if (pass_id.x==61.) {
+  // Las reliquias mantienen la tinta del metal y el color de cada gema.
+  float l=dot(src.rgb,vec3(.30,.59,.11));
+  float plane=.02+.21*smoothstep(.13,.16,l)+.32*smoothstep(.32,.36,l)+.41*smoothstep(.56,.61,l);
+  vec3 pigment=vec3(plane)+(src.rgb-vec3(l))*1.36;
+  float shine=smoothstep(.42,.85,l)*(1.-smoothstep(.0,.049,abs(uv.y+.23*uv.x-1.25*tick/127.)));
+  return vec4(mix(mix(black_ink,pigment,.92),flash,shine*.88),src.a)*dye;
  }
- float w=clamp(fwidth(value)*.24,.018,.068);
- vec3 flat_ink=mix(shade,middle,smoothstep(.22-w,.22+w,value));
- flat_ink=mix(flat_ink,light,smoothstep(.42-w,.42+w,value));
- flat_ink=mix(flat_ink,core,smoothstep(.76-w,.76+w,value));
- vec3 pigment=patriarch ? src.rgb : hue*value;
- float coverage=mix(src.a,smoothstep(.065,.65,src.a),.55);
- return vec4(mix(pigment,flat_ink,patriarch ? .64 : .85),coverage*dye.a);
+ if (pass_id.x==62.) return vec4(mix(vec3(1.,.028,.002),vec3(1.,.96,.14),src.g),src.a)*dye;
+ vec2 cell=floor(uv*4.);
+ vec2 p=uv*4.-cell;
+ float t=tick/(royal ? 128. : 127.);
+ bool fire=royal && (clip==0. || clip==2. || clip==3.);
+ if (royal && clip==3.) t=min(tick/112.,1.);
+ bool ice=!royal && clip==1.;
+ bool stream=royal ? clip==0. : (clip==0. || clip==3.);
+ bool vortex=royal && (clip==1. || clip==4.);
+ bool steel=royal && clip==5.;
+ vec2 root=stream ? vec2(.916,.78) : vec2(.5,.905);
+ if (ice) root.y=.776;
+ if (stream && !royal && clip==3.) root.y=.636;
+ if (royal && clip==0.) root.y=.884;
+ if (vortex) root=vec2(.5);
+ if (royal && clip==3.) root.y=.81;
+ vec2 q=p-root;
+ float travel=stream ? -q.x : -q.y;
+ float across=stream ? q.y : q.x;
+ if (vortex) {
+  travel=length(q);
+  across=dot(q,vec2(cos(t*6.283),sin(t*6.283)));
+ }
+ float flow=travel*13.-t*18.85;
+ float fold=sin(flow+across*6.)*.064+sin(flow*2.+across*13.)*.023;
+ float filament=abs(across+fold*(.4+travel)-.09*travel);
+ if (ice || steel) filament=abs(abs(across)-travel*.21);
+ float line=1.-smoothstep(.004,.023+fwidth(filament)*.55,filament);
+ float pulse=smoothstep(-.4,.94,cos(flow+across*4.));
+ float value=max(src.r,max(src.g,src.b));
+ if (royal) value=mix(value,dot(src.rgb,vec3(.3,.55,.15)),.32);
+ float edge=clamp(fwidth(src.a)*.94,0.,1.);
+ // El contraluz frío perfila el volumen. En las llamas el amarillo
+ // ocupa el centro y la cresta del frente conserva el rojo del ataque.
+ float energy=value*(.94+.23*pulse)+line*(.13+.24*pulse);
+ vec3 hue=royal ? vec3(1.,.006,.095) : dye.rgb;
+ vec3 shade=black_ink+hue*.055;
+ vec3 middle=hue*hue*.49;
+ vec3 core=mix(hue,flash,.68);
+ if (fire) {
+  energy+=.14*(1.-smoothstep(.15,.83,travel));
+  middle=vec3(.78,.025,.003);
+  hue=vec3(1.,.29,.005);
+  core=vec3(1.,.89,.025);
+ } else if (vortex || steel) {
+  middle=vec3(.235,.001,.04);
+  core=vec3(1.,.19,.25);
+ } else if (hue.b>hue.r) {
+  middle=mix(middle,vec3(.074,.05,.79),.55);
+  core=mix(hue,vec3(.84,.98,1.),.78);
+ }
+ float w=clamp(fwidth(energy)*.2,.009,.038);
+ vec3 ink=mix(shade,middle,smoothstep(.235-w,.235+w,energy));
+ ink=mix(ink,hue,smoothstep(.42-w,.42+w,energy));
+ ink=mix(ink,core,smoothstep(.62-w,.62+w,energy));
+ ink=mix(ink,flash,smoothstep(.82,.92,energy)*.97);
+ float rim=smoothstep(.09,.31,src.a)*(1.-smoothstep(.39,.75,src.a));
+ ink=mix(ink,shade,edge*.65);
+ ink=mix(ink,core,rim*(fire ? .19 : .61)*smoothstep(.18,.53,value));
+ float coverage=mix(src.a,smoothstep(.105,.47,src.a),.74);
+ // Chispas lanceoladas con salida escalonada y deriva lateral.
+ vec2 lane=vec2(across,travel)*vec2(11.,4.);
+ float seed=fract(floor(lane.x)*.618+clip*.31);
+ lane.y-=t*(royal ? 2. : 3.)+seed*4.;
+ vec2 spark=fract(lane)-.5;
+ spark.x+=spark.y*(seed-.5)*.8;
+ float fleck=1.-smoothstep(.46,1.,abs(spark.x)*9.+abs(spark.y)*3.9);
+ fleck*=smoothstep(.08,.27,travel)*(1.-smoothstep(.49,.84,travel));
+ fleck*=1.-smoothstep(.21,.45,abs(across));
+ fleck*=smoothstep(.24,.83,seed)*(.45+.55*pulse);
+ // Trazos largos en el avance y destello corto al abrir la cresta.
+ float sweep=1.-smoothstep(.025,.15,abs(t-.37));
+ float slash=abs(across+.064*travel+fold*.29);
+ float streak=(1.-smoothstep(.002,.012+fwidth(slash),slash))*(1.-smoothstep(.04,.77,travel));
+ if (stream) fleck+=streak*(.32+.51*sweep)*smoothstep(-.02,.04,travel);
+ float halo=exp(-length(q*vec2(1.,1.4))*10.)*.46;
+ if (ice || stream || (royal && clip==3.)) {
+  vec2 flare=abs(q);
+  float ray=max(.0,1.-flare.x*3.6-flare.y*81.)+max(.0,1.-flare.y*8.-flare.x*96.);
+  fleck+=ray*sweep;
+  ink=mix(ink,flash,clamp(ray*sweep,0.,1.));
+ }
+ // El filo avanza por un arco afinado en ambos extremos. La segunda
+ // pasada se queda atrás y desaparece antes de cerrar el círculo.
+ float cut=0.;
+ if (vortex) {
+  vec2 dir=vec2(cos(6.283*t),sin(6.283*t));
+  float along=dot(q,dir);
+  float taper=smoothstep(-.23,.29,along);
+  float band=abs(length(q*vec2(1.,1.12))-(.27+.11*t+.13*along));
+  if (clip==1.) taper=smoothstep(-.09,.29,q.x)*(1.-smoothstep(.34,.48,abs(q.y)));
+  float aa=max(fwidth(band),.002);
+  cut=taper*(1.-smoothstep(.004*taper,.019*taper+aa,band));
+  halo=taper*.82*exp(-band*35.);
+  fleck+=.56*taper*(1.-smoothstep(.0,.005+aa,abs(band-.047)));
+ } else if (stream) {
+  float arc=abs(across+.18*travel*(1.-travel)+.035*sin(flow)*travel);
+  float taper=smoothstep(-.01,.07,travel)*(1.-smoothstep(.09,.86,travel));
+  cut=taper*(1.-smoothstep(.003,.019*taper+fwidth(arc),arc));
+  halo+=taper*exp(-arc*16.)*.72;
+ } else if (!fire && !steel) {
+  // Descarga quebrada en la envoltura de energía. La raíz queda fija.
+  float kink=abs(fract(travel*5.7+t*2.)-.5)-.25;
+  float bolt=abs(across+fold*(ice ? .35 : 1.)+travel*(.27*kink+.12*sin(flow*2.)));
+  float reach=smoothstep(.0,.1,travel)*(1.-smoothstep(.38,ice ? .71 : .93,travel));
+  if (ice) reach*=smoothstep(.04,.31,t)*(1.-smoothstep(.58,.93,t));
+  cut=reach*(1.-smoothstep(.002,.011+fwidth(bolt)*.44,bolt));
+  halo+=reach*exp(-bolt*21.)*.67;
+ }
+ if (steel) halo=0.;
+ float accent=clamp(cut*(.78+sweep),0.,1.);
+ if (fire) accent*=.48;
+ ink=mix(ink,flash,accent);
+ fleck+=accent;
+ halo+=rim*.48;
+ if (!royal) halo*=1.-smoothstep(.66,1.,t);
+ float border=min(min(p.x,p.y),min(1.-p.x,1.-p.y));
+ float veil=smoothstep(.003,.046,border);
+ float glow=min(1.,halo+fleck)*veil*(1.-coverage);
+ vec3 lit=mix(hue,flash,smoothstep(.13,.85,fleck));
+ return vec4((ink*coverage+lit*glow)/max(.001,coverage+glow),min(1.,coverage+glow)*dye.a);
 }
 
 // Cuatro subpíxeles con su propio nivel de mipmap. Conservar la cobertura
@@ -1215,7 +1364,7 @@ void fragment() {
   }
  }
  vec2 art_uv=UV;
- if (landscape_pass>.5 || statue>4.5) {
+ if (landscape_pass>.5 || (statue>4.5 && valley_road<.5)) {
   // Interpolar el movimiento entre zonas, no según el color de cada píxel.
   // Así la tinta y el interior de la hoja viajan juntos incluso con vendaval.
   vec2 p=UV*size;
@@ -1303,7 +1452,10 @@ void fragment() {
   vec3 ink=painted_planes(flat_art,level,line,.67);
   // Veladura fría en la distancia y luces cálidas en los claros.
   ink=mix(ink,vec3(.245,.275,.397),.12*(1.-smoothstep(.38,.8,level)));
+  bool valley_view=profile>=24 && profile<=26;
+  if (valley_view && (weather==1 || weather==4 || weather==6)) sun*=1.-weather_strength;
   COLOR.rgb=ink*paint_tint.rgb+hue*sun*(.02+.09*luma);
+  vec3 dry_view=COLOR.rgb;
   if (weather==1) {
    float gleam=smoothstep(.025,.135,edge.g)*smoothstep(.42,.69,veil);
    COLOR.rgb=mix(COLOR.rgb,COLOR.rgb*vec3(.86,.9,.95)+vec3(.06,.09,.13)*gleam,weather_strength);
@@ -1312,6 +1464,14 @@ void fragment() {
    COLOR.rgb+=vec3(.12,.16,.19)*crest*weather_strength*(weather==4 ? 1. : .45);
   }
   if (weather==1 || weather==4 || weather==6) COLOR.rgb=horizon_weather(COLOR.rgb,art,art_uv*size*(724./min(size.y,1312.)),smoothstep(.02,.13,edge.g),living(art));
+  if (valley_view && (weather==1 || weather==4 || weather==6)) {
+   float cover=valley_finish;
+   if (weather!=1) {
+    // Dejar el dibujo de arcos y cortezas entre los bordes expuestos.
+    cover*=weather_strength*mix(.36,1.,smoothstep(.02,.12,edge.g));
+   }
+   COLOR.rgb=mix(dry_view,COLOR.rgb,cover);
+  }
  } else if (mfu_hair>0.5) {
   vec2 hair_coord=UV;
   if (mfu_cell.x<=-3.) {
@@ -1340,9 +1500,30 @@ void fragment() {
   vec3 base=mix(shadow,dye,smoothstep(.12,.25,value));
   vec3 shine=mix(dye,vec3(.97,.96,1.),.62);
   COLOR.rgb=mix(base,shine,smoothstep(.27,.72,value));
- } else if (impact_pass.x==56. || impact_pass.x==57.) {
-  // U=122 para magia teñida por criatura, U=124 para el Patriarca.
-  COLOR=spell_cel(texture(TEXTURE,UV),paint_tint,impact_pass.x==57.);
+ } else if (impact_pass.x>=59. && impact_pass.x<=62.) {
+  // U=128 hechizos, 130 Patriarca, 132 reliquias, 134 ascuas.
+  vec4 src=texture(TEXTURE,UV);
+  // Intercalar por cobertura sin sumar dos siluetas transparentes.
+  if (impact_pass.x<=60.) {
+   float clip=floor(impact_pass.y/128.);
+   float tick=mod(impact_pass.y,128.);
+   vec2 cell=floor(UV*4.);
+   float index=cell.x+4.*cell.y;
+   float next=min(index+1.,index<8. ? 7. : 15.);
+   float phase=tick*7./127.;
+   if (impact_pass.x==60.) {
+    bool cycle=clip==0. || clip==2.;
+    if (cycle) next=mod(index+1.,16.);
+    if (clip==1.) next=mod(index+1.,8.);
+    phase=tick/(cycle ? 8. : 16.);
+   }
+   vec2 origin=vec2(mod(next,4.),floor(next*.25));
+   vec4 other=texture(TEXTURE,UV+(origin-cell)*.25);
+   float k=fract(phase);
+   float a=mix(src.a,other.a,k);
+   src=vec4(mix(src.rgb*src.a,other.rgb*other.a,k)/max(a,.001),a);
+  }
+  COLOR=spell_cel(src,UV,paint_tint,impact_pass);
  } else if (impact_pass.x>=0.) {
   COLOR=impact_pixel(TEXTURE,UV,impact_point,paint_tint,impact_pass.x,impact_pass.y*.173);
  } else if (air_pass > 0.5) {
@@ -1577,13 +1758,24 @@ void fragment() {
   float ridge=smoothstep(.03,.14,relief);
   // La calzada se repite en espejo. El clima sigue el terreno para no delatar la unión.
   vec2 ground=vec2(mod(impact_point.x+floor_scroll,134000.),valley ? art_uv.y*583. : fract(art_uv.y*4.)*544.);
+  if (valley_road>1.5) {
+   // Los brotes lejanos reciben la luz del musgo y los cercanos arraigan en sombra.
+   bool rear=impact_point.y<0.;
+   // Proyectar el depósito de nieve en las mismas bandas que la calzada.
+   float band=rear ? mix(.001,.25,(impact_point.y+118.)/56.) : mix(.71,.999,(impact_point.y-116.)/194.);
+   ground.y=583.*clamp(band,0.,1.);
+   if (rear) stone=mix(stone,vec3(.39,.38,.16),.55);
+  }
   float value=dot(stone,vec3(.299,.587,.114));
   float joint=smoothstep(.035,.13,-relief);
-  stone=painted_planes(stone,value,joint,.82);
+  stone=painted_planes(stone,value,joint,valley_road>1.5 ? .24 : .82);
   float facet=step(.55,ridge)*smoothstep(.17,.48,value);
   stone+=vec3(.085,.074,.054)*facet;
   stone*=1.-.26*smoothstep(75.,255.,ground.y);
-  COLOR.rgb=paint_tint.rgb*road_weather(TEXTURE,stone,ground,ridge);
+  vec3 surface_color=road_weather(TEXTURE,stone,ground,ridge);
+  if (valley) surface_color=mix(stone,surface_color,valley_finish);
+  COLOR.rgb=paint_tint.rgb*surface_color;
+  if (valley_road>1.5) COLOR.rgb*=road_floor_tint.rgb;
   if (weather==4) COLOR.rgb=road_snow(COLOR.rgb,stone,ground,ridge);
  } else if (statue>3.5) {
   // La piedra interior conserva el grano, sin repetir el dibujo exterior.
@@ -1661,6 +1853,8 @@ void fragment() {
    paint=mix(paint,dye*value*1.62,cloth);
   }
   if (fract(scenery_kind)>.1) {
+   // El último pilar del Refugio oculta los cerezos del Valle al cruzar el umbral.
+   if (crown && refuge_edge) COLOR.a *= step(chapel_edge,impact_point.x);
    paint=mix(raw_art.rgb,paint,.16);
    if (scenery_kind==1.5) {
     paint*=mix(vec3(1.),vec3(.56,.51,.48),smoothstep(.79,.985,UV.y));
@@ -1882,5 +2076,6 @@ void fragment() {
   COLOR.rgb=mix(COLOR.rgb,pearl,veil);
   COLOR.a*=echo ? .44+.56*rim : mix(1.,.17+.77*rim,veil)/paint_tint.a;
  }
+ if (strike_flash && actor>.5 && rival<.5 && dialogue<.5 && floor_shadow<.5) COLOR.rgb=vec3(1.);
  if (book_view && all(equal(paint_tint.rgb,vec3(0.)))) COLOR.rgb=vec3(0.);
 }

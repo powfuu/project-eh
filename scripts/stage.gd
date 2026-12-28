@@ -1088,12 +1088,15 @@ static func impact_offset(events:Array[Dictionary])->Vector2:
     offset=displacement
    continue
   var t:float=event.age/(.19 if event.heavy else .105)
+  if event.has("strike_ms"):
+   t=float(Time.get_ticks_msec()-event.strike_ms)/(160. if event.heavy else 110.)
   if t>=1.: continue
   var strength:float=event.kick*(1.-t)*(1.-t)
   if strength<=strongest: continue
   strongest=strength
   var axis:Vector2=event.axis
-  offset=strength*(axis*cos(t*TAU*1.65)+axis.orthogonal()*.22*sin(t*TAU*2.))
+  offset=strength*axis*cos(t*TAU*1.65)
+  if not event.has("strike_ms"): offset+=strength*axis.orthogonal()*.22*sin(t*TAU*2.)
  return offset
 
 static func impact_focus(events:Array[Dictionary])->float:
@@ -3150,12 +3153,19 @@ func draw_hero()->void:
  var accent:Color=ENAMEL[g.item(g.hero,0)] if g.item(g.hero,0)>0 else ACCENTS[g.hero]
  var root:=p
  var lean:=0.0
+ var flash:bool=false
+ var strike_hit:bool=false
  if g.remaining("flinch")>0.:
   for event:Dictionary in g.fx:
+   if event.has("strike_ms"):
+    strike_hit=true
+    flash=event.age<.025
+    continue
    if event.kind!=Game.Feedback.HURT or not event.get("heavy",false): continue
    var recoil:float=smoothstep(.03,.105,event.age)*(1.-smoothstep(.105,.29,event.age))
    root.x+=event.axis.x*u*.14*recoil
    lean=g.side*event.axis.x*.105*recoil
+ stage_ink.set_shader_parameter(&"strike_flash",flash)
  var lift:float=g.y-g.support_height()
  shadow(Vector2(p.x,p.y+lift*u),1.,lift,SIZE[g.hero]/2.45)
  if g.support_height()>0.0: shadow_opacity=0.0
@@ -3181,7 +3191,7 @@ func draw_hero()->void:
  rain_contact.clear()
  if pickup!=null and (pickup.elapsed<soul_turn.RETURN_END if g.playing_beta() else (pickup.elapsed>=.075 and pickup.elapsed<1.925)):
   soul_heart=soul_turn.draw(self,root,pickup)
- elif g.playing_beta() and (sit_weight>0. or g.remaining("stand")>0.0 or (frame in [0,28] and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
+ elif g.playing_beta() and (strike_hit or sit_weight>0. or g.remaining("stand")>0.0 or (frame in [0,28] and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
   draw_beta_player(root)
  elif g.hero==1 and g.remaining("dash")>0.:
   var dash: bool = g.remaining("eva_dash")>0.0

@@ -14,7 +14,7 @@ La capucha y el faldón conservan el marrón de las vendas. Los jirones dejan ve
 
 La nueva ilustración ya incorpora la campana grande. La malla añade un 4 % desde el casquillo para ajustar el alcance. El puño y el mango giran juntos sobre la venda. En el mazazo, la cadera se mantiene baja hasta que termina el contacto.
 
-La marcha base es de 1,20 unidades por segundo y la persecución llega a 1,32. Para golpear, acerca el pie trasero, adelanta el otro y descarga el peso sobre él. El codo guía el movimiento y la campana alcanza la extensión al inicio del contacto. Dejar que termine la recuperación antes de encadenar otro golpe.
+Antes del ajuste de ritmo, la marcha base era de 1,20 unidades por segundo y la persecución llegaba a 1,32. Para golpear, acerca el pie trasero, adelanta el otro y descarga el peso sobre él. El codo guía el movimiento y la campana alcanza la extensión al inicio del contacto. Dejar que termine la recuperación antes de encadenar otro golpe.
 
 | Gesto | Preparación base | Contacto | Recuperación base |
 | --- | ---: | ---: | ---: |
@@ -23,6 +23,20 @@ La marcha base es de 1,20 unidades por segundo y la persecución llega a 1,32. P
 | Mazazo | 0,72 s | 0,25 s | 0,61 s |
 | Golpe bajo | 0,59 s | 0,23 s | 0,51 s |
 | Ascendente | 0,52 s | 0,21 s | 0,48 s |
+
+### Ajuste de ritmo en prueba · 28 de diciembre de 2026
+
+Porteador febril, ID 25, rango F. La tabla anterior y el vídeo del patio reflejan el ritmo previo. La versión en prueba usa 2,25 unidades por segundo al andar y 2,475 en persecución. Sigue por debajo del Soldado y el Lancero. Conserva el giro de 0,25 s, los apoyos, la inclinación bajo la carga, el agarre y el alcance de la campana.
+
+| Gesto | Preparación | Contacto | Recuperación base |
+| --- | ---: | ---: | ---: |
+| Barrido | 0,44 s | 0,15 s | 0,40 s |
+| Empuje | 0,39 s | 0,14 s | 0,37 s |
+| Mazazo | 0,57 s | 0,17 s | 0,50 s |
+| Golpe bajo | 0,46 s | 0,15 s | 0,42 s |
+| Ascendente | 0,41 s | 0,14 s | 0,39 s |
+
+En Godot se comprobaron los cinco contactos y los cruces durante preparación, golpe y recuperación en ambos sentidos a 30, 60 y 120 Hz. El contacto comenzó dentro de un fotograma del tiempo previsto. Contra un objetivo invulnerable, el golpe bajo terminó la recuperación dos fotogramas antes del cálculo nominal a 120 Hz (unos 17 ms). Queda pendiente la valoración del ritmo en partida por el equipo.
 
 Se conservan [el vestuario anterior](Porteador25_harapos.png), [su comparación](Porteador25_rango_F.png) y el estudio de agarre en la [secuencia de 20 segundos](Porteador25_campana.webp), la [guardia](Porteador25_guardia.png), la [marcha](Porteador25_paso.png), los [cinco ataques](Porteador25_golpes.png) y la [vista del patio](Porteador25_patio_campana.png).
 
