@@ -1233,6 +1233,16 @@ void fragment() {
  }
  // Ajustar las tintas de las láminas a los planos del perfil antes
  // de aplicar la luz de sala. Se conservan el metal, los ojos y la gema.
+ if (rival==1. && size==vec2(1223.,1286.) && COLOR.a>.01) {
+  // El perfil trae un filete gris claro. Conservar el acero y la luz del ojo.
+  vec2 pixel=UV*size;
+  bool dagger=pixel.x<300. && pixel.y>715. && pixel.y<825.;
+  if (!dagger) {
+   vec3 ink=texture(TEXTURE,UV).rgb;
+   float line=smoothstep(.28,.50,ink.b)*smoothstep(-.055,.0,ink.b-ink.r);
+   COLOR.rgb=mix(COLOR.rgb,vec3(.18,.155,.16)*paint_tint.rgb,line);
+  }
+ }
  bool beast_turn=rival>1.5 && rival<2.5 && size==vec2(2172.,724.);
  if (rival>3.5 && COLOR.a>.01) {
   vec3 ink=texture(TEXTURE,UV).rgb*255.;
@@ -1496,6 +1506,12 @@ void fragment() {
      glint=max((1.-adjacent.a)*.65,smoothstep(.025,.16,ridge));
     }
     result = weather_light(result,pos,top,paint,rain_coord,glint);
+   }
+   // El borde superior del Ratero recoge también la luz de sala.
+   if (rival==1. && size==vec2(1223.,1286.) && UV.y*size.y<365. && COLOR.a>.01) {
+    float above=texture(TEXTURE,UV-vec2(0.,9.)*TEXTURE_PIXEL_SIZE).a;
+    float exposed=1.-smoothstep(.05,.95,above);
+    result=mix(result,min(result,vec3(.17,.14,.14)*paint_tint.rgb),exposed);
    }
    COLOR.rgb = result;
    if (combat_light.z > 0.001) {

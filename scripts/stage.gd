@@ -108,6 +108,7 @@ var u:=100.0
 var center:=Vector2.ZERO
 var glow:Texture2D
 var stage_ink:=ShaderMaterial.new()
+var book_ink:=ShaderMaterial.new()
 
 
 const Lineage:=preload("res://scripts/female_lineage.gd")
@@ -216,6 +217,7 @@ func advance_menu(dt:float)->void:
    hud_keys_dirty=true
    closing_alpha=menu_layer.modulate.a
   else:
+   menu_layer.use_parent_material=panel!="bestiary"
    book_binding.visible=panel=="bestiary"
    book_shadows.visible=book_binding.visible
    if panel=="bestiary": shown_folio=-1
@@ -290,8 +292,9 @@ func advance_menu(dt:float)->void:
  if panel=="bestiary":
   # El color y los adornos se funden sobre la misma malla al asentarse la ceniza.
   book_shadows.queue_redraw()
-  portrait_layer.self_modulate=Color.WHITE if game.creature_known(game.folio) else Color.BLACK
-  portrait_layer.self_modulate.a=1.-smoothstep(0.,.16,book_ash_age())
+  portrait_layer.self_modulate=Color.BLACK
+  if game.creature_known(game.folio):
+   portrait_layer.self_modulate=Color(Color.WHITE,1.-smoothstep(0.,.16,book_ash_age()))
   if revealing:
    var color_mix:float=smoothstep(.72,1.1,reveal_age)
    portrait_layer.self_modulate=Color.BLACK.lerp(Color.WHITE,color_mix)
@@ -400,6 +403,13 @@ func _prepare_ash_palette()->void:
   var color:Color=RANK_COLORS[rank]
   palette.append(Vector3(color.r,color.g,color.b))
  stage_ink.set_shader_parameter(&"ash_palette",palette)
+ # El libro comparte el dibujo de las mallas, sin los parámetros ambientales del mundo.
+ book_ink.shader=stage_ink.shader
+ book_ink.set_shader_parameter(&"ash_palette",palette)
+ book_ink.set_shader_parameter(&"air_noise",atmosphere.noise)
+ book_ink.set_shader_parameter(&"give",WorldWeather.all_bodies(0,0.))
+ menu_layer.material=book_ink
+ if is_instance_valid(page_print): page_print.material=book_ink
 
 func _lemon_hot_reload()->void:
  rigs.erase(Game.Tactics.SOLDIER*8+Cel.REST)
@@ -454,7 +464,7 @@ func _ready()->void:
  soul_fx.draw.connect(draw_soul_flights)
  add_child(soul_fx)
  menu_layer.name="MenuLayer"
- menu_layer.use_parent_material=true
+ menu_layer.use_parent_material=game.panel!="bestiary"
  menu_layer.hide()
  menu_layer.draw.connect(draw_menu)
  add_child(menu_layer)
@@ -1392,7 +1402,7 @@ func _turn_book_page(before:int,after:int)->void:
   add_child(page_snapshot)
   page_print=Node2D.new()
   page_print.name="Impresion"
-  page_print.material=stage_ink
+  page_print.material=book_ink
   page_print.draw.connect(_print_book_page)
   page_snapshot.add_child(page_print)
   turning_page=Sprite2D.new()
@@ -1444,6 +1454,7 @@ func _draw_book_shadows(layer:Node2D,snapshot:bool)->void:
  canvas=self
 
 func _prepare_book_binding()->void:
+ menu_layer.use_parent_material=game.panel!="bestiary"
  if not is_instance_valid(book_shadows): book_shadows=_make_book_shadows(menu_layer,false)
  # Las mallas del libro codifican sus coordenadas de textura para tinta.gdshader.
  book_shadows.use_parent_material=true

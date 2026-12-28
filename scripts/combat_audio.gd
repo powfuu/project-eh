@@ -203,7 +203,7 @@ func _process(dt:float)->void:
  menu(dt)
  dip=maxf(0.,dip-dt*2.35)
  var gain:float=(1.-dip*.85)*(1. if game.world_running() or game.seated else .53)
- var weather:int=stage.climate()
+ var weather:int=0 if game.panel=="bestiary" else stage.climate()
  var strength:float=stage.weather_strength
  var fire:float=1.-smoothstep(.85,5.1,absf(game.x-stage.fire_x))
  var wind:float=[0.,.031,.034,.108,.018,.026,.057,.014][weather]

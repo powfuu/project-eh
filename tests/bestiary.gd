@@ -10,9 +10,19 @@ func check_entry(game:Game,stage:Stage)->void:
  game.foes.clear()
  game.open_wheel()
  game.choose(2)
+ stage.advance_menu(.016)
+ assert(not stage.menu_layer.use_parent_material)
+ assert(stage.menu_layer.material==stage.book_ink and stage.book_ink!=stage.stage_ink)
  for hz:int in [30,60,120]:
   var dt:float=1./hz
+  game.dev_all_creatures=false
+  for unknown:int in [4,1]:
+   game.folio=unknown
+   stage.advance_menu(dt)
+   assert(stage.portrait_layer.visible and stage.portrait_layer.self_modulate==Color.BLACK)
+  game.dev_all_creatures=true
   for id:int in [0,5,21,22,2,54,55]:
+   game.dev_viewed_creatures[id]=true
    game.folio=id
    stage.advance_menu(dt)
    assert(stage.book_ash_age()>.82 and not stage.portrait_layer.visible)
