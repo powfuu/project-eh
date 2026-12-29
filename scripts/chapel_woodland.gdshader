@@ -25,7 +25,12 @@ void fragment() {
   wood *= mix(vec3(1.),cloud+vec3(.22),.24*gaps);
   float mist = texture(air_noise,UV*vec2(2.,6.)-vec2(sky.z*.013,0.)).r;
   float bank = smoothstep(.29,.64,UV.y+.12*(mist-.5));
+  // El contraluz atraviesa los claros detrás de las ramas y del muro.
+  float shaft=UV.x+.31*UV.y;
+  float veil=texture(air_noise,vec2(shaft*2.7-sky.z*.009,.41)).r;
+  float beam=smoothstep(.48,.74,veil)*smoothstep(.24,.74,value);
   view = mix(wood,vec3(.76,.71,.56),.05+.19*bank);
+  view+=vec3(.092,.074,.044)*beam*(1.-.78*strength);
  }
  if (weather==1) {
   view *= mix(vec3(1.),vec3(.72,.80,.89),strength);

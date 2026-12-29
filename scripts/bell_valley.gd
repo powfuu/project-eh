@@ -21,13 +21,14 @@ const OVERLAP:float = 198.
 # Distancias desde el último pilar del Refugio. Los claros dejan libres el
 # arco central, la estatua del Prado, los dos estribos y la campana.
 const NEAR_TREES: Array[Vector2] = [
- Vector2(18.,8.4), Vector2(55.,6.9), Vector2(96.,9.2),
- Vector2(138.,7.5), Vector2(183.,9.4), Vector2(215.,7.1),
+ Vector2(18.,8.4), Vector2(60.,7.6), Vector2(96.,9.2),
+ Vector2(138.,7.5), Vector2(178.,9.4), Vector2(215.,7.1),
  Vector2(268.,8.3), Vector2(297.,8.6)
 ]
 const FAR_TREES: Array[Vector2] = [
- Vector2(32.,5.3), Vector2(87.,6.2), Vector2(115.,4.7),
- Vector2(193.,5.7), Vector2(241.,4.5)
+ Vector2(29.,5.9), Vector2(71.,4.8), Vector2(91.,6.6),
+ Vector2(115.,5.3), Vector2(150.,4.6), Vector2(186.,6.1),
+ Vector2(231.,5.2), Vector2(244.,4.1), Vector2(307.,5.7)
 ]
 
 # Puntos de desprendimiento sobre las copas fijas de la panorámica.

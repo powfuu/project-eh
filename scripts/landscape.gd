@@ -267,8 +267,8 @@ func vegetation(s:Node2D,id:int,shift:float,tone:Color,level:float)->void:
  if tree<0: return
  if id==1:
   if shrine:
-   grove(s,tree,tone,.32,17.28,5.6,level-54,id,shift)
-  grove(s,tree,tone,.72,29.,8.7 if shrine else 5.2,level-27,id,shift)
+   grove(s,tree,tone,.58,17.28,5.6,level-54,id,shift)
+  grove(s,tree,tone,1. if shrine else .72,29.,8.7 if shrine else 5.2,level-27,id,shift)
   return
  var thick:bool=id in [2,7,10,21]
  grove(s,tree,tone,.49,9.3 if thick else 20.1,3.8,level-61,id,shift)
@@ -288,6 +288,15 @@ func foreground(s:Node2D)->void:
   Motion.foreground(s,view_at(r,left,x),1.-blend)
   Motion.foreground(s,view_at(r,right,x),blend)
 
+# El paralaje solo mueve X. Los pies lejanos quedan bajo el borde opaco
+# del camino, los cercanos siguen la cota de plantación con margen de raíz.
+static func tree_root(s:Node2D, projected:float, planted:float, rate:float, forest:bool=false)->Vector2:
+ var low:float=-.67 if forest else -.08
+ var ground:float=low
+ if rate>=.7:
+  ground=minf(s.game.realm.elevation(planted)+.05,low+.37)
+ return s.center+Vector2(projected,-ground)*s.u
+
 func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,level:float,id:int,shift:float)->void:
  var x:float=(s.game.cam.x-shift)*rate
  var u:float=s.u
@@ -302,12 +311,21 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
   if at<0. or at>=Atlas.LAND[id][2]*rate: continue
   var px:float=800+(at-x)*u
   var size:float=trees[k].y*u if cherry else height*u*(1.+.26*n)
-  var margin:float=size*.72 if id==1 else 480.
+  var margin:float=size*.94 if id==1 else 480.
   if px< -margin or px>1600.+margin: continue
-  var depth:float=s.game.realm.elevation(at/rate+shift)*rate
-  var foot:float=level-depth*u+s.game.realm.elevation(s.game.cam.x)*rate*u
+  var foot:float
+  if cherry:
+   var projected:float=s.game.cam.x+at-x
+   # En el Valle las raíces conservan la misma profundidad bajo la calzada.
+   var root:Vector2=s.pos(projected,.12)
+   px=root.x
+   foot=root.y
+  else:
+   var depth:float=s.game.realm.elevation(at/rate+shift)*rate
+   foot=level-depth*u+s.game.realm.elevation(s.game.cam.x)*rate*u
   var sheet:Texture2D=shrine if cherry else TREES
-  var region:Rect2=GROVE_CELLS[3 if rate<.6 or k%2==0 else 1] if cherry and grove_art else SHRINE_CELLS[1]
+  var wide:bool=(k==2 or k==6) if rate<.6 else (k==1 or k==4 or k==7)
+  var region:Rect2=GROVE_CELLS[1 if wide else 3] if cherry and grove_art else SHRINE_CELLS[1]
   var cell:=Vector2(tree%3,tree/3)
   var tint:Color=tone*Color("939da9" if rate<.6 else "b4b1b8")
   if cherry and rate<.6:
@@ -946,7 +964,7 @@ func refuge_shrine(s: Node2D)->void:
   fallen_angel(s,point,ground,REFUGE_FRAMES[point.value-10])
   if realm.active(point): lost_soul(s,ground,point.x,realm.assembly_age(point))
 
-func lost_soul(s: Node2D, ground: Vector2, seed_x: float, forming: float = INF, tint: Color = Color.TRANSPARENT, scale_factor: float = 1.0, tip:Color=Color.TRANSPARENT, core_offset:Vector2=Vector2.ZERO)->void:
+func lost_soul(s: Node2D, ground: Vector2, seed_x: float, forming: float = INF, tint: Color = Color.TRANSPARENT, scale_factor: float = 1.0, tip:Color=Color.TRANSPARENT, core_offset:Vector2=Vector2.ZERO, player_grave:bool=false)->void:
  var realm: RefCounted = s.game.realm
  var reveal: float = smoothstep(0.0,0.42,minf(forming,realm.soul_clock-realm.world_entry))
  if tint.a>0.0: reveal=scale_factor
@@ -979,6 +997,18 @@ func lost_soul(s: Node2D, ground: Vector2, seed_x: float, forming: float = INF, 
   var glow:Color=sun.lerp(tip,age) if tip.a>0. else sun
   s.shine(mote,u*0.075,Color(glow,fade*0.45))
   s.canvas.draw_circle(mote,u*0.015*fade,Color(pearl,fade),true,-1.0,true)
+ if player_grave:
+  for i:int in range(22):
+   var age:float=fposmod(t*(.36+.035*(i%4))+i*.618,1.)
+   var fade:float=sin(age*PI)
+   var angle:float=i*2.4+t*1.65
+   var mote:Vector2=core+Vector2(cos(angle)*(.15+.36*fade),.18-age*1.65+.08*sin(angle))*u
+   var white:=Color(Color.WHITE,fade)
+   if i%4==0:
+    Motion.sparkle(s,mote,u*.039*fade,white)
+   else:
+    s.shine(mote,u*.105,Color(Color.WHITE,.55*fade))
+    s.canvas.draw_circle(mote,u*.018*fade,white,true,-1.,true)
  s.shine(core,u*0.27,pearl)
  s.canvas.draw_circle(core,u*(0.087+0.013*pulse),pearl,true,-1.0,true)
  Motion.sparkle(s,core,u*(0.115+0.04*near),pearl)
@@ -1031,8 +1061,7 @@ func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
   "lost_soul":
    lost_soul(s,pos,p.x)
   "grave":
-   lost_soul(s,pos,p.x,INF,SUN,1.0,SOUL_PEARL)
-   s.grave_marker(pos+Vector2.UP*1.72*u,u*.018)
+   lost_soul(s,pos,p.x,INF,SUN,1.0,SOUL_PEARL,Vector2.ZERO,true)
   "npc":
    var job:int=p.value
    if job in [0,2,3] and p.area<Atlas.FIRST_INN:

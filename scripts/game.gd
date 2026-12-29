@@ -419,7 +419,7 @@ func advance_soul_flights(dt:float,world_dt:float=-1.)->void:
     side=flight.original_side
     soul_flights.remove_at(i)
    continue
-  var step:float=dt
+  var step:float=dt*1.45 if flight.recovery else dt
   if flight.resting:
    flight.elapsed+=dt
    var wait:float=SoulFlight.BOSS_WAIT if flight.boss else SoulFlight.WAIT
@@ -4044,8 +4044,11 @@ func _physics_process(dt:float)->void:
  lock_offset=framing if focus_enemy.is_empty() else lerpf(lock_offset,framing,1.-exp(-12.*dt))
  var aim:float=x+lock_offset
  cam.x=lerpf(cam.x,aim if tile else clampf(aim,Atlas.FOREST_EDGE+3.,Atlas.REFUGE.limits.y),1-exp(-6.2*dt))
- var rise:float=maxf(0.0,y-0.18)*0.37
- if not tile: rise+=maxf(0.0,y-PLATFORM_HEIGHT)*0.63
+ # En el Valle y los bosques el encuadre sigue el terreno durante el salto.
+ var rise:float=0.
+ if tile!=1 and tile!=2 and (tile!=0 or x>=Atlas.WEST_EDGE):
+  rise=maxf(0.0,y-0.18)*0.37
+  if not tile: rise+=maxf(0.0,y-PLATFORM_HEIGHT)*0.63
  cam.y=lerpf(cam.y,camera_height()+realm.elevation(x)+rise,1-exp(-4.4*dt))
  unit=REFUGE_UNIT
 

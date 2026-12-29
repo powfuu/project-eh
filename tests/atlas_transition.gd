@@ -29,6 +29,10 @@ func run() -> void:
   game.panel = ""
   stage.advance_menu(dt)
   motion._process(dt)
+  # Con el cierre más lento, un solo paso se revierte por completo al reabrir.
+  stage.advance_menu(dt)
+  motion._process(dt)
+  assert(layer.material.get_shader_parameter(&"closing_blend") > 0.0)
   var closing: float = layer.material.get_shader_parameter(&"reveal")
   assert(closing > 0.0 and closing < 1.0 and layer.position == Vector2.ZERO)
   game.panel = "map"

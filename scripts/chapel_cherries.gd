@@ -52,7 +52,9 @@ func _petals() -> void:
   var seed: float = i*2.39996
   var age: float = fposmod(clock*(.138+.017*sin(seed))+i*.618,1.)
   var phase: float = clock*2.4+seed
-  var x: float = (1430. if i%2 else 70.)+sin(seed)*301.
-  var drift: float = age*(68.+68.*pressure+32.*sin(flow*.16+seed)) + 15.*sin(phase)*flutter
-  var at := Vector2(x+drift,202.+76.*cos(seed)+age*520.)
+  var crown:float=1430. if i%2 else 70.
+  var x:float=crown+sin(seed)*(301. if i%2 else 238.)
+  var drift:float=age*(24.+92.*tanh(pressure)+32.*sin(flow*.16+seed))
+  drift+=flutter*(15.*sin(phase)+9.*cos(phase*.47+seed))
+  var at := Vector2(x+drift,202.+76.*cos(seed)+age*(425.+95.*age))
   Motion.falling_leaf(self,at,4.3+1.4*cos(seed),phase,Color(Color("ffe4da"),sin(PI*age)*density))

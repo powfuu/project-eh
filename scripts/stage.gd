@@ -121,7 +121,8 @@ var front:=CreatorPortrait.new()
 var preview_mount:=Node2D.new()
 const OPEN_SECONDS:=.24
 const ATLAS_OPEN_SECONDS:float=.52
-const ATLAS_CLOSE_SECONDS:float=.46
+const ATLAS_CLOSE_SECONDS:float=.66
+const ATLAS_WHEEL_SECONDS:float=.46
 const UIAnimation=preload("res://scripts/ui_motion.gd")
 var ui:=UIAnimation.new()
 var pause_motion:=UIAnimation.new()
@@ -917,6 +918,8 @@ func draw_soul_flights()->void:
   if flight.statue and game.is_mfu(): continue
   if game.is_mfu() or flight.statue:
    var strength:float=smoothstep(.02,.16,flight.age)*(1.-smoothstep(SoulFX.ARRIVAL,SoulFX.ARRIVAL+.28,flight.age))
+   if flight.recovery:
+    strength*=smoothstep(SoulFX.FIRST_ARRIVAL,SoulFX.ARRIVAL,flight.age)
    if strength>pulse:
     pulse=strength
     age=flight.age
@@ -1799,7 +1802,8 @@ func draw_panel_content()->void:
  if game.panel=="bestiary":
   draw_bestiary()
   return
- if game.panel=="map":
+ # Un redibujado durante el cierre debe reconstruir el atlas bajo la máscara.
+ if game.panel=="map" or (atlas_retained and game.panel in ["","wheel"]):
   world_plan()
   return
  if game.panel=="creator":
@@ -4088,8 +4092,8 @@ func marker(p:Vector2,kind:String,k:float=1.0)->void:
    diamond(p,6*k,WHITE)
 
 func grave_marker(at:Vector2,k:float)->void:
- shine(at,21.*k,Color(charts.GOLD,.32+.1*sin(clock*2.6)))
- charts.icon(self,"grave",at,25.*k,charts.GOLD)
+ var size:int=roundi(20.*k)
+ draw_soul_flame(at+Vector2(.86,.43)*size,size,0.)
 
 func minimap()->void:
  charts.compass(self)

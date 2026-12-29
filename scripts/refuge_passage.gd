@@ -114,40 +114,111 @@ func distant_landmarks(s: Node2D, area: int, district: RefCounted, tone: Color, 
 
 # Robles en el borde de la vaguada, entre el claustro y los árboles del camino.
 const DISTANT_OAKS: Array[Vector2] = [
- Vector2(26.,4.1), Vector2(63.,5.3), Vector2(98.,3.8), Vector2(142.,4.5),
- Vector2(167.,3.6), Vector2(209.,4.2), Vector2(246.,5.3), Vector2(284.,3.9),
- Vector2(322.,4.7), Vector2(358.,3.6), Vector2(381.,4.3)
+ Vector2(26.,4.1), Vector2(54.,5.3), Vector2(67.,3.9), Vector2(98.,3.8), Vector2(112.,5.1), Vector2(142.,4.5),
+ Vector2(167.,3.6), Vector2(200.,5.4), Vector2(212.,3.8), Vector2(246.,5.3), Vector2(284.,3.9),
+ Vector2(312.,5.6), Vector2(323.,4.1), Vector2(358.,3.6), Vector2(381.,4.3)
 ]
 
-func distant_oaks(s: Node2D, distance: float, tone: Color, level: float) -> void:
+const RIDGE: Array[Vector2] = [
+ Vector2(49.,3.4), Vector2(116.,3.2), Vector2(185.,3.6),
+ Vector2(226.,3.), Vector2(302.,3.8), Vector2(365.,3.3)
+]
+
+static func oak_rect(foot:Vector2, height:float, location:float)->Rect2:
+ # El ancho negativo refleja el recorte sin cambiar el punto de apoyo.
+ var width:float=-height if sin(location*1.45)<0. else height
+ return Rect2(foot-Vector2(.5,.94)*height,Vector2(width,height))
+
+func distant_oaks(s: Node2D, distance: float, tone: Color, _level: float, gate: float = INF) -> void:
+ # La cresta comparte el paso de Linde en las dos coordenadas del portal.
+ for tree:Vector2 in RIDGE:
+  if is_finite(gate) and tree.x>gate-s.game.realm.world[2].origin: continue
+  var dx:float=(tree.x-distance)*.24
+  var h:float=tree.y*s.u
+  if absf(dx)*s.u>800.+h*.5: continue
+  var foot:Vector2=tree_root(s,s.game.cam.x+dx,tree.x,.24,true)
+  var src:=Rect2((TREE_TAG+Vector2(0.,12.))*TREES.get_size()+Vector2(512.,0.),Vector2(512.,512.))
+  RenderingServer.canvas_item_add_texture_rect_region(s.get_canvas_item(),
+   oak_rect(foot,h,tree.x),TREES.get_rid(),src,tone*Color("9baec1"),false,false)
  for oak: Vector2 in DISTANT_OAKS:
   var dx: float = (oak.x-distance)*.34*s.u
   var h: float = oak.y*s.u
   if absf(dx)>800.+h*.5: continue
-  var foot := Vector2(800.+dx,level-22.)
+  var projected:float=s.game.cam.x+dx/s.u
+  if is_finite(gate) and oak.x>gate-s.game.realm.world[2].origin: continue
+  var foot:Vector2=tree_root(s,projected,oak.x,.34,true)
   # V=16 separa la bruma de los robles del tinte de las ramas cercanas.
   var src := Rect2((TREE_TAG+Vector2(0.,12.))*TREES.get_size(),Vector2(512.,512.))
   RenderingServer.canvas_item_add_texture_rect_region(s.get_canvas_item(),
-   Rect2(foot-Vector2(.5,1.)*h,Vector2.ONE*h),TREES.get_rid(),src,tone*Color("b1c2cc"),false,false)
+   oak_rect(foot,h,oak.x),TREES.get_rid(),src,tone*Color("b1c2cc"),false,false)
+
+# Grupos del lindero entre la panorámica y las dos filas del camino.
+# Las ventanas del acueducto, las lápidas y el puente quedan despejados.
+const OLD_CHERRY:Texture2D=preload("res://art/mundo/ValleSantuario.png")
+# Distancia, altura y silueta. Los grupos dejan libre el salto de agua.
+enum { SAPLING, FLOWERING }
+const VALLEY_EDGE: Array[Vector3] = [
+ Vector3(7.,4.1,FLOWERING), Vector3(80.,4.8,SAPLING), Vector3(94.,3.7,SAPLING),
+ Vector3(127.,4.6,FLOWERING), Vector3(160.,5.1,SAPLING), Vector3(167.,3.5,SAPLING),
+ Vector3(207.,4.7,SAPLING), Vector3(239.,3.8,FLOWERING), Vector3(301.,4.6,SAPLING)
+]
+const WEST_GROVE: Array[Vector3] = [
+ Vector3(-72.,4.2,SAPLING), Vector3(-56.,5.2,FLOWERING), Vector3(-34.,3.9,SAPLING)
+]
+
+func cherry_edge(s: Node2D, trees: Array[Vector3], shift: float, rate: float, tone: Color, valley: bool = false) -> void:
+ if not slim_cherry: return
+ var flex:float=Motion.give(s,WorldWeather.Body.BRANCH)
+ for tree:Vector3 in trees:
+  var dx:float=(tree.x+shift-s.game.cam.x)*rate
+  var height:float=tree.y*s.u
+  if absf(dx)*s.u>800.+height*.94: continue
+  var projected:float=s.game.cam.x+dx
+  var root:Vector2=s.pos(projected,.12) if valley else tree_root(s,projected,tree.x+shift,rate)
+  # Cerezos antiguos en los claros. La copa compacta permanece al fondo.
+  if tree.z==FLOWERING:
+   var src:Rect2=SHRINE_CELLS[1]
+   var extent:Vector2=src.size*(height/src.size.y)
+   src.position+=(TREE_TAG+Vector2(0.,8.))*OLD_CHERRY.get_size()
+   RenderingServer.canvas_item_add_texture_rect_region(s.get_canvas_item(),
+    Rect2(root-extent*Vector2(.5,.97),extent),OLD_CHERRY.get_rid(),src,tone*Color("99989b"),false,false)
+   continue
+  slim_cherry.draw(s,grove_art,GROVE_CELLS[3],root,height,tone*Color("aaa7a1"),tree.x,flex)
 
 func vegetation(s: Node2D, id: int, shift: float, tone: Color, level: float) -> void:
+ if id==1: cherry_edge(s,VALLEY_EDGE,shift,.43,tone,true)
  if id!=2:
   super.vegetation(s,id,shift,tone,level)
   return
  distant_oaks(s,s.game.cam.x-shift,tone,level)
  linde_trees(s,shift,tone)
 
-func linde_trees(s: Node2D, shift: float, tone: Color) -> void:
+func linde_trees(s: Node2D, shift: float, tone: Color, limit: float = INF) -> void:
+ var activity:float=s.dusk*WorldWeather.level(WorldWeather.FAUNA,s.climate(),s.weather_strength)
+ var drift:float=tanh(s.breeze())
  for tree:Vector3 in Paths.LINDE_TREES:
+  if tree.x>limit: continue
   var x:float=shift+tree.x
   var rate:float=.62 if tree.y==Paths.SNAG else .84
   var dx:float=(x-s.game.cam.x)*rate
-  if absf(dx)>18.: continue
-  var foot:Vector2=s.pos(x,.08)
-  foot.x=800.+dx*s.u
+  if absf(dx)*s.u>800.+tree.z*s.u*.5: continue
+  var foot:Vector2=tree_root(s,s.game.cam.x+dx,x,rate,true)
   var h:float=tree.z*s.u
   var src:=Rect2(512 if tree.y==Paths.SNAG else 0,0,512,512)
-  outdoor(s,TREES,Rect2(foot-Vector2(.5,1.)*h,Vector2.ONE*h),src,tone*Color("aaa9ae"))
+  # V=18 identifica solo los árboles cercanos de Linde.
+  src.position+=(PROP_TAG+Vector2(0.,16.))*TREES.get_size()
+  RenderingServer.canvas_item_add_texture_rect_region(s.get_canvas_item(),
+   oak_rect(foot,h,tree.x),TREES.get_rid(),src,tone*Color("aaa9ae"),false,false)
+  if activity<.04 or tree.y!=Paths.OAK: continue
+  # Luciérnagas en el sotobosque, con el mismo paralaje que su roble.
+  for i:int in 4:
+   var seed:float=tree.x*.73+i*2.39
+   var phase:float=s.clock*(.84+.16*sin(seed))+seed
+   var pulse:float=smoothstep(.22,.96,sin(phase*1.6))*activity
+   if pulse<.03: continue
+   var at:Vector2=foot+Vector2(1.7*cos(seed)+.35*sin(phase)+.22*drift,-1.2+.49*sin(phase*.74+seed))*s.u
+   s.shine(at,12.,Color(SUN,pulse*.36))
+   s.draw_circle(at,1.65,Color(SUN,pulse),true,-1.,true)
 
 func trail(s: Node2D, tone: Color) -> void:
  super.trail(s,tone)

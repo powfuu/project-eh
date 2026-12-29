@@ -60,6 +60,7 @@ func draw_flight(glow:Texture2D,flight:Game.SoulFlight,source:Vector2,heart:Vect
   var angle:float=i*2.39996+.67
   var order:float=float(i)/(count-1)
   var start:float=.045+.31*order+.05*sin(angle*2.)
+  if flight.recovery: start=.24*order
   var finish:float=lerpf(FIRST_ARRIVAL,ARRIVAL,order)
   if age<=start or age>=finish+.13: continue
   var drift:=Vector2.from_angle(angle)
@@ -70,6 +71,11 @@ func draw_flight(glow:Texture2D,flight:Game.SoulFlight,source:Vector2,heart:Vect
   var fade:float=smoothstep(0.,.21,t)*(1.-smoothstep(finish,finish+.13,age))*(1.-.29*crowding)
   var size:float=u*(.31+.078*cos(angle*1.6))*(1.-.12*crowding)*(1.32 if flight.boss else 1.)
   var head:float=t*(.54+.46*t)
+  if flight.recovery:
+   origin=source
+   left=source.lerp(heart,.32)+axis*Vector2(.32*drift.x,-.34+.23*drift.y)
+   right=source.lerp(heart,.73)+axis*Vector2(.21*drift.x,-.24+.24*drift.y)
+   head=smoothstep(0.,1.,t)
   var tail:float=lerpf(maxf(0.,head-.46-.08*drift.x),head,smoothstep(finish,finish+.13,age))
   mist_trail(origin,left,right,heart,tail,head,size,fade,i)
   dust(glow,origin,left,right,heart,tail,head,size,fade,i)

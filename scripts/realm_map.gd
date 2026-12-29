@@ -790,6 +790,7 @@ func local(s:Node2D,r:Realm,mouse:Vector2)->void:
  var legend_x:float=800.-91.*kinds.size()+29.
  for kind:String in SITE_NAMES:
   if not kinds.has(kind): continue
-  icon(s,"soul" if kind=="lost_soul" else kind,Vector2(legend_x,783),19.,PALE)
+  if kind=="grave": s.grave_marker(Vector2(legend_x,783),.76)
+  else: icon(s,"soul" if kind=="lost_soul" else kind,Vector2(legend_x,783),19.,PALE)
   s.txt(tr(SITE_NAMES[kind]),Vector2(legend_x+21,789),17,PALE,0,152,true)
   legend_x+=182.
