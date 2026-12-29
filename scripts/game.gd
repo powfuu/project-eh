@@ -4,6 +4,12 @@ signal camp_saved(result:Error)
 signal combat_sound(cue:StringName,pitch:float)
 const Duel=preload("res://scripts/duel.gd")
 var duel:=Duel.new()
+const Combo=preload("res://scripts/player_combo.gd")
+var swing:Combo
+var linked_phase:float=0.
+var step_velocity:float=0.
+var recoil_serial:int=-1
+var hit_timer:SceneTreeTimer
 const Book = preload("res://scripts/content.gd")
 const SaveSlot=preload("res://scripts/save_slot.gd")
 const Settings=preload("res://scripts/menu_settings.gd")
@@ -676,6 +682,31 @@ func accept_combat_press()->bool:
  if repeated: timers.burst=RAPID_PRESS_GAP
  return not blocked
 
+func prepare_combo()->void:
+ if swing!=null: return
+ swing=Combo.new()
+ add_child(swing)
+
+func reset_combo_motion()->void:
+ if swing!=null: swing.finish()
+ step_velocity=0.
+ linked_phase=0.
+ hit_timer=null
+ timers.erase("cut_hold")
+
+func combo_attack()->bool:
+ return combo>0 and remaining("attack")>0. and duel.cut<=Duel.Cut.THIRD and not duel.ranged and not duel.aerial
+
+func cancel_delay()->float:
+ return maxf(0.,Combo.cancel_at(duel.cut)-duel.duration+remaining("attack"))
+
+func cut_active()->bool:
+ if not combo_attack(): return phase()>=Duel.impact(strong) and phase()<.65
+ if swing!=null: return swing.is_attacking and not swing.shape.disabled
+ var age:float=duel.duration-remaining("attack")
+ var timing:Vector3=Combo.TIMES[duel.cut]
+ return age+.000001>=timing.x and age+.000001<timing.x+timing.y
+
 func request_attack(big:bool)->void:
  if remaining("buffer")>0. or remaining("parry_buffer")>0.: return
  if jump_pending and is_mfu():
@@ -692,6 +723,17 @@ func request_attack(big:bool)->void:
   return
  var tail:float=remaining("attack")
  var recovery:float=remaining("attack_recovery")
+ if combo_attack():
+  var until_link:float=Combo.link_at(duel.cut)-duel.duration+tail
+  if until_link<=Combo.BUFFER+.000001:
+   buffered_heavy=big
+   duel.queued_beat=remaining("beat")>0.
+   timers.buffer=Combo.BUFFER
+  return
+ if tail<=0. and remaining("dash")>0. and remaining("dash")<=Combo.BUFFER:
+  buffered_heavy=big
+  timers.buffer=Combo.BUFFER
+  return
  if tail<=0. and recovery>0. and recovery<=.1 and action_ready(true):
   buffered_heavy=big
   duel.queued_beat=false
@@ -705,8 +747,11 @@ func request_attack(big:bool)->void:
 
 func cancel_light(defensive_roll:bool=false)->void:
  if not grounded or remaining("land")>0.: return
- if remaining("attack")<=0. or strong or combo>=3: return
- if not duel.connected and not defensive_roll: return
+ if combo_attack():
+  if not (swing.can_cancel if swing!=null else cancel_delay()<=.000001): return
+  if swing!=null: swing.finish()
+  step_velocity=0.
+ elif remaining("attack")<=0. or strong or combo>=3 or (not duel.connected and not defensive_roll): return
  timers.attack=0.
  timers.chain=0.
  timers.buffer=0.
@@ -731,7 +776,8 @@ func request_parry()->void:
  if not panel.is_empty() or not grounded or jump_pending: return
  if remaining("heal")+remaining("broken")+remaining("flinch")+remaining("draw")>0.: return
  var delay:float=maxf(remaining("parry_cd"),maxf(remaining("land"),remaining("dash")))
- if strong or combo>=3 or not duel.connected:
+ if combo_attack(): delay=maxf(delay,cancel_delay())
+ elif strong or combo>=3 or not duel.connected:
   delay=maxf(delay,remaining("attack"))
  if delay<=PARRY_EPSILON:
   start_parry()
@@ -885,6 +931,7 @@ func travel_step(dt:float)->float:
   gait=0.0
   var delta_x:float=travel_factor()*moving*dt*5.7*0.38
   if remaining("attack")>0.:
+   if combo_attack(): return 0.
    delta_x=delta_x*.46+side*duel.advance(phase(),dt-held_step,strong)
   return delta_x
  # A released direction cancels the grounded step before another tap.
@@ -1015,6 +1062,7 @@ func _init()->void:
  bind_equipment_button(&"creator_beta",JOY_BUTTON_RIGHT_STICK,KEY_B)
 
 func _ready() -> void:
+ prepare_combo()
  refresh_practice_groups()
  set_process(false)
  WeatherWheel.bind_keys()
@@ -1423,6 +1471,7 @@ func spawn()->void:
  guarding=false
  hits=0
  timers.clear()
+ reset_combo_motion()
  charge_held=false
  charge_ratio=0.
  jump_pending=false
@@ -1495,6 +1544,7 @@ func transform_into(id:int)->void:
  hero=id
  panel=""
  timers.clear()
+ reset_combo_motion()
  charge_held=false
  charge_ratio=0.
  jump_pending=false
@@ -1701,6 +1751,7 @@ func pause_game()->void:
  menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Ajustes"),tr("Volver a la pantalla de título")])
 
 func _lemon_hot_reload()->void:
+ prepare_combo()
  _watch_dev_environment()
  refresh_practice_groups()
  max_life=effect(0)
@@ -1904,6 +1955,7 @@ func perform_action(action: StringName)->void:
   return
  match action:
   &"jump":
+   if combo_attack(): cancel_light()
    if grounded and playing_beta() and remaining("land")>0.0:
     timers.landing_jump=remaining("land")
    elif action_ready():
@@ -2613,11 +2665,20 @@ func attack(big:bool)->void:
  charge_held=big and grounded and not response and panel.is_empty() and InputMap.has_action(&"heavy_attack") and Input.is_action_pressed(&"heavy_attack")
  combo=0 if big else chain+1
  serial+=1
+ linked_phase=0.
+ step_velocity=0.
  timers.attack=duel.duration
+ if combo_attack():
+  var timing:Vector3=Combo.TIMES[duel.cut]
+  duel.duration=timing.x+timing.y+timing.z
+  timers.attack=duel.duration
+  if is_inside_tree():
+   prepare_combo()
+   swing.start(duel.cut,duel.reach,side)
  if duel.ranged: combat_sound.emit(&"prepare",.18/(duel.duration*Duel.impact(big)))
  var finisher:bool=big or combo==3
  timers.chain=0. if finisher else timers.attack+.38
- if finisher: timers.attack_recovery=timers.attack+(.085 if big else .1)
+ if finisher and not combo_attack(): timers.attack_recovery=timers.attack+(.085 if big else .1)
  if hero==0 and not axe_out: timers.armed=timers.attack+0.63
  timers.buffer=0
  timers.parry=0
@@ -2641,6 +2702,13 @@ func advance_charge(dt:float)->float:
  return held
 
 func phase()->float:
+ if combo_attack():
+  # Conservar las claves del dibujo. El filo cruza al comenzar la fase activa.
+  var t:Vector3=Combo.TIMES[duel.cut]
+  var age:float=duel.duration-remaining("attack")
+  if age<t.x: return Duel.impact(false)*age/t.x
+  if age<t.x+t.y: return lerpf(Duel.impact(false),.51,(age-t.x)/t.y)
+  return lerpf(.51,1.,(age-t.x-t.y)/t.z)
  return 1.-remaining("attack")/duel.duration
 
 enum Feedback { PULSE, HEAL, HIT, HURT, PARRY, SHATTER, BLOCK, EVADE, VAULT }
@@ -2688,6 +2756,7 @@ func hurt(amount:int,axis:Vector2=Vector2.ZERO,heavy:bool=false)->void:
  timers.chain=0.
  timers.hits=0.
  timers.attack=0
+ reset_combo_motion()
  charge_held=false
  charge_ratio=0.
  hits=0
@@ -2697,6 +2766,17 @@ func hurt(amount:int,axis:Vector2=Vector2.ZERO,heavy:bool=false)->void:
   pulse(x,y+1,Color.SALMON,Feedback.HURT,damage)
   if axis==Vector2.ZERO: axis=Vector2(-side,.35)
   contact_feedback(axis,heavy,5.6 if heavy else 2.2)
+
+func melee_impact(e:Dictionary)->void:
+ var pause:float=.08 if combo==3 or strong else .045
+ e.hit_hold=pause
+ if recoil_serial==serial: return
+ recoil_serial=serial
+ step_velocity=-side*120./100.
+ if duel.aerial and not grounded and y>e.lift: vy=JUMP_SPEED*.62
+ timers.cut_hold=pause
+ if is_inside_tree() and not test_mode:
+  hit_timer=get_tree().create_timer(pause,true,true,true)
 
 func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
  if e.hp<=0: return
@@ -2708,7 +2788,11 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
  if e.lift<.45:
   impacts.add(ImpactField.STRIKE,-1,e.x,side,.88 if slam else .46,.79 if slam else .24,slam)
  var decisive:bool=critical or final_hit
- timers.freeze=maxf(remaining("freeze"),.096 if decisive else (.063 if heavy else .034))
+ var local_hit:bool=not echo and not duel.ranged and remaining("attack")>0.
+ if local_hit:
+  melee_impact(e)
+  e.white_time=.025
+ else: timers.freeze=maxf(remaining("freeze"),.096 if decisive else (.063 if heavy else .034))
  e.hp=maxi(0,e.hp-damage)
  e.flash=0.16
  e.hit_side=side
@@ -2728,6 +2812,10 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
  elif duel.aerial: slope=1.6
  var kick:float=5.2 if decisive else (4. if heavy else 2.15)
  if strong and not echo: kick+=2.6*charge_ratio*charge_ratio
+ if local_hit:
+  fx.back().cut_ms=Time.get_ticks_msec()
+  kick=4. if heavy else 2.5
+  if not duel.aerial: slope=1.25 if heavy else 0.
  contact_feedback(Vector2(side,slope),heavy or decisive,kick)
  if final_hit and is_boss(e):
   fx.back().boss_fall=true
@@ -2875,6 +2963,9 @@ func melee_connects(e:Dictionary)->bool:
  var surface:=body_extent(e,side,feet-drop)
  # Conservar el límite trasero del corte y la caída real de cada arma.
  if ahead>0.: ahead=maxf(0.,ahead-surface)
+ # Los rivales son datos de simulación, sin nodos de física. Se prueba su
+ # superficie contra la forma local del arma en el mismo paso del contacto.
+ if swing!=null and combo_attack(): return swing.contains_surface(ahead,feet)
  return duel.in_melee_arc(ahead,feet,creature_height(e),strong)
 
 func aim_shot()->Dictionary:
@@ -2923,10 +3014,11 @@ func resolve_cut(e:Dictionary,dist:float)->void:
    e.retort=true
    e.cool=0.
    timers.attack=0.
+   reset_combo_motion()
    timers.buffer=0.
    timers.chain=0.
    timers.beat=0.
-   timers.freeze=.055
+   melee_impact(e)
    timers.flinch=.16
    timers.hits=0.
    hits=0
@@ -2941,11 +3033,12 @@ func resolve_cut(e:Dictionary,dist:float)->void:
   e.cool=0.
   e.retort=true
   e.guard*=.6
-  timers.freeze=.048
+  melee_impact(e)
   timers.chain=0.
-  timers.shake=.09
   hits=0
   pulse(e.x+e.side*.48,1.18,Color.LIGHT_BLUE,Feedback.BLOCK)
+  contact_feedback(Vector2(side,0.),false,2.)
+  fx.back().cut_ms=Time.get_ticks_msec()
   combat_sound.emit(&"block",1.)
   return
  duel.connected=true
@@ -2982,7 +3075,7 @@ func resolve_cut(e:Dictionary,dist:float)->void:
  strike(e,damage,critical)
  if shattered and e.hp>0:
   pulse(e.x,creature_height(e)*.54,Color.GOLD,Feedback.SHATTER)
-  timers.freeze=.082
+  if duel.ranged: timers.freeze=.082
   combat_sound.emit(&"break",1.)
 
 func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=INF)->void:
@@ -3322,7 +3415,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  Gait.advance(e,id,walking,speed,ENEMY_HEIGHT[e.kind],dt)
  if released and e.tile==tile: impacts.release(e,id)
  dist=x-e.x
- if not duel.ranged and e.last!=serial and phase()>=Duel.impact(strong) and phase()<.65:
+ if not duel.ranged and e.last!=serial and cut_active():
   if melee_connects(e):
    resolve_cut(e,dist)
  if e.tile!=tile or e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or recovering or not in_combat_area(e): return
@@ -3494,7 +3587,24 @@ func _physics_process(dt:float)->void:
   jump_pending=false
   jump_requested=false
   timers.buffer=0.0
+ var attack_pending:bool=remaining("buffer")>0.
  var roll_pending:bool=remaining("roll_buffer")>0.0
+ var hold:float=minf(dt,remaining("cut_hold"))
+ if hit_timer!=null:
+  hold=minf(dt,hit_timer.time_left)
+  if hold<=0.: hit_timer=null
+ var cut_dt:float=dt-.95*hold
+ if swing!=null and swing.is_attacking and not combo_attack(): swing.finish()
+ if combo_attack():
+  var before:float=duel.duration-remaining("attack")
+  if swing!=null:
+   swing.speed_scale=cut_dt/dt if dt>0. else 1.
+   swing.advance(dt)
+   if swing.impulse>0.:
+    step_velocity=side*swing.impulse/100.
+    swing.impulse=0.
+  elif before+.000001<Combo.TIMES[duel.cut].x and before+cut_dt+.000001>=Combo.TIMES[duel.cut].x:
+   step_velocity=side*1.5
  var parry_delay:float=remaining("parry_buffer")
  var sipping:=remaining("sip")>0
  var ending_dash: bool = remaining("eva_dash")>0.0 and remaining("eva_dash")<=dt and playing_beta()
@@ -3505,9 +3615,12 @@ func _physics_process(dt:float)->void:
  for k:String in timers.keys():
   if jump_pending and k=="buffer": continue
   var step_dt:float=dt
+  if hold>0. and k in ["attack","attack_recovery","chain","buffer","beat","roll_buffer","parry_buffer","armed"]: step_dt=cut_dt
   if held_step>0. and (k=="attack" or k=="attack_recovery" or k=="armed"):
    step_dt-=held_step
   timers[k]=maxf(0,timers[k]-step_dt)
+ if swing!=null and remaining("attack")<=.000001 and swing.is_attacking: swing.finish()
+ if remaining("attack")<=.000001: timers.attack=0.
  if roll_pending and grounded and remaining("dash_cd")==0.0:
   dodge_roll()
  if timers.has("landing_jump") and remaining("land")<=0.000001:
@@ -3537,22 +3650,28 @@ func _physics_process(dt:float)->void:
  if parry_delay>0. and remaining("parry_buffer")<=PARRY_EPSILON and not jump_requested:
   queued_age=maxf(0.,dt-parry_delay)
   timers.parry_buffer=0.
- if remaining("buffer")>0 and not jump_requested:
+ if (remaining("buffer")>0 or (attack_pending and remaining("attack")==0. and remaining("dash")==0. and not roll_pending)) and not jump_requested:
   var link:bool=not strong and combo<3 and phase()>=(.65 if duel.connected else .82)
+  if combo_attack(): link=swing.can_combo if swing!=null else combo<3 and duel.duration-remaining("attack")+.000001>=Combo.link_at(duel.cut)
   var answering:bool=remaining("counter")>0. and not riposte_locked() and remaining("dash")<=0.
   if (remaining("attack")>0. and link) or answering or (action_ready(true) and remaining("attack_recovery")<=0.):
    var tail:=remaining("attack")
+   var prior:float=phase() if combo_attack() and link else 0.
    if answering: timers.riposte=0.
    timers.attack=0
    timers.buffer=0
    attack(buffered_heavy)
+   if remaining("attack")>0. and combo_attack() and combo>1:
+    linked_phase=prior
+    follow_attack=true
    duel.queued_beat=false
    if remaining("attack")==0: timers.attack=tail
 
  if remaining("attack")>0. and not duel.ranged:
   var whoosh:float=Duel.impact(strong)*duel.duration-.083
+  if combo_attack(): whoosh=Combo.TIMES[duel.cut].x*.5
   var age:float=duel.duration-remaining("attack")
-  if age>=whoosh and age-(dt-held_step)<whoosh:
+  if age>=whoosh and age-(cut_dt-held_step)<whoosh:
    combat_sound.emit(&"swing",.88 if strong else 1.+(combo-1)*.045)
  guarding=remaining("parry")>0
  if remaining("rest_energy")+remaining("attack")+remaining("broken")<=0:
@@ -3626,6 +3745,12 @@ func _physics_process(dt:float)->void:
   stride=0.0
  var old_stride:=stride
  var dx:float=0. if absorbing else travel_step(dt)
+ if remaining("dash")>0. or (remaining("flinch")>0. and remaining("cut_hold")==0.): step_velocity=0.
+ if absf(step_velocity)>.001:
+  var friction:float=16. if step_velocity*side<0. else 12.
+  var next:float=step_velocity*exp(-friction*cut_dt)
+  dx+=(step_velocity-next)/friction
+  step_velocity=next
  if not absorbing and remaining("flinch")>0.:
   for event:Dictionary in fx:
    if not event.has("strike_ms"): continue
@@ -3696,7 +3821,14 @@ func _physics_process(dt:float)->void:
  for e:Dictionary in foes:
 
   if tile and e.hp>0 and absf(e.x-x)>18.: continue
-  update_enemy(e,dt,queued_age,previous_x)
+  var foe_dt:float=dt
+  if e.get("hit_hold",0.)>0.:
+   var held:float=minf(e.hit_hold,dt)
+   e.hit_hold-=held
+   e.white_time=maxf(0.,e.get("white_time",0.)-dt)
+   foe_dt-=held*.95
+   e.pose_delay=e.get("pose_delay",0.)+held*.95
+  update_enemy(e,foe_dt,queued_age,previous_x)
   if not world_running(): return
   if vault_flash_pending: start_vault(e)
   if e.hp>0:
@@ -4092,20 +4224,24 @@ func verify_action_windows()->void:
    if attacking: attack(false)
    timers.burst=RAPID_PRESS_GAP
    _unhandled_input(roll_key)
-   assert(remaining("dash")>0. and remaining("attack")==0. and stamina==STAMINA_MAX-ROLL_COST)
+   if attacking:
+    assert(remaining("dash")==0. and remaining("roll_buffer")>0.)
+    assert(remaining("attack")>0. and stamina==STAMINA_MAX)
+   else: assert(remaining("dash")>0. and remaining("attack")==0. and stamina==STAMINA_MAX-ROLL_COST)
   spawn()
   for hit:int in range(1,4):
    attack(false)
    assert(combo==hit)
    while remaining("attack")>.13: _physics_process(dt)
    if hit==3:
+    energy=effect(4)
     request_attack(false)
-    assert(remaining("buffer")==0.)
-   while remaining("attack")>0.: _physics_process(dt)
-  attack(false)
-  assert(remaining("attack")==0.)
-  while remaining("attack_recovery")>0.: _physics_process(dt)
-  attack(false)
+    assert(remaining("buffer")>0.)
+    for tick:int in range(ceili(.14*hz)+1):
+     _physics_process(dt)
+     if combo==1: break
+   else:
+    while remaining("attack")>0.: _physics_process(dt)
   assert(combo==1 and remaining("attack")>0.)
   spawn()
   for tick:int in range(hz*3): update_stamina(dt,true)
@@ -4155,11 +4291,11 @@ func verify_action_windows()->void:
   var first:int=serial
   request_attack(true)
   assert(remaining("buffer")==0.)
-  while remaining("attack")>.14: _physics_process(dt)
   dodge_roll()
   start_parry()
   _unhandled_input(jump_event)
   assert(not jump_pending and not parrying() and remaining("dash")==0.)
+  while remaining("attack")>.14: _physics_process(dt)
   request_attack(false)
   request_attack(true)
   for tick:int in range(hz): _physics_process(dt)

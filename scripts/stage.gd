@@ -1088,15 +1088,15 @@ static func impact_offset(events:Array[Dictionary])->Vector2:
     offset=displacement
    continue
   var t:float=event.age/(.19 if event.heavy else .105)
-  if event.has("strike_ms"):
-   t=float(Time.get_ticks_msec()-event.strike_ms)/(160. if event.heavy else 110.)
+  if event.has("strike_ms") or event.has("cut_ms"):
+   t=float(Time.get_ticks_msec()-int(event.get("cut_ms",event.get("strike_ms"))))/(160. if event.heavy else 110.)
   if t>=1.: continue
   var strength:float=event.kick*(1.-t)*(1.-t)
   if strength<=strongest: continue
   strongest=strength
   var axis:Vector2=event.axis
   offset=strength*axis*cos(t*TAU*1.65)
-  if not event.has("strike_ms"): offset+=strength*axis.orthogonal()*.22*sin(t*TAU*2.)
+  if not event.has("strike_ms") and not event.has("cut_ms"): offset+=strength*axis.orthogonal()*.22*sin(t*TAU*2.)
  return offset
 
 static func impact_focus(events:Array[Dictionary])->float:
@@ -2111,6 +2111,11 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   var waist:=Vector2(192,225)
   bend=mount(Transform2D.IDENTITY,waist,waist+Vector2(-6,13-10*inhale)*strength,(.39-.15*inhale)*strength)
   hair_mount=mount(piece_transform,head,bend*(head+lean)-pivot,bend.get_rotation(),Vector2.ONE*MfuProportions.HEAD_SCALE)
+ if projecting_hero and not echo and hair_index>0:
+  var lag:float=0.
+  if pose==MfuPose.BRAKE: lag=-.13*sin(phase*TAU)*sin(phase*PI)
+  elif pose==MfuPose.JUMP: lag=.095*sin(phase*TAU)*sin(phase*PI)
+  if lag!=0.: hair_mount=hair_mount*Transform2D(0.,head)*Transform2D(lag,-head.rotated(lag))
  if projecting_hero and not echo and (atmosphere.mode==Air.RAIN or atmosphere.mode==Air.SNOW):
   var anchors:Array=mfu_hair.HEAD[pose]
   var skull:Vector3=anchors[index%anchors.size()]
@@ -2252,6 +2257,9 @@ func draw_beta_player(at: Vector2)->void:
   var progress: float = 1.0-g.remaining("mfu_crouch")/Game.MFU_CROUCH_SECONDS
   var step:int=clampi(ceili(progress*Game.MFU_CROUCH_FRAMES)-1,0,Game.MFU_CROUCH_FRAMES-1)
   phase=step/40.0
+ elif g.grounded and g.remaining("land")>Game.MFU_LAND_SECONDS-2./60.:
+  pose=MfuPose.JUMP
+  phase=lerpf(36.5,38.5,(Game.MFU_LAND_SECONDS-g.remaining("land"))*30.)/40.
  elif g.grounded and g.remaining("land")>0. and g.moving==0:
   pose=MfuPose.IDLE
  elif not g.grounded:
@@ -2997,6 +3005,7 @@ func player_frame()->int:
  if g.remaining("flinch")>0:
   var hurt:=g.remaining("flinch")
   return 22 if hurt>0.17 else (12 if hurt>0.075 else 2)
+ if g.combo_attack() and g.linked_phase>0. and g.phase()<.12: return strike_frame(g.hero,g.linked_phase,false,g.combo-1)
  if g.phase()<1: return strike_frame(g.hero,g.phase(),g.strong,g.combo)
  if g.remaining("dash")>0: return 28
  if g.remaining("heal")>0:
@@ -3652,7 +3661,7 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
   if forming and t>.9: choreography.arriving(e,id,game.elapsed)
   pulverize(id,fading,e.side,age,Vector2.ZERO,posed,boss,not forming)
   return
- choreography.present(e,id,game.elapsed)
+ choreography.present(e,id,game.elapsed-float(e.get("pose_delay",0.)))
  var support:bool=vault_index>=0 and is_same(game.fx[vault_index].target,e)
  if support:
   var age:float=game.fx[vault_index].age
@@ -3665,6 +3674,7 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
   for mark:Vector4 in e.footfalls: rival_step(mark,id)
  var tone:Color=lighting(p)*creature_tint(id)
  tone=tone.lerp(Color(1.9,.94,.87),choreography.shock*.83)
+ if e.get("white_time",0.)>0.: tone=Color(8.,8.,8.)
  var rig:RivalRig=draw_rival(e,id,p-Vector2(0,lift*u),height,tone)
  if atmosphere.mode==Air.RAIN or atmosphere.mode==Air.SNOW:
   var skull:Vector2=rig.head_pose*Vector2(rig.upper.x,rig.upper.y-.085)
@@ -5910,6 +5920,8 @@ func cayn_pose(at:Vector2,h:float,dir:int,breath:Vector2,tint:Color,frame:int=0)
  var holster:=1-smoothstep(0.085,0.31,armed)
  var wield:=attack or ready or guard
  var blade:=swing_pose(phase,hit,heavy,g.combo,g.follow_attack) if attack else READY_AXE.lerp(Vector3(DRAW_AXE.x,DRAW_AXE.y,DRAW_AXE.z+TAU),holster)
+ if attack and g.linked_phase>0. and phase<.22:
+  blade=swing_pose(g.linked_phase,hit,false,g.combo-1,true).lerp(blade,smoothstep(0.,.22,phase))
  var arm_blend:=1.0
  var speed:=smoothstep(0,1,g.gait)
  var roll:=g.stride*TAU*2

@@ -135,7 +135,16 @@ func pose(g:Game,pitch:float,step:float,cycle:float,air:float)->void:
  base_pose=base_pose.lerp(AIR_READY[id],air)
  grip=base_pose
  off=Vector2(756,529)
- if attack: grip=cut(phase)
+ if attack:
+  grip=cut(phase)
+  if g.linked_phase>0. and phase<.23 and not shoot and not aerial:
+   var current_rise:bool=rise
+   var current_power:bool=power
+   rise=g.combo==3
+   power=false
+   grip=cut(g.linked_phase).lerp(grip,smoothstep(0.,.23,phase))
+   rise=current_rise
+   power=current_power
  if guard>0.:
   var sweep:float=1.-g.remaining("guard_raise")/Game.PARRY_MOTION
   var turn:float=smoothstep(.075,.52,sweep)

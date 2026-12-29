@@ -246,12 +246,16 @@ func responses()->void:
  duel()
  foe.cool=4.
  contact(false)
- g.start_parry()
+ g.request_parry()
+ assert(not g.parrying())
+ tick(ceili(.095/dt))
  assert(g.parrying() and g.remaining("attack")==0.)
  duel()
  foe.cool=4.
  contact(false)
- g.dodge_roll()
+ g.perform_action(&"dodge_roll")
+ assert(g.remaining("dash")==0.)
+ tick(ceili(.095/dt))
  assert(g.remaining("dash")>0. and g.remaining("attack")==0.)
  duel()
  tick()

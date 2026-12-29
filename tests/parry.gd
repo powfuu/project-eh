@@ -24,6 +24,7 @@ func run()->void:
  g.get_node("RefugeMusic").stop()
  g.set_physics_process(false)
  g.test_mode=true
+ g.dev_max_life=false
  g.night_look.clear()
  g.combat_sound.connect(func(cue:StringName,_pitch:float)->void: cues.append(cue))
  for hz:int in [30,60,120,144]:

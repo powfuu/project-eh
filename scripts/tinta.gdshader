@@ -2076,6 +2076,7 @@ void fragment() {
   COLOR.rgb=mix(COLOR.rgb,pearl,veil);
   COLOR.a*=echo ? .44+.56*rim : mix(1.,.17+.77*rim,veil)/paint_tint.a;
  }
+ if (rival>.5 && min(paint_tint.r,min(paint_tint.g,paint_tint.b))>5.) COLOR.rgb=vec3(1.);
  if (strike_flash && actor>.5 && rival<.5 && dialogue<.5 && floor_shadow<.5) COLOR.rgb=vec3(1.);
  if (book_view && all(equal(paint_tint.rgb,vec3(0.)))) COLOR.rgb=vec3(0.);
 }
