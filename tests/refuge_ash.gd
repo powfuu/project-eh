@@ -18,6 +18,12 @@ func check_frames(stage: Stage, view: SubViewport) -> bool:
 		return false
 	assert(stage.stage_ink.get_shader_parameter(&"ash_chapel"))
 	assert(stage.stage_ink.get_shader_parameter(&"paving_art") == stage.chapel.WALL)
+	# Simular una versión anterior en memoria sin escribir en el proyecto.
+	var canopy: ShaderInclude = load("res://scripts/cherry_blossoms.gdshaderinc")
+	var source: String = canopy.code
+	canopy.code = source + "\n"
+	stage._lemon_hot_reload()
+	assert(canopy.code == source, "El Valle y el Refugio conservan la copa anterior en caché")
 	var count: int = stage.chapel.get_child_count()
 	for attempt: int in 2:
 		stage.chapel._lemon_hot_reload()

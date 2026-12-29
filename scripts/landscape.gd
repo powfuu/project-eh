@@ -333,6 +333,9 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
    tint=tone*Color("b8b6baff")
   if cherry and grove_art:
    var branches: ValleyBranches = slim_cherry if region.position.y>0. else wide_cherry
+   if rate>.6 and trees[k].x==60. and cascade_cherry:
+    branches=cascade_cherry
+    tint=tone*Color("d4c3ce")
    # La fase del viento pertenece al árbol, independientemente de su profundidad.
    branches.draw(s,sheet,region,Vector2(px,foot),size,tint,at if rate<.6 else trees[k].x,sway)
   else:
@@ -468,11 +471,14 @@ var angel_dust: Array[PackedVector4Array] = []
 
 const ValleyBranches = preload("res://scripts/valley_branches.gd")
 var wide_cherry: ValleyBranches
+var cascade_cherry: ValleyBranches
 var slim_cherry: ValleyBranches
 
 func _init()->void:
  if grove_art:
   wide_cherry = ValleyBranches.new(GROVE_CELLS[1],grove_art.get_size(),TREE_TAG)
+  # V=20 identifica el cerezo junto a la segunda cascada.
+  cascade_cherry = ValleyBranches.new(GROVE_CELLS[1],grove_art.get_size(),TREE_TAG+Vector2(0,8))
   slim_cherry = ValleyBranches.new(GROVE_CELLS[3],grove_art.get_size(),TREE_TAG)
  prepare_angel_dust()
  soul_vertices.resize((SOUL_STEPS+1)*3)

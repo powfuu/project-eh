@@ -292,6 +292,7 @@ func animate(t: float, travel: float, mode: int, pressure: float, strength: floa
  else:
   if cherries:
    var sky: Vector4 = canopy.get_shader_parameter(&"sky")
+   cherries.paint.set_shader_parameter(&"west_pillar",to_global(Vector2(54.,0.)).x)
    cherries.advance(t,pressure,sky.z,give,mode,strength,travel)
   canopy.set_shader_parameter(&"weather",mode)
   canopy.set_shader_parameter(&"blossom_wind",Vector3(t,pressure,give.y))

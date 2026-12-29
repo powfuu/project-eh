@@ -44,6 +44,8 @@ var cleared:Dictionary={}
 var home:="0/0"
 var global_view:=false
 var selected:=0
+var focus_from:=Vector2.ZERO
+var focus_time:float=1.
 var waypoint:=0
 var arrival:=0.
 var service:=0
@@ -650,7 +652,6 @@ func visit(g:Node,n:int)->void:
 
 var point_x:float=INF
 var mouse_active:bool=false
-var travel_filter:bool=false
 var repeat_at:int=0
 
 func open_map(g:Node,world:bool)->void:
@@ -659,11 +660,11 @@ func open_map(g:Node,world:bool)->void:
  dragging_world=false
  zoom_axis=-1
  if not id: refuge_map(g)
- travel_filter=true
  point_x=INF
  global_view=world
  mouse_active=false
  select_region(Atlas.parent(id))
+ focus_time=1.
  g.atlas.open(g.x)
  g.panel="map"
  g.boxes.clear()
@@ -673,7 +674,17 @@ func first_fire(zone:int)->int:
   if ("%d/%d"%[zone,i]) in stones: return i
  return -1
 
+func can_select(region:int)->bool:
+ return region_visible(region) and (region==Atlas.parent(id) or (region in visited and not pending_clouds.has(region)))
+
+func focus_position()->Vector2:
+ return focus_from.lerp(map_pos(selected),smoothstep(0.,.26,focus_time))
+
 func select_region(to:int)->void:
+ if not can_select(to): return
+ if to!=selected:
+  focus_from=focus_position()
+  focus_time=0.
  map_notice=""
  selected=to
  if zoom_level>1.: pan_world(WORLD_RECT.get_center()-map_pos(to)*zoom_level)
@@ -685,7 +696,7 @@ func neighbor(from:int,axis:Vector2)->int:
  var best:=INF
  var result:=from
  for i:int in Atlas.FIRST_INN:
-  if not region_visible(i): continue
+  if not can_select(i): continue
   var offset:=map_pos(i)-origin
   var distance:=offset.length()
   if offset.dot(axis)<=distance*.44: continue
@@ -696,19 +707,7 @@ func neighbor(from:int,axis:Vector2)->int:
  return result
 
 func region_visible(region:int)->bool:
- return not travel_filter or region in visited or region==Atlas.parent(id)
-
-func toggle_filter()->void:
- travel_filter=not travel_filter
- if not region_visible(selected):
-  var closest:=INF
-  var to:=0
-  for i:int in Atlas.FIRST_INN:
-   var d:=map_pos(selected).distance_squared_to(map_pos(i))
-   if d<closest and region_visible(i):
-    closest=d
-    to=i
-  select_region(to)
+ return region>=0 and region<Atlas.FIRST_INN
 
 func local_sites(g:Node)->Array[float]:
  var locations:Array[float]=[]
@@ -808,7 +807,7 @@ func map_input(g:Node,event:InputEvent)->bool:
  elif event is InputEventJoypadButton and event.pressed:
   g.using_pad=true
   key={JOY_BUTTON_A:KEY_E,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_Y:KEY_TAB,JOY_BUTTON_X:KEY_R,
-   JOY_BUTTON_LEFT_SHOULDER:KEY_Z,JOY_BUTTON_RIGHT_SHOULDER:KEY_X,JOY_BUTTON_RIGHT_STICK:KEY_SPACE,JOY_BUTTON_LEFT_STICK:KEY_F,
+   JOY_BUTTON_LEFT_SHOULDER:KEY_Z,JOY_BUTTON_RIGHT_SHOULDER:KEY_X,JOY_BUTTON_RIGHT_STICK:KEY_SPACE,
    JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,
    JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN}.get(event.button_index,0)
  var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
@@ -822,13 +821,9 @@ func map_input(g:Node,event:InputEvent)->bool:
   point_x=INF
   g.using_pad=false
  if key==KEY_TAB or (click and Rect2(35,21,422,72).has_point(event.position)):
-  var was_global:bool=global_view
   dragging_world=false
   zoom_axis=-1
   global_view=not global_view if key==KEY_TAB or event.position.x<110 else event.position.x>=259.
-  if global_view and not was_global:
-   travel_filter=true
-   if not region_visible(selected): select_region(Atlas.parent(id))
   g.atlas.held=false
   g.atlas.dragged=false
   return true
@@ -848,7 +843,6 @@ func map_input(g:Node,event:InputEvent)->bool:
   if next!=selected: select_region(next)
  elif key in [KEY_Z,KEY_X]:
   waypoint=posmod(waypoint+(1 if key==KEY_X else -1),1 if selected==0 else 3)
- elif key==KEY_F or (click and FILTER.has_point(event.position)): toggle_filter()
  elif key==KEY_SPACE:
   select_region(Atlas.parent(id))
  elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_E]:
@@ -856,7 +850,7 @@ func map_input(g:Node,event:InputEvent)->bool:
  elif click:
   map_notice=""
   for i:int in Atlas.FIRST_INN:
-   if not region_visible(i): continue
+   if not can_select(i): continue
    if map_pos(i).distance_to(world_point(event.position))<24.:
     select_region(i)
     return true
@@ -936,7 +930,6 @@ func guide(player_x:float=INF)->void:
 func marker(_x:float)->float:
  return route_x
 
-const FILTER:=Rect2(922,21,222,58)
 const ROUTE:=Rect2(1186,739,346,52)
 const TRAVEL:=Rect2(1186,673,346,59)
 static func row(i:int)->Rect2:

@@ -21,6 +21,7 @@ func check_routes()->void:
 
 func check_directions()->void:
  var r:=R.new()
+ for region:int in A.FIRST_INN: r.visited[region]=true
  for start:int in A.FIRST_INN:
   var queue:Array[int]=[start]
   var seen:Dictionary={start:true}
@@ -70,11 +71,21 @@ func check_refuge_map(g:G)->void:
  pad(g,JOY_BUTTON_X)
  assert(not g.atlas.pins.has("refugio"))
  pad(g,JOY_BUTTON_Y)
- assert(r.global_view and r.travel_filter and not r.region_visible(10))
+ assert(r.global_view and r.region_visible(10))
  pad(g,JOY_BUTTON_LEFT_STICK)
- assert(not r.travel_filter)
+ assert(r.region_visible(10))
+ pad(g,JOY_BUTTON_DPAD_UP)
+ assert(r.selected==0)
+ r.visited[1]=true
+ r.pending_clouds[1]=true
+ key(g,KEY_UP)
+ assert(r.selected==0)
+ r.pending_clouds.erase(1)
  pad(g,JOY_BUTTON_DPAD_UP)
  assert(r.global_view and r.selected==1)
+ assert(r.focus_position()==r.map_pos(0))
+ r.focus_time=.13
+ assert(r.focus_position().is_equal_approx(r.map_pos(0).lerp(r.map_pos(1),.5)))
  pad(g,JOY_BUTTON_LEFT_SHOULDER)
  assert(r.waypoint==2)
  pad(g,JOY_BUTTON_RIGHT_SHOULDER)
@@ -84,7 +95,8 @@ func check_refuge_map(g:G)->void:
  event.button_index=MOUSE_BUTTON_LEFT
  event.position=r.map_pos(10)+g.atlas_offset()
  g._input(event)
- assert(r.selected==10 and r.mouse_active)
+ assert(r.selected==1 and r.mouse_active)
+ r.visited.erase(1)
  key(g,KEY_SPACE)
  assert(r.selected==0 and not r.mouse_active)
  key(g,KEY_ESCAPE)
@@ -177,7 +189,7 @@ func run()->void:
  key(g,KEY_R)
  assert(not g.atlas.pins.has(g.atlas.region))
  key(g,KEY_TAB)
- assert(g.panel=="map" and r.global_view and r.travel_filter)
+ assert(g.panel=="map" and r.global_view and r.region_visible(10))
  key(g,KEY_X)
  assert(r.waypoint==1)
  key(g,KEY_TAB)
@@ -187,12 +199,12 @@ func run()->void:
  key(g,KEY_Z)
  assert(r.waypoint==0)
  key(g,KEY_F)
- assert(not r.travel_filter)
+ assert(r.region_visible(10))
  r.select_region(12)
  key(g,KEY_F)
- assert(r.travel_filter and r.selected in r.visited)
+ assert(r.selected==1 and not r.can_select(12))
  key(g,KEY_SPACE)
- assert(r.travel_filter and r.selected==1)
+ assert(r.selected==1)
  key(g,KEY_F)
  key(g,KEY_RIGHT)
  g.focus_enemy=r.world[0].foes.front()
@@ -224,18 +236,22 @@ func run()->void:
  assert(not g.camp_rest and g.warp_light==0. and g.realm.arrival<=3.1)
  key(g,KEY_M)
  key(g,KEY_TAB)
- assert(r.travel_filter)
+ assert(r.region_visible(10))
  key(g,KEY_F)
  r.select_region(10)
  assert(not r.visited.has(10) and r.first_fire(10)==0)
+ assert(r.selected==0)
+ r.visited[10]=true
+ r.select_region(10)
  key(g,KEY_E)
  g.camp_rest.custom_step(4.)
  assert(g.panel=="" and g.tile==10 and r.home=="10/0" and r.nearest(g.x).key=="10/0")
  r.warp(g,"0/0")
  # Follow the compass through real doors and borders.
  r.open_map(g,true)
- assert(r.travel_filter)
+ assert(r.region_visible(10))
  key(g,KEY_F)
+ r.visited[25]=true
  r.select_region(25)
  key(g,KEY_R)
  assert(r.next_exit==1)

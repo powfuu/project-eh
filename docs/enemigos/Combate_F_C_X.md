@@ -1,5 +1,11 @@
 # Combate de Echoes of Dawn · F, C y X
 
+## Contornos de los perfiles
+
+Los seis F, los seis C, el Patriarca y la Viuda usan tinta local en las zonas oscuras. El material distingue sus mallas con la banda vertical 128, que se retira antes de muestrear el atlas. Las sombras del suelo conservan sus coordenadas. El Ballestero lleva el tratamiento en su ilustración oliva.
+
+Comprobación de las poses del libro en ambos sentidos en Godot. Se conservan las ventanas 60/10/30 y los alcances de las fichas de contacto. Pasó rival_contact con 160 golpes a 30, 60 y 120 Hz. Pendiente comprobar todas las variantes con iluminación y efectos en sala.
+
 **Revisión jugable del 29 de diciembre de 2026. Pendiente de valoración del equipo.** Las [fichas de contacto](Contacto_F_C_X.md) recogen el aviso, la ventana de daño, la recuperación, el alcance, el desplazamiento y el primer impacto de cada gesto en los dos sentidos.
 
 La revisión abarca a los seis F, los seis C y el Patriarca del catálogo. Se incluyen aparte los doce encuentros que adquieren rango X en las bóvedas. Hay 25 encuentros y 24 identidades, porque el Patriarca combate con 96 de vida en el patio y 158 en la Cripta del diezmo. El modo de práctica del proyecto sigue activo. Las pruebas de bóvedas instancian los guardianes en memoria. El visor los traslada al patio sin otorgar progreso.

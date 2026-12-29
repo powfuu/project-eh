@@ -99,6 +99,7 @@ func add(sheet:Texture2D,rect:Rect2,base:Vector2,eyes:Vector2,unit:float,widow:=
   for x:int in range(GRID.x+1):
    cel.vertex(Vector2(x,y)*100./Vector2(GRID))
    if not widow: cel.uv[-1].x+=28. if thief else 30.
+   cel.uv[-1].y+=128.
    if x==GRID.x or y==GRID.y: continue
    var a:=y*(GRID.x+1)+x
    var b:=a+GRID.x+1

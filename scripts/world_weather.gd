@@ -84,6 +84,7 @@ static var SURFACES: Dictionary[String, String] = {
  "res://art/mundo/Calzadas.png": "camino con charcos, nieve, hielo y polvo",
  "res://art/mundo/ValleCalzada.png": "camino con charcos, nieve, hielo y polvo",
  "res://art/mundo/ValleAcueducto.png": "horizonte con vegetación viva y nieve",
+ "res://art/mundo/ValleFlor2K.png": "racimos al viento y floración lejana con lluvia, nieve y escarcha",
  "res://art/mundo/VallePrado.png": "horizonte con vegetación viva y nieve",
  "res://art/mundo/VallePuente.png": "horizonte con vegetación viva y nieve",
  "res://art/mundo/AngelesCaidos.png": "piedra que se moja, nieva y hiela",

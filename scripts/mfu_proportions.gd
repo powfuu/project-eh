@@ -215,6 +215,7 @@ const STAND_HIPS:Array[Vector4]=[
 static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
  var data:Image=Image.create(80,sheets.size()*4,false,Image.FORMAT_RGBAF)
  for pose:int in range(sheets.size()):
+  if not sheets[pose]: continue
   var cols:int=6 if pose==6 else 8
   var rows:int=[3,8,3,2,5,6,4,8,2,3,2,8,4,4,5][pose]
   var cell:Vector2=sheets[pose].get_size()/Vector2(cols,rows)

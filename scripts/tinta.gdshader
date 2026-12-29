@@ -3,6 +3,7 @@ shader_type canvas_item;
 #include "res://scripts/background_ao.gdshaderinc"
 
 varying vec4 paint_tint;
+varying flat float soft_ink;
 varying flat float mfu_hair;
 uniform sampler2D mfu_anchors : filter_nearest, repeat_disable;
 uniform sampler2D mfu_idle : source_color, filter_linear, repeat_disable;
@@ -76,6 +77,8 @@ varying flat vec2 impact_pass;
 varying vec2 impact_point;
 
 void vertex() {
+ soft_ink=float(UV.y>=127.9 && UV.y<131.1);
+ UV.y-=128.*soft_ink;
  // Las bandas U=122 y U=124 distinguen las tintas de Porteador y Prior.
  float crypt_ink=0.;
  if (UV.x>=125.9 && UV.x<127.1) {
@@ -144,6 +147,8 @@ void vertex() {
  impact_point=VERTEX;
  // Banda exclusiva de los decorados exteriores. Viajeros y figuras conservan V original.
  scenery_kind=0.;
+ bool cascade_tree=UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=19.9 && UV.y<20.6;
+ if (cascade_tree) UV.y-=8.;
  bool near_oak=UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=17.9 && UV.y<18.6;
  if (near_oak) UV.y-=16.;
  bool far_oak=UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=15.9 && UV.y<16.6;
@@ -159,6 +164,7 @@ void vertex() {
   if (near_oak) scenery_kind+=.0625;
   if (far_oak) scenery_kind+=.125;
   if (valley_art) scenery_kind+=torii ? .5 : .25;
+  if (cascade_tree) scenery_kind=2.375;
  }
  landscape_pass=float(UV.y < -0.75)+float(UV.y < -2.75)+float(UV.y < -4.75);
  UV.y+=landscape_pass*2.0;
@@ -276,6 +282,8 @@ vec4 atmosphere(vec2 pixel) {
  if (ash_chapel) {
   float drift = texture(air_noise,wall*vec2(.0016,.005)-vec2(weather_time*.009+airflow*.004,0.)).r;
   float veil = smoothstep(285.,565.,wall.y)*(1.-smoothstep(565.,768.,wall.y));
+  // La pared del nicho corta la bruma entre los dos pilares.
+  veil *= 1.-smoothstep(1310.,1350.,wall.x)+smoothstep(1668.,1708.,wall.x);
   return vec4(vec3(.69,.67,.71),veil*drift*.085*(1.-twilight));
  }
  if (wall.x<0.0) wall.x+=1236.0;
@@ -1196,6 +1204,7 @@ vec3 painted_planes(vec3 pigment, float value, float contour, float strength) {
 }
 
 #include "res://scripts/cherry_blossoms.gdshaderinc"
+#include "res://scripts/distant_grove.gdshaderinc"
 
 // Dos recortes de pétalos a escala de la copa. Cruzar las orientaciones
 // evita repetir una hilera de flores a lo largo de la copa.
@@ -1808,13 +1817,19 @@ void fragment() {
     ink=mix(ink,vec3(.43,.47,.49),.69*shade_gap);
    }
    if (!bank_view && p.y<505. && p.x<2220.) {
-    // Cubrir también la transición clara entre los pétalos y el bosque.
-    float flowers=smoothstep(.46,.69,max(fixed_art.b,flank.b))*(1.-arcade.z);
+    // La copa lejana conserva el borde pintado sin el perfil de tinta del primer plano.
+    float flowers=smoothstep(.32,.66,fixed_art.b)*(1.-arcade.z);
     flowers*=(1.-smoothstep(378.,505.,p.y))*(1.-smoothstep(2080.,2220.,p.x));
     flowers*=1.-smoothstep(.0,.08,fixed_art.b-fixed_art.r);
+    // La nieve se deposita en la copa sin dibujar un anillo alrededor del recorte.
+    if (weather==4 || weather==6) edge.g*=1.-.94*flowers;
     float light=texture(air_noise,p*.008).r;
     if (textureSize(valley_cherry,0).x==2048) {
-     if (flowers>.001) ink=mix(ink,ink*cherry_paint(p,vec3(weather_time,wind_pressure,give.y))*mix(.89,1.04,light),flowers);
+     if (flowers>.001) {
+      vec3 petals=cherry_paint(p,vec3(weather_time,wind_pressure,give.y),fixed_art);
+      ink=mix(ink,petals*mix(.89,1.04,light),flowers);
+     }
+     if (arcade.z==0.) ink=distant_grove(TEXTURE,p,fixed_art,ink);
     } else {
     // Ramas pintadas del cerezo de Poniente, orientadas hacia cada tronco.
     bool west_tree=p.x<950.;
@@ -1846,7 +1861,7 @@ void fragment() {
      float bloom=smoothstep(.70,.89,fixed_art.b);
      vec3 petals=ink*mix(vec3(.79,.67,.67),vec3(.99,.90,.85),light);
      if (bloom*grove>.01) {
-      if (textureSize(valley_cherry,0).x==2048) petals=ink*cherry_paint(b+vec2(2100.,0.),vec3(weather_time,wind_pressure,give.y))*mix(.89,1.04,light);
+      if (textureSize(valley_cherry,0).x==2048) petals=cherry_paint(b+vec2(2100.,0.),vec3(weather_time,wind_pressure,give.y),ink)*mix(.89,1.04,light);
       else petals*=cherry_relief(p);
      }
      float haze=smoothstep(.40,.68,fixed_art.g)*smoothstep(180.,370.,b.y);
@@ -2288,7 +2303,7 @@ void fragment() {
    float accent=clamp((grove ? 1.32 : 1.55)*relief,-.095,.095)*smoothstep(.7,2.8,pair.a);
    pigment=mix(pigment,clamp(raw_art.rgb+vec3(accent),vec3(0.),vec3(1.)),foliage);
    // El detalle viaja con cada pieza. Conservar la luz del dibujo y los huecos entre ramas.
-   if (scenery_kind==2.25 && textureSize(valley_cherry,0).x==2048) {
+   if ((scenery_kind==2.25 || scenery_kind==2.375) && textureSize(valley_cherry,0).x==2048) {
     float petals=smoothstep(.35,.68,raw_art.b)*smoothstep(.48,.82,raw_art.a);
     if (petals>0.) {
      vec2 local=UV*size;
@@ -2297,6 +2312,13 @@ void fragment() {
      float light=dot(bloom,vec3(.30,.59,.11));
      vec3 pattern=vec3((light-.62)*.78)+.16*(bloom-vec3(light));
      pigment=clamp(pigment+pattern*petals*foliage,vec3(0.),vec3(1.));
+     if (scenery_kind==2.375) {
+      // Separar los pétalos de la madera cálida sin borrar las sombras del racimo.
+      float flower=smoothstep(.35,.57,raw_art.b)*(1.-smoothstep(.15,.32,raw_art.r-raw_art.b));
+      vec3 rose=mix(vec3(.45,.37,.40),vec3(.99,.96,.93),light);
+      rose+=vec3(.62*(raw_art.g-.68)+accent);
+      pigment=mix(pigment,clamp(rose,vec3(0.),vec3(1.)),flower*foliage);
+     }
     }
    }
   }
@@ -2328,7 +2350,7 @@ void fragment() {
    }
   }
   // En el Valle, retirar el mate claro del recorte sin apagar los brillos interiores.
-  if (scenery_kind==2.25 && floor_scroll>0.) {
+  if ((scenery_kind==2.25 || scenery_kind==2.375) && floor_scroll>0.) {
    // Solo el mate semitransparente. Una ramita opaca puede tener aire a ambos lados.
    float edge=1.-smoothstep(.08,.46,raw_art.a);
    float rim=edge*smoothstep(.58,.85,min(raw_art.r,min(raw_art.g,raw_art.b)));
@@ -2568,6 +2590,30 @@ void fragment() {
   float shine=smoothstep(.22,.62,min(COLOR.g,COLOR.b));
   float ivory=smoothstep(.015,.10,COLOR.r-COLOR.b);
   COLOR.rgb*=1.-shine*mix(.40,.16,ivory);
+ }
+ if (soft_ink>.5 && COLOR.a>.01 && floor_shadow<.5) {
+  vec3 weights=vec3(.299,.587,.114);
+  vec3 base=texture(TEXTURE,UV).rgb;
+  float lum=dot(base,weights);
+  if (lum<.29) {
+   vec3 sum=vec3(0.);
+   float weight=0.;
+   float edge=0.;
+   vec2 radius=TEXTURE_PIXEL_SIZE*clamp(fwidth(UV)*size,vec2(1.),vec2(3.));
+   for(int i=0;i<12;i++){
+    float angle=float(i)*2.39996;
+    vec4 s=textureLod(TEXTURE,UV+vec2(cos(angle),sin(angle))*radius*(1.15+float(i)*.21),0.);
+    float k=dot(s.rgb,weights)*s.a;
+    sum+=s.rgb*k;
+    weight+=k;
+    edge=max(edge,1.-s.a);
+   }
+   vec3 ink=sum/max(.001,weight);
+   float contrast=smoothstep(.03,.24,dot(ink,weights)-lum);
+   float amt=(1.-smoothstep(.085,.29,lum))*max(edge*.83,contrast*.48);
+   vec3 local=clamp(ink*.52+vec3(.055,.05,.05),vec3(.12),vec3(.34));
+   COLOR.rgb+=max(local-base,vec3(0.))*amt*paint_tint.rgb;
+  }
  }
  if (rival>.5 && min(paint_tint.r,min(paint_tint.g,paint_tint.b))>5.) COLOR.rgb=vec3(1.);
  if (strike_flash && actor>.5 && rival<.5 && dialogue<.5 && floor_shadow<.5) COLOR.rgb=vec3(1.);

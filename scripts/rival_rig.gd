@@ -17,7 +17,15 @@ const WIDOW_TURN=preload("res://art/conceptos/Viuda6_giro.res")
 var turn_art:TurnArt
 var turn_view:TurnArt.Cel
 const GuardSkin=preload("res://scripts/guard_skin.gd")
-var guard_skin:GuardSkin
+var soft_ink:bool
+var guard_skin:GuardSkin:
+ set(value):
+  guard_skin=value
+  if value!=null and soft_ink: mark_ink(value.uv)
+
+static func mark_ink(coords:PackedVector2Array)->void:
+ if coords.is_empty() or coords[0].y>=128.: return
+ for i:int in coords.size(): coords[i].y+=128.
 const RoedorSkin=preload("res://scripts/roedor_skin.gd")
 var roedor_skin:RoedorSkin
 const WolfSkin=preload("res://scripts/wolf_skin.gd")
@@ -100,6 +108,7 @@ static func knee(hip:Vector2,ankle:Vector2)->Vector2:
 
 func _init(id:int,cel:int,tex:Texture2D,src:Rect2,pivot:Vector2,ref_height:float,sheet:int,index:int,mask:BitMap,limb:=Rect2())->void:
  source=tex
+ soft_ink=id in [0,1,2,3,4,5,6,24,25,26,27,28,29,55]
  if id==Motion.Tactics.WIDOW and cel==Cel.REST:
   turn_art=TurnArt.new(false,WIDOW_TURN)
  flying=id in Motion.Gait.GLIDE
@@ -602,7 +611,9 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
    stride.far_talons.flex(stride,m.grips[1] if ready else null)
   stride.swing_claw(posed,m.gait,m.weight,m.run,m.body.z,wind,arm_stroke,rake,m.clearance)
   if stride.near_talons!=null:
-   if homunculus_skin==null: homunculus_skin=HomunculusSkin.new()
+   if homunculus_skin==null:
+    homunculus_skin=HomunculusSkin.new()
+    mark_ink(homunculus_skin.uv)
    head_pose=homunculus_skin.anchor_head(stride,head_pose,m)
    homunculus_skin.position_skin(stride,head_pose,m)
  elif wing!=null:
@@ -616,11 +627,16 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   wolf_skin.position_skin(m)
   if m.live!=null: m.live.edge=wolf_skin.edge
  elif rival==Motion.Tactics.RODENT:
-  if roedor_skin==null: roedor_skin=RoedorSkin.new()
+  if roedor_skin==null:
+   roedor_skin=RoedorSkin.new()
+   mark_ink(roedor_skin.uv)
+   for view:MeshLayer in roedor_skin.views: mark_ink(view.uv)
   roedor_skin.position_skin(m)
   if m.live!=null: m.live.edge=roedor_skin.tooth
  elif stride!=null and stride.rival==Motion.Repertoire.THIEF:
-  if ratero_skin==null: ratero_skin=RateroSkin.new()
+  if ratero_skin==null:
+   ratero_skin=RateroSkin.new()
+   mark_ink(ratero_skin.uv)
   ratero_skin.position_skin(stride,m)
   if m.live!=null: m.live.edge=ratero_skin.tip
  elif staged and m.live!=null and POINTS.has(rival): m.live.edge=weapon_tip(layer,rival)

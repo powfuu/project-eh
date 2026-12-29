@@ -478,7 +478,11 @@ func _isolate_wax()->void:
  candles.scale.y=1.02
  charts.wax=candles
 
-func _bind_valley_cherry()->void:
+func _bind_valley_cherry(refresh:bool=false)->void:
+ # El Valle y el Refugio comparten la misma inclusión, que Lemon no recarga por separado.
+ if refresh:
+  ResourceLoader.load("res://scripts/cherry_blossoms.gdshaderinc","ShaderInclude",ResourceLoader.CACHE_MODE_REPLACE)
+  ResourceLoader.load("res://scripts/distant_grove.gdshaderinc","ShaderInclude",ResourceLoader.CACHE_MODE_REPLACE)
  const FLOWERS := "res://art/mundo/ValleFlor2K.png"
  var sheet:Texture2D=preload("res://art/mundo/ArboledaPonienteValle.png")
  if ResourceLoader.exists(FLOWERS):
@@ -486,7 +490,7 @@ func _bind_valley_cherry()->void:
  stage_ink.set_shader_parameter("valley_cherry",sheet)
 
 func _lemon_hot_reload()->void:
- _bind_valley_cherry()
+ _bind_valley_cherry(true)
  _isolate_wax()
  if not charts.windows:
   var vista:Image=chapel.WOODLAND.get_image()
@@ -494,6 +498,7 @@ func _lemon_hot_reload()->void:
   charts.windows=ImageTexture.create_from_image(vista)
  if not landscape is RefugePassage: landscape = RefugePassage.new()
  else: landscape.refresh_jamb()
+ landscape.mount_view(chapel.woodland)
  _prepare_resolve()
  preload("res://scripts/menu_item.gd").configure_text(get_window())
  _bind_book_rigs(true)
@@ -546,6 +551,7 @@ func _ready()->void:
  chapel_bounds.clip_contents=true
  add_child(chapel_bounds)
  chapel_bounds.add_child(chapel.woodland)
+ landscape.mount_view(chapel.woodland)
  chapel_bounds.add_child(chapel.near_trees)
  chapel_bounds.add_child(chapel)
  chapel.build(CHAPEL,ink)
@@ -1209,6 +1215,8 @@ func _draw()->void:
  var edge:float=clampf(center.x+Game.Realm.THRESHOLD*u,0.,1600.)
  var forest_only:bool=not game.tile and center.x+Game.Atlas.WEST_EDGE*u>2100.
  chapel_bounds.visible=not mapping and not forest_only and (not game.tile or entry) and edge>0.
+ if landscape.west_view and (game.tile!=0 or game.cam.x>=0. or forest_only):
+  landscape.west_view.hide()
  chapel_bounds.size=Vector2(edge,900.)
  stage_ink.set_shader_parameter(&"chapel_edge",edge)
  material=null if mapping else stage_ink
@@ -1238,7 +1246,7 @@ func _draw()->void:
    stage_ink.set_shader_parameter(&"floor_scroll",800.-center.x)
   else: environment()
   if game.cam.x>1.: landscape.draw(self)
-  elif game.cam.x< -3.: landscape.draw_west(self)
+  elif game.cam.x<0.: landscape.draw_west(self)
  # El terreno ya mezcla interior, clima, cielo y relámpagos en las fronteras.
  # Reutilizar ese color una vez por fotograma y retirar el del mapa anterior.
  zone_light=daylight
@@ -1990,10 +1998,13 @@ static var MFU_SHEETS: Array[Texture2D] = [
  _mfu_sheet(preload("res://art/MFU/MFU-Levantarse.webp")),
  _mfu_sheet(preload("res://art/MFU/MFU-Giro.webp")),
  _mfu_sheet(preload("res://art/MFU/MFU-Frenada.webp")),
- _mfu_sheet(preload("res://art/MFU/MFU-Herida.webp")),
- _mfu_sheet(preload("res://art/MFU/MFU-Retroceso.webp")),
- _mfu_sheet(preload("res://art/MFU/MFU-Retroceso-Herida.webp")),
- _mfu_sheet(preload("res://art/MFU/MFU-BajarPlataforma.webp"))]
+ _optional_mfu_sheet("res://art/MFU/MFU-Herida.webp"),
+ _optional_mfu_sheet("res://art/MFU/MFU-Retroceso.webp"),
+ _optional_mfu_sheet("res://art/MFU/MFU-Retroceso-Herida.webp"),
+ _optional_mfu_sheet("res://art/MFU/MFU-BajarPlataforma.webp")]
+
+static func _optional_mfu_sheet(path:String)->Texture2D:
+ return _mfu_sheet(load(path)) if ResourceLoader.exists(path) else null
 
 static func _mfu_sheet(source:Texture2D)->Texture2D:
  # Escala uniforme del atlas para las coordenadas de las articulaciones.
@@ -2061,7 +2072,8 @@ func eva_pose(at:Vector2,h:float,dir:int,tint:Color,step:int=-1,tilt:float=0.0,a
 
 var mfu_arms := preload("res://scripts/mfu_arms.gd").new()
 var rest_motion:=preload("res://scripts/mfu_rest_motion.gd").new()
-var backstep_motion:=preload("res://scripts/mfu_backstep.gd").new()
+const BACKSTEP_SCRIPT:String="res://scripts/mfu_backstep.gd"
+var backstep_motion:RefCounted=load(BACKSTEP_SCRIPT).new() if ResourceLoader.exists(BACKSTEP_SCRIPT) else null
 var mfu_hair := preload("res://scripts/mfu_hair.gd").new()
 
 # Compensa la trayectoria dibujada en la hoja para que el salto siga la física.
@@ -2149,6 +2161,12 @@ var soul_body_outline:PackedVector2Array=PackedVector2Array([
  Vector2(384,512),Vector2(0,512)])
 
 func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose, phase: float, echo: bool = false, statue_turn:bool=false)->void:
+ # El retroceso comparte las dos hojas. Resolver la pose antes de calcular la cuadrícula.
+ if pose==MfuPose.BACKSTEP or pose==MfuPose.WOUNDED_BACKSTEP:
+  if not backstep_motion or not MFU_SHEETS[MfuPose.BACKSTEP] or not MFU_SHEETS[MfuPose.WOUNDED_BACKSTEP]:
+   pose=MfuPose.TROT
+ elif not MFU_SHEETS[pose]:
+  pose=MfuPose.JUMP if pose==MfuPose.DROP else MfuPose.IDLE
  var sheet: Texture2D = MFU_SHEETS[pose]
  var idle: bool = pose==MfuPose.FRONT or pose==MfuPose.IDLE
  var cols: int = 6 if pose==MfuPose.DASH else 8
@@ -3769,6 +3787,7 @@ static func build_rival_parts(id:int,cel:int,texture:Texture2D,mask:BitMap)->Arr
   return elder
  if id==Game.Tactics.SENTINEL:
   var skeleton:=build_rival_parts(Game.Tactics.WATCHMAN,Cel.REST,texture,mask)
+  skeleton[0].soft_ink=false
   skeleton[0].guard_skin=RivalRig.GuardSkin.new(true)
   return skeleton
  if id>=Crypt.FIRST:

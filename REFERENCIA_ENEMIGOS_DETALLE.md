@@ -334,7 +334,7 @@ La comparación visual es una lectura de los dibujos y las capturas. El atlas an
 - Se trabajó primero el diseño y después la animación, los ataques y la respuesta del escenario. Se mantuvo la identidad del enemigo base.
 - Se tomó como guía de estilo a BETA MFU y, para EVA, exclusivamente la imagen indicada por el equipo, `eva full body (2).png`. El objetivo fue un acabado anime coherente con las protagonistas.
 - Se conservó la silueta encorvada, con cabeza proyectada hacia delante, crestas largas, brazos desproporcionados, espalda arqueada, piernas flexionadas, mandíbula dentada y garras de gran tamaño.
-- Se diferencian los planos con contorno oscuro, sombras violetas, zonas claras en las extremidades y profundidad entre la mano cercana y la lejana. El ojo y la gema carmesí concentran los acentos de luz.
+- Separar los planos con sombras violetas, línea fina del color del material y zonas claras en las extremidades. Mantener la profundidad entre ambas manos. El ojo y la gema carmesí concentran los acentos de luz.
 - [Homunculo_Enemigo_v1.png](art/conceptos/Homunculo_Enemigo_v1.png) contiene la ilustración cel shading que eligió el equipo, con reflejos angulares en las dos crestas y cortes de sombra en el pecho. En la primera prueba se aplanaron los tonos de la textura antigua y se perdieron esas formas. Para conservarlas, integrar la ilustración elegida y adaptar los recortes de la malla a sus contornos.
 - En la sala y en el libro se usa un tinte base neutro. La banda U=36 de `scripts/tinta.gdshader` recupera el violeta en las sombras y aclara ligeramente la órbita. Atenuar sólo los reflejos claros de las crestas por encima del ojo y conservar el brillo de los dientes y la gema. La ilustración ya define los planos de sombra. Aplicar otra vez el sombreado general de enemigos oscurecía demasiado el pecho y el rostro. El escenario sigue aportando su luz. Al revisar el resultado, comparar en la misma pose el ojo, la apertura de las fauces, la posición de la gema y las tres uñas de cada mano.
 - De Silksong se tomó como criterio la lectura previa de la intención, de Ori el peso y la continuidad entre movimientos, y de Castlevania la diferenciación entre patrones y zonas de peligro. Son criterios de evaluación usados en esta revisión.
@@ -863,6 +863,13 @@ En los rivales, contrastar `Game.creature_gap` y la frenada de la IA con `span`,
 Al cerrar la ficha, incorporar el nuevo caso a la tabla inicial, actualizar el recuento y añadir al apartado 13 sólo lo que ayude a resolver un problema futuro. Guardar la toma aprobada con ID, versión y condiciones de captura. Rotular como archivo las tomas que muestren una versión anterior.
 
 ## 14. Ficha para copiar al empezar cada enemigo
+
+**[Estilo vigente](REFERENCIA_ENEMIGOS.md#estilo-vigente) y continuidad**
+
+- [ ] Anotar el ID, rango, recurso activo y referente de gesto. Separar diseño aprobado, propuesta y comprobaciones pendientes.
+- [ ] Comparar el mismo perfil en sala y libro a 720p. Revisar línea por material, contraste local, transparencia y detalle de manos y arma. Descartar halos, ribete negro uniforme o doble corrección de tinta.
+- [ ] Revisar marcha, retirada, frenada y cruce de ida y vuelta. Comprobar pie fijo, volumen constante, mirada, retraso de cabeza y accesorios, agarres y uniones en poses extremas.
+- [ ] Comprobar que la IA respeta el rol a corta, media y larga distancia y al quedar acorralada. En proyectiles registrar la dirección al fijar, al soltar y tras un cruce tardío.
 
 **Control obligatorio 60/10/30 para cada ataque y cada revisión**
 

@@ -331,9 +331,6 @@ func header(s:Node2D,mouse:Vector2)->void:
   s.ui_tile(rect,active,rect.has_point(mouse),&"atlas_tab")
   s.tab_label(tr("Zona") if i==0 else tr("Mundo"),rect,20,s.IVORY if active or rect.has_point(mouse) else s.SILVER)
  if world_view:
-  var filtered:bool=s.game.realm.travel_filter
-  s.ui_tile(Realm.FILTER,filtered,Realm.FILTER.has_point(mouse))
-  s.key_hint(Vector2(1033,48),button(s,"F","LS","L3"),tr("Visitadas") if filtered else tr("Todas"),17,true)
   s.txt(tr("%d hogueras   ·   %d guardianes")%[s.game.realm.stones.size(),s.game.realm.cleared.size()],Vector2(1155,48),18,s.IVORY,2,377,true)
  else:
   s.txt(tr(s.game.CLIMATES[s.climate()]),Vector2(1115,48),18,s.IVORY,2,305,true)
@@ -606,12 +603,9 @@ func highway(s:Node2D,r:Realm,roads_only:bool=false)->void:
   var visited:bool=id in r.visited
   var width:float=highway_widths[index]
   var active:bool=r.selected==id
-  if r.travel_filter and not visited and id!=r.id and not active:
-   cursor_x+=width
-   continue
   if index>0 and (roads_only or r.zoom_level==1.):
    var prev:int=Atlas.TERRAIN[index-1]
-   if roads.has(Vector2i(prev,id)) and (not r.travel_filter or (visited and prev in r.visited)) and r.selected!=prev and not active:
+   if roads.has(Vector2i(prev,id)) and r.selected!=prev and not active:
     var path:PackedVector2Array=roads[Vector2i(prev,id)]
     c.draw_polyline(path,Color(ROAD_GOLD,.68 if visited and prev in r.visited else .4),1./r.zoom_level,true)
   if roads_only: continue
@@ -708,18 +702,21 @@ func world(s:Node2D,r:Realm,mouse:Vector2)->void:
  for i:int in Atlas.FIRST_INN:
   var at:=Realm.map_pos(i)
   if not r.region_visible(i): continue
-  if at.distance_to(pointer)<23: hover=i
-  var tint:=Color("204f54") if i in r.visited else Color("776454")
+  if at.distance_to(pointer)<23 and r.can_select(i): hover=i
+  var tint:=Color("d4d4d4") if i in r.visited else Color("898989")
   if i!=current or s.game.atlas_flight>0.:
    node(s,at,i,GOLD if i==selected else tint,i in [selected,hover])
   if not r.grave.is_empty() and Atlas.parent(r.grave.id)==i:
    s.grave_marker(at+Vector2(0,24),1.1)
   if i==r.goal: s.diamond(at+Vector2(18,0),7.,GOLD)
- var target:=Realm.map_pos(selected)
+ var target:=r.focus_position()
+ var pulse:float=sin(r.focus_time*3.4)
+ if r.focus_time<.26:
+  s.diamond(target,5./r.zoom_level,GOLD)
  if current==selected:
-  s.shine(target,19.*2.35/r.zoom_level,Color(GOLD,.3))
+  s.shine(target,(45.+5.*pulse)/r.zoom_level,Color(GOLD,.32+.14*pulse))
  else:
-  highlight(s,target,30.)
+  highlight(s,target,30.+2.*pulse)
  if s.game.atlas_flight<=0.:
   player_marker(s,Realm.map_pos(current),13,true)
  if s.game.atlas_flight>0.:

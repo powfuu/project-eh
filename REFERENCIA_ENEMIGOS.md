@@ -1,5 +1,28 @@
 # Echoes of Dawn · Guía de enemigos
 
+## Estilo vigente
+
+**Anime de fantasía oscura para todos los rangos.** Esta dirección se aplica a los próximos enemigos y a las revisiones autorizadas. Mantener la anatomía, paleta, escala y equipo aprobados de cada personaje. Usar la galería para estudiar silueta y postura. Para el acabado final manda el recurso vigente visto en Godot, en sala y en el libro.
+
+| Qué estudiar | Referencia | Qué comprobar |
+|---|---|---|
+| Línea y materiales | [Ballestero de guardia](docs/enemigos/Ballestero32.md), ID 32 | Hueso marfil, hierro mate y paño distinguibles sin un perímetro negro grueso. Los dedos se separan de la madera y la cuerda sigue visible. |
+| Apoyo e impulso | [Viuda del velo](docs/enemigos/Viuda6.md), ID 6 | El pie sostiene la carga, la cadera inicia el avance y el torso lo transmite. La cabeza acompaña con un retraso pequeño y amortigua al frenar. La mirada conserva el objetivo. |
+| Giro y masa | Ratero, Homúnculo, Roedor y Patriarca | Cambiar de apoyo y orientar el cuerpo sin comprimir el ancho. Las placas conservan su forma. Tela, pelo, cola y cadenas siguen a su anclaje con inercia propia. |
+
+### Trazo y volumen
+
+- Dibujar el borde con el tono oscuro de la superficie contigua. Usar línea fina de grosor variable. Aligerarla donde incide la luz y reforzarla solo donde dos piezas se solapan. Reservar el negro profundo para huecos, cuencas y sombras de contacto. Evitar la silueta de pegatina y las líneas negras entre cada diente, dedo o placa.
+- Construir el volumen con dos o tres planos de sombra y brillos breves en aristas. Conservar la nitidez de la mirada, los nudillos, el filo y el foco mágico. Revisar sobre fondo claro y oscuro a 720p. Si se pierde una pieza, ajustar su valor local antes de engrosar todo el perfil.
+- En F, C, la Viuda y el Patriarca, comprobar la tinta local de `scripts/tinta.gdshader` sobre el montaje real. El [Ballestero oliva](art/conceptos/Ballestero32_oliva.res) ya lleva el acabado en la textura. Evitar aplicar la corrección dos veces. El oliva pertenece a su uniforme y cada familia conserva sus colores.
+
+### Del reposo al ataque
+
+1. Probar avance, retirada, parada y dos cruces seguidos. El pie de apoyo se mantiene en el suelo. La cabeza busca al jugador, el torso gira y el equipo llega después. Revisar de frente y de perfil que las uniones queden cubiertas y el arma permanezca rígida.
+2. Dar a cada acción una preparación reconocible. Variar la altura, el reparto del peso y la trayectoria según el efecto buscado. En la finta se ofrece el arma antes de recogerla. En un ataque bajo se flexionan las piernas. Adaptar la cadena corporal a la especie.
+3. En ataques a distancia distinguir seguimiento, fijación, emisión y recuperación. Mirar hacia el destino al soltar. Un cruce tardío permite esquivar y el proyectil conserva el rumbo. La magia de la Viuda nace al tañer la campana. El Ballestero prioriza el virote, vuelve a tensar la cuerda y se defiende físicamente de cerca. Cada rival mantiene su repertorio.
+4. Comprobar el contacto y el fallo a velocidad real y fotograma a fotograma. Aplicar 60/10/30 al gesto y medir por separado vuelo, persistencia y recarga. Verificar que la misma pose explica el ataque sin efectos. Al añadirlos, mantener visibles el arma y la ventana de esquiva.
+
 ## Impulso y coherencia de cada ataque
 
 > **SIEMPRE, para todo rango y toda revisión.** Antes de animar, enumerar el repertorio real, incluidas las variantes de magia, las fintas y las fases de jefe. Para cada acción explicar qué inicia el movimiento, qué parte transmite la fuerza, qué llega al blanco y qué absorbe la frenada. Aplicar después el ritmo 60/10/30.
@@ -48,7 +71,7 @@ Aplicar la [prueba de proximidad en Godot](REFERENCIA_ENEMIGOS_DETALLE.md#prueba
 
 ## Galería de referencia
 
-**Anime serio de fantasía oscura.** Mantener las proporciones adultas o las propias de la especie, el trazo fino y continuo y dos o tres planos claros de sombra. Expresar amenaza mediante la postura, la mirada y el peso del equipo. Evitar la caricatura extrema, especialmente las sonrisas permanentes, ojos redondos luminosos, puños y pies sobredimensionados y contornos gruesos uniformes. Respetar los rasgos ya aprobados del rival.
+Expresar amenaza mediante la postura, la mirada y el peso del equipo. Evitar sonrisas permanentes, ojos redondos luminosos y extremidades sobredimensionadas ajenas a la especie. Aplicar el [trazo vigente](#trazo-y-volumen) aunque una captura anterior tenga bordes más oscuros.
 
 Antes de aprobar un diseño, comprobar la [lectura a escala de juego](REFERENCIA_ENEMIGOS_DETALLE.md#lectura-a-escala-de-juego) junto a la protagonista y al referente más próximo.
 

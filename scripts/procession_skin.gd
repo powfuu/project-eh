@@ -90,7 +90,6 @@ var bow:Transform2D
 var drawstring:float
 var bolt_visible:bool
 var bolt_center:Vector2
-var guard_plate:Transform2D
 var widow_arm_start:int
 var widow_arm_end:int
 
@@ -250,8 +249,13 @@ func sentry()->void:
  if Atlas.SLEEVES.has(rival):
   for outline:Array in Atlas.SLEEVES[rival]: cuts.append(polygon(outline))
  if rival==32:
-  cuts.append(polygon([553,799,607,799,607,851,553,851]))
-  cuts.append(polygon([336,844,479,919,479,928,333,850]))
+  # Húmero oculto bajo la culata, con solape en las dos articulaciones.
+  piece(polygon([398,239,412,235,425,258,423,273,405,276,398,266]),Color(.78,.76,.75))
+  piece(polygon([274,184,282,191,254,222,238,230,232,218]),Color(.86,.84,.83))
+  cuts.append(polygon([394,199,473,177,550,194,548,283,390,287]))
+  cuts.append(polygon([402,200,516,138,516,149,423,204]))
+  cuts.append(polygon([596,196,635,196,635,221,596,221]))
+  cuts.append(polygon([422,210,518,282,512,291,411,217]))
  var lookup:Dictionary[Vector2,int]={}
  # Cortar una vez en la carga. Los vértices contiguos comparten índice,
  # pesos y posición, también en las costuras de las dos manos.
@@ -318,7 +322,7 @@ func sentry()->void:
  if rival==32:
   # Extraer las dos diagonales impresas para que sólo quede la cuerda móvil.
   var parts:Array[PackedVector2Array]=[blade]
-  for diagonal:Array in [[321,819,448,757,454,766,344,820],[340,831,481,917,477,930,328,843]]:
+  for diagonal:Array in [[402,200,514,138,514,149,423,204],[414,212,510,281,509,292,409,220],[428,189,557,189,557,205,428,205]]:
    var pieces:Array[PackedVector2Array]=[]
    for region:PackedVector2Array in parts: pieces.append_array(Geometry2D.clip_polygons(region,polygon(diagonal)))
    parts=pieces
@@ -361,16 +365,6 @@ func sentry()->void:
   bat_limb(Color.WHITE)
   shoulder_start=src.size()
   piece(polygon([299,280,333,258,375,250,398,278,373,290,380,301,357,294,363,305,340,297,326,306,330,293,310,299,320,286]),Color.WHITE)
- if rival==Motion.Tactics.CROSSBOW:
-  # Paño de la guarnición. Reservar la madera, la cara y el carcaj.
-  for i:int in range(body_end):
-   var p:Vector2=src[i]
-   if p.y<764. or p.y>1160. or p.x>368.: continue
-   if p.y>990. and (p.x>322. or (p.x>94. and p.x<214.)): continue
-   if p.y>820. and p.y<901. and p.x>139.: continue
-   if p.y>890. and p.y<952. and p.x>155.: continue
-   if p.x<178. or p.y<825. or p.y>952.:
-    masks[i]*=Color(.53,.82,1.21)
  if rival==25:
   # Reservar U=122 para la tinta del Porteador. La sombra conserva sus UV.
   for i:int in range(uv.size()): uv[i].x+=116.
@@ -436,7 +430,10 @@ func bind_vertex(p:Vector2)->void:
  var guard:float=1.-smoothstep(22.,69.,p.distance_to(Geometry2D.get_closest_point_to_segment(p,back_elbow,free_wrist)))
  var wrist_mix:float=1.-smoothstep(47.,maxf(74.,elbow.distance_to(wrist)+12.),p.distance_to(wrist))
  var finger:float=1.-smoothstep(33.,maxf(68.,free_wrist.distance_to(back_elbow)+12.),p.distance_to(free_wrist))
- if rival==32: guard*=smoothstep(792.,842.,p.y)
+ if rival==32:
+  guard*=smoothstep(178.,217.,p.y)*(1.-smoothstep(252.,290.,p.x))
+  loose=0.
+  skull=smoothstep(361.,409.,p.x)*(1.-smoothstep(112.,144.,p.y))
  if Atlas.CLAWS.has(rival):
   guard*=1.-smoothstep(0.,35.,p.y-free_wrist.y)
   if weights.size()<4 and Atlas.CALVES.has(rival): guard=0.
@@ -548,7 +545,7 @@ func place_leg(side:int,boot:Stride.Boot,m:Motion,body:Transform2D)->void:
  var r:float=upper*upper-axis.length_squared()*t*t
  var bend:float=sqrt(.5*(r+sqrt(r*r+.000002)))
  var joint:Vector2=root+axis*t+axis.orthogonal().normalized()*bend
- if rival==WIDOW:
+ if rival in [WIDOW,Motion.Tactics.CROSSBOW]:
   var guide:Vector2=(knee-base)*unit+.51*transfer+.49*(root-(anchor-base)*unit)
   joint=guide+(joint-guide).limit_length(.025+.05*m.weight)
  if rival in [27,Motion.Tactics.JAILER]:
@@ -580,6 +577,9 @@ func sleeve(index:int,body:Transform2D,weapon:Transform2D)->Vector2:
  var flex:float=sqrt(.5*(reach+sqrt(reach*reach+.000006)))
  var branch:float=signf((joint-socket).dot((grip-socket).orthogonal()))
  var hinge:Vector2=a+t*axis+axis.orthogonal().normalized()*flex*branch
+ if rival==Motion.Tactics.CROSSBOW:
+  var guide:Vector2=body*joint+.45*(b-body*grip)
+  hinge=guide+(hinge-guide).limit_length(.028)
  var arm:Transform2D=Base.bone(joint,grip,hinge,b,unit)
  var offset:Vector2=hinge-body*joint
  for i:int in range(sleeves[index],sleeves[index+1]):
@@ -893,10 +893,11 @@ func position_skin(s:Stride,m:Motion)->void:
   weapon=weapon.interpolate_with(level,lock)
   if Motion.Tactics.projectile(move):
    # El tirador baja el hombro al encarar la culata.
-   body.origin.y+=.051*lock
-   head.origin.y+=.051*lock
-   eye.y+=.051*lock
-   crown.y+=.051*lock
+   var rest_shift:=Vector2(-.024,.019)*lock
+   body.origin+=rest_shift
+   head.origin+=rest_shift
+   eye+=rest_shift
+   crown+=rest_shift
   elif frame>0.:
    var contact:float=smoothstep(17.,23.,frame)*(1.-smoothstep(32.,42.,frame))
    var reach:float=Motion.Tactics.span(move,rival)/Motion.Game.ENEMY_HEIGHT[10]
@@ -959,6 +960,13 @@ func position_skin(s:Stride,m:Motion)->void:
   cloth-=m.weight*(.071+.018*sin(m.gait-1.22))
  if porter!=null: cloth=porter.sway
  var first:int=0
+ if rival==Motion.Tactics.CROSSBOW:
+  for i:int in range(4): vertices[i]=body*src[i]
+  var upper_arm:=Base.bone(Vector2(405,240),elbow,body*Vector2(385,184),body*elbow+elbow_delta,unit)
+  for i:int in range(4,10): vertices[i]=upper_arm*src[i]
+  var rear_arm:=Base.bone(Vector2(278,188),back_elbow,body*Vector2(282,178),body*back_elbow+guard_delta,unit)
+  for i:int in range(10,15): vertices[i]=rear_arm*src[i]
+  first=15
  if rival==WIDOW:
   # El codo baja al recoger el asa. El guante acompaña la anilla sin
   # transmitir al torso la rotación de la campana.
@@ -1060,9 +1068,8 @@ func position_skin(s:Stride,m:Motion)->void:
   crown.x*=turn
   hand.x*=turn
  if rival==32:
-  guard_plate=body.scaled(Vector2(1.-.39*m.pivot,1.))
   bow=weapon.scaled(Vector2(1.-.39*m.pivot,1.))
-  bolt_center=bow*Vector2(337+156*drawstring,831)
+  bolt_center=bow*Vector2(410+137*drawstring,206)
  flare=0.
  var intensity:float=m.flare if rival!=32 else smoothstep(13.,19.,frame)*(1.-smoothstep(21.,23.,frame))
  sweep=clampf(intensity,0.,1.)
@@ -1382,29 +1389,18 @@ func palette(tint:Color,shadow:=false)->PackedColorArray:
   colors[i]=color
  return colors
 
-const PAULDRON:=[Vector2(151,812),Vector2(170,786),Vector2(199,777),Vector2(224,784),Vector2(239,809),Vector2(213,807),Vector2(174,824)]
-const RIDGE:=[Vector2(158,808),Vector2(173,788),Vector2(199,780),Vector2(220,786),Vector2(193,787)]
-const TRIM:=[Vector2(161,817),Vector2(211,799),Vector2(235,803),Vector2(235,807),Vector2(212,804),Vector2(173,822)]
-const PLATE_INK:=[Color("161821"),Color("414957"),Color("90959b"),Color("ad976e")]
-var plate_layers:Array[PackedVector2Array]=[]
-
 func draw(canvas:Node2D,tint:Color,shadow:=false)->void:
  super(canvas,tint,shadow)
  if shadow: return
  if sweep>.01 and porter==null:
   canvas.draw_circle(tip,.012*sweep,Color(.94,.77,.57,tint.a*.77*sweep))
  if rival!=32: return
- if plate_layers.is_empty():
-  for outline:Array in [PAULDRON,PAULDRON,RIDGE,TRIM]:
-   plate_layers.append(PackedVector2Array(outline))
-  for i:int in range(PAULDRON.size()):
-   plate_layers[0][i]=Vector2(195,800).lerp(PAULDRON[i],1.09)
- for i:int in range(plate_layers.size()):
-  canvas.draw_colored_polygon(guard_plate*plate_layers[i],PLATE_INK[i]*tint)
- canvas.draw_circle(guard_plate*Vector2(188,804),3.*unit,PLATE_INK[3]*tint)
  var string:=Color(.67,.57,.45,tint.a)
- canvas.draw_line(bow*Vector2(446,764),bolt_center,string,.005)
- canvas.draw_line(bow*Vector2(478,926),bolt_center,string,.005)
+ canvas.draw_line(bow*Vector2(520,143),bolt_center,string,.005)
+ canvas.draw_line(bow*Vector2(516,286),bolt_center,string,.005)
  if bolt_visible:
-  canvas.draw_line(bow*Vector2(338,827),bow*Vector2(572,829),Color(.74,.67,.53,tint.a),.007)
-  canvas.draw_line(bow*Vector2(565,831),bow*point,Color(.86,.82,.73,tint.a),.014)
+  canvas.draw_line(bow*Vector2(412,201),bow*Vector2(596,204),Color(.74,.67,.53,tint.a),.007)
+  canvas.draw_line(bow*Vector2(593,205),bow*Vector2(606,206),Color(.61,.49,.35,tint.a),.007)
+  canvas.draw_line(bow*Vector2(603,202),bow*point,Color(.78,.74,.66,tint.a),.005)
+  canvas.draw_line(bow*Vector2(603,211),bow*point,Color(.38,.34,.31,tint.a),.006)
+  canvas.draw_line(bow*Vector2(604,206),bow*point,Color(.53,.49,.44,tint.a),.007)

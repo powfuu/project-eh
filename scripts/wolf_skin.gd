@@ -154,6 +154,8 @@ func _init(id:int=T.WOLF)->void:
    for j:int in range(mesh.uv.size()): mesh.uv[j].x+=32.
   # Marcar las dos patas lejanas por pieza, sin cruzar el pelaje de primer plano.
   for j:int in range(ends[1],ends[9]): uv[j].y+=2.
+ for mesh:MeshLayer in [self]+views:
+  for j:int in mesh.uv.size(): mesh.uv[j].y+=128.
 
 func put(transform:Transform2D)->void:
  for i:int in range(ends[cursor],ends[cursor+1]):

@@ -10,6 +10,8 @@ Para crear o modificar fondos, pisos, ambientación, mapas, conexiones o element
 
 # Enemigos de Echoes of Dawn
 
+En cada alta o revisión aplica el [estilo vigente de enemigos](REFERENCIA_ENEMIGOS.md#estilo-vigente). Usa línea fina del color del material, apoyos estables, giros sin estrechar el cuerpo e impulso propio de cada ataque. Abre el Ballestero oliva para estudiar el trazo y la Viuda para estudiar los giros y la emisión. Respeta la identidad de cada rival. Las capturas antiguas sirven para estudiar el gesto aunque muestren una tinta anterior.
+
 **OBLIGATORIO antes de crear o modificar cualquier enemigo.** Justificar [el impulso de cada ataque y hechizo](REFERENCIA_ENEMIGOS.md#impulso-y-coherencia-de-cada-ataque) según anatomía, apoyo, agarre, masa y foco mágico. Revisar todas las variantes en los dos sentidos, sin efectos y con ellos. Si el gesto no explica el contacto o la emisión, corregirlo antes de aprobar. El nombre interno de una acción nunca determina por sí solo su animación.
 
 **Siempre que se cree o modifique un enemigo, de cualquier rango, aplicar y comprobar la [técnica de combate 60/10/30](REFERENCIA_ENEMIGOS.md#ritmo-de-combate-obligatorio).** Registrar los tiempos, el contacto y las pruebas en ambos sentidos en su ficha.

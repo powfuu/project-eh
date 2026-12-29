@@ -34,6 +34,7 @@ func update_clouds(delta:float,opening:bool)->void:
  var r:RefCounted=stage.game.realm
  clouds.visible=opening and r.global_view and stage.atlas_blend>=.5
  if not clouds.visible: return
+ r.focus_time+=delta
  var mask:int=1<<r.Atlas.parent(r.id)
  var pending:int=0
  for i:int in r.Atlas.FIRST_INN:
