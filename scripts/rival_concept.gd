@@ -148,7 +148,7 @@ const TABLE:={
   Vector4(.040,.010,.12,.02),Vector4(.010,.85,.05,.018),Vector4(.05,.05,.01,.003)],
  # Fosero: cava. Golpe arriba, golpe abajo, sin mirar.
  30:[Vector4(.46,.86,2.20,.50),Stalk.PRESS,Blood.STEADY,Vector4(.5,.6,.4,1.1),
-  [[Move.SLAM,Move.RISE],[Move.REAP,Move.LOW,Move.SLAM],[Move.THRUST,Move.REAP]],
+  [[Move.SLAM,Move.RISE],[Move.REAP,Move.CUT,Move.SLAM],[Move.LOW,Move.RISE],[Move.FEINT,Move.CUT]],
   Vector4(.060,.018,.06,.05),Vector4(.012,.95,.07,.020),Vector4(.06,.09,.05,.004)],
  # Necrófago: a medias entre dos patas y cuatro.
  31:[Vector4(.30,.72,2.65,.56),Stalk.DART,Blood.FRENZY,Vector4(1.2,.9,.6,1.),

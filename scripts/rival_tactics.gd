@@ -75,7 +75,7 @@ const EXTRA:Array[Array]=[
  [Move.CUT,Move.FEINT,Move.RISE,Move.SLAM,Move.THRUST,Move.SWEEP],
  [Move.CRUSH,Move.RUSH,Move.RISE,Move.LOW],
  [Move.BOLT,Move.LOW,Move.RISE,Move.WAVE,Move.REAP],
- [Move.LOW,Move.RISE,Move.THRUST,Move.FEINT],
+ [Move.LOW,Move.RISE,Move.CUT,Move.FEINT],
  [Move.SWEEP,Move.FEINT,Move.RUSH,Move.QUAKE,Move.LOW,Move.WAVE],
  [Move.LOW,Move.RISE,Move.THRUST,Move.SLAM,Move.FEINT],
  [Move.CRUSH,Move.RISE,Move.SWEEP,Move.RUSH],

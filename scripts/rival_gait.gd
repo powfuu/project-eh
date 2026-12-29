@@ -319,6 +319,10 @@ static func stride(id:int,run:float)->Vector4:
   # evitando compensar toda la velocidad con la frecuencia de los pies.
   step.x=maxf(.52,step.x)+.31*run
   if PACE.has(id): step.x=lerpf(PACE[id].x,PACE[id].y,run)
+  elif id==Tactics.GRAVEDIGGER:
+   step.x=lerpf(.70,.81,run)
+   step.y=.052
+   step.z=.56
   elif id==27:
    # Dos apoyos bajos por ciclo, con solape al cambiar el peso.
    step.x=.57+.08*run

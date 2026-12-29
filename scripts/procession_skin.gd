@@ -142,6 +142,12 @@ func _init(id:int)->void:
 const PLAGUE_ATLAS:=preload("res://art/conceptos/Fosero30_tinta.res")
 var collar_start:int
 var mantle_start:int
+var pick_pose:Transform2D
+var pick_arc:PackedVector2Array
+var pick_flash:float
+var pick_steel:int
+var pick_charge:float
+var pick_phase:float
 var pick_glove:int
 var rear_glove:int
 
@@ -467,13 +473,14 @@ func plague_pick()->void:
  src[shaft_start+1]=joint+normal
  src[shaft_start+2]=end+normal
  src[shaft_start+3]=end-normal
- var steel_start:int=src.size()
+ pick_arc.resize(13)
+ pick_steel=src.size()
  plague_part([16,1032,16,946,63,845,122,831,180,802,251,778,272,731,350,731,370,778,470,806,549,855,590,935,599,1010,599,1080,575,1080,524,967,463,905,399,878,364,923,364,976,255,976,255,905,227,877,146,904,66,982,42,1032],pivot,point,scale_factor,angle,Color(.39,.42,.57))
  # Acero pavonado con reflejos fríos en los biseles y latón en el casquillo.
  for edge:int in [0,2,9,10,13,14,25]:
-  masks[steel_start+edge]=Color(.79,.89,1.)
+  masks[pick_steel+edge]=Color(.79,.89,1.)
  for fitting:int in [6,7,18,19,20,21]:
-  masks[steel_start+fitting]=Color(1.,.88,.71)
+  masks[pick_steel+fitting]=Color(.33,.51,.69)
  pick_glove=src.size()
  piece(polygon([420,218,429,204,437,188,451,185,472,205,466,220,450,243,430,237,433,228]),Color(.52,.54,.59))
  rear_glove=src.size()
@@ -920,27 +927,14 @@ func position_skin(s:Stride,m:Motion)->void:
   var load:float=smoothstep(0.,13.,frame)*(1.-smoothstep(14.,22.,frame))
   var drive:float=smoothstep(12.,21.,frame)*(1.-smoothstep(25.,43.,frame))
   var settle:float=smoothstep(22.,28.,frame)*(1.-smoothstep(28.,45.,frame))
-  lean=.46*lean-.124*load+.158*drive+.043*settle
+  var tread:float=m.weight*cos(2.*m.gait-.72)
+  lean=.46*lean-.156*load+.184*drive+.055*settle+.013*lag
+  drift.y+=.007*tread+.022*load
   drift+=Vector2(-.071,.048 if raised else .018)*load+Vector2(.087,.052 if low else -.009)*drive
-  # El mango descansa entre cintura y pecho. Solo se eleva al cargar.
-  var wind_angle:float=.25
-  var lift:float=.063
-  match move:
-   Move.SLAM:
-    wind_angle=.045
-    lift=.028
-   Move.LOW:
-    wind_angle=.39
-    lift=.092
-   Move.RISE:
-    wind_angle=.57
-    lift=.135
-   Move.THRUST:
-    wind_angle=.49
-    lift=.081
-  launch=Vector2(-.294,.084).lerp(Vector2(-.181,lift),load)
-  pitch+=lerpf(.37,wind_angle,load)
-  if move==Move.FEINT: pitch+=.15*sin(PI*smoothstep(0.,14.,frame))
+  launch=Vector2(-.294,.084)+Vector2(.016*lag,.009*tread)
+  pitch+=.405-.031*lag
+  if move==Move.CUT or raised:
+   drift.y+=.043*load-.026*drive
  elif two_grips:
   pitch+=style.x*(.45 if raised else -.77)*brace+(.24 if raised else .73)*action+.09*follow
   if rival==7: pitch-=.54*action
@@ -1107,9 +1101,29 @@ func position_skin(s:Stride,m:Motion)->void:
  if rival==Motion.Tactics.GRAVEDIGGER and frame>0.:
   # La mano trasera hace palanca. La delantera guía el hierro hasta el contacto.
   var arc_start:float=16.5 if move==Move.FEINT else 13.
+  var upward:bool=raised or move==Move.CUT
+  var coil:float=smoothstep(0.,arc_start,frame)*(1.-smoothstep(27.,43.,frame))
+  var wind:float=-.42
+  var grip:=Vector2(-.16,-.51)
+  match move:
+   Move.SLAM:
+    wind=-.73
+    grip=Vector2(-.09,-.58)
+   Move.LOW:
+    wind=-.16
+   Move.RISE:
+    wind=1.03
+    grip=Vector2(-.21,-.54)
+   Move.CUT:
+    wind=.89
+    grip=Vector2(-.25,-.46)
+   Move.FEINT:
+    wind=-.31+.46*sin(PI*smoothstep(0.,arc_start,frame))
+  var loaded:Vector2=(weapon*free_wrist).lerp(grip,coil)
+  var loaded_angle:float=lerp_angle(weapon.get_rotation(),wind,coil)
   var sweep_time:float=clampf(inverse_lerp(arc_start,23.,frame),0.,1.)
   var release:float=smoothstep(29.,46.,frame)
-  var turn:float=smoothstep(.15,1.10,sweep_time)/smoothstep(.15,1.10,1.)
+  var turn:float=smoothstep(.21,1.05,sweep_time)/smoothstep(.21,1.05,1.)
   var advance:float=smoothstep(arc_start,23.,frame)
   var brake:float=smoothstep(23.,32.,frame)
   var angle:float=.62
@@ -1124,24 +1138,28 @@ func position_skin(s:Stride,m:Motion)->void:
    Move.RISE:
     angle=.52
     depth=.40
-   Move.THRUST:
-    angle=.54
-    depth=.395
+   Move.CUT:
+    angle=.43
+    depth=.34
    Move.FEINT:
     angle=.67
     depth=.30
   var height:float=Motion.Game.ENEMY_HEIGHT[rival/3]
   var reach:float=Motion.Tactics.melee_limit(rival,move,brake)-Motion.Tactics.contact_margin(rival,move)
   var carry:float=sin(PI*.5*smoothstep(23.,27.,frame))*(1.-smoothstep(27.,38.,frame))
-  angle+=(-.075 if raised else .035 if thrust else .16)*carry
-  depth+=.042*carry if raised else -.075*carry if not thrust else 0.
+  angle+=(-.18 if upward else .16)*carry
+  depth+=.105*carry if upward else -.075*carry
   var aim:=Vector2(reach/height,-depth)
   # El puño trasero hace de pivote. La pelvis avanza antes que la cabeza del pico.
   var pivot_at:Vector2=aim-(point-free_wrist).rotated(angle)*unit
-  var rear:Vector2=(weapon*free_wrist).lerp(pivot_at,advance)
-  var pivot_drop:float=.145 if raised else .03 if thrust else .005
+  var rear:Vector2=loaded.lerp(pivot_at,advance)
+  var pivot_drop:float=.065 if upward else -.045
   rear.y+=sin(PI*sweep_time)*pivot_drop
-  var swing_angle:float=lerp_angle(weapon.get_rotation(),angle,turn)
+  var swing_angle:float=lerp_angle(loaded_angle,angle,turn)
+  # Mantener el filo dentro del alcance mientras completa el arco.
+  if frame<23.:
+   var edge_x:float=rear.x+(point-free_wrist).rotated(swing_angle).x*unit
+   rear.x-=maxf(0.,edge_x-aim.x+.12*(1.-advance))
   # Retirar las manos antes de volver a levantar el hierro.
   rear.x-=.067*smoothstep(25.,33.,frame)
   rear=rear.lerp(weapon*free_wrist,release)
@@ -1259,10 +1277,12 @@ func position_skin(s:Stride,m:Motion)->void:
  weapon.origin.y-=maxf(0.,bottom-(0. if rival==Motion.Tactics.JAILER else .012))
  var guide:Transform2D=weapon
  if rival==Motion.Tactics.GRAVEDIGGER:
-  var slide:float=.31 if move==Move.SLAM else .12 if thrust else .22
+  var slide:float=.36 if move==Move.SLAM else .21 if move==Move.CUT else .29
   var close:float=smoothstep(16.,24.,frame)*(1.-smoothstep(29.,44.,frame))
-  var spacing:float=lerpf(.07,slide,close)
-  guide.origin+=weapon.basis_xform((free_wrist-wrist)*spacing)
+  var spacing:float=lerpf(.15,slide,close)
+  # Ambas palmas se deslizan sobre la recta del asta.
+  var grip_axis:=Vector2(415,-347)
+  guide.origin+=weapon.basis_xform(Vector2(0,-6)-grip_axis*(spacing*.68))
  hand=guide*wrist
  tip=weapon*point
  var wrist_delta:Vector2=hand-shoulder
@@ -1282,7 +1302,7 @@ func position_skin(s:Stride,m:Motion)->void:
  var trigger:Transform2D=weapon
  if rival==Motion.Tactics.GRAVEDIGGER:
   var hold:float=1.-smoothstep(3.,16.,frame)+smoothstep(32.,47.,frame)
-  trigger.origin+=weapon.basis_xform((wrist-free_wrist)*(.34*hold))
+  trigger.origin+=weapon.basis_xform(Vector2(0,-9)+Vector2(415,-347)*(.15*hold))
   palm_delta=trigger*free_wrist-body*free_wrist
  if rival==32 and move==Move.BOLT and frame>31. and frame<45.:
   trigger=reload_hand(body,weapon,frame)
@@ -1461,6 +1481,11 @@ func position_skin(s:Stride,m:Motion)->void:
   else: carried_bolt=carried_bolt.scaled(Vector2(1.-.39*m.pivot,1.))
   if frame<=31. or bolt_visible: extracted=0.
   bolt_center=bow*Vector2(410+137*drawstring,206)
+ if rival==Motion.Tactics.GRAVEDIGGER:
+  pick_pose=weapon.scaled(Vector2(1.-.39*m.pivot,1.))
+  pick_flash=smoothstep(Motion.CONTACT-3.,Motion.CONTACT,frame)*(1.-smoothstep(Motion.CONTACT+2.,37.,frame))
+  pick_charge=smoothstep(2.,21.,frame)*(1.-smoothstep(24.,38.,frame))
+  pick_phase=fposmod(m.seconds*.72+pick_charge*.36,1.)
  flare=0.
  var intensity:float=m.flare if rival!=32 else smoothstep(13.,19.,frame)*(1.-smoothstep(21.,23.,frame))
  sweep=clampf(intensity,0.,1.)
@@ -1769,6 +1794,11 @@ func wings(body:Transform2D,head:Transform2D,m:Motion,brace:float,action:float,f
 var veil_phase:float=1.
 
 func palette(tint:Color,shadow:=false)->PackedColorArray:
+ if rival==Motion.Tactics.GRAVEDIGGER and not shadow and pick_flash>0.:
+  super(tint,false)
+  for i:int in range(pick_steel,pick_glove):
+   colors[i]=tint*masks[i].lerp(Color(.78,2.85,2.46),pick_flash)
+  return colors
  if shadow or rival!=WIDOW or veil_phase>=1.: return super(tint,shadow)
  # El borde de luz sube desde los pies y baja al materializarse.
  var front:float=lerpf(1.24,-.24,smoothstep(.0,.91,absf(veil_phase)))
@@ -1784,11 +1814,32 @@ func draw(canvas:Node2D,tint:Color,shadow:=false)->void:
  super(canvas,tint,shadow)
  if shadow: return
  if rival==Motion.Tactics.GRAVEDIGGER:
-  var power:float=tint.a*(.68+.32*sweep)
+  var power:float=tint.a*(.49+.15*cos(TAU*pick_phase)+.46*pick_charge)
+  var socket:Vector2=pick_pose*Vector2(573,98)
+  var heel:Vector2=pick_pose*Vector2(615,31)
+  var edge:Vector2=pick_pose*Vector2(701,133)
+  var light:=Color(.27,.94,.78,power)
+  for i:int in 13:
+   pick_arc[i]=socket.bezier_interpolate(heel,edge,tip,float(i)/12.)
+  if pick_flash>.01:
+   canvas.draw_polyline(pick_arc,Color(.12,.95,.72,.14*tint.a*pick_flash),.093*pick_flash,true)
+   canvas.draw_polyline(pick_arc,Color(.18,1.,.82,.24*tint.a*pick_flash),.049*pick_flash,true)
+  for i:int in 12:
+   var t:float=float(i)/12.
+   var flash:float=pow(.5+.5*cos(TAU*(t-pick_phase)),5.)
+   light.a=lerpf(power*(.23+.72*flash),tint.a,pick_flash)
+   canvas.draw_line(pick_arc[i],pick_arc[i+1],light,.004+.003*flash+.006*pick_flash,true)
+  canvas.draw_circle(socket,.013,Color(.39,1.,.86,power))
   for layer:int in range(8,0,-1):
    canvas.draw_circle(tip,.007*layer,Color(.27,.94,.78,.075*power))
-  canvas.draw_circle(tip,.009,Color(.78,1.,.94,power))
- if sweep>.01 and porter==null:
+  if pick_flash>.01:
+   var glow:=Color(.67,1.,.92,tint.a*pick_flash)
+   var ray:Vector2=(tip-edge).normalized()*.085*pick_flash
+   canvas.draw_line(tip-ray,tip+ray,glow,.005,true)
+   ray=ray.orthogonal()*.57
+   canvas.draw_line(tip-ray,tip+ray,glow,.004,true)
+  canvas.draw_circle(tip,.009+.011*pick_flash,Color(.86,1.,.97,minf(tint.a,power+pick_flash)))
+ if sweep>.01 and porter==null and rival!=Motion.Tactics.GRAVEDIGGER:
   canvas.draw_circle(tip,.012*sweep,Color(.94,.77,.57,tint.a*.77*sweep))
  if rival==Motion.Tactics.GHOUL and hunger>.01:
   var ruby:=Color(.93,.09,.13,tint.a*hunger)

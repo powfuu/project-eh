@@ -8,12 +8,12 @@ Tiempos base en milisegundos. El contacto breve prima sobre el porcentaje exacto
 
 | Acción | Carga | Contacto | Recogida | Impulso |
 |---|---:|---:|---:|---|
-| Barrido | 500 | 50 | 280 | Giro de torso y arco a media altura |
+| Barrido | 500 | 50 | 280 | Carga alta y descarga diagonal hacia el torso |
 | Golpe pesado | 500 | 60 | 280 | Pico sobre la cabeza, peso hacia el suelo |
-| Corte bajo | 500 | 50 | 280 | Apoyo adelantado y arrastre rasante |
+| Corte bajo | 500 | 50 | 280 | Descarga desde el hombro hacia la pierna adelantada |
 | Ascendente | 428 | 50 | 240 | Flexión de piernas y empuje alto |
-| Estocada | 500 | 50 | 280 | Mango recogido y extensión frontal |
-| Finta | 500 | 50 | 280 | Amago previo de 440 ms y salida desde el pie retrasado |
+| Corte ascendente corto | 500 | 50 | 280 | Flexión de rodillas y giro del mango desde abajo |
+| Finta | 500 | 50 | 280 | Amago previo de 440 ms y descarga desde arriba |
 
 ## Verificación en Godot 4.8
 
@@ -88,3 +88,19 @@ La capucha comparte el tinte de la capa. El pico negro violáceo conserva el ref
 ## Capucha integrada y asta de acero
 
 La nuca sigue la cabeza y la base queda bajo el cuello de la capa, anclada al torso. El asta usa el acero de la hoja con un tinte oscuro. Godot 4.8, seis ataques en ambos perfiles con y sin efectos. Las muestras de la punta coinciden con la revisión anterior. Se conservan los impulsos y tiempos 60/10/30 de la tabla. A 1,55 en guardia la malla llega a 1,462. Pasaron 72 casos de ritmo y 172 golpes por frecuencia a 30, 60 y 120 Hz con esquiva. Persisten ocho fallos del arma 2.
+
+## Pico mágico y marcha
+
+Casquillo de acero frío. La luz verde recorre la hoja desde el casquillo y aumenta durante la carga sin añadir daño. La mano trasera hace palanca cerca del extremo y la guía se recoge más en el golpe pesado que en la estocada. El torso carga antes de girar el hierro. El paso bajo sigue la distancia recorrida y el mango acompaña el cambio de apoyo.
+
+Godot 4.8, seis variantes en ambos perfiles, aisladas y en la Capilla. Se mantienen los impulsos por variante y tiempos 60/10/30 de la tabla. A 1,55 en guardia la malla llega a 1,478 y la punta a 1,052. Pasaron 72 casos de ritmo y 172 golpes por frecuencia a 30, 60 y 120 Hz con esquiva. Persisten ocho fallos del segundo corte del arma 2.
+
+## Repertorio vigente sin estocada
+
+La IA enlaza descargas altas con cortes ascendentes desde la flexión. La mano trasera pivota antes de soltar la cabeza del pico. El golpe pesado llega a 1,884 antes del contacto y a 1,92 al golpear. La tabla superior recoge los tiempos 60/10/30 vigentes.
+
+Godot 4.8, seis variantes en ambos sentidos aisladas y en la Capilla. Cuatro simulaciones de 25 segundos a 1,55 y 4,1 registraron 62 ataques sin estocadas. En guardia la malla llegó a 1,478 a distancia 1,55. Pasaron 72 casos de ritmo y 172 golpes por frecuencia a 30, 60 y 120 Hz con esquiva. Persisten ocho fallos del arma 2.
+
+## Destello del pico
+
+El acero se ilumina al llegar a la pose de contacto 23 y recupera su tono al recoger. El halo sigue el filo y la chispa se ancla a la punta. Se mantienen los impulsos y tiempos 60/10/30 de la tabla. Godot 4.8, seis ataques en ambos sentidos, trayectoria idéntica a la versión anterior. Pasaron 72 casos de ritmo y 172 golpes por frecuencia a 30, 60 y 120 Hz con esquiva. Persisten ocho fallos del arma 2. Con dos Foseros a 1280×720 se midieron 25 llamadas de dibujo en guardia y 39 en impacto.
