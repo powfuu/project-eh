@@ -10,6 +10,8 @@ Para crear o modificar fondos, pisos, ambientación, mapas, conexiones o element
 
 # Enemigos de Echoes of Dawn
 
+**Referencia integral aprobada para todos los rangos y jefes.** Antes de crear o revisar un enemigo, estudia en Godot al [Fosero de la peste, ID 30](docs/enemigos/Fosero30.md). Compara diseño, materiales, movimiento, animación, agarre, impulsos, contacto, efectos y decisiones de combate. Registra en la ficha del rival qué principios aplicaste y cómo los adaptaste a su anatomía, equipo y rango. Conserva la identidad propia de cada enemigo.
+
 Antes de crear o modificar un enemigo, estudia en Godot al [Necrófago errante, ID 31](docs/enemigos/Necrofago31.md), referencia aprobada de movimiento, impulso y ataques. Compara los apoyos, la anticipación, el contacto y la vuelta a guardia. Conserva la identidad y la mecánica propias del rival.
 
 En cada alta o revisión aplica el [estilo vigente de enemigos](REFERENCIA_ENEMIGOS.md#estilo-vigente). Usa línea fina del color del material, apoyos estables, giros sin estrechar el cuerpo e impulso propio de cada ataque. Abre el Ballestero oliva para estudiar el trazo y la Viuda para estudiar los giros y la emisión. Respeta la identidad de cada rival. Las capturas antiguas sirven para estudiar el gesto aunque muestren una tinta anterior.

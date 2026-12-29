@@ -1,5 +1,20 @@
 # Fosero de la peste · ID 30
 
+## Referencia integral aprobada por el equipo
+
+La aprobación corresponde a la versión jugable con magia esmeralda y voltereta ampliada. Para futuras revisiones del bestiario, abrir el ID 30 en Godot y comparar a escala de juego, en ambos sentidos, primero sin efectos y después con ellos.
+
+- **Diseño y materiales.** En reposo se distinguen los pliegues negros, la máscara de grafito y el acero frío. La capucha continúa bajo la capa. La lente ámbar guía la mirada y el verde esmeralda identifica el peligro mágico.
+- **Marcha y esquiva.** Seguir los pies al acelerar y frenar, el retraso del faldón y el peso del pico. Al rodar recoge el arma, flexiona las piernas, gira sobre el hombro y recupera el apoyo. La distancia cambia según el espacio disponible.
+- **Animación y contacto.** Comparar el golpe pesado con el ascendente. En el primero cae el peso del hierro. En el segundo las piernas impulsan el giro desde abajo. La mano trasera hace palanca y la delantera guía el asta. El gesto debe explicar el alcance incluso sin destello. Revisar la tabla 60/10/30 y la vuelta a guardia.
+- **Magia y decisiones.** Observar cómo planta los pies y golpea el suelo. La onda avanza y el sello sigue al jugador hasta fijarse. Cada aviso permite una respuesta distinta. Comparar la retirada ante una carga cercana con el avance tras dos conjuros.
+
+Trasladar a cada rival la relación entre diseño, peso, intención y respuesta del jugador. Elegir gestos, colores, habilidades y distancias propios de su identidad y rango. El Necrófago sigue siendo referencia de impulso y contacto.
+
+## Historial de revisiones
+
+Las propuestas y valoraciones pendientes que aparecen a continuación describen etapas anteriores. Para el repertorio actual rigen la tabla de tiempos y las secciones desde «Repertorio vigente sin estocada» hasta «Tinta esmeralda».
+
 Revisión del 29 de diciembre de 2026, pendiente de valoración visual. Se conserva el dibujo de Guardia_corte, el pico de dos puntas y los dos agarres. El apoyo trasero carga el torso y la mano atrasada hace palanca mientras la delantera dirige el hierro. El peso termina en el pie adelantado. El pico frena y vuelve a guardia.
 
 ## Ritmo 60/10/30

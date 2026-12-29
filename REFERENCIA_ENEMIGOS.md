@@ -6,6 +6,7 @@
 
 | Qué estudiar | Referencia | Qué comprobar |
 |---|---|---|
+| Conjunto del enemigo | [Fosero de la peste, ID 30](docs/enemigos/Fosero30.md) · aprobado por el equipo | Seguir una secuencia completa desde la marcha hasta la vuelta a guardia. Comprobar cómo la silueta, los apoyos, el arma y la magia permiten anticipar la acción y decidir cuándo esquivar. |
 | Línea y materiales | [Ballestero de guardia](docs/enemigos/Ballestero32.md), ID 32 | Hueso marfil, hierro mate y paño distinguibles sin un perímetro negro grueso. Los dedos se separan de la madera y la cuerda sigue visible. |
 | Apoyo e impulso | [Viuda del velo](docs/enemigos/Viuda6.md), ID 6 | El pie sostiene la carga, la cadera inicia el avance y el torso lo transmite. La cabeza acompaña con un retraso pequeño y amortigua al frenar. La mirada conserva el objetivo. |
 | Giro y masa | Ratero, Homúnculo, Roedor y Patriarca | Cambiar de apoyo y orientar el cuerpo sin comprimir el ancho. Las placas conservan su forma. Tela, pelo, cola y cadenas siguen a su anclaje con inercia propia. |
