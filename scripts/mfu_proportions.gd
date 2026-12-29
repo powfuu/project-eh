@@ -216,9 +216,9 @@ static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
  var data:Image=Image.create(80,sheets.size()*4,false,Image.FORMAT_RGBAF)
  for pose:int in range(sheets.size()):
   var cols:int=6 if pose==6 else 8
-  var rows:int=[3,8,3,2,5,6,4,8,2,3,2][pose]
+  var rows:int=[3,8,3,2,5,6,4,8,2,3,2,8,4,4,5][pose]
   var cell:Vector2=sheets[pose].get_size()/Vector2(cols,rows)
-  var feet:Array=FEET[pose]
+  var feet:Array=FEET[1 if pose in [11,12,13,14] else pose]
   var unit:float=1.7 if pose==0 else 1.0
   for frame:int in range(rows*cols):
    var i:int=(mini(frame,15) if pose==7 else frame)*4%feet.size()
@@ -229,10 +229,12 @@ static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
    data.set_pixel(frame,pose*3,Color(head.x,head.y,unit,HEAD_SCALE))
    data.set_pixel(frame,pose*3+1,Color(a.x,a.y,b.x,b.y))
    data.set_pixel(frame,pose*3+2,Color(start.x,start.y,cell.x,cell.y))
-   var j:int=(mini(frame,15) if pose==7 else frame)*2%CHEST[pose].size()
-   var offset:=Vector2(CHEST[pose][j],CHEST[pose][j+1])
+   var chest:Array=CHEST[1 if pose in [11,12,13,14] else pose]
+   var j:int=(mini(frame,15) if pose==7 else frame)*2%chest.size()
+   var offset:=Vector2(chest[j],chest[j+1])
    var anchors:Array=preload("res://scripts/mfu_hair.gd").HEAD[pose]
    var skull:Vector3=anchors[frame%anchors.size()]
+   if pose in [11,13,14]: offset=offset.rotated(deg_to_rad(skull.z))
    if pose==7 or pose==8:
     data.set_pixel(frame,pose*3,Color(head.x,head.y,unit,deg_to_rad(skull.z)))
     if frame<16:

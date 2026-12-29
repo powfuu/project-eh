@@ -267,8 +267,8 @@ func vegetation(s:Node2D,id:int,shift:float,tone:Color,level:float)->void:
  if tree<0: return
  if id==1:
   if shrine:
-   grove(s,tree,tone,.58,17.28,5.6,level-54,id,shift)
-  grove(s,tree,tone,1. if shrine else .72,29.,8.7 if shrine else 5.2,level-27,id,shift)
+   grove(s,tree,tone,.58,17.28,5.6,level-32,id,shift)
+  grove(s,tree,tone,1. if shrine else .72,29.,8.7 if shrine else 5.2,level-12,id,shift)
   return
  var thick:bool=id in [2,7,10,21]
  grove(s,tree,tone,.49,9.3 if thick else 20.1,3.8,level-61,id,shift)

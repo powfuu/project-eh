@@ -458,6 +458,7 @@ func locate(g:Node)->void:
  if region==id:
   if not id: refuge_map(g)
   return
+ if id==0: g.resident_facing.clear()
  bind_district(g,region)
  if not id: refuge_map(g)
  g.atlas.arrival_time=0.
@@ -468,6 +469,7 @@ func locate(g:Node)->void:
 
 func travel(g:Node,region:int,anchor:int=-1,rest:=false,stair:int=-1)->void:
  returning_west=false
+ g.resident_facing.clear()
  var previous:=id
  var framing:Vector2=g.cam-Vector2(g.x,elevation(g.x))
  var shortcut:bool=not rest and anchor<0

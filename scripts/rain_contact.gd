@@ -12,7 +12,7 @@ const EXPOSED:=.6
 const SLANT:=.12
 # Columnas y filas de cada lámina, en el orden de Stage.MfuPose.
 const GRID:Array[Vector2i]=[Vector2i(8,3),Vector2i(8,8),Vector2i(8,3),Vector2i(8,2),
- Vector2i(8,5),Vector2i(8,6),Vector2i(6,4),Vector2i(8,8),Vector2i(8,2),Vector2i(8,3),Vector2i(8,2)]
+ Vector2i(8,5),Vector2i(8,6),Vector2i(6,4),Vector2i(8,8),Vector2i(8,2),Vector2i(8,3),Vector2i(8,2),Vector2i(8,8),Vector2i(8,4),Vector2i(8,4),Vector2i(8,5)]
 const WAIST_Y:=225.
 const HAIR_REACH:=46.
 const HAIR_VOLUME:=6.

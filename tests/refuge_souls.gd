@@ -9,6 +9,7 @@ func _initialize() -> void:
 
 func run() -> void:
  verify_refuge_ladder()
+ verify_mfu_drop()
  var turn: SoulTurn = SoulTurn.new()
  assert(turn.PICKUP.get_size()==Vector2(1667,943) and turn.GRASP_TIMES.size()==16)
  assert(turn.arm_uv.size()==turn.SEAM.size()*2)
@@ -172,6 +173,33 @@ func verify_refuge_ladder() -> void:
    game.auto_move=0
    for tick:int in range(hz): game._physics_process(dt)
    assert(game.grounded and game.y==0.0)
+ game.free()
+
+func verify_mfu_drop() -> void:
+ var game:Game=Game.new()
+ game.test_mode=true
+ game.hero=0
+ game.female=true
+ var look:Array=Game.BASE_LOOK.duplicate()
+ look[0]=1
+ game.profile={"look":look,"mfu_base":look.duplicate(),"label":"MFU"}
+ for hz:int in [30,60,120]:
+  var dt:float=1.0/hz
+  game.spawn()
+  game.x=Game.LADDER_X
+  game.tap_down()
+  game.tap_down()
+  assert(game.remaining("platform_drop")==0.)
+  game.interact()
+  game.tap_down()
+  for tick:int in hz: game._physics_process(dt)
+  game.tap_down()
+  assert(game.y==Game.PLATFORM_HEIGHT and game.remaining("platform_drop")==0.)
+  game.tap_down()
+  for tick:int in range(roundi(hz*.25)): game._physics_process(dt)
+  assert(not game.grounded and game.y>0. and game.y<Game.PLATFORM_HEIGHT)
+  for tick:int in hz: game._physics_process(dt)
+  assert(game.grounded and game.y==0. and game.remaining("drop_recovery")==0.)
  game.free()
 
 func verify_statue_fracture() -> void:

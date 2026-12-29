@@ -103,6 +103,7 @@ var serif:=FontVariation.new()
 var capitals:=FontVariation.new()
 var soul_digits:=FontVariation.new()
 var clock:=0.0
+var wounded_time:float=0.
 var boss_display:=preload("res://scripts/boss_display.gd").new()
 var u:=100.0
 var center:=Vector2.ZERO
@@ -802,6 +803,7 @@ func _process(dt:float)->void:
   sit_weight=move_toward(sit_weight,0.,dt/Game.MFU_STAND_SECONDS)
   camp_glow=move_toward(camp_glow,0.,dt/CAMP_FADE_SECONDS)
  if game.female and game.hero==0: motion.advance(game,dt)
+ wounded_time=advance_wounded(game,wounded_time,dt,sit_weight)
  clock+=dt
  if game.world_running(): boss_display.advance(game,dt)
  if game.world_running() or soul_target<0: advance_souls(dt)
@@ -1956,7 +1958,8 @@ const EVA_RUN: Texture2D = preload("res://art/Eva_Sprint_48.png")
 const EVA_JUMP: Texture2D = preload("res://art/Eva_Salto_48.png")
 const EVA_ROLL: Texture2D = preload("res://art/Eva_Voltereta_48.png")
 const EVA_DASH: Texture2D = preload("res://art/Eva_Dash_20.png")
-enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND, TURN, BRAKE }
+enum MfuPose { FRONT, IDLE, TROT, SPRINT, JUMP, ROLL, DASH, REST, STAND, TURN, BRAKE, WOUNDED, BACKSTEP, WOUNDED_BACKSTEP, DROP }
+const DROP_SOLES:Array[int]=[492,492,492,492,497,504,514,526,539,554,571,590,612,636,662,689,717,747,778,806]
 const MfuProportions=preload("res://scripts/mfu_proportions.gd")
 const MFU_FULL_BODY:Texture2D=preload("res://art/MFU/MFU FULL BODY.webp")
 static var MFU_SHEETS: Array[Texture2D] = [
@@ -1970,7 +1973,11 @@ static var MFU_SHEETS: Array[Texture2D] = [
  _mfu_sheet(preload("res://art/MFU/MFU-Descanso.webp")),
  _mfu_sheet(preload("res://art/MFU/MFU-Levantarse.webp")),
  _mfu_sheet(preload("res://art/MFU/MFU-Giro.webp")),
- _mfu_sheet(preload("res://art/MFU/MFU-Frenada.webp"))]
+ _mfu_sheet(preload("res://art/MFU/MFU-Frenada.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Herida.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Retroceso.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-Retroceso-Herida.webp")),
+ _mfu_sheet(preload("res://art/MFU/MFU-BajarPlataforma.webp"))]
 
 static func _mfu_sheet(source:Texture2D)->Texture2D:
  # Escala uniforme del atlas para las coordenadas de las articulaciones.
@@ -1984,8 +1991,10 @@ const CAYN_BOUNDS:=Rect2(617,103,1233,3187)
 const CAYN_ANCHOR:float=.405
 const EVA_REFUGE:Texture2D=preload("res://art/EVA DISEÑO.webp")
 const EVA_REFUGE_BOUNDS:=Rect2(47,136,521,1670)
+const EVA_TALK_BOUNDS:=Rect2(664,136,502,1670)
 const CAYN_REFUGE:Texture2D=preload("res://art/CAYN DISEÑO.webp")
 const CAYN_REFUGE_BOUNDS:=Rect2(27,26,551,1780)
+const CAYN_TALK_BOUNDS:=Rect2(669,26,505,1780)
 const EVA_ACTIONS := preload("res://art/Eva_Actions_Anime.png")
 const EVA_IDLE: Texture2D = preload("res://art/Eva_Idle_24_12fps.png")
 const EVA_IDLE_TINT := Color(0.914,0.914,0.914,1.0)
@@ -2036,6 +2045,7 @@ func eva_pose(at:Vector2,h:float,dir:int,tint:Color,step:int=-1,tilt:float=0.0,a
 
 var mfu_arms := preload("res://scripts/mfu_arms.gd").new()
 var rest_motion:=preload("res://scripts/mfu_rest_motion.gd").new()
+var backstep_motion:=preload("res://scripts/mfu_backstep.gd").new()
 var mfu_hair := preload("res://scripts/mfu_hair.gd").new()
 
 # Compensa la trayectoria dibujada en la hoja para que el salto siga la física.
@@ -2127,7 +2137,7 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var idle: bool = pose==MfuPose.FRONT or pose==MfuPose.IDLE
  var cols: int = 6 if pose==MfuPose.DASH else 8
  var rows: int = 3 if idle else 6
- var compact_sheet: bool = pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.JUMP,MfuPose.DASH,MfuPose.REST,MfuPose.STAND,MfuPose.TURN,MfuPose.BRAKE]
+ var compact_sheet: bool = pose!=MfuPose.FRONT and pose!=MfuPose.ROLL
  if compact_sheet:
   rows=Air.RainContact.GRID[pose].y
   if pose==MfuPose.DASH: rows=4
@@ -2162,12 +2172,17 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  var unit: float = height/(839.0 if idle else 822.0)
  if compact_sheet or pose==MfuPose.ROLL:
   pivot=MFU_JUMP_PIVOTS[index] if pose==MfuPose.JUMP else Vector2(cell.x*0.5,492.0)
+  if pose==MfuPose.DROP: pivot.y=DROP_SOLES[mini(index,19)]
   if resting:
    pivot.x=306.0
    var neighbor:int=ceili(cursor) if cursor>index else floori(cursor)
    rest_motion.sample(pose,index,neighbor,absf(cursor-index),pivot)
   unit=height/469.0
  var body:=Transform2D(0.0,Vector2(-1 if face<0 else 1,1)*unit,0.0,at)
+ var backstep:bool=pose==MfuPose.BACKSTEP or pose==MfuPose.WOUNDED_BACKSTEP
+ if backstep:
+  backstep_motion.sample(phase,Game.MFU_BACKSTEP_PIXELS,index,pose==MfuPose.WOUNDED_BACKSTEP)
+  body=body*backstep_motion.torso
  if pose==MfuPose.FRONT and cursor-index>=0.5 and cursor-index<1.0 and index in MFU_INBETWEENS[pose] and lean.is_zero_approx():
   body=body*mfu_half_step(pose,index,pivot)
  if projecting_hero and game.is_mfu() and not game.soul_flights.is_empty():
@@ -2175,7 +2190,19 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   if resting: hand+=rest_motion.offset(hand)
   soul_heart=body*(hand-pivot)
  if projecting_hero and not echo:
-  if resting:
+  if backstep:
+   draw_set_transform_matrix(floor_projection*body)
+   for i:int in backstep_motion.points.size():
+    var altitude:float=(shadow_floor-(body*backstep_motion.points[i]).y)/shadow_height
+    var local:Vector2=backstep_motion.grid[i]/cell
+    backstep_motion.colors[i]=Color(clampf(.25+.5*altitude,0.,1.),local.x,local.y,shadow_opacity)
+   for i:int in backstep_motion.upper_points.size():
+    var altitude:float=(shadow_floor-(body*backstep_motion.upper_points[i]).y)/shadow_height
+    var local:Vector2=backstep_motion.upper[i]/cell
+    backstep_motion.upper_colors[i]=Color(clampf(.25+.5*altitude,0.,1.),local.x,local.y,shadow_opacity)
+   backstep_motion.draw(self,MFU_SHEETS[MfuPose.WOUNDED_BACKSTEP],sheet,src,Vector2(-2,0),tint,true)
+   draw_set_transform_matrix(body)
+  elif resting:
    draw_set_transform_matrix(floor_projection*body)
    var colors:=PackedColorArray()
    colors.resize(rest_motion.points.size())
@@ -2196,13 +2223,14 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
  if resting:
   hair_mount=mount(piece_transform,head,head-pivot+rest_motion.offset(head),rest_motion.head_turn)
  var bend:=Transform2D.IDENTITY
- if projecting_hero and game.mfu_wounded() and reach==0. and pose in [MfuPose.IDLE,MfuPose.TROT,MfuPose.SPRINT,MfuPose.BRAKE]:
+ if projecting_hero and game.mfu_wounded() and pose in [MfuPose.TROT,MfuPose.SPRINT,MfuPose.BRAKE]:
   var effort:float=1.-float(game.life)/game.max_life
   var inhale:float=FemaleMotion.sample(FemaleMotion.EVA_LIFT,clock)/9.
-  var strength:float=effort*(1. if idle else lerpf(.54,.24,game.run_blend))
+  var strength:float=effort*lerpf(.54,.24,game.run_blend)
   if pose==MfuPose.BRAKE:
    var start_phase:float=0. if game.mfu_brake_sprint else 2.0/Game.MFU_BRAKE_FRAMES
-   strength=effort*lerpf(.24 if game.mfu_brake_sprint else .54,1.,smoothstep(start_phase,1.,phase))
+   # Soltar la inclinación al plantar el pie. La primera pose herida ya parte de ese apoyo.
+   strength=effort*(.24 if game.mfu_brake_sprint else .54)*(1.-smoothstep(start_phase,.94,phase))
   var waist:=Vector2(192,225)
   bend=mount(Transform2D.IDENTITY,waist,waist+Vector2(-6,13-10*inhale)*strength,(.39-.15*inhale)*strength)
   hair_mount=mount(piece_transform,head,bend*(head+lean)-pivot,bend.get_rotation(),Vector2.ONE*MfuProportions.HEAD_SCALE)
@@ -2218,6 +2246,10 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   rain_contact.figure(pose,index,cell,piece_transform*Transform2D(0.,-pivot),bend,lean,Vector2(skull.x,skull.y),hair_index>0,rest_motion if resting else null)
  # Etiquetar la celda para aplicar las mismas proporciones a todas sus capas.
  var tag:=Vector2(40+2*pose+(22 if world_actors else 0),2*index)
+ if pose==MfuPose.WOUNDED: tag.x=126.
+ if pose==MfuPose.BACKSTEP: tag.x=128.
+ if pose==MfuPose.WOUNDED_BACKSTEP: tag.x=130.
+ if pose==MfuPose.DROP: tag.x=132.
  var dye: Color = Color.WHITE
  if hair_index>0:
   dye=Color(CreatorPortrait.hair_color(Game.HAIR,data.look[5]),tint.a)
@@ -2237,6 +2269,8 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   var uv_origin:=tag+Vector2(0,96 if dialogue_portrait else 48)
   var quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
   canvas.draw_colored_polygon(Transform2D(0.,cell,0.,-pivot)*quad,tint,Transform2D(0.,uv_origin)*quad,MFU_FULL_BODY)
+ elif backstep:
+  backstep_motion.draw(canvas,MFU_SHEETS[MfuPose.WOUNDED_BACKSTEP],sheet,src,tag,tint)
  elif resting:
   rest_motion.draw(canvas,sheet,src,tag,PackedColorArray([tint]))
  elif bend!=Transform2D.IDENTITY and cell==Vector2(384,512):
@@ -2320,11 +2354,77 @@ func camp_sit_frame()->float:
  # La misma curva al cancelar el descenso conserva la pose visible.
  return 15.*lerpf(sit_weight,smoothstep(0.,1.,sit_weight),.45)
 
+const MFU_TURN_FRAMES:Array[int]=[2,4,6,8,11,14,16,19,22]
+
+const WOUNDED_ENTRY:float=1./6.
+const WOUNDED_CONTACT:float=2./30.
+
+static func wounded_recovery(g:Game,sitting:float)->float:
+ # Enlazar en el apoyo, antes de las poses erguidas del final.
+ if g.moving!=0 or g.seated or not g.grounded: return 0.
+ if g.remaining("drop_recovery")>0.:
+  return maxf(0.,Game.DROP_RECOVERY*6./21.-g.remaining("drop_recovery"))
+ if sitting>0. or g.remaining("stand")>0.:
+  return maxf(0.,Game.MFU_STAND_SECONDS*4./16.-maxf(sitting*Game.MFU_STAND_SECONDS,g.remaining("stand")))
+ return 0.
+
+static func advance_wounded(g:Game,seconds:float,dt:float,sitting:float=0.)->float:
+ if not g.mfu_wounded(): return 0.
+ if not g.world_running(): return seconds
+ if sitting>0. or g.remaining("stand")>0. or g.remaining("drop_recovery")>0.:
+  return wounded_recovery(g,sitting)
+ if g.seated or g.rest_time>=Game.MFU_REST_DELAY: return 0.
+ if not g.grounded or g.jump_pending: return seconds
+ if g.remaining("platform_drop")>0.: return 0.
+ if g.guarding or g.charge_held or g.parrying() or g.soul_reach()>0. or g.statue_flight()!=null: return 0.
+ if g.remaining("attack")+g.remaining("draw")+g.remaining("heal")+g.remaining("flinch")>0.: return 0.
+ if g.remaining("dash")+g.remaining("mfu_turn")>0. or (g.moving!=0 and g.remaining("mfu_dash_pose")>0.): return 0.
+ if g.moving==0 and g.remaining("land")>0.:
+  # La flexión del aterrizaje sustituye la primera parte de la entrada al jadeo.
+  return maxf(0.,Game.MFU_LAND_SECONDS-g.remaining("land")-WOUNDED_CONTACT)+1./60.
+ if g.stride_visible():
+  # El retroceso herido ya lleva la mano en el costado.
+  return WOUNDED_ENTRY if not g.focus_enemy.is_empty() and g.moving*g.side<0 else 0.
+ if g.moving==0 and g.remaining("mfu_roll_rise")>0.:
+  # Las dos primeras poses de recuperación recogen el pie antes de sujetar el costado.
+  return Game.MFU_ROLL_RISE_SECONDS-g.remaining("mfu_roll_rise")
+ if g.moving!=0: return seconds
+ return seconds+dt
+
+static func wounded_phase(seconds:float)->float:
+ # Partir de la flexión de la pose 8 y desacelerar hasta los 24 fps del jadeo.
+ if seconds<WOUNDED_ENTRY: return (8.+seconds*(72.-144.*seconds))/64.
+ return (16.+fposmod((seconds-WOUNDED_ENTRY)*24.,48.))/64.
+
+static func wounded_jump_frame(g:Game,seconds:float,step:int)->int:
+ # Desde el jadeo, soltar la cintura sin introducir la zancada del trote.
+ if seconds<=0. or step>=2 or not g.mfu_wounded(): return -1
+ return mini(floori(wounded_phase(seconds)*64.),13-3*step)
+
+static func wounded_contact_frame(g:Game)->int:
+ var contact:float=Game.MFU_LAND_SECONDS-g.remaining("land")
+ if contact>=WOUNDED_CONTACT-.000001: return -1
+ return 36+floori(2.*contact/WOUNDED_CONTACT+.000001)
+
 func draw_beta_player(at: Vector2)->void:
  var g: Game = game
  var pose: MfuPose = MfuPose.IDLE
  var phase: float = 0.0
- if sit_weight>0. and not g.seated:
+ if g.remaining("platform_drop")>0.:
+  pose=MfuPose.DROP
+  # El atlas ya incluye la caída. Elegir la pose por altura y anclar la suela a la física.
+  if g.grounded:
+   phase=clampf(1.-(g.remaining("platform_drop")-1.)/Game.DROP_PREP,0.,1.)*3./40.
+  else:
+   var sole:float=lerpf(DROP_SOLES[19],DROP_SOLES[0],g.y/Game.PLATFORM_HEIGHT)
+   phase=(clampi(DROP_SOLES.bsearch(ceili(sole)),4,18)+.5)/40.
+ elif g.mfu_wounded() and wounded_recovery(g,sit_weight)>0.:
+  pose=MfuPose.WOUNDED
+  phase=wounded_phase(wounded_time)
+ elif g.remaining("drop_recovery")>0.:
+  pose=MfuPose.DROP
+  phase=1.-21./40.*g.remaining("drop_recovery")/Game.DROP_RECOVERY
+ elif sit_weight>0. and not g.seated:
   pose=MfuPose.STAND if camp_rising else MfuPose.REST
   phase=(1.-sit_weight)*15./16. if camp_rising else camp_sit_frame()/64.
  elif g.remaining("stand")>0.0:
@@ -2335,7 +2435,7 @@ func draw_beta_player(at: Vector2)->void:
   else:
    pose=MfuPose.STAND
    phase=(1.-left)*15./16.
- elif g.remaining("mfu_dash_pose")>0.0:
+ elif g.remaining("mfu_dash_pose")>0.0 and (g.remaining("dash")>0. or g.moving!=0 or not g.mfu_wounded()):
   pose=MfuPose.DASH
   # Entrar rápido en la extensión y dar más tiempo al regreso al trote.
   var t:float=1.0-g.remaining("mfu_dash_pose")/Game.MFU_DASH_ANIMATION_SECONDS
@@ -2347,16 +2447,31 @@ func draw_beta_player(at: Vector2)->void:
   phase=t+0.035*sin(TAU*t)
   # Reservar las cuatro últimas poses para recuperar el apoyo.
   phase-=smoothstep(0.66,1.0,t)*4.0/48.0
+  if g.mfu_wounded():
+   # Empezar con las rodillas flexionadas y conservar el giro completo.
+   phase+=(3./48.)*(1.-smoothstep(0.,.20,t))
  elif g.jump_pending and g.grounded:
   pose=MfuPose.JUMP
   var progress: float = 1.0-g.remaining("mfu_crouch")/Game.MFU_CROUCH_SECONDS
   var step:int=clampi(ceili(progress*Game.MFU_CROUCH_FRAMES)-1,0,Game.MFU_CROUCH_FRAMES-1)
-  phase=step/40.0
- elif g.grounded and g.remaining("land")>Game.MFU_LAND_SECONDS-2./60.:
+  var release:int=wounded_jump_frame(g,wounded_time,step)
+  if release>=0:
+   pose=MfuPose.WOUNDED
+   phase=release/64.
+  else:
+   phase=step/40.0
+ elif g.grounded and not g.mfu_wounded() and g.remaining("land")>Game.MFU_LAND_SECONDS-2./60.:
   pose=MfuPose.JUMP
   phase=lerpf(36.5,38.5,(Game.MFU_LAND_SECONDS-g.remaining("land"))*30.)/40.
  elif g.grounded and g.remaining("land")>0. and g.moving==0:
-  pose=MfuPose.IDLE
+  if g.mfu_wounded():
+   var contact:int=wounded_contact_frame(g)
+   if contact>=0:
+    pose=MfuPose.JUMP
+    phase=(contact+.5)/40.
+   else:
+    pose=MfuPose.WOUNDED
+    phase=wounded_phase(wounded_time)
  elif not g.grounded:
   pose=MfuPose.JUMP
   if g.vy>=0.0:
@@ -2382,23 +2497,35 @@ func draw_beta_player(at: Vector2)->void:
   phase=(frame if frame<16.0 else 16.0+fposmod(frame-16.0,48.0))/64.0
  elif g.remaining("mfu_turn")>0.0:
   pose=MfuPose.TURN
-  # Entrar directamente en la segunda pose al invertir la marcha.
-  phase=1.0-(23.0/24.0)*g.remaining("mfu_turn")/Game.MFU_TURN_SECONDS
- elif g.remaining("mfu_brake")>0.000001:
+  var t:float=1.-g.remaining("mfu_turn")/Game.MFU_TURN_SECONDS
+  var step:int=clampi(floori(t*MFU_TURN_FRAMES.size()+.00001),0,MFU_TURN_FRAMES.size()-1)
+  phase=(MFU_TURN_FRAMES[step]+.5)/24.
+ elif g.remaining("mfu_brake")>0.000001 and not g.mfu_wounded():
   pose=MfuPose.BRAKE
   var duration:float=Game.MFU_SPRINT_BRAKE_SECONDS if g.mfu_brake_sprint else Game.MFU_TROT_BRAKE_SECONDS
   var t:float=clampf(1.0-g.remaining("mfu_brake")/duration,0.0,1.0)
   var start:float=0.0 if g.mfu_brake_sprint else 2.0/Game.MFU_BRAKE_FRAMES
   # Dar tiempo al apoyo y acortar las poses casi idénticas del final.
   phase=lerpf(start,1.0,t-0.18*t*(1.0-t))+0.000001
- elif g.stride_visible():
-  pose=MfuPose.SPRINT if g.run_blend>=0.5 else MfuPose.TROT
-  phase=g.stride
+ elif g.stride_visible() or (g.moving!=0 and g.remaining("mfu_turn_repeat")>0.):
+  if not g.focus_enemy.is_empty() and g.moving*g.side<0:
+   pose=MfuPose.WOUNDED_BACKSTEP if g.mfu_wounded() else MfuPose.BACKSTEP
+   # Al alejarse del objetivo la distancia de zancada es negativa.
+   phase=fposmod(-g.stride,1.)
+  else:
+   pose=MfuPose.SPRINT if g.run_blend>=0.5 else MfuPose.TROT
+   phase=g.stride
  elif g.remaining("mfu_roll_rise")>0.0:
   pose=MfuPose.ROLL
   var rise:float=1.0-g.remaining("mfu_roll_rise")/Game.MFU_ROLL_RISE_SECONDS
   # Con dirección pulsada, enlazar el pie de apoyo con la primera zancada.
   phase=lerpf(44.0,45.9 if g.moving!=0 else 47.9,rise)/48.0
+  if g.mfu_wounded() and g.moving==0 and rise>=.5:
+   pose=MfuPose.WOUNDED
+   phase=wounded_phase(wounded_time)
+ elif g.mfu_wounded() and g.soul_reach()==0. and not g.seated:
+  pose=MfuPose.WOUNDED
+  phase=wounded_phase(wounded_time)
  var face:int=-g.side if pose==MfuPose.TURN else g.side
  var height: float = SIZE[0]*u*g.profile.look[13]/175.0
  if pose==MfuPose.DASH:
@@ -2437,19 +2564,21 @@ func eva_player(p:Vector2,face:int,tint:Color,frame:int)->void:
  eva_pose(p,SIZE[1]*u,face,tint,step,tilt*face,action)
 
 func front_pose(id:int,at:Vector2,time:float)->void:
- if id==Game.CAYN_SLOT:
+ if id==Game.CAYN_SLOT or id==Game.EVA_SLOT:
+  var cayn:bool=id==Game.CAYN_SLOT
+  var sheet:Texture2D=CAYN_REFUGE if cayn else EVA_REFUGE
+  var pose:Rect2=CAYN_REFUGE_BOUNDS if cayn else EVA_REFUGE_BOUNDS
+  var facing:int=game.resident_facing.get(id,0)
+  if facing!=0:
+   pose=CAYN_TALK_BOUNDS if cayn else EVA_TALK_BOUNDS
+   if facing<0:
+    pose.position.x=pose.end.x
+    pose.size.x=-pose.size.x
   var height:float=SIZE[id]*u*(1.+.005*sin(time*2.1))
-  var extent:Vector2=CAYN_REFUGE_BOUNDS.size*(height/CAYN_REFUGE_BOUNDS.size.y)
-  var dest:=Rect2(at-extent*Vector2(.5,1.),extent)
-  if world_actors: project_piece(CAYN_REFUGE,dest,CAYN_REFUGE_BOUNDS,Transform2D.IDENTITY)
-  actor_region(CAYN_REFUGE,dest,CAYN_REFUGE_BOUNDS,lighting(at))
-  return
- if id==Game.EVA_SLOT:
-  var height:float=SIZE[id]*u*(1.+.005*sin(time*2.1))
-  var extent:Vector2=EVA_REFUGE_BOUNDS.size*(height/EVA_REFUGE_BOUNDS.size.y)
+  var extent:Vector2=pose.size.abs()*(height/pose.size.y)
   var dst:=Rect2(at-extent*Vector2(.5,1.),extent)
-  if world_actors: project_piece(EVA_REFUGE,dst,EVA_REFUGE_BOUNDS,Transform2D.IDENTITY)
-  actor_region(EVA_REFUGE,dst,EVA_REFUGE_BOUNDS,lighting(at))
+  if world_actors: project_piece(sheet,dst,pose,Transform2D.IDENTITY)
+  actor_region(sheet,dst,pose,lighting(at))
   return
  var src:Rect2=PORTRAITS[id]
  var h:float=(2.65 if id==5 else SIZE[id])*u*(1+0.005*sin(time*2.1))

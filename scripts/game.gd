@@ -539,6 +539,9 @@ func phase_progress(phase:int)->float:
 const CYCLE:=2.08
 const WALK_SPEED:=5.0
 const MFU_TROT_ANIMATION_RATE: float = 0.60
+const MFU_BACKSTEP_PIXELS: float = 360.0
+const MFU_BACKSTEP_CYCLE: float = MFU_BACKSTEP_PIXELS*2.45/469.0
+const MFU_BACKSTEP_SECONDS: float = 0.89
 const SPRINT_SPEED:=8.6
 const MFU_SPRINT_SPEED_RATE: float = 0.85
 const MFU_SPRINT_ANIMATION_RATE: float = 0.60
@@ -585,6 +588,8 @@ var run_blend:float=0.0
 
 func stride_length()->float:
  if playing_beta():
+  if moving*side<0 and not focus_enemy.is_empty():
+   return MFU_BACKSTEP_CYCLE*profile.look[13]/175.0
   # El ciclo avanza por distancia, así que compensamos la reducción de velocidad.
   var sprint_cycle: float = RUN_CYCLE*MFU_SPRINT_SPEED_RATE/MFU_SPRINT_ANIMATION_RATE
   return lerpf(CYCLE/MFU_TROT_ANIMATION_RATE,sprint_cycle,run_blend)
@@ -609,7 +614,8 @@ const MFU_CROUCH_SECONDS: float = 8.0/60.0/0.8
 const MFU_LAND_SECONDS: float = 0.18/0.8
 const MFU_REST_DELAY: float = 60.0
 const MFU_STAND_SECONDS: float = 16.0/48.0
-const MFU_TURN_SECONDS: float = 0.14
+const MFU_TURN_SECONDS:float=0.125
+const MFU_TURN_REPEAT_SECONDS:float=0.16
 const MFU_BRAKE_FRAMES: int = 16
 const MFU_SPRINT_BRAKE_SECONDS: float = 0.40
 const MFU_TROT_BRAKE_SECONDS: float = 0.46
@@ -665,6 +671,7 @@ func playing_beta()->bool:
  return is_mfu() and beta_model(profile)
 
 func action_ready(for_attack:bool=false,for_air_move:bool=false)->bool:
+ if remaining("platform_drop")>0.: return false
  if statue_flight()!=null: return false
  var can_jump_attack:=for_attack and is_mfu()
  if not grounded and not can_jump_attack and not (for_air_move and (playing_beta() or jump_slot>=0)): return false
@@ -962,12 +969,16 @@ func travel_step(dt:float)->float:
  gait=move_toward(gait,1.0,dt*10.2)
  if not stride_visible(): return 0.0
  var sprint_speed: float = SPRINT_SPEED*MFU_SPRINT_SPEED_RATE if playing_beta() else SPRINT_SPEED
- var dx:float=travel_factor()*pace*lerpf(WALK_SPEED,sprint_speed,run_blend)*dt
+ var cycle:float=stride_length()
+ var speed:float=lerpf(WALK_SPEED,sprint_speed,run_blend)
+ if moving*side<0 and not focus_enemy.is_empty() and playing_beta():
+  speed=cycle/MFU_BACKSTEP_SECONDS
+ var dx:float=travel_factor()*pace*speed*dt
  # Tras abrir con un básico, recuperar el apoyo antes de retroceder a plena velocidad.
  if pace*swing_direction<0.:
   dx*=1.-.65*smoothstep(0.,.32,remaining("withdrawal"))
  # One step per half cycle.
- stride=fposmod(stride+dx*side/stride_length(),1.0)
+ stride=fposmod(stride+dx*side/cycle,1.0)
  return dx
 
 var cam := Vector2(0,2.05)
@@ -1029,6 +1040,7 @@ var title := ""
 var line := ""
 var options: Array = []
 var talker := 0
+var resident_facing:Dictionary[int,int]={}
 var speaker := 0
 var focus := 0
 var boxes: Array[Rect2] = []
@@ -1153,6 +1165,11 @@ func _ready() -> void:
   turn_pad.button_index=JOY_BUTTON_RIGHT_SHOULDER
   InputMap.action_add_event(&"rotate_creator",turn_pad)
  bind_equipment_button(&"pause_game",JOY_BUTTON_START,KEY_ESCAPE)
+ if not InputMap.has_action(&"move_down"):
+  _bind_preview(&"move_down",KEY_S,JOY_AXIS_LEFT_Y,1.)
+  for binding:InputEvent in InputMap.action_get_events(&"ui_down"):
+   if not InputMap.action_has_event(&"move_down",binding):
+    InputMap.action_add_event(&"move_down",binding)
  var window:Window=get_window()
  if DisplayServer.get_name()!="headless" and window.mode==Window.MODE_WINDOWED and not window.is_embedded() and window.size==Vector2i(1280,720):
   var available:Rect2i=DisplayServer.screen_get_usable_rect(window.current_screen)
@@ -1477,6 +1494,7 @@ func set_rival(id:int)->void:
  notify("%s  ·  %s"%[tr(CREATURES[practice_id][0]),rank_for(id)])
 
 func spawn()->void:
+ resident_facing.clear()
  var respawning:bool=death_time>0.
  death_time=0.
  death_focus=0
@@ -1604,6 +1622,10 @@ func transform_into(id:int)->void:
  combat_sound.emit(&"heal",.8)
 
 func conversation(id:int)->void:
+ var slot:int=CAYN_SLOT if id==CAYN_SPEAKER else FORMS.find(id)
+ if slot==CAYN_SLOT or slot==EVA_SLOT:
+  var left:bool=x<PEOPLE[slot] or (is_equal_approx(x,PEOPLE[slot]) and side>0)
+  resident_facing[slot]=-1 if left else 1
  talker=id
  speaker=id
  var q:Array=words(id)
@@ -1616,6 +1638,23 @@ const CAMP_X:float=Realm.CAMP_X
 const LADDER_X:float=-2.25
 const PLATFORM_HEIGHT:float=3.35
 const PLATFORM_HALF_WIDTH:float=1.85
+const DROP_PREP:float=.10
+const DROP_RECOVERY:float=.50
+
+func tap_down()->void:
+ if not playing_beta() or not action_ready() or support_height()==0. or charge_held or remaining("stand")>0.:
+  timers.erase("down_tap")
+  return
+ if remaining("down_tap")==0.:
+  timers.down_tap=.30
+  return
+ timers.erase("down_tap")
+ settle()
+ rest_time=0.
+ timers.platform_drop=DROP_PREP+1.
+ timers.erase("mfu_dash_pose")
+ timers.erase("landing_grace")
+ second_jump_ready=false
 
 func near_ladder()->bool:
  return tile==0 and grounded and absf(x-LADDER_X)<=0.50
@@ -1652,6 +1691,7 @@ func sit_at_camp(key:String,statue_x:float)->void:
  timers.erase("mfu_brake")
  timers.erase("mfu_turn")
  timers.erase("turn_grace")
+ timers.erase("mfu_turn_repeat")
  if absf(x-seat_x)<.001: finish_camp_walk()
 
 func finish_camp_walk()->void:
@@ -1721,6 +1761,7 @@ func _arrive_at_fire(destination:String)->void:
 func _apply_camp_rest()->void:
  day_offset=fposmod(day_offset+6.0*60.0,DAY_LENGTH)
  realm.rest_world(self)
+ resident_facing.clear()
  life=max_life
  energy=effect(4)
  refill_stamina()
@@ -2026,6 +2067,7 @@ func second_jump_in_reach()->bool:
  return vy>=0.0 or jump_peak-y<jump_peak*SECOND_JUMP_FALL_LIMIT
 
 func perform_action(action: StringName)->void:
+ if remaining("platform_drop")>0.: return
  if statue_flight()!=null: return
  if remaining("stand")>0.0:
   if after_stand==&"": after_stand=action
@@ -2202,6 +2244,7 @@ func death_input(event:InputEvent)->void:
   death_confirmed=true
 
 func _unhandled_input(event:InputEvent)->void:
+ if not panel.is_empty() or event.is_action_pressed(&"pause_game"): timers.erase("down_tap")
  if life<=0 and panel.is_empty():
   death_input(event)
   get_viewport().set_input_as_handled()
@@ -2236,6 +2279,10 @@ func _unhandled_input(event:InputEvent)->void:
   if event is InputEventKey: using_pad=false
   elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.5):
    using_pad=true
+  if combat_press(event,&"move_down"):
+   tap_down()
+   get_viewport().set_input_as_handled()
+   return
   for action:StringName in COMBAT_INPUTS:
    if not combat_press(event,action): continue
    interrupt_rest()
@@ -3874,27 +3921,33 @@ func _physics_process(dt:float)->void:
   energy=minf(effect(4),energy+dt*effect(2))
  moving=0 if charge_held or parrying() or remaining("broken")+remaining("heal")>0 else direction()
  if moving and rest_time>=MFU_REST_DELAY and playing_beta(): interrupt_rest()
- if remaining("stand")>0.0 or after_stand!=&"": moving=0
+ if remaining("stand")>0.0 or after_stand!=&"" or remaining("platform_drop")>0.: moving=0
+ if remaining("down_tap")>0. and (not grounded or support_height()==0.): timers.erase("down_tap")
+ if remaining("drop_recovery")>0. and (moving or jump_pending or (not action_ready() and remaining("land")==0.)): timers.erase("drop_recovery")
  if not absorbing: target_lock(dt)
  else: moving=0
  if playing_beta() and grounded and focus_enemy.is_empty() and action_ready() and not charge_held:
-  if moving==0 and not test_mode and panel.is_empty() and (stride_visible() or remaining("mfu_turn")>0.0):
+  var recent_turn:bool=remaining("mfu_turn_repeat")>0.
+  if moving==0 and not test_mode and panel.is_empty() and (stride_visible() or recent_turn):
    if Input.is_action_pressed(&"move_left") and Input.is_action_pressed(&"move_right"):
     moving=int(Input.is_action_just_pressed(&"move_right"))-int(Input.is_action_just_pressed(&"move_left"))
-    if moving==0 and remaining("mfu_turn")>0.0: moving=side
+    if moving==0 and recent_turn: moving=side
   if moving==0:
    # Margen para cruzar la zona muerta del mando.
    if stride_visible() or ending_dash:
     timers.turn_grace=0.075
-    if remaining("mfu_turn")==0.0 and panel.is_empty() and not jump_requested:
+    if (ending_dash or not mfu_wounded()) and remaining("mfu_turn")==0.0 and panel.is_empty() and not jump_requested:
      # Las dos poses en suspensión solo corresponden a la salida del sprint.
      mfu_brake_sprint=run_blend>=0.5
      timers.mfu_brake=MFU_SPRINT_BRAKE_SECONDS if mfu_brake_sprint else MFU_TROT_BRAKE_SECONDS
-   timers.erase("mfu_turn")
+   # Al soltar entre dos pulsaciones, terminar el giro sin desplazar los pies.
+   if ending_turn: timers.erase("mfu_turn")
   else:
    timers.erase("mfu_brake")
-   if moving!=side and (stride_visible() or remaining("turn_grace")>0.0 or remaining("mfu_turn")>0.0):
-    timers.mfu_turn=MFU_TURN_SECONDS
+   if moving!=side and (gait>0.0 or remaining("turn_grace")>0.0 or recent_turn):
+    # El atlas se refleja con el perfil. Conservar el ángulo al invertir en pleno giro.
+    timers.mfu_turn=MFU_TURN_SECONDS-remaining("mfu_turn")
+    timers.mfu_turn_repeat=MFU_TURN_REPEAT_SECONDS
    elif ending_turn and moving==side:
     timers.erase("mfu_turn")
     stride=(11.0 if run_blend>=0.5 else 13.0)/16.0
@@ -3902,6 +3955,7 @@ func _physics_process(dt:float)->void:
  else:
   timers.erase("mfu_brake")
   timers.erase("mfu_turn")
+  timers.erase("mfu_turn_repeat")
   timers.erase("turn_grace")
  if moving and focus_enemy.is_empty() and remaining("attack")+remaining("dash")<=0 and (not grounded or guarding or pace*moving>=0): side=moving
  if jump_requested and action_ready():
@@ -3981,6 +4035,7 @@ func _physics_process(dt:float)->void:
  var was:=grounded
  # El tablero solo sostiene al jugador si ya estaba a su altura o por encima.
  var floor_height:float=support_height()
+ if remaining("platform_drop")>0. and remaining("platform_drop")<=1.: floor_height=0.
  # La caída empieza al completar el desplazamiento, aunque siga la pose del dash.
  var air_dash:bool=not grounded and remaining("eva_dash")>0.0
  var vertical_dt: float = 0.0 if air_dash else dt
@@ -4004,6 +4059,9 @@ func _physics_process(dt:float)->void:
    vault_flash_pending=false
    mfu_jump_rate=1.0
    combat_sound.emit(&"land",1.)
+   if remaining("platform_drop")>0.:
+    timers.erase("platform_drop")
+    timers.drop_recovery=DROP_RECOVERY
    timers.land=MFU_LAND_SECONDS if playing_beta() else 0.18
    # Aprovechar la flexión del aterrizaje también al pulsar justo después.
    if playing_beta(): timers.landing_grace=MFU_LAND_SECONDS+0.10
@@ -4363,6 +4421,16 @@ func verify_action_windows()->void:
   auto_move=side
   _physics_process(dt)
   assert(remaining("mfu_brake")==0.0)
+  auto_move=-side
+  _physics_process(dt)
+  assert(side==auto_move and remaining("mfu_turn")==MFU_TURN_SECONDS)
+  auto_move=0
+  var pivot_x:float=x
+  _physics_process(dt)
+  assert(x==pivot_x and remaining("mfu_turn")>0.)
+  auto_move=-side
+  _physics_process(dt)
+  assert(side==auto_move and is_equal_approx(remaining("mfu_turn"),2.*dt))
   auto_move=0
   settle()
   profile=saved_profile

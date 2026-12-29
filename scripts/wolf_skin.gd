@@ -92,8 +92,8 @@ func _init(id:int=T.WOLF)->void:
   Vector3(1110,1244,738),Vector3(1142,1274,768),Vector3(1152,1310,796),
   Vector3(1163,1387,808),Vector3(1176,1396,825),Vector3(1203,1396,881)],4,7,10)
  # Caja torácica y crin dorsal.
- cut([334,410,385,220,682,183,899,139,1003,108,1192,177,1287,331,1177,547,1108,596,1050,637,1060,605,1009,629,1021,596,968,621,979,588,923,603,881,593,850,631,724,647,671,538,638,510,612,523,619,504,564,521,518,526,421,513])
- cut([688,339,717,218,1013,98,1180,104,1321,314,1251,363,1135,396,980,318,857,395,769,406])
+ cut([334,410,385,220,682,183,688,339,769,406,857,395,980,318,1135,396,1251,363,1287,331,1177,547,1108,596,1050,637,1060,605,1009,629,1021,596,968,621,979,588,923,603,881,593,850,631,724,647,671,538,638,510,612,523,619,504,564,521,518,526,421,513])
+ cut([688,339,682,183,845,138,1013,98,1180,104,1321,314,1287,331,1251,363,1135,396,980,318,857,395,769,406])
  # Pata posterior cercana.
  limb([Vector3(419,507,241),Vector3(378,549,293),Vector3(348,579,353),
   Vector3(338,580,403),Vector3(324,575,465),Vector3(314,560,527),
@@ -106,7 +106,7 @@ func _init(id:int=T.WOLF)->void:
   Vector3(912,1055,754),Vector3(937,1102,795),Vector3(968,1180,821),
   Vector3(972,1190,839),Vector3(982,1190,905)],6,9,12)
  # Gola, cabeza, mandíbula inferior y oreja más próxima.
- cut([987,466,1098,357,1230,380,1345,529,1236,639,1146,612,1118,606,1060,639,1074,607,1032,633,998,593])
+ cut([987,466,1098,357,1230,380,1345,529,1260,616,1200,644,1219,620,1166,645,1154,628,1113,660,1116,636,1067,669,1076,637,1028,676,1031,649,998,593])
  var muzzle_start:int=0
  if axe!=null:
   # El hocico y el cráneo comparten el mismo movimiento.
@@ -152,6 +152,8 @@ func _init(id:int=T.WOLF)->void:
   # Banda U=38. El mismo material sigue al perfil y las tres vistas.
   for mesh:MeshLayer in [self]+views:
    for j:int in range(mesh.uv.size()): mesh.uv[j].x+=32.
+  # Marcar las dos patas lejanas por pieza, sin cruzar el pelaje de primer plano.
+  for j:int in range(ends[1],ends[9]): uv[j].y+=2.
 
 func put(transform:Transform2D)->void:
  for i:int in range(ends[cursor],ends[cursor+1]):
@@ -326,8 +328,14 @@ func position_skin(m:Motion)->void:
   if i==2:
    chest_start=ends[cursor]
    put(body)
+   # Solo las puntas se retrasan. La raíz comparte el borde exacto del tronco.
    var mane:=Vector2(1030,358)
-   put(pivot_at(mane,body*mane,roll+.018*breath+.045*coil-.034*reach+.027*walk*sin(beat-.3)))
+   var mane_transform:Transform2D=pivot_at(mane,body*mane,roll+.018*breath+.045*coil-.034*reach+.027*walk*sin(beat-.3))
+   for j:int in range(ends[cursor],ends[cursor+1]):
+    var p:Vector2=src[j]
+    var tip:float=smoothstep(682.,850.,p.x)*(1.-smoothstep(145.,310.,p.y))
+    posed[j]=((body*p).lerp(mane_transform*p,tip)-BASE)/SCALE
+   cursor+=1
    mane_end=ends[cursor]
   var fore:=i%2==1
   # Mezclar posiciones y no adelantar la fase al cambiar de marcha.

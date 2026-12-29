@@ -1,5 +1,6 @@
 shader_type canvas_item;
 #include "res://scripts/chapel_detail.gdshaderinc"
+#include "res://scripts/background_ao.gdshaderinc"
 
 varying vec4 paint_tint;
 varying flat float mfu_hair;
@@ -91,9 +92,18 @@ void vertex() {
  // U=36 identifica la piel del Homúnculo, también en el libro.
  float elder=float(UV.x>=37.9 && UV.x<39.1);
  UV.x-=32.0*elder;
+ float far_paw=elder*step(1.5,UV.y);
+ UV.y-=2.*far_paw;
  float homunculus=float(UV.x>=35.9 && UV.x<37.1);
  UV.x-=30.0*homunculus;
  mfu_cell=vec2(-1.);
+ // Herida y retroceso usan bandas propias para no desplazar las etiquetas del pelo.
+ if (UV.x>=125.9 && UV.x<133.1) {
+  float extra_pose=floor((UV.x-125.9)*.5);
+  float frame=floor((UV.y+.1)*.5);
+  mfu_cell=vec2(11.+extra_pose,frame);
+  UV-=vec2(122.+2.*extra_pose,2.*frame);
+ }
  if (UV.x>=89.9 && UV.x<121.1) {
   float frame=floor((UV.x-89.9)*.5);
   mfu_cell=vec2(-5.,frame);
@@ -238,7 +248,7 @@ void vertex() {
  UV.x -= rival*4.0;
  float eva = step(3.9,UV.x);
  UV.x -= (actor+eva)*2.0;
- actor_flags = vec3(actor, eva, rival+homunculus+2.*elder+3.*thief_turn+crypt_ink);
+ actor_flags = vec3(actor, eva, rival+homunculus+2.*elder+.25*far_paw+3.*thief_turn+crypt_ink);
  layer_flags = vec4(dialogue, travel_piece, hearth, flask);
  paint_tint = COLOR;
 }
@@ -981,12 +991,16 @@ float scar_cut(vec2 p, vec2 a, vec2 b, float width) {
  return 1.-smoothstep(r,r+1.25,length(p-a-t*v));
 }
 
-vec3 elder_coat(vec3 tex, vec2 p, bool profile) {
+vec3 elder_coat(vec3 tex, vec2 p, bool profile, bool far_leg) {
  float l=dot(tex,vec3(.30,.59,.11));
- vec3 fur=mix(vec3(.065,.065,.082),vec3(.22,.235,.275),smoothstep(.059,.102,l));
- fur=mix(fur,vec3(.50,.525,.57),smoothstep(.116,.17,l));
- fur=mix(fur,vec3(.68,.695,.715),smoothstep(.195,.227,l));
- fur=mix(fur,vec3(.83,.825,.80),smoothstep(.278,.367,l));
+ // Reservar las transiciones para los bordes entre rellenos del atlas.
+ float level=l*255.;
+ vec3 fur=mix(vec3(.065,.065,.082),vec3(.18,.19,.23),smoothstep(12.,18.,level));
+ fur=mix(fur,vec3(.50,.525,.57),smoothstep(31.,37.,level));
+ // En el perfil, las patas lejanas llevan un gris propio bajo la gola y el vientre.
+ float edge=far_leg ? 60. : 39.;
+ fur=mix(fur,vec3(.68,.695,.715),smoothstep(edge,edge+4.,level));
+ fur=mix(fur,vec3(.83,.825,.80),smoothstep(77.,88.,level));
  // Mantener la trufa, las encías, los colmillos y la tinta de contorno.
  vec2 eye=vec2(1406.,502.);
  vec2 flank=vec2(725.,355.);
@@ -1497,7 +1511,35 @@ void fragment() {
   rain_coord=p*(cell.w>700. ? .26 : .46);
   edge_uv=coord*TEXTURE_PIXEL_SIZE;
   vec4 pixel=texture(TEXTURE,edge_uv);
-  if (actor>.5 && mfu_cell.x>0.) pixel=actor_detail(texture(TEXTURE,edge_uv),fwidth(edge_uv)*size,
+  if (mfu_cell.x==11.) {
+   // Integrar la cobertura de tinta sin arrastrar el color de los texeles transparentes.
+   vec2 d=max(vec2(.38)*TEXTURE_PIXEL_SIZE,.27*fwidth(edge_uv));
+   vec4 a=texture(TEXTURE,edge_uv+d);
+   vec4 b=texture(TEXTURE,edge_uv-d);
+   vec4 c=texture(TEXTURE,edge_uv+vec2(d.x,-d.y));
+   vec4 e=texture(TEXTURE,edge_uv-vec2(d.x,-d.y));
+   float sum=a.a+b.a+c.a+e.a;
+   vec3 ink=(a.rgb*a.a+b.rgb*b.a+c.rgb*c.a+e.rgb*e.a)/max(sum,.001);
+   // Conservar los trazos finos entre dedos y reforzar el borde sobre fondos claros.
+   float outline=1.-smoothstep(.55,1.,sum*.25);
+   vec3 stroke=min(min(a.rgb,b.rgb),min(c.rgb,e.rgb));
+   float detail=smoothstep(.22,.62,ink.g-stroke.g)*smoothstep(3.8,4.,sum);
+   pixel.rgb=mix(pixel.rgb,ink,.48+.52*outline);
+   pixel.rgb=mix(pixel.rgb,stroke,.27*detail);
+   pixel.rgb=mix(pixel.rgb,vec3(.105,.066,.085),.68*outline);
+   pixel.a=mix(pixel.a,sum*.25,.8);
+   // Unificar el borde exterior de la cadera sin difuminar la mano ni las costuras.
+   if (p.x<160. && p.y>244. && p.y<291. && mfu_cell.y>=12.) {
+    vec2 along=vec2(0.,2.25*TEXTURE_PIXEL_SIZE.y);
+    vec4 up=texture(TEXTURE,edge_uv-along);
+    vec4 down=texture(TEXTURE,edge_uv+along);
+    float weight=.52*smoothstep(244.,255.,p.y)*(1.-smoothstep(278.,291.,p.y));
+    float alpha=.5*(up.a+down.a);
+    vec3 line=(up.rgb*up.a+down.rgb*down.a)/max(.001,2.*alpha);
+    pixel.rgb=mix(pixel.rgb,line,weight*alpha);
+    pixel.a=mix(pixel.a,alpha,weight);
+   }
+  } else if (actor>.5 && mfu_cell.x>0.) pixel=actor_detail(texture(TEXTURE,edge_uv),fwidth(edge_uv)*size,
    texture(TEXTURE,edge_uv+.25*(dFdx(edge_uv)+dFdy(edge_uv)),-1.),
    texture(TEXTURE,edge_uv-.25*(dFdx(edge_uv)+dFdy(edge_uv)),-1.),
    texture(TEXTURE,edge_uv+.25*(dFdx(edge_uv)-dFdy(edge_uv)),-1.),
@@ -1815,7 +1857,14 @@ void fragment() {
   }
   bool valley_view=profile>=24 && profile<=26;
   if (valley_view && (weather==1 || weather==4 || weather==6)) sun*=1.-weather_strength;
-  COLOR.rgb=ink*paint_tint.rgb+hue*sun*(.02+.09*luma);
+  // Mantener las muestras dentro de cada fila del atlas.
+  float rows = profile>=24 ? 1. : 2.;
+  float margin = (.5-abs(fract(art_uv.y*rows)-.5))/rows;
+  vec2 radius = TEXTURE_PIXEL_SIZE*(size.y/rows*.012);
+  radius.y = min(radius.y,max(0.,margin-TEXTURE_PIXEL_SIZE.y));
+  float ao = soft_occlusion(TEXTURE,art_uv,radius,art,false);
+  if (arcade.z>0.) ao=mix(ao,soft_occlusion(TEXTURE,arcade.xy*TEXTURE_PIXEL_SIZE,radius,art,false),arcade.z);
+  COLOR.rgb=ink*(1.-.23*ao)*paint_tint.rgb+hue*sun*(.02+.09*luma);
   vec3 dry_view=COLOR.rgb;
   if (weather==1) {
    float gleam=smoothstep(.025,.135,edge.g)*smoothstep(.42,.69,veil);
@@ -2056,7 +2105,7 @@ void fragment() {
   float violet=(1.-smoothstep(1.,9.,ink.r-ink.b))*(1.-smoothstep(182.,202.,ink.r));
   COLOR.rgb=mix(ink,shell,violet)*paint_tint.rgb/255.;
  } else if (rival>2.5 && floor_shadow<.5 && COLOR.a>.01) {
-  COLOR.rgb=elder_coat(texture(TEXTURE,UV).rgb,UV*size,size.x<1800.)*paint_tint.rgb;
+  COLOR.rgb=elder_coat(texture(TEXTURE,UV).rgb,UV*size,size.x<1800.,rival>3.125)*paint_tint.rgb;
  }
  bool sprite = beast_turn || ((rival<3.5 && size.x == 1254.0) || size.x == 1448.0 || size.x == 1269.0 ||
                 size.x == 853.0 || size.x == 1122.0 || size.x == 1000.0 ||
