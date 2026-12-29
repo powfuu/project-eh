@@ -152,7 +152,8 @@ func articulate(s:Guard,m:Motion,body:Transform2D,head:Transform2D,grip:Vector2,
  var b:float=hinge.distance_to(CUFF)*s.unit
  var t:float=clampf(.5+.5*(a*a-b*b)/maxf(axis.length_squared(),.0001),-.95,.55)
  var r:float=a*a-axis.length_squared()*t*t
- var joint:Vector2=root+axis*t+axis.orthogonal().normalized()*sqrt(.5*(r+sqrt(r*r+.000001)))
+ # En el perfil V3 el codo queda por debajo del eje hombro-venda (Y positiva).
+ var joint:Vector2=root+axis*t-axis.orthogonal().normalized()*sqrt(.5*(r+sqrt(r*r+.000001)))
  poses[9]=Base.bone(SOCKET,hinge,root,joint,s.unit)
  poses[10]=Base.bone(hinge,CUFF,joint,end,s.unit)
  poses[12]=head

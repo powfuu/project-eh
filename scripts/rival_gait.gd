@@ -320,6 +320,10 @@ static func stride(id:int,run:float)->Vector4:
    step.x=.57+.08*run
    step.y=.048
    step.z=.56
+  elif id==Tactics.WIDOW:
+   step.x=lerpf(.69,.8,run)
+   step.y=.052
+   step.z=.57
   elif id==Tactics.JAILER:
    step.x=.78
    step.y=.049

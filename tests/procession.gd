@@ -220,6 +220,9 @@ func run()->void:
   for move:int in [T.PRIMARY[id],T.SECONDARY[id]]+T.EXTRA[id]:
    T.begin(foe,id,move,-10.,1.3)
    foe.bait=0.
+   if id==T.CROSSBOW and not T.ranged(move):
+    assert(is_equal_approx(foe.wind,6.*foe.active))
+    assert(is_equal_approx(foe.recovery,3.*foe.active))
    if id==T.PORTER:
     assert(T.PORTER_TEMPO.has(move) and foe.wind>=.38 and foe.wind<=.58)
     assert(foe.active>=.05 and foe.active<=.06)
@@ -283,6 +286,7 @@ func run()->void:
       else: assert(ember.y < -T.shot_height(foe))
      if physical:
       var reach:float=skin.tip.x*Game.ENEMY_HEIGHT[foe.kind]
+      if id==T.CROSSBOW: assert(absf(reach-T.span(move,id))<.001)
       assert(absf(reach-T.span(move,id))<.15,"Contacto %d / %d a %.2f"%[id,move,reach])
      if id==T.CROSSBOW and move==T.Move.BOLT:
       assert(not skin.bolt_visible)
@@ -299,6 +303,7 @@ func run()->void:
    check_porter_step(game,stage.book_poses[T.PORTER].rig,hz,close)
  stage._lemon_hot_reload()
  assert(stage.rain_contact.skins.is_empty())
+ game.dev_max_life=false
  for side:float in [-1.,1.]:
   for hz:int in [30,60,120]:
    game.foes.clear()
@@ -311,6 +316,11 @@ func run()->void:
    game.timers.clear()
    assert(T.choose(T.CROSSBOW,foe,3.75,false)==T.Move.BOLT)
    assert(T.choose(T.CROSSBOW,foe,1.52,false)!=T.Move.BOLT)
+   foe.volley=5
+   for distance:float in [2.25,3.85,5.2]:
+    assert(T.choose(T.CROSSBOW,foe,distance,false,false,0.,true)==T.Move.BOLT)
+   assert(not T.ranged(T.choose(T.CROSSBOW,foe,1.52,false)))
+   foe.volley=0
    T.begin(foe,T.CROSSBOW,T.Move.BOLT,game.x,1.3)
    for tick:int in range(2*hz):
     game.update_enemy(foe,1./hz)

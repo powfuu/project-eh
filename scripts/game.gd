@@ -503,6 +503,7 @@ func _apply_dev_environment(data:Dictionary)->void:
  dev_max_souls=data.get("max_souls",false)==true
  dev_max_life=data.get("max_life",false)==true
  dev_infinite_roll=data.get("infinite_roll",false)==true
+ if dev_infinite_roll: refill_stamina()
  dev_max_potions=data.get("max_potions",false)==true
  dev_minute=-1
  dev_weather=-1
@@ -564,6 +565,7 @@ func refill_stamina()->void:
  timers.stamina_delay=0.
 
 func update_stamina(dt:float,sprinting:bool)->void:
+ if dev_infinite_roll: return
  if sprinting and not exhausted:
   stamina=maxf(0.,stamina-SPRINT_DRAIN*dt)
   timers.stamina_delay=maxf(remaining("stamina_delay"),.45)
@@ -989,6 +991,12 @@ var unit:=REFUGE_UNIT
 func camera_height()->float:
  return 2.30
 
+func fixed_horizon()->bool:
+ return tile==1 or tile==2 or (tile==0 and x<Atlas.WEST_EDGE)
+
+func camera_ground(at:float)->float:
+ return 0. if fixed_horizon() else realm.elevation(at)
+
 var foes: Array[Dictionary] = []
 const ImpactField=preload("res://scripts/impact_field.gd")
 var impacts:=ImpactField.new()
@@ -1075,7 +1083,7 @@ func _bind_preview(action:StringName,code:Key,axis:JoyAxis,direction:float)->voi
  key.keycode=code
  InputMap.action_add_event(action,key)
  var stick:=InputEventJoypadMotion.new()
- if action in COMBAT_INPUTS: stick.device=ANY_JOYPAD
+ if action in COMBAT_INPUTS or action in [&"atlas_in",&"atlas_out"]: stick.device=ANY_JOYPAD
  stick.axis=axis
  stick.axis_value=direction
  InputMap.action_add_event(action,stick)
@@ -1123,6 +1131,8 @@ func _ready() -> void:
  refresh_practice_groups()
  set_process(false)
  WeatherWheel.bind_keys()
+ _bind_preview(&"atlas_in",KEY_PLUS,JOY_AXIS_TRIGGER_RIGHT,1.)
+ _bind_preview(&"atlas_out",KEY_MINUS,JOY_AXIS_TRIGGER_LEFT,1.)
  _bind_preview(&"action_wheel",KEY_V,JOY_AXIS_RIGHT_Y,-1.)
  bind_equipment_button(&"wait_until_night",JOY_BUTTON_RIGHT_SHOULDER,KEY_5)
  bind_equipment_button(&"wait_until_dawn",JOY_BUTTON_LEFT_SHOULDER,KEY_1)
@@ -1225,7 +1235,7 @@ func _resume_position()->bool:
    drinks=clampi(int(resume_state.get("drinks",3)),0,5)
    energy=clampf(float(resume_state.get("energy",energy)),0.0,effect(4))
    day_offset=fposmod(float(resume_state.get("minute",DAY_START)),DAY_LENGTH)-DAY_START
-   cam=Vector2(x+side*0.9,camera_height()+realm.elevation(x))
+   cam=Vector2(x+side*0.9,camera_height()+camera_ground(x))
    realm.update_window(self)
    realm.guide(x)
    if tile: timers.notice=0.0
@@ -1736,7 +1746,7 @@ func _begin_fade(destination:String)->void:
  camp_rest=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  if not destination.is_empty():
   camp_rest.tween_property(self,"atlas_flight",1.,.82).set_trans(Tween.TRANS_LINEAR)
-  camp_rest.tween_callback(func()->void: panel="")
+  camp_rest.tween_callback(_close_travel_map)
   camp_rest.tween_property(self,"warp_light",1.,1.22).set_trans(Tween.TRANS_LINEAR)
   camp_rest.parallel().tween_property(veil,"modulate:a",1.,.26).set_delay(.96)
   camp_rest.tween_callback(_arrive_at_fire.bind(destination))
@@ -1750,6 +1760,12 @@ func _begin_fade(destination:String)->void:
  camp_rest.tween_property(veil,"modulate:a",0.0,1.1 if destination.is_empty() else .31)
  camp_rest.tween_callback(overlay.queue_free)
  camp_rest.finished.connect(func()->void: camp_rest=null)
+
+func _close_travel_map()->void:
+ panel=""
+ if pause_stage.atlas_retained:
+  camp_rest.pause()
+  pause_stage.atlas_closed.connect(camp_rest.play,CONNECT_ONE_SHOT)
 
 func _arrive_at_fire(destination:String)->void:
  atlas_flight=0.
@@ -2719,15 +2735,14 @@ func dodge_roll(eva_dash: bool = false)->void:
  if not grounded and not eva_dash: return
  var cost: float = EVA_DASH_COST if eva_dash else ROLL_COST
  if not grounded: cost=MFU_AIR_DASH_COST
- var free_roll:bool=dev_infinite_roll and not eva_dash
- if remaining("dash_cd")>0. or (not free_roll and (stamina<cost or exhausted)): return
+ if remaining("dash_cd")>0. or (not dev_infinite_roll and (stamina<cost or exhausted)): return
  cancel_light(not eva_dash and remaining("attack")>0. and incoming_strike())
  if action_ready(false,eva_dash):
   timers.erase("roll_buffer")
   timers.parry_buffer=0.
   var duration: float = roll_duration(eva_dash)
   var recovery_base:float=0.55 if playing_beta() and not eva_dash else ROLL_SECONDS
-  if not free_roll:
+  if not dev_infinite_roll:
    stamina-=cost
    exhausted=stamina<=0.
    timers.stamina_delay=recovery_base+.35
@@ -3255,6 +3270,53 @@ func resolve_cut(e:Dictionary,dist:float)->void:
   if duel.ranged: timers.freeze=.082
   combat_sound.emit(&"break",1.)
 
+func widow_destination(e:Dictionary)->float:
+ var away:float=signf(e.x-x)
+ var distance:float=absf(e.x-x)
+ if away==0. or e.tile!=tile or e.get("veil_cd",0.)>0.: return e.x
+ var bounds:=pursuit_bounds(e)
+ # El destino queda fijado al empezar la recogida. Girarse permite responder.
+ var pressure:bool=e.move in [Tactics.Move.BOLT,Tactics.Move.FEINT,Tactics.Move.REAP]
+ if distance>=4.6 or ((pressure or distance>2.65) and side*away>0.):
+  var behind:float=x-away*(2.15 if distance>=4.6 else 3.65)
+  if widow_can_land(e,behind): return behind
+ var spacing:float=6.75 if distance<4.6 else 2.15
+ var target:float=clampf(x+away*spacing,bounds.x,bounds.y)
+ if widow_can_land(e,target): return target
+ # En un rincón puede cruzar al otro lado, con el mismo aviso previo.
+ var escape:float=x-away*4.25
+ return escape if widow_can_land(e,escape) else e.x
+
+func widow_can_land(e:Dictionary,target:float)->bool:
+ var bounds:=pursuit_bounds(e)
+ if target<bounds.x or target>bounds.y or absf(target-e.x)<2.5: return false
+ if e.tile!=tile or absf(target-x)<1.72 or absf(local_height(target,e.x,0.))>.35: return false
+ if e.has("veil_side") and (target-x)*e.veil_side<=0.: return false
+ for other:Dictionary in foes:
+  if other.tile==tile and other.hp>0 and not is_same(other,e) and absf(other.x-target)<1.6:
+   return false
+ return true
+
+func finish_veil(e:Dictionary)->void:
+ var target:float=e.veil_target
+ e.erase("veil_target")
+ e.erase("veil_wind")
+ if not widow_can_land(e,target): return
+ impacts.add(ImpactField.WAKE,Tactics.WIDOW,e.x,e.side,.56,.45)
+ e.veil_origin=e.x
+ e.veil_arrival=.28
+ e.veil_cd=.62
+ e.x=target
+ e.side=signf(x-target)
+ e.read.pivot_left=0.
+ if e.has("_flow"):
+  e._flow.heading=e.side
+  e._flow.turn_rate=0.
+ e.velocity=0.
+ e.cool=.38
+ impacts.add(ImpactField.WAKE,Tactics.WIDOW,target,-e.side,.56,.45)
+ combat_sound.emit(&"enemy_magic",.82)
+
 func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=INF)->void:
  if e.hp<=0:
   if e.has("tag") and e.fade<=RESPAWN_DELAY:
@@ -3346,6 +3408,29 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  if ready: watch_player(mind,e,far,dt)
  else: mind.disrupt(e)
  var start_x:float=e.x
+ if id==Tactics.WIDOW:
+  e.veil_cd=maxf(0.,e.get("veil_cd",0.)-dt)
+  e.veil_arrival=maxf(0.,e.get("veil_arrival",0.)-dt) if ready else 0.
+  if not ready or (e.clock<CLAW_END and not e.has("veil_wind")):
+   e.erase("veil_side")
+   e.erase("veil_target")
+   e.erase("veil_wind")
+  elif e.has("veil_target") and not widow_can_land(e,e.veil_target):
+   e.erase("veil_target")
+   e.erase("veil_wind")
+  if ready and e.clock==0. and e.veil_cd<=0. and not e.has("veil_wind") and far>=5.45:
+   var chase:float=widow_destination(e)
+   if chase!=e.x:
+    e.veil_target=chase
+    e.veil_side=signf(chase-x)
+    e.veil_wind=.32
+  if e.has("veil_wind"):
+   e.veil_wind-=dt
+   if e.veil_wind<=0.:
+    finish_veil(e)
+    start_x=e.x
+    dist=x-e.x
+    far=absf(dist)
  var released:=false
  var expired:=false
  var approach:float=creature_gap(e)+FOE_APPROACH_MARGIN
@@ -3369,7 +3454,9 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    read.face(e,id,signf(dist))
   var charging:bool=strong and charge_ratio>.18 and phase()<Duel.impact(true)
   var retreat_limit:float=west if e.side>0 else east
-  if ready and (e.brace>0. or read.pivot_left>0.):
+  if id==Tactics.WIDOW and (e.has("veil_wind") or e.veil_arrival>0.):
+   travel=0.
+  elif ready and (e.brace>0. or read.pivot_left>0.):
    travel=maxf(far-approach,0.)
   elif ready and brain==null:
    var cornered:bool=e.x<=west+.001 if e.side>0 else e.x>=east-.001
@@ -3408,6 +3495,8 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
      e.wind=clampf(e.wind*.7,.42,.55)
      e.retort=false
     else: brain.hesitate(e)
+   elif id==Tactics.CROSSBOW and far<3.85 and e.x!=retreat_limit and (e.cool>0. or far>Tactics.span(Tactics.Move.SLAM,id)):
+    travel=far-Tactics.spacing(id,e)
    elif id==Tactics.RODENT and e.step>0 and not Tactics.closing(e.move) and not brain.linking and e.x!=retreat_limit and far<2.58 and (e.cool>0. or brain.patience>0.):
     # Recobrar distancia durante la pausa después de una mordida corta.
     travel=far-2.58
@@ -3433,7 +3522,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
      travel=maxf(far-gap,0.)
   elif e.stun<=0:
    travel=(e.base-e.x)*e.side
- if e.clock<=0. and e.stun<=0.:
+ if e.clock<=0. and e.stun<=0. and not (id==Tactics.WIDOW and (e.veil_arrival>0. or e.has("veil_wind"))):
   var top:float=Tactics.pursuit_speed(id) if ready else speed
   if e.brace>0.: top=speed*.36
   e.x+=Gait.travel(e,id,travel,speed*stalk,top*stalk,dt)
@@ -3459,8 +3548,21 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  # El despegue sigue usando lock_at, independientemente de la orientación.
  var warden:bool=e.get("warden",false)
  var committed:bool=(warden or Tactics.TURN_SECONDS.has(id)) and e.clock>0. and e.clock<CLAW_END
+ var widow_cast:bool=id==Tactics.WIDOW and ready and e.clock>0. and Tactics.ranged(e.move)
+ if widow_cast:
+  # El sello conserva su marca. La campana termina de oscilar hacia
+  # el lado anunciado aunque el jugador cruce durante el último instante.
+  if e.clock<CLAW_START:
+   if Tactics.marked(e.move):
+    if absf(e.mark-e.x)>.001: read.face(e,id,signf(e.mark-e.x))
+    committed=true
+   elif e.wind*(1.-e.clock/CLAW_START)<=.12 or read.dodge_cross:
+    committed=true
+  else:
+   var since_cast:float=(e.clock-CLAW_START)*e.active/(CLAW_END-CLAW_START)
+   committed=since_cast<.08
  if committed and ready and dist*e.side<-.09: read.crossed=true
- if not committed and not (id==Tactics.SENTINEL and e.fence>0.) and ready and e.clock>0. and dist*e.side<-.09 and (not read.dodge_cross or e.clock>=CLAW_END):
+ if not committed and not (id==Tactics.SENTINEL and e.fence>0.) and ready and e.clock>0. and dist*e.side<-.09 and (widow_cast or not read.dodge_cross or e.clock>=CLAW_END):
   read.face(e,id,signf(dist))
   read.rear=maxf(read.rear,.74)
   if e.fence<=0.:
@@ -3535,6 +3637,11 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    if biting or (id==Tactics.WOLF and Tactics.closing(e.move)): sound=&"bite"
    if id==Tactics.ELDER_WOLF and not Tactics.ranged(e.move): sound=&"maul" if e.move==Tactics.Move.POUNCE else &"enemy_blade"
    combat_sound.emit(sound,clampf(1.33-ENEMY_HEIGHT[e.kind]*.17,.79,1.08))
+  if id==Tactics.WIDOW and ready and old<CLAW_END and e.clock>=CLAW_END and (Tactics.ranged(e.move) or Tactics.direct_strike(id,e.move)):
+   var landing:float=widow_destination(e)
+   if landing!=e.x:
+    e.veil_target=landing
+    e.veil_side=signf(landing-x)
   if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
    expired=not e.spent
    # Una retirada frontal deja menos margen que esquivar o cruzar al rival.
@@ -3575,6 +3682,9 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    read.release(id,e)
    e.cool=mind.pause(read.duration)
    if Tactics.casting_distance(id,e) and not read.crossed: e.cool=.28
+   if id==Tactics.WIDOW and e.has("veil_target") and ready:
+    finish_veil(e)
+    start_x=e.x
  e.x=clampf(e.x,west,east)
  var leap:float=clampf((e.clock-.22)/.54,0.,1.)
  Gait.fly(e,id,absf(e.x-start_x),speed,dt,e.move==Tactics.Move.DIVE and e.clock>0.)
@@ -3707,6 +3817,7 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
   consume_attack(e,id,collision_x)
   read.learn(Tactics.Outcome.HIT,e.move)
   var power:int=ENEMY_POWER[e.kind]
+  if id==Tactics.WIDOW and Tactics.ranged(e.move): power+=3
   if Tactics.charged(e.move): power+=ceili(power*.4)
   var before_hit:int=fx.size()
   var origin:float=e.mark if Tactics.marked(e.move) else e.x
@@ -4102,12 +4213,12 @@ func _physics_process(dt:float)->void:
  lock_offset=framing if focus_enemy.is_empty() else lerpf(lock_offset,framing,1.-exp(-12.*dt))
  var aim:float=x+lock_offset
  cam.x=lerpf(cam.x,aim if tile else clampf(aim,Atlas.FOREST_EDGE+3.,Atlas.REFUGE.limits.y),1-exp(-6.2*dt))
- # En el Valle y los bosques el encuadre sigue el terreno durante el salto.
+ # En el Valle y los bosques el camino sube y baja dentro del encuadre.
  var rise:float=0.
- if tile!=1 and tile!=2 and (tile!=0 or x>=Atlas.WEST_EDGE):
-  rise=maxf(0.0,y-0.18)*0.37
+ if not fixed_horizon():
+  rise=realm.elevation(x)+maxf(0.0,y-0.18)*0.37
   if not tile: rise+=maxf(0.0,y-PLATFORM_HEIGHT)*0.63
- cam.y=lerpf(cam.y,camera_height()+realm.elevation(x)+rise,1-exp(-4.4*dt))
+ cam.y=lerpf(cam.y,camera_height()+rise,1-exp(-4.4*dt))
  unit=REFUGE_UNIT
 
 func verify_action_windows()->void:

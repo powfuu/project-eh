@@ -133,6 +133,9 @@ func provoked(e:Dictionary,far:float,cornered:bool)->bool:
  return false
 
 func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,cornered:bool)->int:
+ if id==Tactics.CROSSBOW and far>=2.25:
+  linking=false
+  return Move.BOLT if far<=Tactics.reach(Move.BOLT,id) else NONE
  if e.retort: return Tactics.choose(id,e,far,healing,airborne,drift,cornered)
  if id==Tactics.ELDER_WOLF and e.step==0:
   if airborne and within(Move.RISE,far): return Move.RISE

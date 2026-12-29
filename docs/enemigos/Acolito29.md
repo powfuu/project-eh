@@ -26,3 +26,13 @@ El dibujo V3 y los tiempos de combate se conservan. La marcha despeja el pie en 
 La revisión a 30 fps en ambos perfiles mostró que el brazo se estiraba al lanzar la brasa. Ahora la distancia del hombro a la venda se limita a 135 píxeles del dibujo. Se unieron los bordes compartidos de las articulaciones. La vista previa muestra la marcha y los siete gestos sin efectos, con ambos perfiles en paralelo. Las capturas anteriores documentan la versión previa.
 
 En Godot se comprobaron cruces en preparación, contacto y recuperación a 30, 60 y 120 Hz. La prueba de 7968 poses pasó en copia aislada sin las ayudas de desarrollo, con comprobaciones de uniones, extensión, alcance y salida de los proyectiles. Persisten los errores conocidos de compilación de shaders sin pantalla. Pendiente de valorar la lectura en partida con los efectos activos.
+
+## 29 de diciembre de 2026 · magia en revisión
+
+El apoyo y la cadera impulsan el hombro. La mano tira de la cadena y el incensario libera la brasa. El codo recoge la inercia. El sello concentra la llama en la brasa y cierra dos crecientes sobre la marca fija, el disparo sale alto y la onda baja a la losa. Sin cambios en los cuatro gestos físicos ni en el daño.
+
+Godot a 30 Hz, ambos perfiles con efectos, a 3,2 unidades y con invulnerabilidad para observar el recorrido. Preparación 610 ms y recuperación 391 ms. Sello activo 190 ms, vuelos de disparo y onda 538 y 743 ms. El reparto 60/10/30 es orientativo para el gesto físico y no se impone al vuelo. Contacto y esquiva a 30/60/120 Hz y ritmo físico superados. La prueba de poses llegó hasta la comprobación de daño del ballestero, que falla en procession.gd, línea 319. Pendientes la revisión visual sin efectos, guardia al límite, armas cortas y aprobación artística.
+
+### Corrección del codo armado · 29 de diciembre de 2026
+
+El codo vuelve al lado inferior del eje hombro-venda del V3. El hombro impulsa el barrido, la siega, el golpe bajo y el ascendente. El puño guía la cadena al elevar el sello, proyectar la brasa y descargar la onda. Se conservan anilla, trayectoria y tiempos. Godot 4.6.3, dos perfiles especulares sin efectos de escena, 48 muestras por gesto. Las 336 mantuvieron el sentido de flexión, la unión de la venda y el anclaje del puño. Ritmo 60/10/30 orientativo, físicos medidos 500/50/280 ms y 484/50/271 ms. Magia 610 ms de carga y 391 ms de recuperación, sello 190 ms y vuelos 538/743 ms. Pendiente comprobar en partida con efectos, proximidad, daño, armas cortas y esquiva. Sin aprobación artística.

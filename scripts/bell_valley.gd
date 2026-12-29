@@ -16,7 +16,7 @@ const BLEND_DISTANCE:float = 32.
 const EDGE_TRAVEL:float = 1440.
 # El comienzo del puente queda detrás del último tronco del claro.
 const BANK_X:float = 2220.
-const OVERLAP:float = 198.
+const OVERLAP:float = 304.
 
 # Distancias desde el último pilar del Refugio. Los claros dejan libres el
 # arco central, la estatua del Prado, los dos estribos y la campana.
@@ -54,20 +54,6 @@ static func blossom_fall(s:Node2D, origin:Vector2, ratio:float, tone:Color, fade
    var alpha:float=sin(PI*age)*.86*fade*minf(1.,leaf)
    Motion.falling_leaf(s,branch+drop,3.8+1.6*sin(seed),phase,Color(tint,alpha))
 
-# Un cruce como máximo por intervalo, independiente de la posición de cámara.
-static func bridge_crossing(s:Node2D)->Vector3:
- var interval:int=floori(s.clock/42.)
- var seed:int=hash(interval+319)
- var elapsed:float=fposmod(s.clock,42.)-float(seed%19)
- var speed:float=48.+float((seed>>8)%12)
- var progress:float=elapsed*speed/704.
- if progress<=0. or progress>=1. or seed%5==0: return Vector3.ZERO
- var direction:float=1. if seed%2==0 else -1.
- var x:float=698.+direction*(progress-.5)*704.
- var light:float=Weather.level(Weather.FAUNA,s.climate(),s.weather_strength)*(1.-s.dusk)
- var fade:float=smoothstep(0.,.12,minf(progress,1.-progress))
- return Vector3(x,direction,fade*light*.84)
-
 static func draw(s:Node2D, top:float, tone:Color, entering:bool, west:bool)->void:
  var district:RefCounted = s.game.realm.world[1]
  var span:float = district.data[2] / 3.
@@ -75,11 +61,13 @@ static func draw(s:Node2D, top:float, tone:Color, entering:bool, west:bool)->voi
  var boundary:int = clampi(roundi(distance / span), 1, 2)
  var delta:float = distance - boundary * span
  var first:int = boundary if delta >= BLEND_DISTANCE else boundary - 1
- var depth:float = s.game.cam.y - s.game.realm.elevation(s.game.cam.x) - s.game.camera_height()
+ var depth:float = s.game.cam.y - s.game.camera_ground(s.game.cam.x) - s.game.camera_height()
  var horizon:float = clampf(-17. + depth * 22., top - 75., minf(140.,top + 85.))
  if panorama:
   # Mantener la escala de los arcos. La cámara descubre la ribera al
   # salir del claro sin separar el tablero de sus apoyos.
+  var activity:float = Weather.level(Weather.FAUNA,s.climate(),s.weather_strength)*(1.-s.dusk)
+  s.stage_ink.set_shader_parameter(&"crossing",Vector2(s.clock,activity))
   var height:float = 864.
   var width:float = height * panorama.get_size().aspect()
   var river:float = smoothstep(1.55,2.4,distance/span)
@@ -91,7 +79,6 @@ static func draw(s:Node2D, top:float, tone:Color, entering:bool, west:bool)->voi
   # Un único espacio de dibujo y de luz. Recortar únicamente lo visible.
   var scale_px:float = height / panorama.get_height()
   var left:float = uv_start * panorama.get_width()
-  s.stage_ink.set_shader_parameter(&"valley_left",left)
   var right:float = left + 1600./scale_px
   var bank:Texture2D = VISTAS[2]
   var ratio:float = (panorama.get_width()-BANK_X)/bank.get_width()
@@ -102,7 +89,6 @@ static func draw(s:Node2D, top:float, tone:Color, entering:bool, west:bool)->voi
    var src:=Rect2(left,band*panorama.get_height(),extent,panorama.get_height())
    RenderingServer.canvas_item_add_texture_rect_region(s.get_canvas_item(),Rect2(0,sky_top,extent*scale_px,height),panorama.get_rid(),src,tone,false,false)
   if right>BANK_X:
-   s.stage_ink.set_shader_parameter(&"crossing",bridge_crossing(s))
    var start:float = maxf(left,BANK_X)
    var src:=Rect2((start-BANK_X)/ratio,band*bank.get_height()-bank_top/ratio,(right-start)/ratio,panorama.get_height()/ratio)
    var dst:=Rect2((start-left)*scale_px,sky_top,(right-start)*scale_px,height)

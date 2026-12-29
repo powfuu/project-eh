@@ -9,6 +9,8 @@ const FX=preload("res://scripts/combat_fx.gd")
 const Stride=preload("res://scripts/rival_stride.gd")
 const WHITE:=Color("fff3d8")
 const RUBY:=Forge.RUBY
+const Flames=preload("res://scripts/patriarch_flames.gd")
+const Clip=Flames.Clip
 const PETAL:=Color("ff9c89")
 const BLACK:=Color("210f29")
 
@@ -87,7 +89,7 @@ static func gaze(c:Node2D,p:Vector2,x:Vector2,y:Vector2,eye:Vector2,wind:float,t
  var width:float=u*(.066+.062*flash+.019*sin(PI*t))*(.44+.56*fade)
  if span>1.:
   var length:=span*1.11
-  Forge.comet(c,front,dir,Vector2(length,width*8.6),.26+.74*t,1.,RUBY)
+  Flames.cel(c,Clip.SPEAR,front,Vector2(width*8.6,length),.14+t*.46,RUBY,1.,dir.angle()-PI*.5)
   halo(c,front,width*1.73,fade)
  var burst:float=clampf((t-T.GAZE_TRAVEL)/.54,0.,1.)
  if burst<=0. or burst>=1.: return
@@ -174,7 +176,7 @@ static func fracture(c:Node2D,p:Vector2,x:Vector2,y:Vector2,claw:Vector2,wind:fl
  var tip:Vector2=front+x*.31+y*.027
  var tail:Vector2=front-x*wake
  if t<1.:
-  Forge.play(c,Forge.Spell.SURF,tail.lerp(tip,.584)+y*.11,Vector2(tip.distance_to(tail),u*.81),t,1.,sign_x,RUBY)
+  Flames.cel(c,Clip.WAVE,tip,Vector2(tip.distance_to(tail),u*.81),t*.38,RUBY,sign_x)
  halo(c,tip,u*.178,power)
  for i:int in range(13):
   var age:float=fposmod(t*1.83+i*.618,1.)
@@ -242,7 +244,7 @@ static func pulse(c:Node2D,p:Vector2,x:Vector2,y:Vector2,heart:Vector2,wind:floa
    var head:Vector2=trajectory(launch,middle,y,flight)
    var tangent:Vector2=(middle-launch+y*ARC_HEIGHT*(1.-2.*flight)).normalized()
    var scale:float=smoothstep(0.,.13,flight)*(1.-smoothstep(0.,.24,t))
-   Forge.comet(c,head,tangent,Vector2(.73,.42)*u*scale,flight,1.,RUBY)
+   Flames.cel(c,Clip.SPEAR,head,Vector2(.42,.73)*u*scale,flight*.35,RUBY,1.,tangent.angle()-PI*.5)
   if wind<1.: continue
   var fade:float=1.-smoothstep(.59,.91,t)
   var flare:float=sin(PI*smoothstep(0.,.33,t))
@@ -256,7 +258,7 @@ static func pulse(c:Node2D,p:Vector2,x:Vector2,y:Vector2,heart:Vector2,wind:floa
    var tilt:float=facing*lerpf(.24,-.39,smoothstep(.17,.61,t))
    var height:=1.86*u*lift
    var pivot:=root+Vector2.UP.rotated(tilt)*height*.46
-   Forge.play(c,Forge.Spell.SPIRIT,pivot,Vector2(.92*u*lift,height),t,1.,facing,RUBY,tilt)
+   Flames.cel(c,Clip.CRESCENT,pivot,Vector2(.92*u*lift,height),t*.48,RUBY,facing,tilt)
   halo(c,middle+y*.043,u*(.19+.52*flare),fade)
   for i:int in range(13):
    var k:float=sin(i*12.61+i*i)
@@ -323,7 +325,9 @@ static func present(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,t:float,s
    if active: halo(c,at+y*.055,u*.38,fade)
   Hunt.RIFT:
    var claw:Vector2=s.claw_pose*s.near_talons.tip(1)
-   fracture(c,p,x,y,p+claw*Vector2(e.side,1)*FX.Game.ENEMY_HEIGHT[e.kind]*u,wind,t)
+   var tip:Vector2=p+claw*Vector2(e.side,1)*FX.Game.ENEMY_HEIGHT[e.kind]*u
+   if not active: Flames.cel(c,Clip.CRESCENT,tip,Vector2.ONE*.62*u,wind*e.wind,Color(RUBY,power),e.side)
+   fracture(c,p,x,y,tip,wind,t)
   Hunt.SCISSORS:
    if active:
     var seam:Vector2=p+x*1.15+y*1.94
@@ -333,4 +337,7 @@ static func present(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,t:float,s
   Hunt.HEART:
    var socket:Vector2=p+s.core_socket*Vector2(e.side,1)*FX.Game.ENEMY_HEIGHT[e.kind]*u
    pulse(c,p,x,y,socket,wind,t)
-  Hunt.GAZE: gaze(c,p,x,y,eye,wind,t)
+   if not active: Flames.cel(c,Clip.CRESCENT,socket,Vector2.ONE*.62*u*1.35,wind*e.wind,Color(RUBY,power),e.side)
+  Hunt.GAZE:
+   gaze(c,p,x,y,eye,wind,t)
+   if not active: Flames.cel(c,Clip.CRESCENT,eye,Vector2.ONE*.62*u*.76,wind*e.wind,Color(RUBY,power),e.side)

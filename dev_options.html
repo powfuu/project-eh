@@ -29,7 +29,7 @@ button,header a{color:#d8dfd7;font:inherit;background:transparent;border:1px sol
 button:hover,header a:hover,label:hover{border-color:#90ab94}
 :focus-visible{outline:2px solid #e8ce93;outline-offset:4px}
 .environment{display:grid;gap:8px}
-.environment input[type=time],select{font:inherit;color:inherit;background:#1b201d;border:1px solid #465148;border-radius:7px;padding:9px 14px;width:100%}
+.environment input[name=time],select{font:inherit;color:inherit;background:#1b201d;border:1px solid #465148;border-radius:7px;padding:9px 14px;width:100%}
 h2{grid-column:1/-1;font:500 20px Georgia,serif;margin:12px 0 0}
 </style>
 <main>
@@ -45,7 +45,7 @@ h2{grid-column:1/-1;font:500 20px Georgia,serif;margin:12px 0 0}
 <h2>Entorno en directo</h2>
 <div class="environment">
 <label><span><strong>Pausar tiempo</strong><p>Fija la hora del día sin detener el juego.</p></span><input type="checkbox" name="pause_time"></label>
-<input aria-label="Hora del día" type="time" name="time" value="06:00" required>
+<input aria-label="Hora del día" type="text" name="time" value="06:00" placeholder="HH:MM" title="Hora de 00:00 a 23:59" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" maxlength="5" autocomplete="off" required>
 </div>
 <div class="environment">
 <label><span><strong>Pausar clima</strong><p>Mantiene el clima elegido con sus efectos en movimiento.</p></span><input type="checkbox" name="pause_weather"></label>
@@ -58,7 +58,7 @@ h2{grid-column:1/-1;font:500 20px Georgia,serif;margin:12px 0 0}
 <label><span><strong>Todas las almas de criaturas</strong><p>Revela el libro completo mientras esté activo. Conserva los descubrimientos de la partida.</p></span><input type="checkbox" name="all_creatures"></label>
 <label><span><strong>Vida máxima</strong><p>Mantiene la vida al máximo aunque recibas daño.</p></span><input type="checkbox" name="max_life"></label>
 <label><span><strong>Pociones máximas</strong><p>Mantiene cinco frascos llenos incluso al beber.</p></span><input type="checkbox" name="max_potions"></label>
-<label><span><strong>Stamina infinita al rodar</strong><p>Permite rodar sin gastar stamina, incluso con la barra vac&iacute;a.</p></span><input type="checkbox" name="infinite_roll"></label>
+<label><span><strong>Stamina infinita</strong><p>Mantiene llena la barra circular al correr, rodar y esquivar en tierra o en el aire.</p></span><input type="checkbox" name="infinite_roll"></label>
 </fieldset>
 <footer><span>El entorno y los trucos se guardan automáticamente. Las opciones de arranque se aplican al reiniciar.</span><button type="button" disabled>Restablecer</button></footer>
 </form>
@@ -159,7 +159,22 @@ async function sync(write = false) {
   reset.disabled = false
   reset.textContent = saved ? 'Restablecer' : 'Reconectar'
 }
-group.onchange = () => {
+const clock = group.form.elements.time
+clock.onfocus = () => clock.select()
+clock.onkeydown = event => {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    clock.blur()
+  } else if (event.key === 'Escape') {
+    clock.value = saved.time
+    clock.select()
+  }
+}
+group.onchange = event => {
+  if (event.target === clock) {
+    clock.value = clock.value.replace(/^([0-9]{1,2}):?([0-9]{2})$/, (_, h, m) => h.padStart(2, '0') + ':' + m)
+    if (clock.validity.valid) group.form.elements.pause_time.checked = true
+  }
   if (group.form.reportValidity()) sync(true)
 }
 reset.onclick = () => {

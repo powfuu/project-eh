@@ -36,6 +36,7 @@ var id:=0
 var data:Array=Atlas.zone(0)
 var points:Array[Dictionary]=[]
 var visited:Dictionary={0:true}
+var pending_clouds:Dictionary[int,bool]={}
 var stones:Dictionary={}
 var spoils:Dictionary={}
 var refuge_respawns: Dictionary[String, float] = {}
@@ -211,6 +212,7 @@ func state()->Dictionary:
  return {"visited":visited,"stones":stones,"spoils":spoils,"refuge_respawns":remaining,"stone_scatter":stone_scatter,"cleared":cleared,"home":home,"grave":grave}
 
 func read(cfg:ConfigFile)->void:
+ pending_clouds.clear()
  world.clear()
  var save:Variant=cfg.get_value(SaveSlot.SECTION,"realm",{})
  if not save is Dictionary: return
@@ -466,12 +468,13 @@ func locate(g:Node)->void:
  guide(g.x)
  if not visited.has(id):
   visited[id]=true
+  pending_clouds[Atlas.parent(id)]=true
 
 func travel(g:Node,region:int,anchor:int=-1,rest:=false,stair:int=-1)->void:
  returning_west=false
  g.resident_facing.clear()
  var previous:=id
- var framing:Vector2=g.cam-Vector2(g.x,elevation(g.x))
+ var framing:Vector2=g.cam-Vector2(g.x,g.camera_ground(g.x))
  var shortcut:bool=not rest and anchor<0
  prepare(g)
  if rest:
@@ -499,9 +502,9 @@ func travel(g:Node,region:int,anchor:int=-1,rest:=false,stair:int=-1)->void:
     g.x=p.x
     break
   if not shortcut: g.side=-1 if g.x>origin+data[2]*.75 else 1
-  g.cam=Vector2(g.x+g.side*.9,g.camera_height()+elevation(g.x))
+  g.cam=Vector2(g.x+g.side*.9,g.camera_height()+g.camera_ground(g.x))
  if shortcut:
-  if absf(framing.x)<4.: g.cam=Vector2(g.x,elevation(g.x))+framing
+  if absf(framing.x)<4.: g.cam=Vector2(g.x,g.camera_ground(g.x))+framing
  update_window(g)
  finish_trip(g,shortcut)
 
@@ -515,6 +518,7 @@ func finish_trip(g:Node,shortcut:bool=false)->void:
  arrival=3. if shortcut else 3.4
  if not visited.has(id):
   visited[id]=true
+  pending_clouds[Atlas.parent(id)]=true
 
 func warp(g:Node,key:String)->void:
  if not stones.has(key): return
@@ -650,6 +654,10 @@ var travel_filter:bool=false
 var repeat_at:int=0
 
 func open_map(g:Node,world:bool)->void:
+ zoom_level=1.
+ map_shift=Vector2.ZERO
+ dragging_world=false
+ zoom_axis=-1
  if not id: refuge_map(g)
  travel_filter=true
  point_x=INF
@@ -668,6 +676,7 @@ func first_fire(zone:int)->int:
 func select_region(to:int)->void:
  map_notice=""
  selected=to
+ if zoom_level>1.: pan_world(WORLD_RECT.get_center()-map_pos(to)*zoom_level)
  waypoint=maxi(0,first_fire(to))
 
 # Score screen distance and lateral error, ignoring destinations behind the key.
@@ -746,7 +755,49 @@ func local_input(g:Node,key:int)->bool:
   _: return false
  return true
 
+const WORLD_RECT:=Rect2(34,93,1100,740)
+var zoom_level:float=1.
+var map_shift:=Vector2.ZERO
+var dragging_world:bool=false
+var zoom_axis:int=-1
+
+func pan_world(shift:Vector2)->void:
+ map_shift=shift.clamp(WORLD_RECT.end*(1.-zoom_level),WORLD_RECT.position*(1.-zoom_level))
+
+func world_point(at:Vector2)->Vector2:
+ return (at-map_shift)/zoom_level if WORLD_RECT.has_point(at) else Vector2(-900,-900)
+
+func zoom_input(event:InputEvent)->bool:
+ var focus:=map_pos(selected)
+ var anchor:=focus*zoom_level+map_shift
+ if not WORLD_RECT.has_point(anchor): anchor=WORLD_RECT.get_center()
+ var step:int=0
+ if event is InputEventMouseButton:
+  if event.button_index==MOUSE_BUTTON_MIDDLE:
+   dragging_world=event.pressed and WORLD_RECT.has_point(event.position)
+   return true
+  if not event.pressed or not WORLD_RECT.has_point(event.position): return false
+  anchor=event.position
+  if event.button_index==MOUSE_BUTTON_WHEEL_UP: step=1
+  elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN: step=-1
+ elif event is InputEventMouseMotion and dragging_world:
+  dragging_world=bool(event.button_mask&MOUSE_BUTTON_MASK_MIDDLE)
+  if dragging_world: pan_world(map_shift+event.relative)
+  return true
+ elif event is InputEventJoypadMotion and event.axis==zoom_axis:
+  if event.axis_value<.3: zoom_axis=-1
+  return true
+ elif event.is_action_pressed(&"atlas_in"): step=1
+ elif event.is_action_pressed(&"atlas_out"): step=-1
+ if step==0: return false
+ if event is InputEventJoypadMotion: zoom_axis=event.axis
+ var before:=world_point(anchor)
+ zoom_level=clampf(zoom_level+step*.25,1.,3.)
+ pan_world(anchor-before*zoom_level)
+ return true
+
 func map_input(g:Node,event:InputEvent)->bool:
+ if global_view and zoom_input(event): return true
  var key:int=0
  if event is InputEventKey and event.pressed:
   key=event.keycode
@@ -772,6 +823,8 @@ func map_input(g:Node,event:InputEvent)->bool:
   g.using_pad=false
  if key==KEY_TAB or (click and Rect2(35,21,422,72).has_point(event.position)):
   var was_global:bool=global_view
+  dragging_world=false
+  zoom_axis=-1
   global_view=not global_view if key==KEY_TAB or event.position.x<110 else event.position.x>=259.
   if global_view and not was_global:
    travel_filter=true
@@ -804,7 +857,7 @@ func map_input(g:Node,event:InputEvent)->bool:
   map_notice=""
   for i:int in Atlas.FIRST_INN:
    if not region_visible(i): continue
-   if map_pos(i).distance_to(event.position)<24.:
+   if map_pos(i).distance_to(world_point(event.position))<24.:
     select_region(i)
     return true
   for i:int in (1 if selected==0 else 3):

@@ -3,8 +3,19 @@ extends RefCounted
 const Atlas=preload("res://scripts/territories.gd")
 const Realm=preload("res://scripts/realm.gd")
 const Art=preload("res://scripts/landscape.gd")
-const PLATE=preload("res://art/mundo/AtlasEchoesOfDawn.png")
+const ORIGINAL_PLATE := "res://art/mundo/AtlasEchoesOfDawn.png"
+static var plate: Texture2D = load(Atlas.ECLIPSE_PATH if Atlas.eclipse else ORIGINAL_PLATE)
+const CITADEL := 24
+const DOMAINS := {
+ 3:"Tierra profanada", 6:"Ciudad ocupada", 7:"Bosque encantado", 8:"Ruinas anegadas",
+ 9:"Paso de montaña", 10:"Bosque nevado", 11:"Glaciar", 12:"Aldea de montaña",
+ 13:"Desierto", 14:"Cañón", 18:"Puerto asediado", 19:"Costa devastada",
+ 20:"Reino sumergido", 21:"Bosque de arces", 23:"Frente volcánico",
+ CITADEL:"Trono imperial", 28:"Caverna de hielo", 29:"Prisión imperial",
+ 31:"Forja imperial", 33:"Gruta inundada", 35:"Santuario imperial", 36:"Mina"
+}
 const GOLD:=Color("f6dda0")
+const ROAD_GOLD:=Color("ab762e")
 const ICE:=Color("98ebed")
 const PALE:=Color("d4cfc5")
 const RED:=Color("f18d77")
@@ -189,6 +200,7 @@ func compass(s:Node2D)->void:
     s.canvas.draw_line(arrow+Vector2(-5.*signf(distance),dy),arrow,GOLD,1.7,true)
 
 func draw(s:Node2D)->void:
+ prepare_bust(s)
  var g:Node=s.game
  var r:Realm=g.realm
  var offset:Vector2=g.atlas_offset()
@@ -216,6 +228,7 @@ func button(s:Node2D,key:String,pad:String,sony:String)->String:
 # Siluetas de la cartografía, en la misma retícula de 32 unidades que WheelIcons.
 const WHEEL:Texture2D=preload("res://art/WheelIcons.svg")
 const SIGNS:={
+ "citadel":"M1 30V13L6 17L9 5L13 16L16 1L19 16L23 5L26 17L31 13V30H20V25Q20 21 16 19Q12 21 12 25V30Z M5 21V26H7V21Z M25 21V26H27V21Z",
  "road":"M3 9L7 5H15V2H17V5H28V13H17V16H25L30 20L25 24H17V30H15V24H4V16H15V13H7Z M9 8V10H25V8Z M7 19V21H23V19Z",
  "vault":"M2 28H5V16Q5 8 16 2Q27 8 27 16V28H30V30H20V17Q20 13 16 10Q12 13 12 17V30H2Z M8 24H9V16Q9 11 15 7Q8 10 8 16Z M23 24H24V16Q24 10 17 7Q23 11 23 16Z",
  "town":"M1 29V11L5 5L9 11V17H12V9L16 1L20 9V17H23V11L27 5L31 11V29H19V24Q19 21 16 20Q13 21 13 24V29Z M4 13V18H6V13Z M15 10V15H17V10Z M26 13V18H28V13Z",
@@ -235,7 +248,7 @@ func build_signs()->void:
    image.generate_mipmaps()
    signs[kind]=ImageTexture.create_from_image(image)
 
-func icon(s:Node2D,kind:String,at:Vector2,size:float,tint:Color)->void:
+func icon(s:Node2D,kind:String,at:Vector2,size:float,tint:Color,outline:bool=true)->void:
  var sheet:Texture2D=signs.get(kind,WHEEL)
  var src:=Rect2(0,0,128,128)
  match kind:
@@ -243,19 +256,69 @@ func icon(s:Node2D,kind:String,at:Vector2,size:float,tint:Color)->void:
   "npc": src.position.x=128
   "fire": src.position=Vector2(640,128)
  var rect:=Rect2(at-Vector2.ONE*size*.5,Vector2.ONE*size)
- s.canvas.draw_texture_rect_region(sheet,rect.grow(1.7),src,Color(INK,.94))
+ if outline: s.canvas.draw_texture_rect_region(sheet,rect.grow(1.7),src,Color(INK,.94))
  s.canvas.draw_texture_rect_region(sheet,rect,src,tint)
 
-func needle(s:Node2D,at:Vector2,size:float)->void:
- var dir:Vector2=Vector2.RIGHT*size*s.game.side
- var tail:=at-dir*.8
- var notch:=at-dir*.35
- s.shine(at,size*2.,INK)
- s.shine(at,size*(1.9+.2*sin(s.clock*3.)),Color(PEARL,.4))
- for side:int in [-1,1]:
-  var wing:=tail+Vector2(0,side*size*.73)
-  s.canvas.draw_colored_polygon(PackedVector2Array([at+dir,wing,notch]),Color.WHITE if side<0 else Color("c2b9a2"))
+var bust_texture:Texture2D
+var bust_look:Array=[]
+var bust_uv:=PackedVector2Array()
+var bust_shapes:Dictionary[int,PackedVector2Array]={}
+var bust_colors:=PackedColorArray([Color.WHITE])
 
+func prepare_bust(s:Node2D)->void:
+ var hero:int=s.game.hero
+ var source:Rect2=s.FACE[hero]
+ bust_texture=s.EVA_ICON if hero==1 else s.cast_art
+ if s.game.playing_beta():
+  bust_texture=s.current_mfu_portrait()
+  source=Rect2(Vector2.ZERO,bust_texture.get_size())
+ elif s.game.is_mfu():
+  var look:Array=s.appearance()
+  if bust_look!=look:
+   var image:Image=s.initial_portrait(look,1)
+   image.fix_alpha_edges()
+   image.generate_mipmaps()
+   custom_bust=ImageTexture.create_from_image(image)
+   bust_look=look.duplicate()
+  bust_texture=custom_bust
+  source=Rect2(Vector2.ZERO,bust_texture.get_size())
+ else:
+  source.position.x-=source.size.x*.25
+  source.size*=1.5
+ if bust_source==source and bust_sheet==bust_texture.get_size(): return
+ bust_source=source
+ bust_sheet=bust_texture.get_size()
+ bust_uv.resize(48)
+ for i:int in 48:
+  bust_uv[i]=(source.get_center()+Vector2.from_angle(i*TAU/48.)*source.size*.5)/bust_sheet
+
+var custom_bust:Texture2D
+var bust_source:Rect2
+var bust_sheet:Vector2
+
+var pin_edge:=PackedVector2Array([Vector2(-9,9),Vector2(0,22),Vector2(9,9)])
+var pin_tip:=PackedVector2Array([Vector2(-7,10),Vector2(0,19),Vector2(7,10)])
+
+func player_marker(s:Node2D,at:Vector2,radius:int,pin:bool=false)->void:
+ var c:Node2D=s.canvas
+ if not bust_shapes.has(radius):
+  var points:=PackedVector2Array()
+  for i:int in 48: points.append(Vector2.from_angle(i*TAU/48.)*radius)
+  bust_shapes[radius]=points
+ var offset:Vector2=s.game.atlas_offset()
+ var r:Realm=s.game.realm
+ var zoomed:bool=r.global_view and pin
+ var scale_factor:float=r.zoom_level if zoomed else 1.
+ if zoomed: offset+=r.map_shift
+ c.draw_set_transform(offset+at*scale_factor-Vector2(0,22 if pin else 0))
+ if pin:
+  c.draw_colored_polygon(pin_edge,INK)
+  c.draw_colored_polygon(pin_tip,GOLD)
+ c.draw_circle(Vector2.ZERO,radius+(2. if pin else 2.6),INK,true,-1.,true)
+ c.draw_circle(Vector2.ZERO,radius+(1. if pin else 1.4),GOLD,true,-1.,true)
+ c.draw_circle(Vector2.ZERO,radius,Color("282328"),true,-1.,true)
+ c.draw_polygon(bust_shapes[radius],bust_colors,bust_uv,bust_texture)
+ c.draw_set_transform(offset,0.,Vector2.ONE*scale_factor)
 func header(s:Node2D,mouse:Vector2)->void:
  var world_view:bool=s.game.realm.global_view
  var margin:Vector2=s.game.atlas_offset()
@@ -304,7 +367,7 @@ func footer(s:Node2D)->void:
   icon(s,"pin",Vector2(76,865),22.,GOLD)
   s.txt(tr("Destino a %.1f m")%absf(a.pins[a.region]-s.game.x),Vector2(100,871),18,GOLD,0,-1,true)
  else:
-  needle(s,Vector2(76,865),11.)
+  player_marker(s,Vector2(76,865),14)
   s.txt(s.game.hero_name(s.game.hero),Vector2(100,871),18,s.IVORY,0,280,true)
 
 func local_title(s:Node2D,title:String,length:float)->void:
@@ -314,13 +377,11 @@ func local_title(s:Node2D,title:String,length:float)->void:
  s.txt(tr("%d m")%length,Vector2(170,221),18,GOLD)
 
 const Motion=preload("res://scripts/world_motion.gd")
-const MAP_RECT:=Rect2(34,93,1100,740)
+const MAP_RECT:=Realm.WORLD_RECT
 var last_focus:Vector2=Vector2.INF
 var from_focus:Vector2
 var focus_since:float=0.
 var cursor:Vector2
-var view_code:=-1
-var preview_since:=0.
 
 func follow(to:Vector2,time:float)->Vector2:
  if not last_focus.is_finite(): cursor=to
@@ -332,7 +393,7 @@ func follow(to:Vector2,time:float)->Vector2:
  return cursor
 
 func highlight(s:Node2D,at:Vector2,radius:float)->void:
- var gap:=radius+1.6*sin(s.clock*3.)
+ var gap:float=radius if s.game.realm.global_view else radius+1.6*sin(s.clock*3.)
  s.shine(at,radius*2.35,Color(GOLD,.3))
  for side:int in [-1,1]:
   var tip:=at+Vector2(side*gap,0)
@@ -343,25 +404,12 @@ func highlight(s:Node2D,at:Vector2,radius:float)->void:
 
 func node(s:Node2D,at:Vector2,id:int,tint:Color,focus:bool)->void:
  var kind:String="home" if id==0 else "town" if id in Atlas.TOWNS else "vault" if Atlas.vault(id) else "peak"
- s.shine(at,44. if focus else 33.,Color(INK,.98))
- icon(s,kind,at,36. if focus else 25.,tint)
+ if Atlas.eclipse and id==CITADEL:
+  kind="citadel"
+  if tint!=GOLD and not id in s.game.realm.visited: tint=RED
+ s.shine(at,35. if focus else 26.,Color(INK,.38))
+ icon(s,kind,at,36. if focus else 25.,tint,false)
 
-func weather(s:Node2D)->void:
- var t:float=s.clock
- # Sea glints, volcanic cinders and birds drift at different speeds.
- for i:int in 42:
-  var at:=Vector2(60+posmod(59*i,164),674+posmod(79*i,137))
-  var wave:=sin(t*2.3+float(i)*7.3)
-  s.canvas.draw_line(at,at+Vector2(9.+8.*wave,1),Color(ICE,.33+.3*wave),1.6,true)
-  if i%4==0: Motion.sparkle(s,at,4.*wave,Color.WHITE)
- for i:int in 30:
-  var age:=fposmod(t*.24+i*.643,1.)
-  var at:=Vector2(940.+posmod(i*43,149)+sin(t+i)*11.,315.-age*176.)
-  s.diamond(at,3.*sin(PI*age),Color("ffb55e"))
- var x:=fposmod(t*54.,1240.)
- Motion.flock(s,Vector2(x,217.+sin(t*.72)*28.),t,8.,Color(INK,smoothstep(130.,210.,x)*(1.-smoothstep(1060.,1120.,x))),5)
- for i:int in 8:
-  Motion.sparkle(s,Vector2(110.+posmod(47*i,150),196.+posmod(181*i,105)),5.*sin(t*1.9+i),ICE)
 
 # La misma máscara que ash_window en tinta. Se recorta el bosque una sola vez.
 var windows:Texture2D
@@ -388,14 +436,15 @@ func prepare_windows(vista:Image,key:Image,wall:Image)->void:
 func refuge(s:Node2D,frame:Rect2,source:Rect2,offset:Vector2)->void:
  var scale_by:=frame.size/source.size
  var origin:=frame.position-source.position*scale_by
- var t:float=s.clock
+ var still:bool=s.game.realm.global_view
+ var t:float=0. if still else s.clock
  if not s.chapel.gallery:
-  var light:Color=Color.WHITE.lerp(s.daylight,.6)*Color("c4c6ca")
+  var light:Color=Color("c4c6ca") if still else Color.WHITE.lerp(s.daylight,.6)*Color("c4c6ca")
   if windows: s.canvas.draw_texture_rect_region(windows,frame,source,light,false,false)
   var bell:Sprite2D=s.chapel.bell
   var ribbon:Sprite2D=s.chapel.ribbon
-  var wind:float=s.breeze()
-  var give:Vector4=s.WorldWeather.all_bodies(s.climate(),s.weather_strength)
+  var wind:float=0. if still else s.breeze()
+  var give:Vector4=Vector4.ZERO if still else s.WorldWeather.all_bodies(s.climate(),s.weather_strength)
   var angle:=.085+.033*give.w*(sin(t*1.52)+.22*sin(t*2.31+.7))-.055*wind
   var sway:float=-angle+give.z*(.078*sin(t*1.52-.8)+.04*sin(t*2.7))-.32*wind*minf(1.,give.z)
   var wall:=Transform2D(0.,scale_by,0.,offset+origin)
@@ -416,6 +465,7 @@ func refuge(s:Node2D,frame:Rect2,source:Rect2,offset:Vector2)->void:
     s.canvas.draw_texture_rect(flame.texture,Rect2(at+flame.offset*intensity,flame.texture.get_size()*intensity),false)
   s.canvas.draw_set_transform(offset)
   return
+ if still: return
  scale_by*=s.refuge_plate().get_size()/Vector2(1600,900)
  for i:int in 32:
   var star:=origin+Vector2(posmod(i*239,1560)+20.,46.+posmod(i*71,161))*scale_by
@@ -442,33 +492,87 @@ func refuge(s:Node2D,frame:Rect2,source:Rect2,offset:Vector2)->void:
   s.canvas.draw_set_transform(offset)
 
 func preview(s:Node2D,selected:int)->void:
- var t:float=s.clock
- if selected!=view_code:
-  preview_since=t
-  view_code=selected
- var fade:=smoothstep(0.,.2,t-preview_since)
+ var rect:=Rect2(1134,0,466,448)
  var view:=Atlas.view(selected,1)
  var tex:Texture2D=Art.VIEWS[view/2] if selected else s.refuge_plate()
  if selected==1: tex=Art.Valley.VISTAS[1]
  var src:=tex.get_size()*Vector2(1.,.5 if selected>1 else 1.)
- var rect:=Rect2(1134,0,466,448)
  var width:=minf(src.x,(src.y-12.)*rect.size.aspect())
  var offset:=0. if not selected and not s.chapel.gallery else (src.x-width)*.5
  var source:=Rect2(offset,src.y*(view%2)+6,width,src.y-12)
- s.canvas.draw_texture_rect_region(tex,rect,source,Color(Color.WHITE,.54+.3*fade))
+ s.canvas.draw_texture_rect_region(tex,rect,source,Color(Color.WHITE,.84))
  if not selected: refuge(s,rect,source,s.game.atlas_offset())
  s.wash(Rect2(1134,0,140,448),INK,Color(INK,0),false)
  s.wash(Rect2(1134,0,466,170),INK,Color(INK,0))
  s.wash(Rect2(1134,145,466,304),Color(INK,0),INK)
- for j:int in 22:
-  var age:=fposmod(t*.085+j*.36,1.)
-  Motion.sparkle(s,Vector2(1170+posmod(87*j,415),375.-age*253.),sin(PI*age)*2.8,GOLD)
 
 # Both directions share the same curve, including the highlighted connection.
 var roads:Dictionary[Vector2i,PackedVector2Array]={}
 var highway_widths:PackedFloat32Array=PackedFloat32Array()
 
+# Desvíos respecto al eje de la calzada para no atravesar otros marcadores.
+const DETOURS: Dictionary[Vector2i,Vector2] = {
+ Vector2i(1,5):Vector2(58,56), Vector2i(1,6):Vector2(-44,-42),
+ Vector2i(2,7):Vector2(-34,-31), Vector2i(3,4):Vector2(58,56),
+ Vector2i(3,5):Vector2(-64,-68), Vector2i(7,8):Vector2(38,46),
+ Vector2i(8,33):Vector2(-22,-24), Vector2i(14,15):Vector2(48,45),
+ Vector2i(14,31):Vector2(-64,-64),
+ Vector2i(16,30):Vector2(-18,-20), Vector2i(22,23):Vector2(51,52)
+}
+
+# Grabados locales bajo las rutas. El centro queda libre para el marcador.
+const RELIEF := [
+ "arches","grove","grove","ruins","arches","town","town","grove","water","ridge",
+ "pine","ridge","town","sand","ridge","town","arches","water","town","water",
+ "water","grove","town","rift","rift"
+]
+const ENGRAVINGS := {
+ "grove":'<path fill="#f3e7c7" d="M2 10 Q-1 6 3 5 Q4 0 8 3 Q12 2 12 6 Q16 10 11 12 L5 12Z"/><path d="M7 16V8 M4 8L7 11L10 7"/>',
+ "pine":'<path fill="#e1dfcb" d="M7 1L2 9H4L1 14H13L10 9H12Z M7 14V17"/>',
+ "ridge":'<path d="M0 13L7 2L14 13 M4 7L7 9L10 7 M7 2L9 12"/>',
+ "water":'<path d="M0 7Q4 4 8 7T16 7 M3 11Q7 8 11 11T19 11"/>',
+ "sand":'<path d="M0 11Q7 2 16 9Q9 7 6 12"/>',
+ "town":'<path d="M1 4H6V10H1Z M9 2H13V7H9Z M9 10H15V14H9Z"/>',
+ "arches":'<path d="M0 14V4H16V14 M2 14V10A3 3 0 0 1 8 10V14 M8 10A3 3 0 0 1 14 10V14"/>',
+ "ruins":'<path d="M1 14H14 M3 14V4H6V14 M10 14V9L13 7V14"/>',
+ "rift":'<path d="M2 16L8 9L5 7L13 0 M8 9L13 8L15 5"/>'
+}
+var relief_marks:Dictionary[String,Texture2D]={}
+
+func build_relief()->void:
+ for kind:String in ENGRAVINGS:
+  var ink:String="554330"
+  match kind:
+   "grove","pine": ink="414b30"
+   "water","ridge": ink="385869"
+   "rift": ink="83382b"
+  var svg:String='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="54" viewBox="-1 0 21 18"><g fill="none" stroke="#%s" stroke-width="1.25" stroke-linejoin="round">%s</g></svg>'%[ink,ENGRAVINGS[kind]]
+  var stamp:=Image.new()
+  if stamp.load_svg_from_string(svg)==OK:
+   relief_marks[kind]=ImageTexture.create_from_image(stamp)
+
+const VALLEY_GROVE := [Vector2(35,0),Vector2(48,-6),Vector2(60,-10),Vector2(72,-5),
+ Vector2(44,9),Vector2(56,4),Vector2(68,8),Vector2(58,15)]
+const OUTCROPS := [Vector2(-47,-16),Vector2(-34,-21),Vector2(-39,-9),
+ Vector2(26,-15),Vector2(39,-20),Vector2(51,-14),Vector2(34,-7),Vector2(46,-4)]
+
+func draw_relief(canvas:CanvasItem,r:Realm)->void:
+ for id:int in Atlas.FIRST_INN:
+  if not r.visited.has(id): continue
+  var kind:String=RELIEF[id] if id<RELIEF.size() else "ridge"
+  var mark:Texture2D=relief_marks.get(kind)
+  if not mark: continue
+  var center:=Realm.map_pos(id)
+  var forest:bool=kind=="grove" or kind=="pine"
+  for i:int in (OUTCROPS.size() if forest else 2):
+   var delta:Vector2=OUTCROPS[i if forest else i*3]
+   if id==1: delta=VALLEY_GROVE[i]
+   elif id%2==0: delta.x=-delta.x
+   var size:=Vector2(16,14)*(1.12 if i%3==1 else .89)
+   canvas.draw_texture_rect(mark,Rect2(center+delta-size*.5,size),false,Color(1,1,1,.74))
+
 func _init()->void:
+ if Atlas.eclipse: build_relief()
  build_signs()
  var total:float=0.
  for id:int in Atlas.TERRAIN:
@@ -480,16 +584,20 @@ func _init()->void:
    if link<=id or link>=Atlas.FIRST_INN: continue
    var a:Vector2=Realm.map_pos(id)
    var b:Vector2=Realm.map_pos(link)
-   var bend:Vector2=(b-a).orthogonal().normalized()*minf(24.,a.distance_to(b)*.14)
+   var normal:Vector2=(b-a).orthogonal().normalized()
+   var offset:Vector2=Vector2(1.,-.35)*minf(24.,a.distance_to(b)*.14)
+   if Atlas.eclipse: offset=DETOURS.get(Vector2i(id,link),offset)
+   var first:Vector2=a.lerp(b,.32)+normal*offset.x
+   var last:Vector2=a.lerp(b,.68)+normal*offset.y
    var path:PackedVector2Array=PackedVector2Array()
    for j:int in 33:
-    path.append(a.bezier_interpolate(a.lerp(b,.32)+bend,a.lerp(b,.68)-bend*.35,b,j/32.))
+    path.append(a.bezier_interpolate(first,last,b,j/32.))
    roads[Vector2i(id,link)]=path
    path=path.duplicate()
    path.reverse()
    roads[Vector2i(link,id)]=path
 
-func highway(s:Node2D,r:Realm)->void:
+func highway(s:Node2D,r:Realm,roads_only:bool=false)->void:
  var cursor_x:float=51.
  var player_x:float=-1.
  var c:Node2D=s.canvas
@@ -501,12 +609,12 @@ func highway(s:Node2D,r:Realm)->void:
   if r.travel_filter and not visited and id!=r.id and not active:
    cursor_x+=width
    continue
-  if index>0:
+  if index>0 and (roads_only or r.zoom_level==1.):
    var prev:int=Atlas.TERRAIN[index-1]
    if roads.has(Vector2i(prev,id)) and (not r.travel_filter or (visited and prev in r.visited)) and r.selected!=prev and not active:
     var path:PackedVector2Array=roads[Vector2i(prev,id)]
-    c.draw_polyline(path,Color("0d0b10bf"),3.,true)
-    c.draw_polyline(path,Color(GOLD,.82 if visited and prev in r.visited else .37),1.25,true)
+    c.draw_polyline(path,Color(ROAD_GOLD,.68 if visited and prev in r.visited else .4),1./r.zoom_level,true)
+  if roads_only: continue
   var center:Vector2=Vector2(cursor_x+width*.5,801)
   var ink:Color=GOLD if active else PALE if visited else Color("807a71")
   var height:=8. if active else 5. if id in Atlas.TOWNS else 2.5
@@ -519,15 +627,26 @@ func highway(s:Node2D,r:Realm)->void:
    player_x=cursor_x+width*inverse_lerp(bounds.x,bounds.y,s.game.x)
   cursor_x+=width
  if player_x>=0.:
-  needle(s,Vector2(player_x,801),8.)
+  player_marker(s,Vector2(player_x,801),10)
 
-func travel_trace(s:Node2D,source:Vector2,target:Vector2,phase:float)->void:
+func travel_point(source:Vector2,target:Vector2,path:PackedVector2Array,t:float)->Vector2:
+ if source==target: return source
+ if path.size()>1:
+  var index:float=t*(path.size()-1)
+  var segment:int=mini(int(index),path.size()-2)
+  return path[segment].lerp(path[segment+1],index-segment)
  var control:Vector2=source.lerp(target,.5)
  control.y+=105. if control.y<235. else -105.
+ return source.lerp(control,t).lerp(control.lerp(target,t),t)
+
+func travel_trace(s:Node2D,current:int,selected:int,phase:float)->void:
+ var source:Vector2=Realm.map_pos(current)
+ var target:Vector2=Realm.map_pos(selected)
+ var path:PackedVector2Array=roads.get(Vector2i(current,selected),PackedVector2Array())
  var progress:float=smoothstep(0.,.78,phase)
  for i:int in 26:
   var t:float=maxf(0.,progress-i*.013)
-  var at:Vector2=source.lerp(control,t).lerp(control.lerp(target,t),t)
+  var at:Vector2=travel_point(source,target,path,t)
   var weight:float=(1.-i/26.)*(1.-smoothstep(.72,1.,phase))
   s.shine(at,12.*weight,Color(GOLD,.44*weight))
   s.diamond(at,3.*weight,PEARL)
@@ -538,21 +657,40 @@ func travel_trace(s:Node2D,source:Vector2,target:Vector2,phase:float)->void:
  for i:int in 12:
   var ray:Vector2=Vector2.from_angle(i*TAU/12.+pulse*.45)
   s.diamond(target+ray*(18.+50.*pulse),4.*sin(PI*pulse),PEARL)
+ player_marker(s,travel_point(source,target,path,progress),13,true)
+
+func world_frame(s:Node2D,r:Realm)->void:
+ s.wash(Rect2(34,93,1100,54 if Atlas.eclipse else 145),INK,Color(INK,0))
+ var south:float=114. if Atlas.eclipse else 189.
+ var east:float=76. if Atlas.eclipse else 156.
+ s.wash(Rect2(34,833.-south,1100,south),Color(INK,0),INK)
+ s.wash(Rect2(34,93,74 if Atlas.eclipse else 115,740),INK,Color(INK,0),false)
+ s.wash(Rect2(1134.-east,93,east,740),Color(INK,0),INK,false)
+ s.rule(Vector2(584,801),1090.,LINE)
+ highway(s,r)
+
+func caption_clear(r:Realm,center:Vector2,width:float)->bool:
+ for side:int in range(-1,2):
+  var sample_at:=center+Vector2(side*width*.5,0.)
+  var visible_d:=INF
+  var hidden_d:=INF
+  for i:int in Atlas.FIRST_INN:
+   var d:=sample_at.distance_to(Realm.map_pos(i))
+   if i in r.visited and not r.pending_clouds.has(i): visible_d=minf(visible_d,d)
+   else: hidden_d=minf(hidden_d,d)
+  if hidden_d-visible_d<28.: return false
+ return true
 
 func world(s:Node2D,r:Realm,mouse:Vector2)->void:
  var selected:=r.selected
  var region:=Atlas.zone(selected)
- var time:float=s.clock
- preview(s,selected)
- s.canvas.draw_texture_rect(PLATE,MAP_RECT,false,Color("c4c0c6"))
- weather(s)
- s.wash(Rect2(34,93,1100,145),INK,Color(INK,0))
- s.wash(Rect2(34,644,1100,189),Color(INK,0),INK)
- s.wash(Rect2(34,93,115,740),INK,Color(INK,0),false)
- s.wash(Rect2(978,93,156,740),Color(INK,0),INK,false)
- s.menu_embers(.58,false,true)
- s.rule(Vector2(584,801),1090.,LINE)
- highway(s,r)
+ var offset:Vector2=s.game.atlas_offset()
+ var pointer:=r.world_point(mouse)
+ s.canvas.draw_set_transform(offset+r.map_shift,0.,Vector2.ONE*r.zoom_level)
+ s.canvas.draw_texture_rect(plate,MAP_RECT,false,Color("ffe7c6") if Atlas.eclipse else Color("c4c0c6"))
+ if Atlas.eclipse: draw_relief(s.canvas,r)
+ if r.zoom_level==1.: world_frame(s,r)
+ else: highway(s,r,true)
  var current:=Atlas.parent(r.id)
  var hover:=-1
  var next:Array[int]=Atlas.neighbors(selected)
@@ -561,44 +699,56 @@ func world(s:Node2D,r:Realm,mouse:Vector2)->void:
   var path:PackedVector2Array=roads[Vector2i(selected,link)]
   var seal:=Atlas.seal(selected,link)
   var blocked:=seal!=0 and not seal in r.cleared
-  var tint:=RED if blocked else GOLD
-  s.canvas.draw_polyline(path,Color("0c0b16c4"),4.,true)
   if blocked:
+   s.canvas.draw_polyline(path,Color("0c0b16c4"),4.,true)
    for j:int in range(0,32,2):
-    s.canvas.draw_line(path[j],path[j+1],tint,2.,true)
+    s.canvas.draw_line(path[j],path[j+1],RED,2.,true)
   else:
-   s.canvas.draw_polyline(path,tint,1.9,true)
-   var phase:float=fposmod(time*.42,1.)*32.
-   var step:int=int(phase)
-   var star:Vector2=path[step].lerp(path[step+1],phase-step)
-   s.shine(star,16.,Color(GOLD,.88))
-   s.diamond(star,4.,Color.WHITE)
+   s.canvas.draw_polyline(path,ROAD_GOLD,1.45/r.zoom_level,true)
  for i:int in Atlas.FIRST_INN:
   var at:=Realm.map_pos(i)
   if not r.region_visible(i): continue
-  if at.distance_to(mouse)<23: hover=i
-  var tint:=PEARL if i in r.visited else Color("b4aca0")
-  if r.first_fire(i)<0: tint=RED if Atlas.vault(i) else Color("908d92")
-  node(s,at,i,GOLD if i==selected else tint,i in [selected,hover])
+  if at.distance_to(pointer)<23: hover=i
+  var tint:=Color("204f54") if i in r.visited else Color("776454")
+  if i!=current or s.game.atlas_flight>0.:
+   node(s,at,i,GOLD if i==selected else tint,i in [selected,hover])
   if not r.grave.is_empty() and Atlas.parent(r.grave.id)==i:
    s.grave_marker(at+Vector2(0,24),1.1)
-  if i==current:
-   needle(s,at-Vector2(0,30.+2.*sin(time*2.)),10.)
   if i==r.goal: s.diamond(at+Vector2(18,0),7.,GOLD)
  var target:=Realm.map_pos(selected)
- var focus:=follow(target,time)
- highlight(s,focus,30.)
+ if current==selected:
+  s.shine(target,19.*2.35/r.zoom_level,Color(GOLD,.3))
+ else:
+  highlight(s,target,30.)
+ if s.game.atlas_flight<=0.:
+  player_marker(s,Realm.map_pos(current),13,true)
  if s.game.atlas_flight>0.:
-  travel_trace(s,Realm.map_pos(current),target,s.game.atlas_flight)
+  travel_trace(s,current,selected,s.game.atlas_flight)
+ elif Atlas.eclipse and hover in [-1,selected]:
+  if selected==0:
+   if caption_clear(r,Vector2(278,497),176.): s.atlas_caption(tr(Realm.LocalMap.FOREST.name),Vector2(278,497),17,PEARL)
+   if r.region_visible(1) and caption_clear(r,Vector2(396,343),190.): s.atlas_caption(tr(Atlas.zone(1)[0]),Vector2(396,343),17,PEARL)
+  if r.region_visible(CITADEL) and caption_clear(r,Vector2(918,156),180.):
+   s.atlas_caption(tr("Imperio del Eclipse"),Vector2(918,156),18,GOLD)
  elif hover>=0 and hover!=selected:
   var label:=Realm.map_pos(hover)
   label.y+=-46 if label.y>168 else 48
   var title:=tr(Atlas.zone(hover)[0])
   var w:float=s.serif.get_string_size(title,0,-1,18).x+32.
   label.x=clampf(label.x,45.+w*.5,1120.-w*.5)
-  s.veil(Rect2(label-Vector2(w*.5,16),Vector2(w,32)),.9,14.)
-  s.middle(title,label+Vector2(0,6),18,GOLD,true)
+  if caption_clear(r,label,w):
+   s.veil(Rect2(label-Vector2(w*.5,16),Vector2(w,32)),.9,14.)
+   s.middle(title,label+Vector2(0,6),18,GOLD,true)
+ if r.zoom_level>1.:
+  s.canvas.draw_set_transform(offset)
+  s.box(Rect2(-offset,Vector2(1600+offset.x*2.,93+offset.y)),INK)
+  s.box(Rect2(-offset.x,833,1600+offset.x*2.,67+offset.y),INK)
+  s.box(Rect2(-offset.x,93,34+offset.x,740),INK)
+  s.box(Rect2(1134,93,466+offset.x,740),INK)
+  world_frame(s,r)
+ preview(s,selected)
  var category:String=tr("Mazmorra") if Atlas.vault(selected) else tr("Población") if selected in Atlas.TOWNS else tr("Región") if selected else tr("Santuario")
+ if Atlas.eclipse and DOMAINS.has(selected): category=tr(DOMAINS[selected])
  s.heading(category,Vector2(1164,272),16,GOLD,386)
  s.rule(Vector2(1464,274),138.,Color(GOLD,.6))
  s.heading(tr(region[0]),Vector2(1164,318),33,s.IVORY,389)
@@ -637,7 +787,7 @@ func world(s:Node2D,r:Realm,mouse:Vector2)->void:
   s.key_hint(Vector2(1359,709),button(s,"E","A","×"),tr("Viajar"),20,true)
  var here:bool=selected==r.id and r.goal==-1
  if here:
-  needle(s,Vector2(1290,765),10.)
+  player_marker(s,Vector2(1290,765),13)
   s.middle(tr("Estás aquí"),Vector2(1368,772),18,PALE,true)
  else:
   s.ui_tile(Realm.ROUTE,false,Realm.ROUTE.has_point(mouse))
@@ -663,28 +813,21 @@ func scale_axis(s:Node2D)->void:
  var first:=ceili((a.world_x(left.x)-start)/step)
  var last:=floori((a.world_x(right.x)-start)/step)
  var player:float=a.screen_x(s.game.x)
- var wave:float=fposmod(s.clock*.18,1.)*plan.size.x
  for i:int in range(first,last+1):
   var x:float=a.screen_x(start+i*step)
   var major:bool=i%10==0
   var h:=13. if major else 8. if i%5==0 else 4.
-  var light:=1.-smoothstep(0.,78.,absf(absf(x-player)-wave))
   var at:=Vector2(x,AXIS_Y+5.)
-  c.draw_line(at,at+Vector2.DOWN*(h+light*5.),Color(PEARL,(.76 if major else .32)+.22*light),1.,true)
+  c.draw_line(at,at+Vector2.DOWN*h,Color(PEARL,.76 if major else .32),1.,true)
   if major:
    s.middle(str(roundi(i*step)),at+Vector2(0,35),14,PALE)
  for side:int in [-1,1]:
   var edge:=left if side<0 else right
   s.heading(tr("O") if side<0 else tr("E"),edge+Vector2(side*59-18,8),23,PEARL,36,1)
   s.rule(edge+Vector2(side*18,0),44.,GOLD)
-  var x:float=player+side*wave
-  if x>=left.x and x<=right.x:
-   var power:=smoothstep(0.,56.,minf(x-left.x,right.x-x))
-   c.draw_texture_rect(s.glow,Rect2(x-60,AXIS_Y-8,120,16),false,Color(GOLD,.65*power))
-   s.shine(Vector2(x,AXIS_Y),14.,Color(GOLD,power))
  if player>=left.x and player<=right.x:
   c.draw_texture_rect(s.glow,Rect2(player-112,AXIS_Y-19,224,38),false,Color(GOLD,.48))
-  needle(s,Vector2(player,AXIS_Y),18.)
+  player_marker(s,Vector2(player,AXIS_Y),13,true)
  else:
   s.focus_mark(Vector2(800+signf(player-800.)*690,AXIS_Y),int(signf(player-800.)))
 

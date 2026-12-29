@@ -1,10 +1,10 @@
 # ECHOES OF DAWN · Normas del mundo vivo
 
-Nada del mundo es un decorado fijo. Todo fondo, objeto o planta reacciona al clima y se mueve con el mismo viento. Estas normas son obligatorias para cualquier arte o código nuevo del mundo.
+Aplicar estas normas junto con la [galería de Poniente, Refugio y Valle](REFERENCIA_FONDOS.md#galería-de-referencia). La cámara determina el paralaje. El viento mueve las piezas flexibles o suspendidas. La luz y el clima afectan también a las superficies inmóviles.
 
 ## Reglas
 
-1. **Nada queda quieto ni ajeno al clima.** Una pieza nueva define su movimiento y su aspecto con lluvia, viento, nieve y hielo antes de darse por terminada.
+1. **Respuesta por material.** Definir el apoyo de cada pieza, qué partes pueden moverse y cómo reacciona al clima según su exposición.
 2. **Un solo viento.** Usar `stage.breeze()` y `atmosphere.flow`. No crear relojes ni ráfagas propias.
 3. **Una sola tabla.** Las amplitudes salen de [`scripts/world_weather.gd`](scripts/world_weather.gd). No escribir multiplicadores de clima sueltos en cada dibujo.
 4. **Se mueve lo que puede moverse.** La raíz, el pilar o la soga quedan sujetos. La punta se mueve más y llega tarde. La piedra no ondula.
@@ -16,6 +16,9 @@ Nada del mundo es un decorado fijo. Todo fondo, objeto o planta reacciona al cli
 10. **Los PNG no se tocan.** La reacción vive en el código y en los shaders.
 
 ## Movimiento por piezas
+
+- **Capas y superposición.** Separar la panorámica, los planos intermedios, el camino y el primer término. Al pasar por un arco, el muro tapa las ramas y el hueco deja ver el fondo. Al volver al mismo punto, cada plano recupera su posición.
+- **Hierba y grama.** Fijar cada mata a la pendiente. Variar altura y densidad entre claros y sombra. Las briznas se flexionan desde la base con distinto retardo. Mantener quietos la tierra y los apoyos. Ver [valley_grass.gd](scripts/valley_grass.gd).
 
 - Mantener la panorámica estable. Separar las partes móviles con recortes, mallas articuladas o sprites independientes. Si una pieza está pintada en el fondo, conservarla fija hasta poder aislarla y resolver lo que queda detrás. Nunca ondular una zona del paisaje para sugerir viento.
 - En árboles, fijar raíces y tronco. Cada rama gira desde su unión real con la madera. Las ramitas y flores siguen el movimiento de su rama y responden con distinto retardo a la misma ráfaga. No partir una rama por la mitad ni estirar la textura.
@@ -47,4 +50,4 @@ Nada del mundo es un decorado fijo. Todo fondo, objeto o planta reacciona al cli
    - Piezas del Refugio: el material `ink`, o uno propio que reciba `weather` y `weather_strength`.
 3. Multiplica su movimiento por `WorldWeather.give(...)` con el material correcto: `LEAF`, `BRANCH`, `CLOTH` o `METAL`.
 4. Compárala en calma, lluvia, vendaval, nieve y hielo, de día y de noche, y durante el cambio de clima.
-5. Ejecuta `godot --headless --path . --script tests/world_weather.gd`. Falla si un recurso del mundo no está declarado o si un clima deja un material inmóvil.
+5. Ejecutar `& $env:GODOT --headless --path . --script res://tests/world_weather.gd` y revisar la consola. Comprobar los apoyos y las oclusiones en la escena con cámara fija y en marcha.

@@ -1,4 +1,6 @@
-# ECHOES OF DAWN · Cuaderno de paisajes
+# ECHOES OF DAWN · Archivo histórico de paisajes
+
+Estos textos documentan cómo se generaron recursos antiguos. Para crear o revisar escenarios, usar exclusivamente la [guía vigente y su galería](REFERENCIA_FONDOS.md#galería-de-referencia).
 
 Ilustraciones de `art/mundo/tinta/` creadas con ImageGen integrado. Se conservan las instrucciones originales de generación en su idioma de trabajo. Para recuperar una instrucción completa, concatena el texto común de su serie, un espacio y el texto de la pieza. Las piezas sin serie llevan el texto íntegro.
 

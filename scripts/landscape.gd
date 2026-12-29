@@ -125,7 +125,7 @@ func draw(s:Node2D)->void:
  var entrance:float=x-r.THRESHOLD
  var entry:bool=entrance<17.
  var reveal:float=smoothstep(-17.,12.,entrance) if entry else 1.
- var depth:float=g.cam.y-r.elevation(x)-g.camera_height()
+ var depth:float=g.cam.y-g.camera_height()-g.camera_ground(x)
  var floor_y:float=643.+depth*60.
  var scroll:float=entrance*15.
  var top:float=minf(-1.,floor_y-660.)
@@ -268,7 +268,7 @@ func vegetation(s:Node2D,id:int,shift:float,tone:Color,level:float)->void:
  if id==1:
   if shrine:
    grove(s,tree,tone,.58,17.28,5.6,level-32,id,shift)
-  grove(s,tree,tone,1. if shrine else .72,29.,8.7 if shrine else 5.2,level-12,id,shift)
+  grove(s,tree,tone,.86 if shrine else .72,29.,8.7 if shrine else 5.2,level-12,id,shift)
   return
  var thick:bool=id in [2,7,10,21]
  grove(s,tree,tone,.49,9.3 if thick else 20.1,3.8,level-61,id,shift)
@@ -316,8 +316,9 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
   var foot:float
   if cherry:
    var projected:float=s.game.cam.x+at-x
-   # En el Valle las raíces conservan la misma profundidad bajo la calzada.
-   var root:Vector2=s.pos(projected,.12)
+   # El paralaje cambia la X visible, nunca la cota de plantación.
+   var root:Vector2=s.pos(shift+trees[k].x,.12)
+   root.x=s.center.x+projected*u
    px=root.x
    foot=root.y
   else:
@@ -332,7 +333,8 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
    tint=tone*Color("b8b6baff")
   if cherry and grove_art:
    var branches: ValleyBranches = slim_cherry if region.position.y>0. else wide_cherry
-   branches.draw(s,sheet,region,Vector2(px,foot),size,tint,at,sway)
+   # La fase del viento pertenece al árbol, independientemente de su profundidad.
+   branches.draw(s,sheet,region,Vector2(px,foot),size,tint,at if rate<.6 else trees[k].x,sway)
   else:
    var wind:float=(sin(stamp*1.6+at)+.32*sin(stamp*3.+n))*.012*sway+.02*s.breeze()*minf(1.,sway)
    # Root stays fixed. The crown bends farther than the lower branches.

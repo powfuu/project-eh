@@ -121,8 +121,8 @@ var hud_face:=CreatorPortrait.new()
 var front:=CreatorPortrait.new()
 var preview_mount:=Node2D.new()
 const OPEN_SECONDS:=.24
-const ATLAS_OPEN_SECONDS:float=.52
-const ATLAS_CLOSE_SECONDS:float=.66
+const ATLAS_OPEN_SECONDS:float=.30
+const ATLAS_CLOSE_SECONDS:float=.36
 const ATLAS_WHEEL_SECONDS:float=.46
 const UIAnimation=preload("res://scripts/ui_motion.gd")
 var ui:=UIAnimation.new()
@@ -160,6 +160,7 @@ var bag_marker_x:float=0.
 var canvas:Node2D=self
 var opening_panel:String=""
 var atlas_blend:float=0.
+signal atlas_closed()
 var atlas_retained:bool=false
 var opening_progress:float=1.
 var camp_slide:float=0.
@@ -477,7 +478,15 @@ func _isolate_wax()->void:
  candles.scale.y=1.02
  charts.wax=candles
 
+func _bind_valley_cherry()->void:
+ const FLOWERS := "res://art/mundo/ValleFlor2K.png"
+ var sheet:Texture2D=preload("res://art/mundo/ArboledaPonienteValle.png")
+ if ResourceLoader.exists(FLOWERS):
+  sheet=load(FLOWERS)
+ stage_ink.set_shader_parameter("valley_cherry",sheet)
+
 func _lemon_hot_reload()->void:
+ _bind_valley_cherry()
  _isolate_wax()
  if not charts.windows:
   var vista:Image=chapel.WOODLAND.get_image()
@@ -523,6 +532,7 @@ func _ready()->void:
  prepare_mfu_material(stage_ink)
  _prepare_ash_palette()
  ink.set_shader_parameter("air_noise",atmosphere.noise)
+ _bind_valley_cherry()
  ink.set_shader_parameter("paving_art",preload("res://art/chapel_paving.png"))
  material=ink
  chapel.name="ChapelLayers"
@@ -1188,6 +1198,9 @@ func _draw()->void:
  var shake:=game.remaining("shake")*21 if game.life>0 else 0.
  center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
  if shake<=0.: center+=impact_offset(game.fx)
+ # Limitar todo el encuadre tras la sacudida, sin separar el muro del suelo.
+ if game.tile==0 and game.x>=Game.Atlas.WEST_EDGE:
+  center.y=minf(center.y,CHAPEL_FLOOR_OFFSET+728.*CHAPEL_SCALE-2.+game.realm.elevation(0.)*u)
  # The chapel shader also matches the atlas texture dimensions.
  # Mantener el escenario bajo la parte del atlas que todavía no se ha revelado.
  var mapping:bool=game.panel=="map" and opening_progress>=1.
@@ -1878,12 +1891,15 @@ func world_light(origin:Vector2)->void:
  ink.set_shader_parameter("wall_y",origin.y)
  ink.set_shader_parameter("candle_pulse",(0.94+0.045*sin(clock*5.2)+0.025*sin(clock*8.6))*(1.0+0.65*dusk))
 
+const CHAPEL_SCALE:=1.14
+const CHAPEL_FLOOR_OFFSET:=51.0
+
 func environment(offset:float=0.)->void:
  var floor_y:=pos(0,0).y
  var tone:=Color.WHITE.lerp(lighting(Vector2(800,450)),0.12+0.41*weather_strength)
  # The wall meets the paving at row 728 of the chapel painting.
- var horizon:=floor_y-51.0
- var scale_px:=1.14
+ var horizon:=floor_y-CHAPEL_FLOOR_OFFSET
+ var scale_px:=CHAPEL_SCALE
  var backdrop:=Vector2(1672,728)*scale_px
  var travel:float=800.-center.x+offset*u
  var camera:=Vector2(travel,450.+game.camera_height()*u-floor_y)
@@ -3411,8 +3427,6 @@ func build_warp_motes()->ArrayMesh:
  return mesh
 
 func draw_warp(foot:Vector2,height:float,phase:float)->void:
- # La salida comienza bajo el cierre del atlas. Dejar que descubra los pies.
- if game.atlas_flight>0.: phase=clampf((phase-.22)/.78,0.,1.)
  var extent:=Vector2.ONE*height*1.48
  var origin:Vector2=foot-extent*Vector2(.5,.91)
  var factor:float=512./extent.x
@@ -3424,13 +3438,15 @@ func draw_warp(foot:Vector2,height:float,phase:float)->void:
   return
  var progress:float=clampf((phase-.16)/.59,0.,1.)
  var lift:float=smoothstep(.08,.72,phase)
- shadow(foot,1.-smoothstep(.08,.4,phase),0.,SIZE[game.hero]/2.45)
+ var pose:Texture2D=death_view.get_texture()
+ shadow(foot,1.-smoothstep(.16,.75,phase),0.,SIZE[game.hero]/2.45)
+ if shadow_opacity>0. and game.support_height()<=0.:
+  project_piece(pose,Rect2(origin,extent),Rect2(Vector2.ZERO,pose.get_size()),Transform2D.IDENTITY)
  origin.y-=height*.12*lift
  var focus:Vector2=origin+extent*Vector2(.5,.91-.68*progress)
  var energy:float=smoothstep(.08,.26,phase)*(1.-smoothstep(.69,.98,phase))
  shine(focus,height*.54,Color(landscape.SUN,.37*energy))
  canvas.draw_set_transform(origin,0.,extent)
- var pose:Texture2D=death_view.get_texture()
  if phase<.80: actor_region(pose,Rect2(0,0,1,1),Rect2(0,0,512,512),Color(Color.WHITE,phase),16)
  if warp_motes==null: warp_motes=build_warp_motes()
  canvas.draw_mesh(warp_motes,pose,Transform2D.IDENTITY,Color(Color.WHITE,phase))
@@ -3458,11 +3474,12 @@ func draw_hero()->void:
  var strike_hit:bool=false
  if g.remaining("flinch")>0.:
   for event:Dictionary in g.fx:
+   if event.kind!=Game.Feedback.HURT: continue
+   if event.age<.034: flash=true
    if event.has("strike_ms"):
     strike_hit=true
-    flash=event.age<.025
     continue
-   if event.kind!=Game.Feedback.HURT or not event.get("heavy",false): continue
+   if not event.get("heavy",false): continue
    var recoil:float=smoothstep(.03,.105,event.age)*(1.-smoothstep(.105,.29,event.age))
    root.x+=event.axis.x*u*.14*recoil
    lean=g.side*event.axis.x*.105*recoil
@@ -3561,7 +3578,8 @@ const DEMON_PIVOTS:Array[Vector2]=[
  Vector2(156,287),Vector2(175,361),Vector2(268,143)]
 
 const ASH_END:float=.94
-const BOSS_ASH_BAND:int=16
+# Las bandas 16 y 17 de tinta.gdshader están reservadas al viaje.
+const BOSS_ASH_BAND:int=18
 var ash_samples:Array[PackedVector4Array]=[]
 var rival_masks:Dictionary[Texture2D,BitMap]={}
 
@@ -3819,7 +3837,7 @@ func posed_rival(id:int,m:RivalMotion)->RivalRig:
  main.pose(m)
  return main
 
-func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->RivalRig:
+func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color,veil:float=1.)->RivalRig:
  var m:=choreography
  var ink:Color=RivalArt.MARK[id]
  var mount:=Transform2D(0.,Vector2(m.facing,1.)*u*height,0.,foot)
@@ -3832,7 +3850,9 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color)->Rival
   var center:Vector2=mount*(main.head_pose*chest-chest)
   rival_regalia(e.kind,center,height,1.,m)
  main.shadow(canvas,mount,floor_projection,shadow_opacity)
+ if veil<1.: (main.guard_skin as Procession).veil_phase=veil
  main.draw(canvas,mount,tone)
+ if veil<1.: (main.guard_skin as Procession).veil_phase=1.
  if id==22:
   var index:int=0
   var eye:Vector2=main.offset+RivalArt.EYE[index]/main.height
@@ -3961,13 +3981,21 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
   choreography.body.y+=.075*press
   choreography.detail.x+=.18*press
  var lift:float=e.lift+choreography.fall+choreography.float_height
+ var veiling:bool=id==Game.Tactics.WIDOW and e.stun<=0. and (e.has("veil_wind") or (e.clock>=Game.CLAW_END and e.has("veil_target")) or e.get("veil_arrival",0.)>0.)
+ var veil:float=RivalArt.veil_phase(e) if veiling else 1.
+ if veiling:
+  var gather:float=1.-absf(veil)
+  choreography.body.x+=.12*gather
+  choreography.body.y+=.043*gather
+  lift+=.17*gather*gather
+  opacity*=RivalArt.veil_opacity(veil)
  shadow(p,opacity,lift,height/2.45)
  if shift==0. and e.has("footfalls"):
   for mark:Vector4 in e.footfalls: rival_step(mark,id)
  var tone:Color=lighting(p)*creature_tint(id)
  tone=tone.lerp(Color(1.9,.94,.87),choreography.shock*.83)
  if e.get("white_time",0.)>0.: tone=Color(8.,8.,8.)
- var rig:RivalRig=draw_rival(e,id,p-Vector2(0,lift*u),height,tone)
+ var rig:RivalRig=draw_rival(e,id,p-Vector2(0,lift*u),height,tone,veil)
  if atmosphere.mode==Air.RAIN or atmosphere.mode==Air.SNOW:
   var skull:Vector2=rig.head_pose*Vector2(rig.upper.x,rig.upper.y-.085)
   if rig.guard_skin!=null: skull=rig.guard_skin.crown
@@ -3999,6 +4027,9 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
   vault_point.x=lerpf(vault_point.x,p.x+shoulder*height*u,.78)
  if (game.panel.is_empty() or game.panel=="inventory") and e.clock>0. and e.clock<Game.CLAW_END and e.stun<=0.:
   RivalArt.attack(canvas,e,id,p,u,Game.CLAW_START,Game.CLAW_END,rig.stride,rig.head_pose)
+ elif veiling and game.panel.is_empty():
+  var other:float=e.veil_origin if veil>=0. else e.veil_target
+  RivalArt.veil_step(canvas,e,p,u,game.local_height(other,e.x,0.))
  elif id==Game.Tactics.HOMUNCULUS and e.clock>=Game.CLAW_END and e.stun<=0.:
   RivalArt.settling_ground(canvas,e,p,u)
 
@@ -4111,12 +4142,14 @@ func effects()->void:
    continue
   var heal:bool=o.kind==Game.Feedback.HEAL
   var hurt:bool=o.kind==Game.Feedback.HURT
-  if hurt and o.has("projectile") and q<.62:
-   var point:Vector2=pos(o.contact.x,o.contact.y)
-   CombatFX.splinters(self,point,u,q/.62,signf(o.axis.x),RivalArt.MARK[o.projectile],16)
   var heavy:bool=o.get("heavy",false)
   var axis:Vector2=o.get("axis",Vector2(-o.side,.48))
   var direction:float=signf(axis.x)
+  if hurt:
+   if o.age<.24:
+    var chest:Vector2=pos(game.x,game.y+SIZE[game.hero]*.56)
+    CombatFX.wound(self,chest,u,o.age,axis,heavy)
+   continue
   if heal:
    p=pos(game.x,game.y+1.)
    healing_light(p,q)
@@ -4125,7 +4158,7 @@ func effects()->void:
   else:
    var duration:float=.245 if heavy else .155
    if o.age<duration:
-    var tint:Color=o.color if hurt else (CombatFX.ICE if o.timed else CombatFX.SUN)
+    var tint:Color=CombatFX.ICE if o.timed else CombatFX.SUN
     impact_light(p,o.age/duration,axis,tint,heavy)
     if not heavy and o.kind==Game.Feedback.HIT:
      light_cut_glint(p,axis,tint,o.age/duration)

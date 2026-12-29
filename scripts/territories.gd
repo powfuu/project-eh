@@ -78,6 +78,30 @@ const DEPTHS:=[
 ]
 const LAST:=FIRST_DEPTH+11
 
+# Relieve de la nueva lámina en la retícula 1100 × 740. Los índices son los
+# mismos de las partidas. Hasta importar la ilustración se usa el atlas anterior.
+const ECLIPSE_PATH := "res://art/AtlasDelEclipse.png"
+const ECLIPSE_PINS: Array[Vector2] = [
+ Vector2(330,355), Vector2(322,282), Vector2(150,339), Vector2(235,213), Vector2(529,223),
+ Vector2(355,424), Vector2(540,317), Vector2(161,202), Vector2(221,491), Vector2(567,115),
+ Vector2(195,125), Vector2(382,89), Vector2(373,215), Vector2(536,580), Vector2(910,543),
+ Vector2(636,648), Vector2(721,588), Vector2(122,436), Vector2(231,573), Vector2(188,650),
+ Vector2(98,556), Vector2(909,387), Vector2(965,416), Vector2(1026,124), Vector2(907,142),
+ # Entradas a las doce mazmorras. Las galerías comparten el punto de su entrada.
+ Vector2(264,261), Vector2(120,254), Vector2(468,281), Vector2(243,75), Vector2(695,147),
+ Vector2(532,648), Vector2(1018,285), Vector2(318,612), Vector2(62,345), Vector2(857,459),
+ Vector2(851,281), Vector2(439,394)
+]
+static var eclipse: bool = ResourceLoader.exists(ECLIPSE_PATH, "Texture2D")
+static var _relief: Array[Array] = []
+
+static func _static_init() -> void:
+ if not eclipse: return
+ for id: int in FIRST_INN:
+  var entry: Array = _region(id).duplicate()
+  entry[1] = ECLIPSE_PINS[id]
+  _relief.append(entry)
+
 static func parent(id:int)->int:
  if id>=FIRST_DEPTH: return FIRST_VAULT+id-FIRST_DEPTH
  if id>=FIRST_INN: return TOWNS[id-FIRST_INN]
@@ -92,16 +116,18 @@ static func view(id:int,sector:int)->int:
  if vault(id): return VAULTS[id-FIRST_VAULT][3][sector]
  return maxi(0,id-1)
 
-static func zone(id:int)->Array:
+static func _region(id:int)->Array:
  if id<FIRST_VAULT: return LAND[id]
- if id<FIRST_INN:
-  var v:Array=VAULTS[id-FIRST_VAULT]
-  return [v[0],v[6],234+id%4*21,0,1,-1,v[5],v[7]]
+ var v:Array=VAULTS[id-FIRST_VAULT]
+ return [v[0],v[6],234+id%4*21,0,1,-1,v[5],v[7]]
+
+static func zone(id:int)->Array:
+ if id<FIRST_INN: return _relief[id] if eclipse else _region(id)
  if id>=FIRST_DEPTH:
   var branch:Array=DEPTHS[id-FIRST_DEPTH]
   return [branch[0],zone(parent(id))[1],branch[1],0,1,-1,branch[3],"Galería inferior"]
  var town:int=TOWNS[id-FIRST_INN]
- return [INNS[id-FIRST_INN],LAND[town][1],28,0,1,-1,[],"Salón"]
+ return [INNS[id-FIRST_INN],zone(town)[1],28,0,1,-1,[],"Salón"]
 
 static func neighbors(id:int)->Array[int]:
  var result:Array[int]=[]

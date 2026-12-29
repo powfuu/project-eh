@@ -1,5 +1,7 @@
 # Atlas de ECHOES OF DAWN
 
+Consultar este atlas para la geografía y las conexiones. Para el acabado visual de cualquier zona, seguir la [guía de fondos](REFERENCIA_FONDOS.md) y sus tres referencias aprobadas.
+
 ## Primer recorrido
 
 El terreno mide **14.100 metros** de extremo a extremo, incluido el Refugio. Camina hacia la derecha, pasa la armería y sigue por el Valle de las campanas. Tras el valle encontrarás la Mina del bronce, el Pozo de fundición y el Bosque de Linde. El recorrido termina en la Ciudadela del eclipse. Puedes volver caminando en dirección contraria.

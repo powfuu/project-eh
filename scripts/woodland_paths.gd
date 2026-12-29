@@ -4,12 +4,13 @@ const Land = preload("res://scripts/landscape.gd")
 const Motion = preload("res://scripts/world_motion.gd")
 const Weather = preload("res://scripts/world_weather.gd")
 const SANCTUARY: Texture2D = preload(Land.SHRINE_PATH)
-enum { FLOWERS, THORNS, COLUMNS, MEMORIAL, STANDARD, LAMP, CHAPEL, BELFRY, WHEEL, OAK, SNAG }
+const BROKEN_CART: Texture2D = preload("res://art/mundo/CarroRotoPoniente.png")
+enum { FLOWERS, THORNS, COLUMNS, MEMORIAL, STANDARD, LAMP, CHAPEL, BELFRY, CART, OAK, SNAG }
 
 # Metros desde el comienzo de cada camino, pieza y altura en metros.
 # El oeste comparte las coordenadas del Refugio.
 const WEST: Array[Vector3] = [
- Vector3(-82,THORNS,.44), Vector3(-74,WHEEL,1.08), Vector3(-73.6,FLOWERS,.41),
+ Vector3(-82,THORNS,.44), Vector3(-74,CART,1.65), Vector3(-73.6,FLOWERS,.41),
  Vector3(-64,LAMP,1.14), Vector3(-53,BELFRY,3.42), Vector3(-52.12,THORNS,.42),
  Vector3(-38.5,STANDARD,2.18), Vector3(-31,FLOWERS,.39), Vector3(-26,THORNS,.4)
 ]
@@ -17,7 +18,7 @@ const VALLEY: Array[Vector3] = [
  # Acueducto. El santuario ocupa el claro entre el cerezo y el primer alma.
  Vector3(16,FLOWERS,.39), Vector3(35.5,CHAPEL,2.14), Vector3(36.16,FLOWERS,.43),
  Vector3(54,THORNS,.45), Vector3(79,LAMP,1.18),
- Vector3(97.6,WHEEL,1.04), Vector3(98.02,FLOWERS,.37),
+ Vector3(98.02,FLOWERS,.37),
  # Prado del vigía. El estandarte queda a un lado de la copa.
  Vector3(115,THORNS,.42), Vector3(134,STANDARD,2.16), Vector3(134.55,THORNS,.38),
  Vector3(174,FLOWERS,.43), Vector3(189,LAMP,1.09), Vector3(214,THORNS,.51),
@@ -29,10 +30,10 @@ const LINDE: Array[Vector3] = [
  # Túmulo verde
  Vector3(17,THORNS,.95), Vector3(28,MEMORIAL,3.6), Vector3(29.5,FLOWERS,.85),
  Vector3(43,LAMP,1.7), Vector3(65,STANDARD,3.25), Vector3(77,THORNS,.82),
- Vector3(97,COLUMNS,4.6), Vector3(109,FLOWERS,.74), Vector3(124,WHEEL,1.6),
+ Vector3(97,COLUMNS,4.6), Vector3(109,FLOWERS,.74),
  # Coto de lobos
  Vector3(146,THORNS,1.16), Vector3(167,LAMP,1.45), Vector3(181,FLOWERS,.78),
- Vector3(190,STANDARD,2.6), Vector3(216,WHEEL,1.22), Vector3(217,THORNS,.77),
+ Vector3(190,STANDARD,2.6), Vector3(217,THORNS,.77),
  Vector3(232,COLUMNS,3.1), Vector3(247,FLOWERS,.66), Vector3(264,LAMP,1.14),
  # Roble partido
  Vector3(282,MEMORIAL,2.64), Vector3(283.5,THORNS,.88), Vector3(298,FLOWERS,.83),
@@ -59,7 +60,7 @@ static func _static_init() -> void:
  _detail(THORNS,relics,Land.PROPS[1])
  _detail(STANDARD,relics,Land.PROPS[4])
  _detail(CHAPEL,SANCTUARY.get_image(),Land.SHRINE_CELLS[3])
- _detail(WHEEL,Motion.PARTS.get_image(),Motion.SPRITES[3])
+ _detail(CART,BROKEN_CART.get_image(),Rect2(10,44,732,396))
  _detail(MEMORIAL,Land.RUINS.get_image(),Rect2(514,2,508,508))
 
 static func _detail(kind: int, atlas: Image, region: Rect2) -> void:
@@ -112,9 +113,9 @@ static func _piece(s: Node2D, kind: int, base: Vector2, h: float, tone: Color, p
   BELFRY:
    art=Land.SITES
    src=Land.CUT[0]
-  WHEEL:
-   art=Motion.PARTS
-   src=Motion.SPRITES[3]
+  CART:
+   art=BROKEN_CART
+   src=Rect2(10,44,732,396)
   STANDARD: src=Land.PROPS[4]
   _: src=Land.PROPS[kind]
  var extent:=Vector2(h*src.size.aspect(),h)

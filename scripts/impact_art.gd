@@ -34,14 +34,23 @@ static func mote(c:Node2D,p:Vector2,v:Vector2,r:float,ink:Color,alpha:float)->vo
  c.draw_line(p,p-v,Color(ink,.3*alpha),r*3.,true)
  c.draw_line(p,p-v*.73,Color(ink.lerp(LIGHT,.71),alpha),r,true)
 
-static func magic_warning(c:Node2D,p:Vector2,span:float,u:float,ink:Color,t:float)->void:
- if t>=1. or t<=.02: return
- var strength:=smoothstep(.02,.31,t)
+const Flames=preload("res://scripts/patriarch_flames.gd")
+const Clip=Flames.Clip
+
+static func magic_warning(c:Node2D,p:Vector2,span:float,u:float,ink:Color,t:float,seconds:float,frost:bool=false)->void:
+ if t>=1. or t<=.01: return
+ var strength:float=smoothstep(.01,.24,t)
+ var charge:float=smoothstep(.34,.95,t)
  for side:float in [-1.,1.]:
-  var h:=u*(.21+.42*t)*strength
-  var edge:=p+Vector2(span*.93*side,0)
-  Forge.play(c,Forge.Spell.SPIRIT,edge-Vector2(0,.46*h),Vector2(.44*u*strength,h),t,1.,side,ink)
-  Forge.play(c,Forge.Spell.SURF,p+Vector2(side*span*(.93-.46*strength),-.07*u*strength),Vector2(span*1.14,u*.31)*strength,t,.9,side,ink)
+  var edge:Vector2=p+Vector2.RIGHT*span*side
+  var light:=Color(ink,strength)
+  Flames.cel(c,Clip.WAVE,edge,Vector2(span*1.1,u*.31),seconds,light,side)
+  if frost:
+   Flames.cel(c,Clip.SPEAR,edge,Vector2(.36,.54)*u,seconds,light,side,PI*side*.08)
+  else:
+   Flames.cel(c,Clip.FIRE,edge,Vector2(.4,.61)*u,seconds,light,side)
+  var center:Vector2=p+Vector2(side*span*(.88-.68*charge),-.34*u)
+  Flames.cel(c,Clip.CRESCENT,center,Vector2(.63,.78)*u,seconds,Color(ink,charge),-side)
 
 static func warning(c:Node2D,p:Vector2,span:float,u:float,ink:Color,t:float,key:int)->void:
  if t>=1. or t<=.02: return
@@ -160,12 +169,18 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color,tiles:Tex
    sheet(c,layer,p-h+Vector2.DOWN*.036*u,Vector2.RIGHT*r*1.24,h,ink,age/life,tr.variant)
   else:
    var progress:=age/life
-   var cell:=Forge.Spell.ICE if layer==Layer.ICE else Forge.Spell.SPIRIT
-   var phase:=.18+.31*smoothstep(0.,.14,progress)+.51*smoothstep(.15,.83,progress)
-   # La base permanece en la losa al brotar y replegarse.
-   var rise:float=(.28+.72*smoothstep(0.,.13,progress))*(1.-smoothstep(.47,1.,progress))
-   h*=rise
-   Forge.play(c,cell,p-h*(.71 if layer==Layer.ICE else .94),Vector2(2.28*r,h.y*2.),phase,1.,tr.side,ink)
+   var fade:float=1.-smoothstep(.52,.98,progress)
+   if layer==Layer.ICE:
+    Forge.play(c,Forge.Spell.ICE,p-h*.56,Vector2(2.28*r,h.y*2.),progress,fade,tr.side,ink)
+   else:
+    var light:=Color(ink,fade)
+    Flames.cel(c,Clip.BURST,p,Vector2(2.44*r,1.63*r),age,ink,tr.side)
+    if layer==Layer.FIRE:
+     Flames.cel(c,Clip.FIRE,p,Vector2(2.1*r,h.y*2.),age,light,tr.side)
+    else:
+     for side:float in [-1.,1.]:
+      var at:Vector2=p+Vector2(side*r*.29,-h.y*.83)
+      Flames.cel(c,Clip.CRESCENT,at,Vector2(r*1.45,h.y*1.82),age,light,-side)
 
 static func foreground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
  if tr.source==Tactics.ELDER_WOLF and tr.move==Move.SIGIL: return
@@ -179,15 +194,8 @@ static func foreground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->voi
   if tr.source==Tactics.CROSSBOW and tr.move==Move.BOLT:
    Forge.play(c,Forge.Spell.SPIRIT,p,Vector2.ONE*u*(.48+.65*f),f,1.-f,tr.side,ink)
    return
-  var tail:float=1.-smoothstep(0.,.38,f)
-  if tail>0.:
-   var axis:=Vector2.RIGHT*tr.side
-   if tr.move==Move.WAVE:
-    Forge.play(c,Forge.Spell.SURF,p-Vector2(.616*tr.side,.105)*u*tail,Vector2(1.48,.77)*u*tail,.72+.28*f,1.,tr.side,ink)
-   else:
-    Forge.comet(c,p,axis,Vector2(1.48,.68)*u*tail,.72+.28*f,1.,ink)
-  var bloom:float=u*(.48+.65*smoothstep(0.,.32,f))*(1.-smoothstep(.32,1.,f))
-  Forge.play(c,Forge.Spell.SPIRIT,p-Vector2(0,.22*bloom),Vector2.ONE*bloom,f,1.,tr.side,ink)
+  var base:Vector2=p+Vector2.DOWN*u*(.22 if tr.move==Move.WAVE else .44)
+  Flames.cel(c,Clip.BURST,base,Vector2(1.38,1.21)*u,tr.age,Color(ink,1.-smoothstep(.7,1.,f)),tr.side)
   return
  debris(c,p,u,tr,ink)
  if tr.age>1.23: return

@@ -131,6 +131,9 @@ const JAILER:=28
 const JAILER_GAP:=1.56
 const JAILER_APPROACH:=1.94
 const ACOLYTE:=29
+const WIDOW:=6
+const WIDOW_BOLT:=1.26
+const WIDOW_WAVE:=1.29
 const CENSER_START:=1.10
 const LANCER:=26
 const SENTINEL:=54
@@ -555,6 +558,7 @@ static func closing(move:int)->bool:
  return move in [Move.RUSH,Move.POUNCE,Move.DIVE]
 
 static func can_cast(id:int,e:Dictionary,healing:bool)->bool:
+ if id==CROSSBOW: return true
  # Tras hostigar, un luchador debe volver a comprometerse en cuerpo a
  # cuerpo. Esperar, fallar o cambiar de proyectil no renueva el permiso.
  if STYLE[id]==Style.CAST: return e.volley<2
@@ -563,6 +567,7 @@ static func can_cast(id:int,e:Dictionary,healing:bool)->bool:
  return e.step-e.last_cast>=int(PROFILE[id].w)
 
 static func spacing(id:int,e:Dictionary)->float:
+ if id==CROSSBOW: return 3.85
  if id==RODENT: return 1.86
  if STYLE[id]==Style.CAST and e.volley>=2: return 1.94
  if STYLE[id]==Style.HYBRID and e.volley>0: return 1.82
@@ -599,7 +604,7 @@ static func can_deflect(id:int,move:int,warden:bool=false)->bool:
  if warden and (ranged(move) or move in [Move.QUAKE,Move.FROST]): return false
  if id==ELDER_WOLF: return move!=Move.SIGIL
  if id==HOMUNCULUS: return move in [Hunt.BITE,Hunt.PIN,Hunt.SCISSORS]
- if id==5 or id==ACOLYTE: return not ranged(move)
+ if id==5 or id==6 or id==ACOLYTE: return not ranged(move)
  return true
 
 static func heavy_contact(id:int,move:int)->bool:
@@ -669,7 +674,7 @@ static func reach(move:int,id:int)->float:
 # La técnica se decide una vez. La orientación sigue al jugador durante el gesto.
 static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool=false,drift:float=0.,blocked:bool=false)->int:
  var preferred:int=signature(id,e,distance,healing)
- if id==CROSSBOW and distance>=2.25 and distance<=OPENING[id] and can_cast(id,e,healing) and not blocked:
+ if id==CROSSBOW and distance>=2.25 and distance<=reach(Move.BOLT,id):
   return Move.BOLT
  if is_wolf(id) and distance<=span(Move.LOW,id):
   if airborne: return Move.RISE
@@ -751,7 +756,7 @@ const HOMUNCULUS_LUNGE:=.18
 const HUNTER_LUNGE:=.21
 # Rango F y C. El Patriarca comparte dibujo con el Lobo, pero no su ritmo.
 static func impact_rhythm(id:int,warden:bool=false)->bool:
- return warden or (id>=0 and id<=5) or (id>=SOLDIER and id<=ACOLYTE) or id==ELDER_WOLF
+ return warden or (id>=0 and id<=6) or (id>=SOLDIER and id<=ACOLYTE) or id==ELDER_WOLF
 
 static func direct_strike(id:int,move:int,warden:bool=false)->bool:
  return impact_rhythm(id,warden) and can_deflect(id,move) and not ranged(move) and move not in [Move.QUAKE,Move.FROST]
@@ -876,7 +881,13 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  e.evaded=false
  # Un giro anticipado desemboca en una respuesta legible. Conservar
  # siempre el aviso, el alcance y las ventanas activas del golpe.
- if id==PORTER and PORTER_TEMPO.has(move):
+ if id==CROSSBOW and not ranged(move):
+  # Mantener la duración de cada respuesta y reservar el último tercio para recoger.
+  var cycle:float=e.wind+e.active+e.recovery
+  e.wind=cycle*.6
+  e.active=cycle*.1
+  e.recovery=cycle*.3
+ elif id==PORTER and PORTER_TEMPO.has(move):
   var bell:Vector3=PORTER_TEMPO[move]
   e.wind=bell.x
   e.active=bell.y
@@ -928,6 +939,7 @@ static func shot_direction(e:Dictionary)->float:
  return e.read.shot_side if e.read.shot_side!=0. else e.side
 
 static func shot_start(e:Dictionary)->float:
+ if e.kind*3+e.form==WIDOW: return WIDOW_WAVE if e.move==Move.WAVE else WIDOW_BOLT
  if e.kind*3+e.form==ACOLYTE: return CENSER_START
  return BOW_START if e.move==Move.BOLT and e.kind*3+e.form==CROSSBOW else SHOT_START
 
@@ -964,7 +976,7 @@ static func contact_margin(id:int,move:int)->float:
   HOMUNCULUS: return .17 if can_deflect(id,move) else 0.
   WATCHMAN,SENTINEL: return .18 if move in [Move.THRUST,Move.SWEEP,Move.CUT] else .17
   WOLF,ELDER_WOLF: return .18
-  ACOLYTE: return .08
+  6,ACOLYTE: return .08
  # Los demás perfiles conservan la forma de sus áreas y hechizos.
  return .08 if move in [Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.RUSH,Move.POUNCE,Move.DIVE,Move.RISE,Move.CRUSH,Move.FEINT,Move.SLAM] else 0.
 

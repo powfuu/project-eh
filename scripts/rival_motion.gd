@@ -1495,6 +1495,13 @@ func present(e:Dictionary,id:int,time:float)->void:
    flow.turn_span=Tactics.Read.turn_duration(id,weight)
    if id==Tactics.JAILER and walking: flow.turn_span=.28
  var turn:float=flow.turn_span
+ if id==Tactics.WIDOW:
+  turn=minf(turn,.20 if state==State.ATTACK else .26)
+  if releasing and Tactics.ranged(e.move):
+   flow.heading=e.side
+   flow.turn_rate=0.
+   turn_pose(flow.heading,flow.fold)
+   return
  if state==State.ATTACK and flow.fold==0. and flow.heading*e.side<0.:
   # El juego resuelve el cruce antes de soltar el golpe. Incluso si el
   # blanco cambia de lado en el último paso, mirar hacia el lado que daña.

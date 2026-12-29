@@ -186,6 +186,16 @@ func check_atlas(stage: Stage) -> bool:
 	var realm: Realm = game.realm
 	var atlas: Game.Atlas = game.atlas
 	var charts: Charts = stage.charts
+	assert(Atlas.ECLIPSE_PINS.size() == Atlas.FIRST_INN)
+	for id: int in Atlas.FIRST_INN:
+		var point: Vector2 = Atlas.ECLIPSE_PINS[id]
+		assert(Charts.MAP_RECT.grow(-24).has_point(Charts.MAP_RECT.position + point))
+		if Atlas.eclipse:
+			assert(Realm.map_pos(id) == Charts.MAP_RECT.position + point)
+		for other: int in id:
+			assert(point.distance_to(Atlas.ECLIPSE_PINS[other]) >= 48., "Dos destinos comparten clic")
+	for id: int in range(Atlas.FIRST_INN, Atlas.LAST + 1):
+		assert(Realm.map_pos(id) == Realm.map_pos(Atlas.parent(id)))
 	var widths: PackedFloat32Array = charts.highway_widths
 	assert(widths.size() == Atlas.TERRAIN.size())
 	var cursor: float = 0.0
@@ -215,6 +225,14 @@ func check_atlas(stage: Stage) -> bool:
 				assert(path.size() == back.size() and path.size() >= 33)
 				for k: int in path.size():
 					assert(path[k] == back[-1 - k] and Charts.MAP_RECT.has_point(path[k]))
+				if Atlas.eclipse and id < neighbor:
+					for other: int in Atlas.FIRST_INN:
+						if other == id or other == neighbor:
+							continue
+						var marker: Vector2 = Realm.map_pos(other)
+						for k: int in range(1, path.size()):
+							var closest: Vector2 = Geometry2D.get_closest_point_to_segment(marker, path[k-1], path[k])
+							assert(marker.distance_to(closest) >= 24., "La ruta pasa por un tercer destino")
 		if id == 0:
 			assert(Game.Atlas.FOREST.limits.x == bounds.x and Game.Atlas.REFUGE.limits.y == bounds.y)
 			assert(Game.Atlas.FOREST.limits.y == Game.Atlas.REFUGE.limits.x)

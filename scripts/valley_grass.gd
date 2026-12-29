@@ -50,12 +50,13 @@ func _init(road: Texture2D, tag: Vector2, phase: Callable) -> void:
    var root: Vector2 = Vector2((i+along)*METRE,116.+(bank.y-size.y*.71)*.775)
    strip.clump(root,bank.z,bank.w,rng,tag,size)
   # Hierba corta del borde lejano, interrumpida por claros de musgo.
-  for j: int in rng.randi_range(1,3):
+  for j: int in rng.randi_range(2,4):
    var at: float = rng.randf()
    var x: float = lerpf(left,right,at)
    var sun: bool = (x>265. and x<410.) or (x>640. and x<800.) or (x>1490. and x<1660.)
    var root: Vector2 = Vector2((i+at)*METRE,rng.randf_range(-86.,-72.))
-   strip.clump(root,rng.randf_range(10.,23.),.86 if sun else .46,rng,tag,size)
+   var height: float = rng.randf_range(13.,29.) if sun else rng.randf_range(9.,19.)
+   strip.clump(root,height,.86 if sun else .46,rng,tag,size)
   strips.append(strip.mesh())
 
 func draw(stage: Node2D, road: Texture2D, start: float, length: float) -> void:
@@ -114,7 +115,9 @@ class Strip:
     var alpha: float = 0. if rim else smoothstep(0.,1.5,j)*minf(1.,width*2.)
     points.append(root+delta)
     uv.append(tag+(center+normal*side*stroke.z*.76)/size)
-    shades.append(Color(.5+delta.x/200.,.5-delta.y/200.,light*(.60+.08*j),alpha))
+    # El pliegue captura luz en un canto y se pierde junto a la raíz.
+    var fold: float = 1.+side*.13*sin(PI*j/5.)
+    shades.append(Color(.5+delta.x/200.,.5-delta.y/200.,light*(.54+.095*j)*fold,alpha))
     if j>0 and k>0:
      var index: int = points.size()-1
      indices.append(index-5)

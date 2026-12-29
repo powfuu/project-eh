@@ -136,7 +136,7 @@ func check_horizons() -> bool:
 		for i: int in range(0, points.size(), 2):
 			assert(i == 0 or points[i] > points[i - 2])
 			assert(points[i + 1] >= 0 and points[i + 1] < 170)
-	return inspect(Charts.PLATE) and inspect(REFUGE_MAP) and inspect(Chapel.WALL, [Rect2i(0, 0, 1672, 728)])
+	return inspect(Charts.plate) and inspect(REFUGE_MAP) and inspect(Chapel.WALL, [Rect2i(0, 0, 1672, 728)])
 
 func check_ground() -> bool:
 	var cells: Array[Rect2i] = []

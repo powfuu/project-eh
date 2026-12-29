@@ -40,6 +40,27 @@ static func crescent(c:Node2D,origin:Vector2,radius:Vector2,first:float,last:flo
   colors[2*N-1-i]=Color(ink,ink.a*t*.48)
  c.draw_polygon(points,colors)
 
+# Un único trazo sobre el torso. La cola alcanza la punta al apagarse.
+static func wound(c:Node2D,chest:Vector2,u:float,age:float,axis:Vector2,heavy:bool)->void:
+ var t:float=age/(.24 if heavy else .19)
+ if t<0. or t>=1.: return
+ var side:float=-1. if axis.x<0. else 1.
+ var size:float=u*(1.15 if heavy else 1.)
+ var cut:=Vector2(side,-.58).normalized()
+ var fade:float=1.-smoothstep(.32,1.,t)
+ var front:float=.22+.53*smoothstep(-.05,.41,t)
+ var back:float=-.54+.98*smoothstep(.16,1.,t)
+ var center:Vector2=chest+cut*size*lerpf(back,front,.55)
+ var width:float=size*.069*fade
+ var core:float=1.-smoothstep(.08,.62,t)
+ for end:float in [back,front]:
+  var ray:Vector2=chest+cut*size*end-center
+  spike(c,center,ray,width,Color("790f2b",fade))
+  spike(c,center,ray*.94,width*.58,Color(RED,fade))
+  spike(c,center,ray*.78,width*.23,Color(PEARL,core))
+ var glint:Vector2=chest+cut*size*front*.62
+ star(c,glint,cut.angle()+PI*.5,size*.19*core,size*.022*core,Color(PEARL,core))
+
 static func shot(c:Node2D,g:Game,source:Vector2,u:float,tip:Vector2)->void:
  var age:float=g.phase()-Duel.impact(g.strong)
  if age<-.2 or age>.29: return

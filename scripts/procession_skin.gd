@@ -4,6 +4,16 @@ const Atlas=preload("res://scripts/procession_atlas.gd")
 const Acolyte=preload("res://scripts/acolyte_pose.gd")
 const Porter=preload("res://scripts/porter_pose.gd")
 const Move=Motion.Tactics.Move
+const WIDOW:=Motion.Tactics.WIDOW
+# Desplazamiento de la mano y giro de la campana en carga y descarga.
+const WIDOW_KEYS:={
+ Move.SIGIL:[Vector3(-.052,-.066,.18),Vector3(-.031,-.154,-.12)],
+ Move.BOLT:[Vector3(-.106,.013,.32),Vector3(.022,-.038,-.32)],
+ Move.WAVE:[Vector3(-.055,-.086,.16),Vector3(-.054,.185,.21)],
+ Move.SWEEP:[Vector3(-.076,.042,.46),Vector3(.022,-.023,-.71)],
+ Move.REAP:[Vector3(-.039,-.108,.29),Vector3(.016,.071,-.64)],
+ Move.LOW:[Vector3(-.082,.031,.31),Vector3(-.012,.154,-.52)],
+ Move.FEINT:[Vector3(-.105,-.027,.21),Vector3(.014,.024,-.78)]}
 # Costuras compartidas en rodilla y tobillo, detrás de la tela.
 const RAIDER_LEGS:=[
  [[784,1086,803,1031,838,994,867,1010,853,1121],
@@ -80,6 +90,43 @@ var bow:Transform2D
 var drawstring:float
 var bolt_visible:bool
 var bolt_center:Vector2
+var guard_plate:Transform2D
+var widow_arm_start:int
+var widow_arm_end:int
+
+func cut_widow(cuts:Array[PackedVector2Array])->void:
+ # El faldón queda encima de las dos piernas. Continuar el tejido oscuro
+ # bajo la abertura para que la rodilla pueda salir del perfil de reposo.
+ for side:int in range(2):
+  var leg:=polygon([98,628,98,578,122,537,151,505,177,489,212,463,201,510,178,541,191,565,191,628] if side==0 else [413,355,432,352,459,354,526,398,526,431,524,510,580,608,580,631,443,631,448,513,448,433,430,396,412,387])
+  cuts.append(leg)
+  var first:int=src.size()
+  if side==0:
+   piece(polygon([363,290,389,328,221,482,163,547,145,551,184,478]),Color.WHITE,Vector2(456,379))
+  else:
+   piece(polygon([382,302,418,290,478,373,451,398,388,365]),Color.WHITE,Vector2(456,379))
+  var points:Vector4=Atlas.LEGS[rival][side]
+  # Las diagonales de la triangulación no deben atravesar rodilla y tobillo.
+  var top:float=0.
+  for bottom:float in [points.y-16.,points.y+13.,points.w-51.,points.w-20.,645.]:
+   var band:=PackedVector2Array([Vector2(1,top),Vector2(608,top),Vector2(608,bottom),Vector2(1,bottom)])
+   for section:PackedVector2Array in Geometry2D.intersect_polygons(leg,band):
+    piece(section,Color.WHITE)
+   top=bottom
+  for i:int in range(first,src.size()):
+   var y:float=src[i].y
+   leg_weights.append(Vector4(side,smoothstep(points.y-32.,points.y+27.,y),smoothstep(points.w-44.,points.w-15.,y),1.))
+   weights.append(Vector4.ZERO)
+   hems.append(Vector4.ZERO)
+ widow_arm_start=src.size()
+ var sleeve:=polygon([437,191,453,200,502,146,529,146,572,147,574,183,532,183,514,203,482,234,457,254,435,232])
+ cuts.append(sleeve)
+ piece(polygon([416,185,445,199,466,224,455,242,418,218]),Color.WHITE,Vector2(466,220))
+ piece(sleeve,Color.WHITE)
+ widow_arm_end=src.size()
+ weights.resize(widow_arm_end)
+ hems.resize(widow_arm_end)
+ leg_weights.resize(widow_arm_end)
 
 func _init(id:int)->void:
  rival=id
@@ -122,6 +169,7 @@ func sentry()->void:
   piece(polygon([442,374,457,379,376,591,363,590]),Color(.87,.86,.81),Vector2(502,238))
  var blade:=polygon(Atlas.GRIP[rival])
  var cuts:Array[PackedVector2Array]=[blade]
+ if rival==WIDOW: cut_widow(cuts)
  if rival==Motion.Tactics.ACOLYTE:
   acolyte=Acolyte.new()
   acolyte.cut(self,cuts)
@@ -313,6 +361,16 @@ func sentry()->void:
   bat_limb(Color.WHITE)
   shoulder_start=src.size()
   piece(polygon([299,280,333,258,375,250,398,278,373,290,380,301,357,294,363,305,340,297,326,306,330,293,310,299,320,286]),Color.WHITE)
+ if rival==Motion.Tactics.CROSSBOW:
+  # Paño de la guarnición. Reservar la madera, la cara y el carcaj.
+  for i:int in range(body_end):
+   var p:Vector2=src[i]
+   if p.y<764. or p.y>1160. or p.x>368.: continue
+   if p.y>990. and (p.x>322. or (p.x>94. and p.x<214.)): continue
+   if p.y>820. and p.y<901. and p.x>139.: continue
+   if p.y>890. and p.y<952. and p.x>155.: continue
+   if p.x<178. or p.y<825. or p.y>952.:
+    masks[i]*=Color(.53,.82,1.21)
  if rival==25:
   # Reservar U=122 para la tinta del Porteador. La sombra conserva sus UV.
   for i:int in range(uv.size()): uv[i].x+=116.
@@ -342,6 +400,15 @@ func jailer_legs(cuts:Array[PackedVector2Array])->void:
     hems.append(Vector4.ZERO)
 
 func bind_vertex(p:Vector2)->void:
+ if rival==WIDOW:
+  var veil:float=(1.-smoothstep(80.,315.,p.x))*(1.-smoothstep(306.,391.,p.y))
+  var skirt:float=smoothstep(324.,580.,p.y)
+  var sleeve:float=smoothstep(203.,329.,p.y)*(1.-smoothstep(304.,363.,p.x))*(1.-smoothstep(333.,389.,p.y))
+  var mask:float=1.-smoothstep(126.,171.,p.y)
+  leg_weights.append(Vector4.ZERO)
+  weights.append(Vector4(0.,0.,sleeve,smoothstep(260.,330.,p.y)))
+  hems.append(Vector4(0.,0.,maxf(veil,skirt),mask))
+  return
  if acolyte!=null:
   weights.append(Vector4.ZERO)
   leg_weights.append(Vector4.ZERO)
@@ -459,6 +526,9 @@ func place_leg(side:int,boot:Stride.Boot,m:Motion,body:Transform2D)->void:
   # La corrección es constante durante el apoyo a velocidad estable.
   transfer.x+=m.weight*(boot.rest.x-at_rest.x+.017*depth)
   transfer.y-=.009*m.weight*smoothstep(.005,.045,-transfer.y)
+ elif rival==WIDOW:
+  transfer.x+=m.weight*(boot.rest.x+.035*depth-at_rest.x+.101)
+  transfer.y-=.014*m.weight*smoothstep(.008,.045,-transfer.y)
  elif porter==null:
   var width:float=clampf(absf(at_rest.x)*.59,.135,.194)
   transfer.x+=m.weight*(boot.rest.x+width*depth-at_rest.x)
@@ -478,6 +548,9 @@ func place_leg(side:int,boot:Stride.Boot,m:Motion,body:Transform2D)->void:
  var r:float=upper*upper-axis.length_squared()*t*t
  var bend:float=sqrt(.5*(r+sqrt(r*r+.000002)))
  var joint:Vector2=root+axis*t+axis.orthogonal().normalized()*bend
+ if rival==WIDOW:
+  var guide:Vector2=(knee-base)*unit+.51*transfer+.49*(root-(anchor-base)*unit)
+  joint=guide+(joint-guide).limit_length(.025+.05*m.weight)
  if rival in [27,Motion.Tactics.JAILER]:
   # Respetar el corvejón del perfil incluso en la máxima compresión.
   var rest_joint:Vector2=(knee-base)*unit
@@ -522,6 +595,8 @@ func position_skin(s:Stride,m:Motion)->void:
  var move:int=m.hunt_move
  var attack:bool=m.state==Motion.State.ATTACK
  var frame:float=m.frame if attack else 0.
+ var widow_nod:float=0.
+ var marksman_nod:float=0.
  var brace:float=clampf(m.stroke.x,0.,1.)
  var action:float=clampf(m.stroke.y,0.,1.)
  var room:float=m.live.maul_space if rival==Motion.Tactics.JAILER and m.live!=null else INF
@@ -565,19 +640,72 @@ func position_skin(s:Stride,m:Motion)->void:
   drift.x=lerpf(drift.x,-.054*load+(.038 if high else .061)*push+.009*tail,blend)
   drift.y=lerpf(drift.y,(.065 if move==Move.RISE else .023)*load+(.079 if down else (-.024 if high else .016))*push+.018*tail,blend)
   drift.y+=.012*m.weight*cos(2.*m.gait-.56)
- elif rival in [6,8]:
+ elif rival==WIDOW:
+  frame=m.strike_pose()
+  var coil:float=smoothstep(0.,13.,frame)*(1.-smoothstep(14.,22.,frame))
+  var drive:float=smoothstep(14.,22.,frame)*(1.-smoothstep(26.,44.,frame))
+  var settle:float=smoothstep(24.,32.,frame)*(1.-smoothstep(32.,47.,frame))
+  var sink:float=1. if move in [Move.LOW,Move.WAVE] else (.48 if move==Move.REAP else 0.)
+  var lift:float=1. if move==Move.SIGIL else 0.
+  drift+=Vector2(-.034,.022)*coil+Vector2(.031-.043*lift,.063*sink-.025*lift)*drive
+  # La pelvis adelanta el hombro y llega al apoyo antes del contacto.
+  var push:float=smoothstep(12.,18.,frame)*(1.-smoothstep(18.,23.,frame))
+  var force:float=.62 if move==Move.FEINT else 1.
+  drift+=force*(Vector2(-.008,.007)*coil+Vector2(.014-.012*lift,.006*sink-.008*lift)*push)
+  # La nuca sigue el impulso de la campana y amortigua la frenada.
+  var nod_peak:float=smoothstep(18.,25.,frame)*(1.-smoothstep(25.,35.,frame))
+  var rebound:float=smoothstep(30.,36.,frame)*(1.-smoothstep(36.,46.,frame))
+  widow_nod=force*(-.029*coil+(.059+.024*sink-.112*lift)*(nod_peak-.28*rebound))
+  drift.y+=.006*m.weight*cos(2.*m.gait-.5)
+  drift.y=clampf(drift.y,-.034,.092)
+  lean+=-.064*coil+(.046+.075*sink-.106*lift)*drive+.028*settle
+  launch=Vector2(-.013*lag,.008*swing)
+  pitch=.104*m.weight*cos(m.gait-1.42)+.049*m.vital.y
+  # El hombro recoge el asa mientras el velo continúa el giro.
+  launch+=Vector2(-.084,-.044)*m.pivot
+  pitch+=.29*m.swivel.transfer-.18*m.pivot
+  lean+=.071*m.swivel.transfer
+  lean=clampf(lean,-.16,.19)
+  if frame>0. and WIDOW_KEYS.has(move):
+   var wind:Vector3=WIDOW_KEYS[move][0]
+   var hit:Vector3=WIDOW_KEYS[move][1]
+   var draw:float=smoothstep(1.,14.,frame)
+   var snap:float=smoothstep(16.,23.,frame)
+   var return_weight:float=1.-smoothstep(27.,47.,frame)
+   var pose:Vector3=(wind*draw).lerp(hit,snap)*return_weight
+   launch+=Vector2(pose.x,pose.y)
+   pitch+=lerpf(wind.z*draw,hit.z,smoothstep(19.,24.,frame))*return_weight-.13*settle
+   if move==Move.FEINT: launch.x+=.081*sin(PI*smoothstep(1.,13.,frame))
+ elif rival==8:
   pitch+=.15*brace-.21*action+.09*follow
  elif rival==32:
+  frame=m.strike_pose()
   var aim:=smoothstep(1.,16.,frame)*(1.-smoothstep(25.,33.,frame))
-  var recoil:=smoothstep(23.,23.95,frame)*(1.-smoothstep(24.,28.,frame))
+  var recoil:=smoothstep(23.,25.,frame)*(1.-smoothstep(25.,31.,frame))
   var reload:=smoothstep(28.,35.,frame)*(1.-smoothstep(37.,46.,frame))
-  pitch+=.18*(1.-aim)+.32*reload-.14*recoil
-  launch=Vector2(.025*aim-.053*recoil,-.018*aim+.061*reload)
+  pitch+=.18+.036*lag
+  launch=Vector2(-.014*lag,.008*swing)
   drawstring=smoothstep(23.,23.7,frame)*(1.-smoothstep(32.,40.,frame))
   bolt_visible=frame<23. or frame>=40.
-  if not Motion.Tactics.projectile(move):
-   pitch+=.24*brace-.32*action
-   launch.x+=.103*action
+  if move==Move.BOLT:
+   pitch+=-.18*aim+.32*reload-.065*recoil
+   launch+=Vector2(.025*aim-.042*recoil-.035*reload,-.018*aim+.052*reload)
+   drift+=Vector2(-.018*recoil,.03*reload)
+   lean+=.046*aim-.052*recoil+.084*reload
+   marksman_nod=.042*aim-.034*recoil+.13*reload
+  else:
+   # Recoger contra las costillas antes del empuje con ambas manos.
+   var pull:float=smoothstep(0.,14.,frame)*(1.-smoothstep(15.,22.,frame))
+   var shove:float=smoothstep(16.,23.,frame)*(1.-smoothstep(26.,44.,frame))
+   var dip:float=1. if low else (-.68 if raised else 0.)
+   pitch+=(.36 if raised else (-.59 if move==Move.SLAM else -.22))*pull
+   pitch+=(.32*dip+(.17 if move==Move.SLAM else -.12))*shove
+   launch+=Vector2(-.072,.043 if raised else -.036)*pull
+   launch+=Vector2(.12 if thrust else .092,.052*dip)*shove
+   if move==Move.FEINT: launch.x+=.085*sin(PI*smoothstep(0.,13.,frame))
+   drift+=Vector2(-.022,.023)*pull+Vector2(.026,.034*dip)*shove
+   lean+=-.054*pull+(.055+.044*dip)*shove
+   marksman_nod=-.032*pull+(.046+.055*dip)*smoothstep(19.,25.,frame)*(1.-smoothstep(25.,38.,frame))
    drawstring=0.
    bolt_visible=true
  elif two_grips:
@@ -665,6 +793,9 @@ func position_skin(s:Stride,m:Motion)->void:
  if m.swivel.yaw>0.:
   var fold:float=m.swivel.yaw
   match rival:
+   WIDOW:
+    waist.x=lerpf(waist.x,.012,fold)
+    lean=lerpf(lean,-.045,fold)
    5:
     lean=lerpf(lean,-.36,fold)
     waist.x=lerpf(waist.x,-.242,fold)
@@ -717,12 +848,34 @@ func position_skin(s:Stride,m:Motion)->void:
  if rival==Motion.Tactics.ACOLYTE:
   var nod:float=.027*m.weight*cos(2.*m.gait-1.32)+.054*brace-.043*action+.033*follow
   head=pin(Acolyte.NECK,body*Acolyte.NECK,head.get_rotation()+nod)
+ if rival==Motion.Tactics.CROSSBOW:
+  head=pin(neck,body*neck,head.get_rotation()+marksman_nod)
+ if rival==WIDOW and frame>0.:
+  var nape:=Vector2(390,140)
+  head=pin(nape,head*nape,head.get_rotation()+widow_nod)
  eye=head*pupil
  crown=head*(pupil-Vector2(31,64))
  var shoulder:Vector2=body*wrist
  var lead:Vector2=launch+Vector2(-.019*swing,.011*lag+.008*m.vital.y)
  var handle:Vector2=wrist.lerp(free_wrist,.51) if two_grips else wrist
  var weapon:=pin(handle,body*handle+lead,pitch+.51*lean)
+ if rival==WIDOW and frame>0. and cast:
+  # El asa pivota dentro del guante. El cristal alcanza la salida al tañer.
+  var ring:float=smoothstep(16.,23.,frame)*(1.-smoothstep(24.,34.,frame))
+  var angle:float=weapon.get_rotation()+.33*smoothstep(3.,15.,frame)*(1.-ring)*(1.-smoothstep(23.,31.,frame))
+  var bell_hand:Vector2=weapon*wrist
+  if Motion.Tactics.projectile(move):
+   var wave:bool=move==Move.WAVE
+   var source:Vector2=Vector2(Motion.Tactics.WIDOW_WAVE if wave else Motion.Tactics.WIDOW_BOLT,-.67 if wave else -Motion.Tactics.SHOT_HEIGHT)/Motion.Game.ENEMY_HEIGHT[rival/3]
+   angle=lerpf(angle,-.23 if wave else -.52,ring)
+   bell_hand=bell_hand.lerp(source-(point-wrist).rotated(angle)*unit,ring)
+  else:
+   angle=lerpf(angle,-.63,ring)
+  weapon=pin(wrist,bell_hand,angle)
+ if rival==WIDOW and frame>0. and not cast:
+  var contact:float=smoothstep(17.,23.,frame)*(1.-smoothstep(32.,43.,frame))
+  var reach:float=Motion.Tactics.span(move,rival)/Motion.Game.ENEMY_HEIGHT[rival/3]
+  weapon.origin.x+=(reach-(weapon*point).x)*contact
  if rival==Motion.Tactics.JAILER:
   weapon=jailer_maul(body,move,brace,action,follow,m.gait,m.weight,close_guard)
   if m.swivel.yaw>0.:
@@ -735,7 +888,7 @@ func position_skin(s:Stride,m:Motion)->void:
   weapon=acolyte.censer(self,body,m)
  if rival==32:
   var target:=Vector2(Motion.Tactics.BOW_START,-Motion.Tactics.BOW_HEIGHT)/Motion.Game.ENEMY_HEIGHT[10]
-  var lock:float=smoothstep(6.,19.,frame)*(1.-smoothstep(23.,24.6,frame)) if Motion.Tactics.projectile(move) else 0.
+  var lock:float=smoothstep(6.,19.,frame)*(1.-smoothstep(23.,29.,frame)) if move==Move.BOLT else 0.
   var level:=pin(point,target,.0)
   weapon=weapon.interpolate_with(level,lock)
   if Motion.Tactics.projectile(move):
@@ -744,6 +897,10 @@ func position_skin(s:Stride,m:Motion)->void:
    head.origin.y+=.051*lock
    eye.y+=.051*lock
    crown.y+=.051*lock
+  elif frame>0.:
+   var contact:float=smoothstep(17.,23.,frame)*(1.-smoothstep(32.,42.,frame))
+   var reach:float=Motion.Tactics.span(move,rival)/Motion.Game.ENEMY_HEIGHT[10]
+   weapon.origin.x+=(reach-(weapon*point).x)*contact
  # Mantener el extremo más bajo del arma sobre la losa.
  var bottom:float=-INF
  if rival==Motion.Tactics.JAILER:
@@ -769,6 +926,8 @@ func position_skin(s:Stride,m:Motion)->void:
  var wrist_delta:Vector2=weapon*wrist-shoulder
  var elbow_delta:=wrist_delta*.49+Vector2(-.017*brace,.024*action+.011*lag)
  var guard_angle:=style.z*(-.56*lag+.55*action-.41*brace)+.035*m.vital.y
+ if rival==WIDOW:
+  guard_angle+=.105*lag+.16*brace-.22*action+.076*follow-.23*m.swivel.transfer
  if rival==27:
   guard_angle=.24*lag+.26*brace-.39*action+.16*follow+.034*m.vital.y
  var free:=pin(back_elbow,body*back_elbow+Vector2(.024*swing-.024*action,-.01*lag),lean+guard_angle)
@@ -791,6 +950,8 @@ func position_skin(s:Stride,m:Motion)->void:
  if s!=null:
   for side:int in range(2): place_leg(side,s.boots[side],m,body)
  var cloth:float=style.w*(.018*sin(m.seconds*3.1)+.022*lag-.039*action+.013*brace)
+ if rival==WIDOW:
+  cloth+=.026*m.weight*cos(m.gait-1.95)+.029*follow-.038*m.swivel.transfer
  if acolyte!=null:
   cloth+=.021*m.weight*cos(m.gait-1.72)+.026*acolyte.coil-.032*acolyte.drive+.019*acolyte.trail
  if rival==Motion.Tactics.JAILER:
@@ -798,10 +959,22 @@ func position_skin(s:Stride,m:Motion)->void:
   cloth-=m.weight*(.071+.018*sin(m.gait-1.22))
  if porter!=null: cloth=porter.sway
  var first:int=0
+ if rival==WIDOW:
+  # El codo baja al recoger el asa. El guante acompaña la anilla sin
+  # transmitir al torso la rotación de la campana.
+  var anchor:=Vector2(427,201)
+  var joint:Vector2=body*elbow+wrist_delta*.52+Vector2(-.008,.022*brace)
+  var upper:=Base.bone(anchor,elbow,body*anchor,joint,unit)
+  var lower:=Base.bone(elbow,wrist,joint,hand,unit)
+  for i:int in range(widow_arm_start,widow_arm_end):
+   var v:Vector2=src[i]
+   var arm_at:Vector2=(upper*v).lerp(lower*v,smoothstep(436.,464.,v.x))
+   vertices[i]=arm_at.lerp(body*v+wrist_delta,smoothstep(493.,529.,v.x))
  if acolyte!=null:
   acolyte.articulate(self,m,body,head,hand,thighs,shins,boots)
   first=acolyte.ends[-1]
  for i:int in range(first,body_end):
+  if rival==WIDOW and i>=widow_arm_start and i<widow_arm_end: continue
   if porter!=null and i>=porter.arm_start and i<porter.arm_end: continue
   var p:Vector2=src[i]
   var w:Vector4=weights[i]
@@ -816,7 +989,14 @@ func position_skin(s:Stride,m:Motion)->void:
   if h.y>0.:
    var lower:Vector2=(shin*p).lerp(foot*p,smoothstep(435.,505.,p.y)) if rival==5 else (p-base)*unit+tucked
    at=at.lerp(lower,h.y)
-  if h.z>0.: at+=Vector2(cloth,.52*cloth+.008*m.vital.y)*h.z
+  if h.z>0.:
+   if rival==WIDOW:
+    if p.y>390.:
+     at+=Vector2(.44*cloth,-.024*m.weight)*h.z
+     at.y=minf(at.y,-.008)
+    else:
+     at+=Vector2(.42*cloth,.64*cloth+.008*m.vital.y)*h.z
+   else: at+=Vector2(cloth,.52*cloth+.008*m.vital.y)*h.z
   if two_grips:
    at=at.lerp(body*p+elbow_delta,h.x)
   elif w.x>0.:
@@ -872,7 +1052,7 @@ func position_skin(s:Stride,m:Motion)->void:
   for i:int in range(jaw_start,arm_start):
    var p:Vector2=src[i]
    vertices[i]=(head*p).lerp(jaw*p,smoothstep(307.,338.,p.y))
- if m.pivot>0.:
+ if m.pivot>0. and rival!=WIDOW:
   var turn:float=1.-.39*m.pivot
   for i:int in range(vertices.size()): vertices[i].x*=turn
   tip.x*=turn
@@ -880,6 +1060,7 @@ func position_skin(s:Stride,m:Motion)->void:
   crown.x*=turn
   hand.x*=turn
  if rival==32:
+  guard_plate=body.scaled(Vector2(1.-.39*m.pivot,1.))
   bow=weapon.scaled(Vector2(1.-.39*m.pivot,1.))
   bolt_center=bow*Vector2(337+156*drawstring,831)
  flare=0.
@@ -1187,12 +1368,40 @@ func wings(body:Transform2D,head:Transform2D,m:Motion,brace:float,action:float,f
     blend=1.-smoothstep(95.,167.,p.y)
    vertices[i]=anchor.lerp(at,blend)
 
+var veil_phase:float=1.
+
+func palette(tint:Color,shadow:=false)->PackedColorArray:
+ if shadow or rival!=WIDOW or veil_phase>=1.: return super(tint,shadow)
+ # El borde de luz sube desde los pies y baja al materializarse.
+ var front:float=lerpf(1.24,-.24,smoothstep(.0,.91,absf(veil_phase)))
+ for i:int in range(vertices.size()):
+  var d:float=-vertices[i].y-front+.055*sin(vertices[i].x*12.+veil_phase*8.)
+  var light:float=1.-smoothstep(.0,.22,absf(d))
+  var color:Color=(tint*masks[i]).lerp(Color(1.45,2.4,2.55),light)
+  color.a=tint.a*masks[i].a*smoothstep(-.075,.075,d)
+  colors[i]=color
+ return colors
+
+const PAULDRON:=[Vector2(151,812),Vector2(170,786),Vector2(199,777),Vector2(224,784),Vector2(239,809),Vector2(213,807),Vector2(174,824)]
+const RIDGE:=[Vector2(158,808),Vector2(173,788),Vector2(199,780),Vector2(220,786),Vector2(193,787)]
+const TRIM:=[Vector2(161,817),Vector2(211,799),Vector2(235,803),Vector2(235,807),Vector2(212,804),Vector2(173,822)]
+const PLATE_INK:=[Color("161821"),Color("414957"),Color("90959b"),Color("ad976e")]
+var plate_layers:Array[PackedVector2Array]=[]
+
 func draw(canvas:Node2D,tint:Color,shadow:=false)->void:
  super(canvas,tint,shadow)
  if shadow: return
  if sweep>.01 and porter==null:
   canvas.draw_circle(tip,.012*sweep,Color(.94,.77,.57,tint.a*.77*sweep))
  if rival!=32: return
+ if plate_layers.is_empty():
+  for outline:Array in [PAULDRON,PAULDRON,RIDGE,TRIM]:
+   plate_layers.append(PackedVector2Array(outline))
+  for i:int in range(PAULDRON.size()):
+   plate_layers[0][i]=Vector2(195,800).lerp(PAULDRON[i],1.09)
+ for i:int in range(plate_layers.size()):
+  canvas.draw_colored_polygon(guard_plate*plate_layers[i],PLATE_INK[i]*tint)
+ canvas.draw_circle(guard_plate*Vector2(188,804),3.*unit,PLATE_INK[3]*tint)
  var string:=Color(.67,.57,.45,tint.a)
  canvas.draw_line(bow*Vector2(446,764),bolt_center,string,.005)
  canvas.draw_line(bow*Vector2(478,926),bolt_center,string,.005)

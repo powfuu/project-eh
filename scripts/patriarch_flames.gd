@@ -69,6 +69,39 @@ static func draw(c:Node2D,clip:int,frame:float,at:Vector2,size:Vector2,alpha:flo
   a.y=edge.y
  c.draw_polygon(PackedVector2Array([o,o+x,o+x+y,o+y]),PackedColorArray([tint]),PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)]),sheet)
 
+# Las variantes usan las celdas dibujadas a 24 fps con la tinta del rival.
+# La punta del hierro y la base de las llamas quedan fijas entre dibujos.
+static func cel(c:Node2D,clip:int,at:Vector2,size:Vector2,seconds:float,ink:Color,side:float=1.,angle:float=0.)->void:
+ if ink.a<.01 or size.x<1. or size.y<1.: return
+ var frame:int=maxi(0,floori(seconds*24.))
+ var pivot:=Vector2(.5,.956)
+ var channel:=2
+ match clip:
+  Clip.WAVE:
+   pivot=Vector2(.94,.94)
+   channel=3
+   frame%=16
+  Clip.SPEAR:
+   frame=mini(frame,7)
+   channel=1
+  Clip.BURST:
+   if frame>=8: return
+   frame+=8
+  Clip.CRESCENT:
+   pivot=Vector2(.5,.5)
+   frame%=8
+  _: frame%=16
+ var sheet:Texture2D=ATLAS[clip]
+ var pad:=Vector2.ONE*1.5/sheet.get_size()
+ var uv:=Vector2(frame%4,frame>>2)*.25
+ if c.material!=null or c.use_parent_material: uv+=Vector2(128.,channel*256.)
+ var a:=uv+pad
+ var b:=uv+Vector2.ONE*.25-pad
+ var x:=Vector2.from_angle(angle)*size.x*side
+ var y:=Vector2.DOWN.rotated(angle)*size.y
+ var o:=at-x*pivot.x-y*pivot.y
+ c.draw_polygon(PackedVector2Array([o,o+x,o+x+y,o+y]),PackedColorArray([ink]),PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)]),sheet)
+
 static func fire(c:Node2D,at:Vector2,size:Vector2,seconds:float,a:float,d:float=1.,angle:float=0.)->void:
  draw(c,Clip.FIRE,seconds*24.,at,size,a,d,angle)
 

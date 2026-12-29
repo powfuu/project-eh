@@ -1,33 +1,53 @@
 extends "res://scripts/refuge_passage.gd"
 
 const Map = preload("res://scripts/world_map.gd")
+const FAR_CHERRIES: Array[Vector3] = [
+ Vector3(-76.,3.4,BROAD), Vector3(-33.,2.8,SAPLING)
+]
+const CLEARING_WOOD: Array[Vector3] = [
+ Vector3(-70.,Paths.OAK,5.6), Vector3(-42.,Paths.SNAG,6.1)
+]
 # Posición en metros, altura y recorte de la arboleda.
 const TREELINE: Array[Vector3] = [
- Vector3(-78,7.7,1), Vector3(-69,4.1,3), Vector3(-61,5.8,3), Vector3(-43,8.2,1), Vector3(-26,5.3,3)
+ Vector3(-79,8.4,1), Vector3(-62,9.3,3), Vector3(-29,8.6,1)
 ]
 const NO_SITES: Array[Dictionary] = []
 
 const CANOPY := Rect2(3,112,2166,499)
+const FULL_CANOPY := Rect2(3,82,2166,638)
+var canopy_region:Rect2=CANOPY
 const BLOSSOMS: Array[Vector2] = [
  Vector2(123,221), Vector2(422,218), Vector2(656,291), Vector2(866,298),
  Vector2(1403,314), Vector2(1617,242), Vector2(1808,294), Vector2(2022,224)
 ]
 var forest_art: Texture2D
+const WEST_PORTAL: Texture2D = preload("res://art/mundo/refugio_ceniza/PortadaRota.png")
 
 func refresh_jamb() -> void:
  super.refresh_jamb()
- if ResourceLoader.exists(WorldWeather.PONIENTE_PATH,"Texture2D"):
+ if ResourceLoader.exists(WorldWeather.PONIENTE_FLOR_PATH,"Texture2D"):
+  forest_art=load(WorldWeather.PONIENTE_FLOR_PATH) as Texture2D
+  canopy_region=FULL_CANOPY
+ elif ResourceLoader.exists(WorldWeather.PONIENTE_PATH,"Texture2D"):
   forest_art=load(WorldWeather.PONIENTE_PATH) as Texture2D
+  canopy_region=CANOPY
 
 func _canopy(s:Node2D, distance:float, floor_y:float, tone:Color, edge:float, reveal:float) -> void:
  # El claro mira al Refugio. Las ojivas aparecen al acercarse a Linde.
- var ratio:float=750./CANOPY.size.y
+ var ratio:float=750./canopy_region.size.y
  var width:float=1600.-edge
  var entry:float=910./s.u
- var left:float=clampf((distance-entry)/(80.-entry),0.,1.)*(CANOPY.size.x-width/ratio)
+ # Al salir la costura por la izquierda, conservar la velocidad del umbral
+ # y pasar al recorrido del fondo sin saltos de posición ni de velocidad.
+ var span:float=80.-entry
+ var run:float=clampf(distance-entry,0.,span)
+ var ramp:float=4.
+ var speed:float=(canopy_region.size.x-width/ratio-.5*ramp*s.u/ratio)/(span-.5*ramp)
+ var blend:float=minf(run,ramp)
+ var left:float=run*speed+(s.u/ratio-speed)*blend*(1.-.5*blend/ramp)
  var top:float=minf(-1.,floor_y-694.)
  var band:float=-6. if edge<= -110. else -4.
- var src:=Rect2(CANOPY.position.x+left,CANOPY.position.y+band*forest_art.get_height(),width/ratio,CANOPY.size.y)
+ var src:=Rect2(canopy_region.position.x+left,canopy_region.position.y+band*forest_art.get_height(),width/ratio,canopy_region.size.y)
  var profile:int=Valley.Profiles.VALLEY+1
  if edge<= -110.:
   s.stage_ink.set_shader_parameter(&"west_profile",profile)
@@ -36,7 +56,7 @@ func _canopy(s:Node2D, distance:float, floor_y:float, tone:Color, edge:float, re
   s.stage_ink.set_shader_parameter(&"east_profile",profile)
   s.stage_ink.set_shader_parameter(&"land_edge",-200.)
  RenderingServer.canvas_item_add_texture_rect_region(s.get_canvas_item(),Rect2(edge,top,width,750),forest_art.get_rid(),src,tone,false,false)
- var origin:=Vector2(edge-left*ratio,top)-CANOPY.position*ratio
+ var origin:=Vector2(edge-left*ratio,top)-canopy_region.position*ratio
  var wind:float=Motion.give(s,WorldWeather.Body.LEAF)
  var drift:float=tanh(s.breeze()*wind)
  for i:int in BLOSSOMS.size():
@@ -70,7 +90,7 @@ func draw_west(s:Node2D, offset:float=0.)->void:
  tone=tone.lerp(Color.WHITE,s.atmosphere.flash*.45)
  var reveal:float=smoothstep(-10.,10.,Map.WEST_EDGE-x)
  var scroll:float=(r.linde_gate+distance-r.THRESHOLD)*15.
- var depth:float=s.game.cam.y-r.elevation(s.game.cam.x)-s.game.camera_height()
+ var depth:float=s.game.cam.y-s.game.camera_height()
  var floor_y:float=643.+depth*60.
  s.stage_ink.set_shader_parameter(&"land_scroll",scroll)
  s.stage_ink.set_shader_parameter(&"land_edge",pier)
@@ -87,17 +107,41 @@ func draw_west(s:Node2D, offset:float=0.)->void:
  if outside>0.:
   s.wash(Rect2(0,0,outside,360),Color(Color("040813"),.51-.32*forest),Color("05051300"))
   s.wash(Rect2(0,floor_y-310,outside,400),Color(MIST,0),Color(MIST,.66-.44*forest))
+ # La luz queda detrás de las ramas cercanas y se apaga en ambos umbrales.
+ var clearing:float=forest*reveal
+ if clearing>0.:
+  var distance_light:Color=tone*Color("afbed1")
+  s.wash(Rect2(0,0,outside,floor_y),Color(distance_light,.035*clearing),Color(distance_light,.22*clearing))
+  cherry_edge(s,FAR_CHERRIES,offset,.21,Color(tone*Color("d4d2cb"),clearing))
+  var light_x:float=800.+(-36.-x)*s.u*.22
+  var haze:Color=tone*Color("ffebc1")
+  s.draw_texture_rect(s.glow,Rect2(light_x-740.,floor_y-610.,1480.,890.),false,Color(haze,.34*clearing*(1.-s.dusk)))
  Motion.nature(s,1,floor_y,reveal)
- Valley.air(s,floor_y,reveal*forest)
  if distance<36.: distant_oaks(s,r.linde_gate+distance-r.world[2].origin,tone,floor_y,r.linde_gate)
  if distance<23.:
   var origin:float=Map.FOREST_GATE+offset+r.world[2].origin-r.linde_gate
   var depth_tint:=Color(tone,1.-smoothstep(-2.,14.,distance))
   linde_trees(s,origin,tone,r.linde_gate-r.world[2].origin)
   Paths.draw(s,Paths.LINDE,origin,depth_tint,NO_SITES)
- cherry_edge(s,WEST_GROVE,offset,.36,tone)
+ for tree:Vector3 in CLEARING_WOOD:
+  var rate:float=.42 if tree.y==Paths.OAK else .5
+  var planted:float=tree.x+offset
+  var root:Vector2=tree_root(s,lerpf(s.game.cam.x,planted,rate),planted,1. if tree.y==Paths.SNAG else 0.,true)
+  var h:float=tree.z*s.u
+  if absf(root.x-800.)>800.+h*(.95 if wood_sheet else .5): continue
+  if wood_sheet:
+   var species:int=0 if tree.y==Paths.OAK else 1
+   wood_parts[species].draw(s,wood_sheet,WOOD_CELLS[species],root,h,tone*Color("b8b2aa"),tree.x,Motion.give(s,WorldWeather.Body.BRANCH))
+   continue
+  var src:=Rect2(512 if tree.y==Paths.SNAG else 0,0,512,512)
+  src.position+=(PROP_TAG+Vector2(0.,16.))*TREES.get_size()
+  RenderingServer.canvas_item_add_texture_rect_region(s.get_canvas_item(),
+   oak_rect(root,h,tree.x),TREES.get_rid(),src,tone*Color("ae8974"),false,false)
+ if clearing>0.:
+  var mist:Color=tone*Color("c4c6c7")
+  s.wash(Rect2(0,floor_y-245.,outside,270.),Color(mist,0.),Color(mist,.25*clearing))
  for tree:Vector3 in TREELINE:
-  var rate:float=.45 if tree.y<6. else .78
+  var rate:float=.84
   var root:Vector2=tree_root(s,lerpf(s.game.cam.x,tree.x+offset,rate),tree.x+offset,rate)
   if absf(root.x-800.)<800.+tree.y*s.u*.94:
    var branches: ValleyBranches = slim_cherry if tree.z==3 else wide_cherry
@@ -115,9 +159,9 @@ func draw_west(s:Node2D, offset:float=0.)->void:
    var scale_px:=Vector2(-.45,.45)
    var placement:=Transform2D(0.,scale_px,0.,base-Vector2(424.,1506.)*scale_px)
    s.draw_texture_rect(s.glow,Rect2(base-Vector2(240,19),Vector2(415,43)),false,Color("100e11dc"))
-   s.draw_mesh(arch,jamb,placement,s.chapel.modulate.lerp(tone,.45))
- for gate:float in [Map.FOREST_GATE,Map.WEST_EDGE-3.]:
-  if absf(gate-x)<16.: valley_object(s,2,s.pos(gate+offset,0.)-Vector2(0,30),5.7*s.u,tone)
+   s.draw_mesh(arch,WEST_PORTAL,placement,s.chapel.modulate.lerp(tone,.45))
+ if absf(Map.FOREST_GATE-x)<16.:
+  valley_object(s,2,s.pos(Map.FOREST_GATE+offset,0.)-Vector2(0,30),5.7*s.u,tone)
  Paths.draw(s,Paths.WEST,offset,_sheltered(s,tone),NO_SITES,true)
 
 func _ground(s:Node2D, offset:float, tone:Color)->void:

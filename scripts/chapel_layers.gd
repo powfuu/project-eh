@@ -175,6 +175,7 @@ func _process(_delta: float) -> void:
  elif not art.is_empty(): install_gallery(art)
 
 func frame_openings() -> void:
+ near_trees.scroll_scale = Vector2(.46, .36)
  var old_trees := get_node_or_null("WindowTrees") as Node2D
  if old_trees: old_trees.hide()
  for tree: Node2D in near_trees.get_children():
@@ -273,6 +274,7 @@ func dress_weather(ink: ShaderMaterial) -> void:
  ribbon.material = bronze
  wind.set_shader_parameter("air_noise",ink.get_shader_parameter("air_noise"))
  canopy.set_shader_parameter(&"air_noise",ink.get_shader_parameter(&"air_noise"))
+ canopy.set_shader_parameter(&"valley_cherry",preload("res://art/mundo/ValleFlor2K.png"))
 
 func _lemon_hot_reload() -> void:
  masonry = get_node("Facade").material
@@ -290,8 +292,9 @@ func animate(t: float, travel: float, mode: int, pressure: float, strength: floa
  else:
   if cherries:
    var sky: Vector4 = canopy.get_shader_parameter(&"sky")
-   cherries.advance(t,pressure,sky.z,give,mode,strength)
+   cherries.advance(t,pressure,sky.z,give,mode,strength,travel)
   canopy.set_shader_parameter(&"weather",mode)
+  canopy.set_shader_parameter(&"blossom_wind",Vector3(t,pressure,give.y))
   canopy.set_shader_parameter(&"strength",strength)
   wind.set_shader_parameter("pressure",pressure)
   wind.set_shader_parameter("force",give.y)

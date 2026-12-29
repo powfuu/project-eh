@@ -37,9 +37,15 @@ var view:Cel
 var phase:=0.
 var thief:bool
 var eye:Vector2
+var bell:Vector2
 
-func _init(is_thief:bool)->void:
+func _init(is_thief:bool,widow:Texture2D=null)->void:
  thief=is_thief
+ if widow!=null:
+  add(widow,Rect2(1,1,594,885),Vector2(289,845),Vector2(443,167),820.,true)
+  add(widow,Rect2(596,1,588,885),Vector2(887,848),Vector2(887,171),820.,true)
+  add(widow,Rect2(1185,1,588,885),Vector2(1482,845),Vector2(1331,167),820.,true)
+  return
  if thief:
   add(THIEF,Rect2(32,0,732,724),Vector2(314,688),Vector2(691,173),670.)
   add(THIEF,Rect2(764,0,731,724),Vector2(1060,688),Vector2(1362,173),670.)
@@ -80,27 +86,61 @@ func bind_stance(cel:Cel,targets:Array)->PackedVector2Array:
   result.append(move)
  return result
 
-func add(sheet:Texture2D,rect:Rect2,base:Vector2,eyes:Vector2,unit:float)->void:
+func add(sheet:Texture2D,rect:Rect2,base:Vector2,eyes:Vector2,unit:float,widow:=false)->void:
  var cel:=Cel.new(rect,base-rect.position,unit,sheet,GRID.x,GRID.y)
  cel.art=sheet
- var markers:Array=(GOBLIN if thief else MONSTER)[views.size()]
- for i:int in range(0,16,2):
-  cel.pins.append((Vector2(markers[i],markers[i+1])-base)/unit)
+ if not widow:
+  var markers:Array=(GOBLIN if thief else MONSTER)[views.size()]
+  for i:int in range(0,16,2):
+   cel.pins.append((Vector2(markers[i],markers[i+1])-base)/unit)
 
  cel.gaze=(eyes-base)/unit
  for y:int in range(GRID.y+1):
   for x:int in range(GRID.x+1):
    cel.vertex(Vector2(x,y)*100./Vector2(GRID))
-   cel.uv[-1].x+=28. if thief else 30.
+   if not widow: cel.uv[-1].x+=28. if thief else 30.
    if x==GRID.x or y==GRID.y: continue
    var a:=y*(GRID.x+1)+x
    var b:=a+GRID.x+1
    cel.indices.append_array(PackedInt32Array([a,a+1,b+1,a,b+1,b]))
- var stance:=THIEF_STANCE if thief else BEAST_STANCE
- cel.front=bind_stance(cel,stance[0])
- cel.side=bind_stance(cel,stance[1])
+ if not widow:
+  var stance:=THIEF_STANCE if thief else BEAST_STANCE
+  cel.front=bind_stance(cel,stance[0])
+  cel.side=bind_stance(cel,stance[1])
  cel.posed=cel.points.duplicate()
  views.append(cel)
+
+func widow_pose(m:Motion,tip:Vector2)->void:
+ view=null
+ if m.live==null or m.pivot<=0.: return
+ var heading:float=m.live.heading
+ if absf(heading)>.73: return
+ # El frente mantiene la misma mano al cruzar el eje del montaje.
+ var origin:float=signf(m.live.turn_origin)
+ if origin==0.: origin=1.
+ var angle:float=heading*origin
+ var index:int=1 if absf(angle)<.235 else (0 if angle>0. else 2)
+ view=views[index]
+ var mirror:float=origin*m.facing
+ var weight:float=1.-smoothstep(.0,.78,absf(angle))
+ var shift:=Vector2(.065*angle,.034*weight)
+ eye=(view.gaze+shift)*Vector2(mirror,1.)
+ var direction:float=signf(angle)
+ var carry:float=smoothstep(.22,.74,absf(angle))
+ var crystal:=Vector2(.303*direction,-.424) if index!=1 else Vector2(.016,-.424)
+ var pull:Vector2=(tip*Vector2(mirror,1.)-crystal-shift).limit_length(.054)*carry
+ bell=(crystal+shift+pull)*Vector2(mirror,1.)
+ for i:int in range(view.points.size()):
+  var pt:Vector2=view.points[i]
+  var torso:float=smoothstep(.03,.46,-pt.y)
+  var step:float=maxf(0.,-pt.x*angle*14.)*(1.-torso)
+  var grip:float=smoothstep(.16,.27,pt.x*direction)*smoothstep(.32,.40,-pt.y)*(1.-smoothstep(.66,.83,-pt.y))
+  pt+=pull*grip
+  pt.x+=direction*.062*carry*(1.-torso)*smoothstep(.0,.19,pt.x*direction)
+  pt+=shift*torso
+  pt.y-=.036*minf(1.,step)*weight
+  pt.x*=mirror
+  view.posed[i]=pt
 
 func pose(m:Motion,profile_eye:Vector2,rear:Vector2,lead:Vector2)->void:
  view=null

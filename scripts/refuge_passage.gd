@@ -25,6 +25,8 @@ var indices: PackedInt32Array = PackedInt32Array()
 
 func _init() -> void:
  super()
+ for i:int in WOOD_CELLS.size():
+  wood_parts.append(ValleyBranches.new(WOOD_CELLS[i],wood_sheet.get_size(),TREE_TAG,i))
  refresh_jamb()
  var count: int = COURSES.size()*WIDTH
  points.resize(count)
@@ -33,6 +35,14 @@ func _init() -> void:
  for i: int in count-WIDTH:
   if i%WIDTH==WIDTH-1: continue
   indices.append_array(PackedInt32Array([i,i+1,i+WIDTH,i+1,i+WIDTH+1,i+WIDTH]))
+
+const VALLEY_SPECIES := {37.:2,84.:3,109.:2,172.:3,201.:2,239.:3}
+const WOOD_CELLS: Array[Rect2] = [
+ Rect2(1,1,628,606),Rect2(632,1,620,606),
+ Rect2(1,620,616,632),Rect2(621,620,632,632)
+]
+var wood_sheet: Texture2D = preload("res://art/mundo/ArboledaPonienteValle.png")
+var wood_parts: Array[ValleyBranches] = []
 
 func refresh_jamb() -> void:
  if ResourceLoader.exists(WorldWeather.JAMB_PATH, "Texture2D"):
@@ -156,11 +166,23 @@ func distant_oaks(s: Node2D, distance: float, tone: Color, _level: float, gate: 
 # Las ventanas del acueducto, las lápidas y el puente quedan despejados.
 const OLD_CHERRY:Texture2D=preload("res://art/mundo/ValleSantuario.png")
 # Distancia, altura y silueta. Los grupos dejan libre el salto de agua.
-enum { SAPLING, FLOWERING }
+enum { SAPLING, FLOWERING, BROAD }
 const VALLEY_EDGE: Array[Vector3] = [
  Vector3(7.,4.1,FLOWERING), Vector3(80.,4.8,SAPLING), Vector3(94.,3.7,SAPLING),
  Vector3(127.,4.6,FLOWERING), Vector3(160.,5.1,SAPLING), Vector3(167.,3.5,SAPLING),
  Vector3(207.,4.7,SAPLING), Vector3(239.,3.8,FLOWERING), Vector3(301.,4.6,SAPLING)
+]
+# Dos líneas de cerezos entre el acueducto y la orilla del camino.
+const VALLEY_DISTANT: Array[Vector3] = [
+ Vector3(46.,3.2,SAPLING), Vector3(61.,2.5,BROAD),
+ Vector3(102.,3.6,BROAD), Vector3(117.,2.8,SAPLING),
+ Vector3(151.,3.3,SAPLING), Vector3(179.,2.7,BROAD),
+ Vector3(193.,3.9,SAPLING)
+]
+const VALLEY_MIDDLE: Array[Vector3] = [
+ Vector3(37.,5.8,BROAD), Vector3(84.,6.4,SAPLING),
+ Vector3(109.,5.2,SAPLING), Vector3(132.,6.8,BROAD),
+ Vector3(172.,5.6,SAPLING), Vector3(201.,6.3,BROAD)
 ]
 const WEST_GROVE: Array[Vector3] = [
  Vector3(-72.,4.2,SAPLING), Vector3(-56.,5.2,FLOWERING), Vector3(-34.,3.9,SAPLING)
@@ -174,19 +196,29 @@ func cherry_edge(s: Node2D, trees: Array[Vector3], shift: float, rate: float, to
   var height:float=tree.y*s.u
   if absf(dx)*s.u>800.+height*.94: continue
   var projected:float=s.game.cam.x+dx
-  var root:Vector2=s.pos(projected,.12) if valley else tree_root(s,projected,tree.x+shift,rate)
+  var root:Vector2=s.pos(tree.x+shift,.12) if valley else tree_root(s,projected,tree.x+shift,rate)
+  if valley: root.x=s.center.x+projected*s.u
   # Cerezos antiguos en los claros. La copa compacta permanece al fondo.
-  if tree.z==FLOWERING:
+  if valley and VALLEY_SPECIES.has(tree.x):
+   var species:int=VALLEY_SPECIES[tree.x]
+   wood_parts[species].draw(s,wood_sheet,WOOD_CELLS[species],root,height,tone*Color("c7c0ba"),tree.x,flex)
+  elif tree.z==FLOWERING:
    var src:Rect2=SHRINE_CELLS[1]
    var extent:Vector2=src.size*(height/src.size.y)
    src.position+=(TREE_TAG+Vector2(0.,8.))*OLD_CHERRY.get_size()
    RenderingServer.canvas_item_add_texture_rect_region(s.get_canvas_item(),
     Rect2(root-extent*Vector2(.5,.97),extent),OLD_CHERRY.get_rid(),src,tone*Color("99989b"),false,false)
    continue
-  slim_cherry.draw(s,grove_art,GROVE_CELLS[3],root,height,tone*Color("aaa7a1"),tree.x,flex)
+  elif tree.z==BROAD:
+   wide_cherry.draw(s,grove_art,GROVE_CELLS[1],root,height,tone*Color("aaa7a1"),tree.x,flex)
+  else:
+   slim_cherry.draw(s,grove_art,GROVE_CELLS[3],root,height,tone*Color("aaa7a1"),tree.x,flex)
 
 func vegetation(s: Node2D, id: int, shift: float, tone: Color, level: float) -> void:
- if id==1: cherry_edge(s,VALLEY_EDGE,shift,.43,tone,true)
+ if id==1:
+  cherry_edge(s,VALLEY_DISTANT,shift,.19,tone*Color("dddce2"),true)
+  cherry_edge(s,VALLEY_EDGE,shift,.32,tone,true)
+  cherry_edge(s,VALLEY_MIDDLE,shift,.46,tone*Color("dbd6d5"),true)
  if id!=2:
   super.vegetation(s,id,shift,tone,level)
   return
@@ -249,7 +281,7 @@ func _apron(s: Node2D, foot: Vector2, start: float, west: bool = false) -> void:
  var index: int = 0
  for row: Vector2 in COURSES:
   var depth: float = row.x
-  var edge: float = 800.+(foot.x+row.y-800.)*(1.+(depth-51.)*.00155)
+  var edge: float = foot.x+row.y
   var left: float = minf(start,edge-58.)
   for col: int in WIDTH:
    var x: float

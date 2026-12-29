@@ -13,6 +13,7 @@ var homunculus_skin:HomunculusSkin
 const RateroSkin=preload("res://scripts/ratero_skin.gd")
 var ratero_skin:RateroSkin
 const TurnArt=preload("res://scripts/rival_turn_art.gd")
+const WIDOW_TURN=preload("res://art/conceptos/Viuda6_giro.res")
 var turn_art:TurnArt
 var turn_view:TurnArt.Cel
 const GuardSkin=preload("res://scripts/guard_skin.gd")
@@ -99,6 +100,8 @@ static func knee(hip:Vector2,ankle:Vector2)->Vector2:
 
 func _init(id:int,cel:int,tex:Texture2D,src:Rect2,pivot:Vector2,ref_height:float,sheet:int,index:int,mask:BitMap,limb:=Rect2())->void:
  source=tex
+ if id==Motion.Tactics.WIDOW and cel==Cel.REST:
+  turn_art=TurnArt.new(false,WIDOW_TURN)
  flying=id in Motion.Gait.GLIDE
  long_robe=id in [6,7,8,20,26,29,30,32,33,34,35,37,38,39,41,46,47,49,51,53]
  # Las celdas que se recortan en dos rectángulos deben compartir exactamente
@@ -621,6 +624,17 @@ func pose(m:Motion,flow:Motion.Flow=null)->void:
   ratero_skin.position_skin(stride,m)
   if m.live!=null: m.live.edge=ratero_skin.tip
  elif staged and m.live!=null and POINTS.has(rival): m.live.edge=weapon_tip(layer,rival)
+ elif m.live!=null and POINTS.has(rival) and m.state==Motion.State.ATTACK:
+  if Motion.Tactics.ranged(m.hunt_move) or m.hunt_move==Motion.Tactics.Move.FROST:
+   m.live.edge=weapon_tip(layer,rival)
+ if rival==Motion.Tactics.WIDOW and turn_art!=null and m.pivot>0.:
+  turn_art.widow_pose(m,guard_skin.tip)
+  turn_view=turn_art.view
+  if turn_view!=null:
+   guard_skin.eye=turn_art.eye
+   guard_skin.crown=turn_art.eye+Vector2.UP*.16
+   if m.live!=null:
+    m.live.edge=turn_art.bell
  if m.pivot>0. and (ratero_skin!=null or homunculus_skin!=null):
   if turn_art==null: turn_art=TurnArt.new(ratero_skin!=null)
   turn_art.pose(m,ratero_skin.eye if ratero_skin!=null else homunculus_skin.eye,stride.boots[0].contact,stride.boots[1].contact)
