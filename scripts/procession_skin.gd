@@ -694,6 +694,8 @@ func place_leg(side:int,boot:Stride.Boot,m:Motion,body:Transform2D)->void:
   var support:Vector4=m.porter_support()
   transfer=Vector2(support.x,support.y) if side==0 else Vector2(support.z,support.w)
  var heel:Vector2=at_rest+transfer
+ if rival==Motion.Tactics.GRAVEDIGGER and roll_tuck>0.:
+  heel=heel.lerp(Vector2(-.105+.08*depth,-.105+.022*depth),roll_tuck)
  var upper:float=knee.distance_to(anchor)*unit
  var lower:float=knee.distance_to(ankle)*unit
  var axis:Vector2=heel-root
@@ -805,7 +807,14 @@ func reload_hand(body:Transform2D,weapon:Transform2D,frame:float)->Transform2D:
  if frame>=42.: carried_bolt=weapon
  return pin(grip,palm,angle)
 
+# Altura de apoyo medida en la silueta, en unidades de cuerpo, cada 5 % del giro.
+const ROLL_SUPPORT:=[0.,.012,.063,.055,.045,.072,.036,.035,.038,-.039,-.042,.016,.097,.054,.076,.073,.043,.033,.02,.004,0.]
+var roll_tuck:float
+
 func position_skin(s:Stride,m:Motion)->void:
+ var phase_roll:float=absf(m.tumble) if rival==Motion.Tactics.GRAVEDIGGER else 0.
+ roll_tuck=smoothstep(.04,.31,phase_roll)*(1.-smoothstep(.68,.96,phase_roll))
+ var spin:=Transform2D.IDENTITY
  var move:int=m.hunt_move
  var attack:bool=m.state==Motion.State.ATTACK
  var frame:float=m.frame if attack else 0.
@@ -1047,9 +1056,21 @@ func position_skin(s:Stride,m:Motion)->void:
    Motion.Tactics.ACOLYTE:
     lean=lerpf(lean,-.58,fold)
     waist.x=lerpf(waist.x,-.014,fold)
+ if phase_roll>0.:
+  spin=Transform2D(signf(m.tumble)*TAU*smoothstep(.14,.86,phase_roll),Vector2.ZERO)
+  var crouch:float=smoothstep(0.,.2,phase_roll)*(1.-smoothstep(.78,1.,phase_roll))
+  waist=waist.lerp(Vector2(-.09,-.32),crouch)
+  lean=lerpf(lean,.78,roll_tuck)
+  # El apoyo pasa de las botas al hombro y después a la espalda.
+  var center:=Vector2(.035,-.36)
+  spin.origin=center-spin*center
+  var key:float=(phase_roll if m.tumble>0. else 1.-phase_roll)*20.
+  var k:int=clampi(floori(key),0,19)
+  spin.origin.y+=.045*roll_tuck-lerpf(ROLL_SUPPORT[k],ROLL_SUPPORT[k+1],key-k)
  var body:=pin(hip,waist,lean)
  var neck:Vector2=pupil+Vector2(-47,51)
  var head:=pin(neck,body*neck,porter.nod if porter!=null else .44*lean+.59*m.detail.x)
+ if roll_tuck>0.: head=pin(neck,body*neck,lerpf(.44*lean+.59*m.detail.x,1.56,roll_tuck))
  if rival==Motion.Tactics.JAILER:
   # Contrarrotación del casco para conservar la mirada en el blanco.
   var rising:bool=move==Move.RISE
@@ -1098,6 +1119,10 @@ func position_skin(s:Stride,m:Motion)->void:
  var lead:Vector2=launch+Vector2(-.019*swing,.011*lag+.008*m.vital.y)
  var handle:Vector2=wrist.lerp(free_wrist,.51) if two_grips else wrist
  var weapon:=pin(handle,body*handle+lead,pitch+.51*lean)
+ if roll_tuck>0.:
+  var grip_mid:=Vector2(360,270)
+  var tucked_pick:=pin(grip_mid,Vector2(.04,-.33),.62)
+  weapon=weapon.interpolate_with(tucked_pick,roll_tuck)
  if rival==Motion.Tactics.GRAVEDIGGER and frame>0.:
   # La mano trasera hace palanca. La delantera guía el hierro hasta el contacto.
   var arc_start:float=16.5 if move==Move.FEINT else 13.
@@ -1119,6 +1144,9 @@ func position_skin(s:Stride,m:Motion)->void:
     grip=Vector2(-.25,-.46)
    Move.FEINT:
     wind=-.31+.46*sin(PI*smoothstep(0.,arc_start,frame))
+  if Motion.Tactics.ranged(move):
+   wind=-.68 if move==Move.WAVE else -.87
+   grip=Vector2(-.1,-.57)
   var loaded:Vector2=(weapon*free_wrist).lerp(grip,coil)
   var loaded_angle:float=lerp_angle(weapon.get_rotation(),wind,coil)
   var sweep_time:float=clampf(inverse_lerp(arc_start,23.,frame),0.,1.)
@@ -1146,7 +1174,12 @@ func position_skin(s:Stride,m:Motion)->void:
     depth=.30
   var height:float=Motion.Game.ENEMY_HEIGHT[rival/3]
   var reach:float=Motion.Tactics.melee_limit(rival,move,brake)-Motion.Tactics.contact_margin(rival,move)
+  if Motion.Tactics.ranged(move):
+   reach=Motion.Tactics.PICK_GROUND
+   angle=.97
+   depth=.015
   var carry:float=sin(PI*.5*smoothstep(23.,27.,frame))*(1.-smoothstep(27.,38.,frame))
+  if Motion.Tactics.ranged(move): carry=0.
   angle+=(-.18 if upward else .16)*carry
   depth+=.105*carry if upward else -.075*carry
   var aim:=Vector2(reach/height,-depth)
@@ -1275,6 +1308,12 @@ func position_skin(s:Stride,m:Motion)->void:
  else:
   for i:int in range(weapon_start,far_start): bottom=maxf(bottom,(weapon*src[i]).y)
  weapon.origin.y-=maxf(0.,bottom-(0. if rival==Motion.Tactics.JAILER else .012))
+ if roll_tuck>0.:
+  # Elevar el asta en las dos verticales antes de resolver los codos.
+  var bottom_pick:float=-INF
+  for i:int in range(weapon_start,pick_glove):
+   bottom_pick=maxf(bottom_pick,(spin*(weapon*src[i])).y)
+  weapon.origin+=spin.basis_xform_inv(Vector2.UP*maxf(0.,bottom_pick+.025))
  var guide:Transform2D=weapon
  if rival==Motion.Tactics.GRAVEDIGGER:
   var slide:float=.36 if move==Move.SLAM else .21 if move==Move.CUT else .29
@@ -1389,6 +1428,8 @@ func position_skin(s:Stride,m:Motion)->void:
    else: at=at.lerp(body*p+guard_delta.lerp(palm_delta,w.w),w.z)
   if rival==Motion.Tactics.JAILER and p.y>1030.:
    at.y=minf(at.y,-.006)
+  if roll_tuck>0. and p.y>hip.y and leg.w<.9:
+   at=at.lerp(waist+(at-waist)*.52,roll_tuck*smoothstep(hip.y,490.,p.y))
   vertices[i]=at
  if porter!=null:
   weapon=porter.weapon(self,body,elbow)
@@ -1417,6 +1458,9 @@ func position_skin(s:Stride,m:Motion)->void:
    var p:Vector2=src[i]
    var side:int=0 if p.x<hip.x else 1
    vertices[i]=(body*p).lerp(thighs[side]*p,.52*smoothstep(310.,510.,p.y))
+   if roll_tuck>0. and p.y>hip.y:
+    var fold_at:=waist+Vector2((p.x-hip.x)*.65,(p.y-hip.y)*.45)*unit
+    vertices[i]=vertices[i].lerp(fold_at,roll_tuck)
   # La nuca gira con la cabeza y la base queda cosida bajo el cuello.
   for i:int in range(cape,collar_start):
    var neck_pt:Vector2=src[i]
@@ -1483,6 +1527,14 @@ func position_skin(s:Stride,m:Motion)->void:
   bolt_center=bow*Vector2(410+137*drawstring,206)
  if rival==Motion.Tactics.GRAVEDIGGER:
   pick_pose=weapon.scaled(Vector2(1.-.39*m.pivot,1.))
+  if phase_roll>0.:
+   for i:int in range(vertices.size()):
+    vertices[i]=spin*vertices[i]
+   pick_pose=spin*pick_pose
+   tip=spin*tip
+   eye=spin*eye
+   crown=spin*crown
+   hand=spin*hand
   pick_flash=smoothstep(Motion.CONTACT-3.,Motion.CONTACT,frame)*(1.-smoothstep(Motion.CONTACT+2.,37.,frame))
   pick_charge=smoothstep(2.,21.,frame)*(1.-smoothstep(24.,38.,frame))
   pick_phase=fposmod(m.seconds*.72+pick_charge*.36,1.)

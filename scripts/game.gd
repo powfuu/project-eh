@@ -3153,6 +3153,9 @@ func height_above_foe(e:Dictionary)->float:
  return local_height(x,e.x,y)
 
 func melee_connects(e:Dictionary,predict:bool=false)->bool:
+ if e.has("tumble"):
+  var roll_age:float=absf(e.tumble)*FOSERO_ROLL_TIME
+  if roll_age>=.14 and roll_age<.14+ROLL_INVULNERABILITY: return false
  if e.tile!=tile or not in_combat_area(e): return false
  var ahead:float=(e.x-x)*side
  var feet:float=height_above_foe(e)-e.lift
@@ -3322,6 +3325,33 @@ func finish_veil(e:Dictionary)->void:
  impacts.add(ImpactField.WAKE,Tactics.WIDOW,target,-e.side,.56,.45)
  combat_sound.emit(&"enemy_magic",.82)
 
+const FOSERO_ROLL_TIME:float=MFU_ROLL_SECONDS+.14
+
+func fosero_roll(e:Dictionary,brain:RivalMind,ready:bool,far:float,bounds:Vector2,dt:float)->bool:
+ var t:float=absf(e.get("tumble",0.))
+ e.tumble_cd=maxf(0.,e.get("tumble_cd",0.)-dt)
+ if not ready or e.clock>0. or e.arrival>0. or e.brace>0.:
+  e.tumble=0.
+  return false
+ if t==0.:
+  if e.tumble_cd>0. or e.read.pivot_left>0. or e.retort or (x-e.x)*e.side<=0.: return false
+  var evade:bool=far<2.8 and brain.charge_seen>=brain.reaction
+  var chase:bool=far>=3.65 and (far>6.4 or e.volley>=2) and e.cool<=.24
+  if not evade and not chase: return false
+  var stride:float=-3.2 if evade else minf(4.5,far-1.85)
+  var landing:float=clampf(e.x+e.side*stride,bounds.x,bounds.y)
+  if absf(landing-e.x)<1.65: return false
+  e.tumble_span=(landing-e.x)*e.side
+  e.tumble_cd=4.2
+  e.velocity=0.
+ var next:float=minf(1.,t+dt/FOSERO_ROLL_TIME)
+ var advance:float=e.tumble_span*(roll_curve(next)-roll_curve(t))
+ if advance>0.: advance=minf(advance,maxf(0.,(x-e.x)*e.side-1.65))
+ e.x=clampf(e.x+advance*e.side,bounds.x,bounds.y)
+ e.tumble=signf(e.tumble_span)*next if next<1. else 0.
+ e.cool=maxf(e.cool,.16)
+ return true
+
 func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=INF)->void:
  if e.hp<=0:
   if e.has("tag") and e.fade<=RESPAWN_DELAY:
@@ -3344,6 +3374,8 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    e.history.clear()
    e.read=Tactics.Read.new()
    e.erase("mind")
+   e.erase("tumble")
+   e.erase("tumble_cd")
    e.volley=0
    e.last_cast=0
    e.velocity=0.
@@ -3449,7 +3481,8 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
   e.clock=0.
   e.fence=0.
   e.bait=0.
- if e.clock<=0:
+ var rolling_pick:bool=id==Tactics.GRAVEDIGGER and fosero_roll(e,brain,ready,far,bounds,dt)
+ if e.clock<=0 and not rolling_pick:
   if e.stun<=0. and far>.09:
    if read.rear>0. and dist*e.side<0. and not e.retort:
     var pivot_time:float=.085+.054*Tactics.TEMPO[id].y
@@ -3528,7 +3561,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
      travel=maxf(far-gap,0.)
   elif e.stun<=0:
    travel=(e.base-e.x)*e.side
- if e.clock<=0. and e.stun<=0. and not (id==Tactics.WIDOW and (e.veil_arrival>0. or e.has("veil_wind"))):
+ if not rolling_pick and e.clock<=0. and e.stun<=0. and not (id==Tactics.WIDOW and (e.veil_arrival>0. or e.has("veil_wind"))):
   var top:float=Tactics.pursuit_speed(id) if ready else speed
   if e.brace>0.: top=speed*.36
   e.x+=Gait.travel(e,id,travel,speed*stalk,top*stalk,dt)
@@ -3599,6 +3632,10 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  elif e.clock>0:
   var old:float=e.clock
   # El reloj de pose mantiene el contacto del dibujo y del golpe en la misma ventana.
+  if id==Tactics.GRAVEDIGGER and e.move==Tactics.Move.SIGIL and old<CLAW_START:
+   var tracking:float=clampf(e.wind*(1.-old/CLAW_START)-Tactics.PLAGUE_LOCK,0.,dt)
+   var radius:float=Tactics.reach(e.move,id)
+   e.mark=move_toward(e.mark,clampf(x,e.origin-radius,e.origin+radius),4.8*tracking)
   if old<CLAW_START: e.clock+=dt*CLAW_START/e.wind
   elif old<CLAW_END: e.clock+=dt*(CLAW_END-CLAW_START)/e.active
   else:
@@ -3722,7 +3759,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  # La carrera continúa durante la preparación de una embestida a ras del suelo.
  var braking_step:bool=e.clock>0. and e.clock<.15 and e.plant>0.
  var striding:bool=e.clock<=0. or braking_step or e.bait>0. or (e.move==Tactics.Move.RUSH and e.clock<CLAW_START)
- var walking:float=(e.x-start_x)*e.side if striding and e.stun<=0. else 0.
+ var walking:float=(e.x-start_x)*e.side if striding and not rolling_pick and e.stun<=0. else 0.
  Gait.advance(e,id,walking,speed,ENEMY_HEIGHT[e.kind],dt)
  if tile!=0 and e.tile==tile and e.clock>0. and e.clock<CLAW_END and Tactics.ranged(e.move):
   # El aviso y la cabeza de la onda se apoyan en el terreno. El virote

@@ -6,6 +6,7 @@ const ASH=preload("res://art/conceptos/Patriarca_Ascuas.png")
 const NIGHT=preload("res://art/conceptos/Magia_Eclipse.png")
 const IRON=preload("res://art/conceptos/Magia_Hierro.png")
 const CEL_U:=130.
+const EMERALD:=Color("35efad")
 const PHASES=preload("res://scripts/ember_forge.gd").PHASES
 const ATLAS:=[
  preload("res://art/conceptos/Patriarca_Surco.png"),
@@ -94,6 +95,8 @@ static func cel(c:Node2D,clip:int,at:Vector2,size:Vector2,seconds:float,ink:Colo
  var sheet:Texture2D=ATLAS[clip]
  var pad:=Vector2.ONE*1.5/sheet.get_size()
  var uv:=Vector2(frame%4,frame>>2)*.25
+ # Canales 4–7 reservados para la magia del pico, incluida su disipación.
+ if ink.r==EMERALD.r and ink.g==EMERALD.g and ink.b==EMERALD.b: channel+=4
  if c.material!=null or c.use_parent_material: uv+=Vector2(128.,channel*256.)
  var a:=uv+pad
  var b:=uv+Vector2.ONE*.25-pad

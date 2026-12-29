@@ -209,6 +209,11 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
    if rng.randf()<.5*skill*concept.eager.z: return Move.RISE
   if not provoked(e,far,cornered): return NONE
   patience=0.
+ if id==Tactics.GRAVEDIGGER and far>=2.65 and Tactics.can_cast(id,e,healing):
+  if within(Move.SIGIL,far):
+   if within(Move.WAVE,far) and not airborne and e.history.get(Move.WAVE,0)<=e.history.get(Move.SIGIL,0):
+    return Move.WAVE
+   return Move.SIGIL
  if id==Tactics.GHOUL and not airborne and far>=2.65 and within(Move.WAVE,far):
   if (healing or drift>.4 or wounded(e) or (e.step==0 and far>=3.65)) and Tactics.can_cast(id,e,healing): return Move.WAVE
  if Tactics.is_wolf(id) and far>Tactics.reach(Move.RUSH,id) and within(Move.POUNCE,far): return Move.POUNCE

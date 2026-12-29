@@ -1038,6 +1038,8 @@ vec3 elder_coat(vec3 tex, vec2 p, bool profile, bool far_leg) {
 vec4 spell_cel(vec4 src, vec2 uv, vec4 dye, vec2 pass_id) {
  float tick=mod(pass_id.y,128.);
  float clip=floor(pass_id.y/128.);
+ bool emerald=pass_id.x==59. && clip>=4.;
+ if (emerald) clip-=4.;
  bool royal=pass_id.x==60.;
  vec3 flash=vec3(1.);
  vec3 black_ink=vec3(.009,.006,.023);
@@ -1096,6 +1098,11 @@ vec4 spell_cel(vec4 src, vec2 uv, vec4 dye, vec2 pass_id) {
  } else if (vortex || steel) {
   middle=vec3(.235,.001,.04);
   core=vec3(1.,.19,.25);
+ } else if (emerald) {
+  shade=vec3(.005,.056,.042);
+  middle=vec3(.014,.47,.29);
+  core=vec3(.56,1.,.83);
+  flash=vec3(.87,1.,.94);
  } else if (hue.b>hue.r) {
   middle=mix(middle,vec3(.074,.05,.79),.55);
   core=mix(hue,vec3(.84,.98,1.),.78);

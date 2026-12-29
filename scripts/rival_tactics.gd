@@ -75,7 +75,7 @@ const EXTRA:Array[Array]=[
  [Move.CUT,Move.FEINT,Move.RISE,Move.SLAM,Move.THRUST,Move.SWEEP],
  [Move.CRUSH,Move.RUSH,Move.RISE,Move.LOW],
  [Move.BOLT,Move.LOW,Move.RISE,Move.WAVE,Move.REAP],
- [Move.LOW,Move.RISE,Move.CUT,Move.FEINT],
+ [Move.LOW,Move.RISE,Move.CUT,Move.FEINT,Move.WAVE,Move.SIGIL],
  [Move.SWEEP,Move.FEINT,Move.RUSH,Move.QUAKE,Move.LOW,Move.WAVE],
  [Move.LOW,Move.RISE,Move.THRUST,Move.SLAM,Move.FEINT],
  [Move.CRUSH,Move.RISE,Move.SWEEP,Move.RUSH],
@@ -111,6 +111,8 @@ const SHAPE:Array[Vector4]=[
 const WATCHMAN:=2
 const DEVOURER:=12
 const GRAVEDIGGER:=30
+const PICK_GROUND:=1.68
+const PLAGUE_LOCK:=.46
 const GHOUL:=31
 const GHOUL_WAVE:=1.32
 const CROSSBOW:=32
@@ -563,6 +565,7 @@ static func closing(move:int)->bool:
  return move in [Move.RUSH,Move.POUNCE,Move.DIVE]
 
 static func can_cast(id:int,e:Dictionary,healing:bool)->bool:
+ if id==GRAVEDIGGER: return e.volley<2
  if id==GHOUL: return e.volley==0 and (e.last_cast==0 or e.step-e.last_cast>=2)
  if id==CROSSBOW: return true
  # Tras hostigar, un luchador debe volver a comprometerse en cuerpo a
@@ -611,7 +614,7 @@ static func can_deflect(id:int,move:int,warden:bool=false)->bool:
  if id==ELDER_WOLF: return move!=Move.SIGIL
  if id==HOMUNCULUS: return move in [Hunt.BITE,Hunt.PIN,Hunt.SCISSORS]
  if id==GHOUL: return move not in [Move.WAVE,Move.QUAKE]
- if id==5 or id==6 or id==ACOLYTE: return not ranged(move)
+ if id==5 or id==6 or id==ACOLYTE or id==GRAVEDIGGER: return not ranged(move)
  return true
 
 static func heavy_contact(id:int,move:int)->bool:
@@ -674,6 +677,7 @@ static func axe_approach(move:int)->float:
  return span(move,ELDER_WOLF)-.64*AXE_SCALE
 
 static func reach(move:int,id:int)->float:
+ if id==GRAVEDIGGER and move==Move.SIGIL: return 6.4
  if id==ELDER_WOLF and move==Move.SIGIL: return 7.6
  if id!=HOMUNCULUS and marked(move): return 4.65
  return span(move,id)+strike_shape(id,move).w
@@ -713,6 +717,7 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
   if is_wolf(id) and closing(move) and distance<=span(Move.LOW,id): continue
   if distance>reach(move,id) or (projectile(move) and distance<2.25): continue
   if ranged(move):
+   if id==GRAVEDIGGER and distance<2.65: continue
    if not spells: continue
    if STYLE[id] not in [Style.CAST,Style.HYBRID] and distance<2.65: continue
   elif chase and not healing and not airborne and drift<=.4:
@@ -932,6 +937,11 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  if read.delayed: e.wind+=.18
  var lead:float=minf(read.lead(),maxf(0.,reach(move,id)-absf(target-e.x)))
  e.mark=target+signf(target-e.x)*lead if marked(move) else target
+ if id==GRAVEDIGGER and ranged(move):
+  e.wind=1.12 if marked(move) else .83
+  e.active=.88 if marked(move) else (SHAPE[move].x-PICK_GROUND)/5.2
+  e.recovery=.54
+  e.mark=target
  if id==ELDER_WOLF and move==Move.SIGIL:
   e.mark=target
   if e.spell==Magic.Art.FAULT: Magic.plant(e,target)
@@ -949,6 +959,7 @@ static func shot_direction(e:Dictionary)->float:
  return e.read.shot_side if e.read.shot_side!=0. else e.side
 
 static func shot_start(e:Dictionary)->float:
+ if e.kind*3+e.form==GRAVEDIGGER: return PICK_GROUND
  if e.kind*3+e.form==GHOUL: return GHOUL_WAVE
  if e.kind*3+e.form==WIDOW: return WIDOW_WAVE if e.move==Move.WAVE else WIDOW_BOLT
  if e.kind*3+e.form==ACOLYTE: return CENSER_START

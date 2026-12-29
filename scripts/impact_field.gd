@@ -74,6 +74,9 @@ func add(move:int,id:int,x:float,side:float,span:float,power:float,fractures:boo
 # Los mismos metros y el mismo origen que in_arc. En los ataques direccionales
 # el centro del área queda a medio camino entre el pie y el límite de alcance.
 func release(e:Dictionary,id:int)->void:
+ if id==Tactics.GRAVEDIGGER and Tactics.ranged(e.move):
+  add(Move.SLAM,id,e.x+e.side*Tactics.PICK_GROUND,e.side,.56,.84,true)
+  if e.move==Move.WAVE: return
  if id==Tactics.SENTINEL and e.move==Move.POUNCE:
   add(e.move,id,e.x+e.side*1.96,e.side,.48,.76,true)
   return

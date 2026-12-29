@@ -533,7 +533,10 @@ static func warning(e:Dictionary)->float:
  var left:float=e.wind*(1.-e.clock/Game.CLAW_START)
  return smoothstep(-Smear.CUE-.04,-Smear.CUE,-left)*smoothstep(Smear.CUE-.13,Smear.CUE,left)
 
+var tumble:float
+
 func solve(e:Dictionary,id:int,time:float)->void:
+ tumble=e.get("tumble",0.) if id==Tactics.GRAVEDIGGER and e.has("tumble") and e.get("hp",1)>0 and e.get("stun",0.)<=0. else 0.
  id=Tactics.model_id(id)
  var move:int=e.move
  # El sello usa la base de apoyo del amago y la piel dirige el hacha.

@@ -104,3 +104,24 @@ Godot 4.8, seis variantes en ambos sentidos aisladas y en la Capilla. Cuatro sim
 ## Destello del pico
 
 El acero se ilumina al llegar a la pose de contacto 23 y recupera su tono al recoger. El halo sigue el filo y la chispa se ancla a la punta. Se mantienen los impulsos y tiempos 60/10/30 de la tabla. Godot 4.8, seis ataques en ambos sentidos, trayectoria idéntica a la versión anterior. Pasaron 72 casos de ritmo y 172 golpes por frecuencia a 30, 60 y 120 Hz con esquiva. Persisten ocho fallos del arma 2. Con dos Foseros a 1280×720 se midieron 25 llamadas de dibujo en guardia y 39 en impacto.
+
+## Magia de suelo
+
+Se conservan los seis ataques anteriores y sus tiempos 60/10/30. A partir de 2,65 el Fosero puede encadenar dos hechizos antes de volver al cuerpo a cuerpo. En ambos planta los pies, eleva el pico con las dos manos y descarga el peso en la punta, a 1,68 del cuerpo. La fractura del escenario es temporal y no causa daño por sí sola.
+
+| Acción | Carga | Actividad | Recogida base | Respuesta |
+|---|---:|---:|---:|---|
+| Onda de suelo | 830 ms | 696 ms | 540 ms | Saltar o esquivar el frente que recorre hasta 5,3 |
+| Sello de peste | 1120 ms | 880 ms | 540 ms | Sigue hasta 6,4 de alcance y se fija 460 ms antes de arder. Salir del radio de 0,69 |
+
+Cada lanzamiento puede dañar una vez. Godot 4.8, ambos perfiles en la Capilla y aislados. A 4,1 abrió con onda y sello. A 1,55 mantuvo el repertorio cercano. En tests/fosero_magia.gd se comprobaron seguimiento, fijación, impacto y salida en ambos sentidos. Pasaron 72 casos de ritmo y 172 golpes por frecuencia a 30, 60 y 120 Hz con esquiva. Persisten ocho fallos del arma 2 a altura 200.
+
+## Voltereta táctica
+
+El Fosero recoge el pico entre las manos, flexiona las piernas y gira sobre el hombro. Usa la curva de avance de MFU con 620 ms para completar el apoyo. Retrocede hasta 3,2 al leer una carga cercana y avanza hasta 4,5 al agotar dos conjuros o quedar fuera del alcance mágico. Necesita 1,65 de espacio. Durante el giro evita los cortes cuerpo a cuerpo entre 140 y 340 ms. Al levantarse espera al menos 160 ms y entre inicios de voltereta pasan como mínimo 4,2 s. El giro no inflige daño.
+
+Godot 4.8, 18 casos en tests/fosero_voltereta.gd a ambos lados a 30, 60 y 120 Hz. Desde 6,5 avanza 4,5. Desde 4,5 frena tras 2,65 y deja 1,85 de separación. Ante una carga a 2,25 retrocede 3,2. Se revisó el avance en el Refugio a 1280×720. Medición anterior del rendimiento en la Capilla. En la Capilla a 1280×720 se observaron 540–548 llamadas de dibujo en tres muestras durante el giro frente a 548 antes de iniciar. Los seis ataques conservan los impulsos y tiempos 60/10/30 de la tabla y los dos conjuros su reloj propio. A 1,55 en guardia la malla llega a 1,478. Pasaron 72 casos de ritmo, la magia y 172 golpes por frecuencia con esquiva. Persisten ocho fallos del arma 2.
+
+## Tinta esmeralda
+
+La onda, el sello, sus avisos y las grietas usan el verde esmeralda del pico. Los canales 4–7 de las llamas conservan los verdes en las sombras. Se mantienen los impulsos, tiempos 60/10/30 y ventanas de los hechizos. Godot 4.8, guardia a 1,55 con alcance de malla 1,478 en ambos sentidos. Pasaron 72 casos de ritmo, la prueba de magia y 172 golpes por frecuencia a 30, 60 y 120 Hz con esquiva. Persisten ocho fallos del arma 2.

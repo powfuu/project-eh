@@ -25,7 +25,7 @@ const MARK:Array[Color]=[
  Color("a4ddfa"),Color("bef5fd"),Color("b7d5c9"),Color("ec7c74"),Color("beb5e4"),Color("5fdacb"),
  Color("ef9fb0"),Color("f8dfbb"),Color("ddb765"),Color("f1c474"),Color("ff853e"),Color("ef515e"),
  Color("e6ba71"), Color("c989bc"), Color("a8d69c"), Color("ff7658"), Color("9dc5e6"), Color("e87639"),
- Color("8dcab8"), Color("eeb159"), Color("f48d69"), Color("e8ad51"), Color("f04d65"), Color("d3c8ff"),
+ Flames.EMERALD, Color("eeb159"), Color("f48d69"), Color("e8ad51"), Color("f04d65"), Color("d3c8ff"),
  Color("ff7127"), Color("5edad0"), Color("53caff"), Color("85ffdf"), Color("ffcc40"), Color("c0da62"),
  Color("e5754b"), Color("ffde60"), Color("a8df69"), Color("ff6253"), Color("ebdbb5"), Color("e8a952"),
  Color("ff733d"), Color("8be5ff"), Color("c87bff"), Color("ffc647"), Color("ff4056"), Color("54ebda"),
@@ -342,6 +342,24 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
  var wind:float=Motion.phase_at(e.clock/impact).z if e.clock<impact else 1.
  var travel:float=clampf((e.clock-impact)/(finish-impact),0.,1.)
  var hit:float=Motion.phase_at(travel).z
+ if id==Tactics.GRAVEDIGGER and Tactics.ranged(move):
+  var venom:Color=MARK[id]
+  var charge:float=clampf(e.clock/impact,0.,1.)
+  var source:Vector2=p+Vector2.RIGHT*e.side*Tactics.PICK_GROUND*unit
+  Impact.warning(canvas,source,.55*unit,unit,venom,charge,id)
+  if move==Move.WAVE:
+   if charge>=1.: projectile(canvas,e,p,unit,charge,travel,venom,stride)
+   return
+  var scar:=p+Vector2(e.mark-e.x,-e.get("effect_floor",0.))*unit
+  if charge<1.:
+   Impact.magic_warning(canvas,scar,shape.x*unit,unit,venom,charge,charge*e.wind)
+   if (1.-charge)*e.wind<=Tactics.PLAGUE_LOCK:
+    FX.star(canvas,scar,0.,unit*.21,unit*.024,venom)
+  elif travel<1. and not e.spent:
+   for i:int in range(-1,2):
+    var root:=scar+Vector2.RIGHT*i*.42*unit
+    Flames.cel(canvas,Clip.FIRE,root,Vector2(.66,1.35 if i==0 else .86)*unit,travel*e.active,venom,e.side)
+  return
  if id==Tactics.WIDOW and Tactics.ranged(move) and e.has("_flow"):
   var bell:Vector2=cast_origin(e,id,p,unit,stride)
   var pulse:float=clampf((e.clock-impact)*e.active/(finish-impact)/.17,0.,1.)
