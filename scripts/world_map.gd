@@ -9,7 +9,15 @@ const REFUGE := {
  "people":[5.25,3.875,8.45,12.85,-4.10],
  "areas":[[WEST_EDGE,-5.15,"Patio de las voces"],[-5.15,12.5,"Capilla"],[12.5,18.5,"Armería"]]
 }
-const REGIONS := {"refugio":REFUGE}
+const FOREST_EDGE:=WEST_EDGE-72.
+const FOREST_GATE:=FOREST_EDGE+1.
+const FOREST := {
+ "name":"Bosque de poniente",
+ "limits":Vector2(FOREST_EDGE,WEST_EDGE),
+ "areas":[[FOREST_EDGE,-65.5,"Paso de Linde"],[-65.5,-41.5,"Claro de los faroles"],[-41.5,WEST_EDGE,"Cerezos del umbral"]]
+}
+const REGIONS := {"refugio":REFUGE,"poniente":FOREST}
+const SECTIONS:=FOREST.areas+REFUGE.areas
 const PLATE_SCALE:=1.06
 const PLAN := Rect2(800-620*PLATE_SCALE,170,1240*PLATE_SCALE,535)
 var extent:=Vector2.ZERO
@@ -51,7 +59,7 @@ var origin:=Vector2.ZERO
 var initial_x:=0.0
 
 func bounds()->Vector2:
- return REFUGE.limits if region=="refugio" else extent
+ return REGIONS[region].limits if REGIONS.has(region) else extent
 
 func scale_px()->float:
  var limits:=bounds()

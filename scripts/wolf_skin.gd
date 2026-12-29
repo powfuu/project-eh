@@ -219,12 +219,33 @@ static func step_path(phase:float,stride:float,run:float,hold:float)->Vector2:
  var sweep:=u-sin(TAU*u)/TAU
  return Vector2((sweep-.5*hold-(1.-hold)*u)*stride,-pow(sin(PI*u),2.)*(64.+57.*run))
 
+# La pata plantada compensa el recorrido físico al acelerar o frenar.
+# El ajuste sale por las uñas al levantar la pata para el apoyo siguiente.
+func support(m:Motion,i:int,target:Vector2,rest:float)->float:
+ var flow:=m.live
+ if flow==null: return target.x
+ var raised:float=SOLES[i].y-target.y
+ if rest>0. or m.paw_weight==0.:
+  flow.paw_mark[i]=INF
+  if rest>=1. or m.paw_weight==0.: flow.paw_adjust[i]=0.
+  return target.x+flow.paw_adjust[i]*(1.-rest)
+ if raised>.001:
+  flow.paw_mark[i]=INF
+  var dt:float=maxf(0.,flow.time-flow.paw_time)
+  flow.paw_adjust[i]=move_toward(flow.paw_adjust[i],0.,dt*SCALE*5.2)
+  return target.x+flow.paw_adjust[i]
+ var distance:float=flow.paw_travel*m.facing*UNIT/proportion
+ if is_inf(flow.paw_mark[i]): flow.paw_mark[i]=target.x+distance
+ var planted:float=flow.paw_mark[i]-distance
+ flow.paw_adjust[i]=planted-target.x
+ return planted
+
 func position_skin(m:Motion)->void:
  cursor=0
  view=null
  var t:=m.seconds
- var attack:=m.state==Motion.State.ATTACK
- var f:=m.frame if attack else 0.
+ var f:float=m.strike_pose()
+ var attack:bool=f>0. or m.state==Motion.State.ATTACK
  var move:=m.hunt_move
  var leap:=move==Move.POUNCE
  var bite:=leap or move==Move.RUSH
@@ -235,11 +256,14 @@ func position_skin(m:Motion)->void:
  var air:=m.effort.x if attack and leap else 0.
  var progress:=m.bite_progress if attack else 0.
  var dash:=move==Move.RUSH and attack
- var launch:=smoothstep(.0,.8,progress) if bite else smoothstep(13.,23.,f)
+ # Tras el contacto el arco ya se retira. Si se corta antes, soltar
+ # también la mandíbula y el impulso desde la posición alcanzada.
+ var push_weight:float=m.strike_weight() if bite and m.strike_key()<Motion.CONTACT else 1.
+ var launch:=smoothstep(.0,.8,progress)*push_weight if bite else smoothstep(13.,23.,f)
  raised_paw=axe==null and attack and not bite and move!=Move.FEINT and f>4. and f<41.
  var coil:=smoothstep(0.,11.,f)*(1.-launch)
  var reach:=launch*(1.-smoothstep(31.,44.,f))
- var close:=smoothstep(.76,1.,progress) if bite else smoothstep(19.,23.,f)
+ var close:=smoothstep(.76,1.,progress)*push_weight if bite else smoothstep(19.,23.,f)
  var hit:=close*(1.-smoothstep(32.,43.,f))
  var crush:=sin(PI*smoothstep(22.,35.,f))
  var pivot:=m.pivot
@@ -250,7 +274,7 @@ func position_skin(m:Motion)->void:
  var gallop:=smoothstep(.6,.95,run)
  var cycle:=m.paw_phase
  if dash:
-  var sprint:=sin(PI*progress)
+  var sprint:=sin(PI*progress)*push_weight
   # Gait.advance ya cuenta el recorrido de la embestida en paw_phase.
   walk=maxf(walk,maxf(0.,sprint))
   gallop=lerpf(gallop,1.,walk)
@@ -261,13 +285,17 @@ func position_skin(m:Motion)->void:
  var listen:=Motion.Homunculus.pulse(t,5.23,.25,.32)*(1.-walk)*(1.-coil-hit)
  var growl:=Motion.Repertoire.growl(t)*(1.-walk)
  var lift:=lerpf(.5-.5*cos(2.*beat),.5+.5*cos(beat+.04),gallop)
- var roll:=.013*breath+(.024+.048*gallop)*walk*sin(beat-.4)+(.107 if bite or rise else .042)*coil-.08*m.intensity
+ # En el galope corto las patas absorben parte del apoyo. La nuca sigue
+ # unida al cuerpo y el paso conserva su longitud y su fase originales.
+ var sway:float=walk
+ if breed==T.WOLF and not dash: sway*=1.-.46*smoothstep(.25,.68,run)
+ var roll:=.013*breath+(.024+.048*gallop)*sway*sin(beat-.4)+(.107 if bite or rise else .042)*coil-.08*m.intensity
  roll+=reach*(-.195 if rise else (.082 if low else .006))-.103*air+.04*fake
  roll+=crush*(.056 if leap else .028)
  if move==Move.CUT: roll-=.135*coil
  var shove:float=reach*(142. if bite else (143. if low else 116.))-68.*coil-81.*m.intensity-34.*fake
  shove-=42.*sin(PI*smoothstep(29.,45.,f))
- var dip:=7.*breath+walk*(19.-(32.+34.*gallop)*lift)+42.*coil+32.*crush+23.*pivot+28.*m.landing
+ var dip:=7.*breath+walk*19.-(32.+34.*gallop)*(.5*walk+sway*(lift-.5))+42.*coil+32.*crush+23.*pivot+28.*m.landing
  if spell:
   var fault:=m.spell_style==T.Magic.Art.FAULT
   var load_axe:=smoothstep(1.,11.,f)*(1.-smoothstep(15.,23.,f))
@@ -277,8 +305,10 @@ func position_skin(m:Motion)->void:
   dip=12.*load_axe+(47. if fault else 14.)*drive
  var body:=pivot_at(HIP,HIP+Vector2(shove,dip),roll)
  var hold:=lerpf(.54,.30,run)
- var leg_phase:=[-.014,.514,.486,1.014]
- var bound_phase:=[.05,.51,.19,.65]
+ var release:float=maxf(smoothstep(.17,.5,pivot),smoothstep(0.,10.,f))
+ const LEG_PHASE:=[-.014,.514,.486,1.014]
+ const BOUND_PHASE:=[.05,.51,.19,.65]
+ const STANCE:=[-118.,-174.,174.,-35.]
  var alert:=.0 if m.live==null else m.live.alert
  var tail:=.095*sin(t*2.35-.41)+.053*sin(t*4.1)+.14*alert+.26*walk+.12*walk*sin(beat-.95)
  tail+=.28*reach+.18*air-.13*coil+.17*shift
@@ -301,13 +331,25 @@ func position_skin(m:Motion)->void:
    mane_end=ends[cursor]
   var fore:=i%2==1
   # Mezclar posiciones y no adelantar la fase al cambiar de marcha.
-  var trot:=fposmod(cycle+leg_phase[i],1.)
-  var bound:=fposmod(cycle+bound_phase[i],1.)
+  var trot:=fposmod(cycle+LEG_PHASE[i],1.)
+  var bound:=fposmod(cycle+BOUND_PHASE[i],1.)
   var stride:float=(1.74 if dash else m.paw_stride/proportion)*UNIT
-  var step:=step_path(trot,stride,run,hold).lerp(step_path(bound,stride,run,hold),gallop)*walk
+  var step:=step_path(trot,stride,run,hold).lerp(step_path(bound,stride,run,hold),gallop)
+  # Al salir o frenar, recoger los pares en diagonal. Cada pata levanta
+  # las uñas antes de pasar de la postura de guardia a la de trote.
+  var weight:float=walk
+  var transfer:float=0.
+  if not attack and pivot==0. and walk>0. and walk<1.:
+   const SUPPORT:float=.42
+   var offset:float=0. if i==0 or i==3 else SUPPORT
+   var phase:float=clampf((walk-offset)/SUPPORT,0.,1.)
+   weight=lerpf(phase,smoothstep(0.,1.,phase),.5)
+   transfer=sin(PI*phase)
+   step.y*=smoothstep(2.*SUPPORT,1.,walk)
+  step*=weight
   var target:=SOLES[i]+step
-  # Al trotar las dos huellas de cada par se acercan al centro del apoyo.
-  target.x+=[-118.,-174.,174.,-35.][i]*walk
+  target.x+=STANCE[i]*weight
+  target.y-=55.*transfer
   target.x+=shift*(49. if fore else -37.)
   target.y-=maxf(0.,shift*(1. if i<2 else -1.))*52.
   # Dejar caer las uñas al despegar, extenderlas antes del siguiente apoyo.
@@ -355,7 +397,9 @@ func position_skin(m:Motion)->void:
    target.x+=push*(1.-back)*(106. if i==2 else 65.)
    target.y-=lift_back*56.
    if not bite: target.y-=sin(PI*push)*36.
+  target.x=support(m,i,target,release)
   leg(i,body,target,toe)
+ if m.live!=null: m.live.paw_time=m.live.time
  var head_angle:=.018*breath-.075*listen+.025*walk*sin(beat-.65)+.097*coil-.12*air
  head_angle-=.135*coil+.04*walk*sin(beat-.96)
  head_angle+=.061*shift-.08*m.intensity+reach*(.11 if low else (-.19 if rise else .014))
@@ -451,6 +495,7 @@ func position_skin(m:Motion)->void:
  if axe!=null:
   shine=minf(1.,.76+.12*breath+.38*coil+.22*reach)*(1.-blink)
   flash=0. if spell else smoothstep(16.,22.,f)*(1.-smoothstep(24.,36.,f))
+ if m.state!=Motion.State.ATTACK: flash=0.
  if flash>0. and axe==null:
   for j:int in range(9):
    var u:=j/8.
@@ -468,7 +513,7 @@ func position_skin(m:Motion)->void:
    var q:Vector2=(uv-cell_rect.position)/cell_rect.size
    grip=view.posed[0]+(view.posed[12]-view.posed[0])*q.x+(view.posed[104]-view.posed[0])*q.y
    if not attack: yaw=1.-smoothstep(.0,.8,absf(m.live.heading))
-  axe.magic=prepare_magic(f) if spell else 0.
+  axe.magic=prepare_magic(f) if spell and m.state==Motion.State.ATTACK else 0.
   edge=axe.pose(grip,axe_angle,SCALE,t,maxf(walk,swing),flash,yaw)
   if flash>.01:
    var sweep:=1.16 if rise else (-1.35 if dash else -1.81)

@@ -176,7 +176,8 @@ func check_pace(g:Game,stage:Stage)->void:
    if tick>=18: cycles+=fposmod(current-phase,TAU)/TAU
    phase=current
    top=maxf(top,absf(e.velocity))
-  assert(top<=Tactics.pursuit_speed(id)+.0001 and top>.9*Tactics.TEMPO[id].x,"Velocidad de %d: %.2f"%[id,top])
+  var scale:float=.75 if id==Repertoire.BAT else 1.
+  assert(top<=scale*Tactics.pursuit_speed(id)+.0001 and top>.9*scale*Tactics.TEMPO[id].x,"Velocidad de %d: %.2f"%[id,top])
   if Game.Gait.PACE.has(id):
    var pace:float=cycles if id in [Tactics.WOLF,Tactics.RODENT] else 2.*cycles
    # En cuadrúpedos contamos ciclos completos por pata según su zancada.

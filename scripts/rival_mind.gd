@@ -87,6 +87,7 @@ func within(move:int,far:float)->bool:
 
 func fits(e:Dictionary,move:int,far:float)->bool:
  if move==e.move or move not in kit or not within(move,far): return false
+ if id==Tactics.ELDER_WOLF and Tactics.closing(move): return far>Tactics.span(Move.LOW,id)
  if id==Tactics.RODENT and Tactics.closing(move): return far>=POINT_BLANK
  return not closing(move) or far>=POINT_BLANK
 
@@ -136,7 +137,7 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
  if id==Tactics.ELDER_WOLF and e.step==0:
   if airborne and within(Move.RISE,far): return Move.RISE
   # Mantener la intención durante la aproximación, incluso fuera de alcance.
-  if far<POINT_BLANK:
+  if far<=Tactics.span(Move.LOW,id):
    if opening==Move.POUNCE: return Move.CUT
    if opening==Move.RUSH: return Move.LOW
   return opening if far<=Tactics.reach(opening,id) else NONE
@@ -189,8 +190,11 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
     answered_heal=true
     return punish
  if patience>0.:
-  if air_seen>=reaction and rng.randf()<.5*skill*concept.eager.z and Move.RISE in kit and e.move!=Move.RISE and within(Move.RISE,far):
-   return Move.RISE
+  # Una oportunidad por salto. Repetir el sorteo cada paso haría que el
+  # rival casi nunca perdonase un salto al aumentar la frecuencia de física.
+  if air_seen>=reaction and not answered_air and fits(e,Move.RISE,far):
+   answered_air=true
+   if rng.randf()<.5*skill*concept.eager.z: return Move.RISE
   if not provoked(e,far,cornered): return NONE
   patience=0.
  if Tactics.is_wolf(id) and far>Tactics.reach(Move.RUSH,id) and within(Move.POUNCE,far): return Move.POUNCE
@@ -233,6 +237,7 @@ func hesitate(e:Dictionary)->void:
 func track(e:Dictionary,far:float,approach:float,dt:float)->void:
  if e.bait>0. or Tactics.ranged(e.move): return
  if id in [Tactics.SENTINEL,Tactics.WOLF,Tactics.ELDER_WOLF]:
+  if id==Tactics.ELDER_WOLF: approach=Tactics.axe_approach(e.move)
   var limit:=Tactics.strike_shape(id,e.move).w
   var goal:=clampf((e.x-e.origin)*e.side+far+e.read.lead()-approach,e.plant,limit)
   e.lunge=move_toward(e.lunge,goal,dt*3.2)

@@ -19,10 +19,12 @@ func _init() -> void:
   game.update_enemy(foe, Game.ARRIVAL_SECONDS * 0.5)
   assert(foe.arrival == 0.0)
   game.update_enemy(foe, 1.0 / 60.0)
-  assert((foe.clock > 0) == (kind in [3,9,13,14,17]))
+  if Game.creature_id(foe)==27: assert(foe.read.pivot_left>0.)
+  assert((foe.clock > 0) == (kind in [3,13,14,17]))
   for frame: int in range(240):
    game.update_enemy(foe, 1.0 / 60.0)
-   assert(foe.x >= Game.PRACTICE_WEST and foe.x <= Game.PRACTICE_EAST)
+   var bounds:=Game.pursuit_bounds(foe)
+   assert(foe.x >= bounds.x and foe.x <= bounds.y)
   assert(foe.step >= 2)
   foe.stun = 0.5
   game.update_enemy(foe, 1.0 / 60.0)

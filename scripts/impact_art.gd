@@ -60,6 +60,8 @@ static func debris(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
  var age:float=tr.age
  var fade:float=1.-smoothstep(1.6,3.8,age) if tr.fractures else 1.-smoothstep(.42,1.22,age)
  if fade<=0.: return
+ var shade:=PackedColorArray([Color("211d2b",fade)])
+ var uv:=PackedVector2Array()
  for i:int in range(14 if tr.fractures else 5):
   var k:float=tr.variant*58.+i*7.93
   var side:float=cos(k*3.13)
@@ -82,8 +84,9 @@ static func debris(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
   var right:=at+v*.93+h*.22
   var top:=at+v*.24-h*.84
   var color:=Color("433c49").lerp(ink,.38*exp(-age*3.))
-  c.draw_colored_polygon(PackedVector2Array([left,rim,right,top]),Color("211d2b",fade))
-  # Two explicit facets keep the concave highlight stable at subpixel sizes.
+  # El contorno es convexo. Dibujarlo directamente evita perder la
+  # triangulación de fragmentos subpíxel lejos del origen de la cámara.
+  c.draw_primitive(PackedVector2Array([left,rim,right,top]),shade,uv)
   if r>.55:
    c.draw_colored_polygon(PackedVector2Array([left,rim,at]),Color(color,fade))
    c.draw_colored_polygon(PackedVector2Array([rim,right,at]),Color(color,fade))

@@ -126,7 +126,12 @@ static func hips(id:int,a:float)->Vector4:
    drive=.6*stride-.29*load
    drop=drop*drop+.12*stride
    arm=-sin(a-.21)-.32*cos(2.*a-1.)
-  25,28,50: # Grilletes y mazas. El hombro queda bajo en el segundo apoyo.
+  28:
+   # Dos apoyos bajos. El hombro acompaña a la pelvis con retraso.
+   drive=.21*sin(a-.45)+.12*push
+   drop=.44+.34*load
+   arm=-.42*sin(a-.82)
+  25,50: # Grilletes y mazas. El hombro queda bajo en el segundo apoyo.
    drive=.49*cos(a-.35)+.37*push
    drop=drop*drop-.28*cos(a)
    arm=-sin(a-1.19)+.18*load
@@ -239,7 +244,10 @@ static func gesture(id:int,phase:float)->Vector4:
 # que frenar antes de salir hacia el otro lado. El retroceso es más corto.
 static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float)->float:
  id=Tactics.model_id(id)
- if id==Tactics.LANCER:
+ if id==Tactics.JAILER:
+  walk*=.72
+  top*=.69
+ elif id==Tactics.LANCER:
   walk*=.62
   top*=.62
  elif id==Tactics.SOLDIER:
@@ -262,11 +270,12 @@ static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float
  if id==4: accel=top/.255
  if id==3: accel=top/.58
  if id==5: accel=top/.65
+ if id==Tactics.JAILER: accel=top/.61
  if absf(target)<absf(e.velocity) or target*e.velocity<0.:
   accel=maxf(top,absf(e.velocity))/(.105+.14*inertia)
   if id==1: accel=maxf(top,absf(e.velocity))/.115
   if id==4: accel=maxf(top,absf(e.velocity))/.13
-  if id==3: accel=maxf(top,absf(e.velocity))/.31
+  if id==3 or id==Tactics.JAILER: accel=maxf(top,absf(e.velocity))/.31
   if e.velocity*target<0.: target=0.
  e.velocity=move_toward(e.velocity,target,accel*dt)
  var dx:float=e.velocity*dt
@@ -293,7 +302,7 @@ static func fly(e:Dictionary,id:int,distance:float,speed:float,dt:float,diving:b
 # zancada en cuanto cogen velocidad, o acabarían pataleando en el sitio.
 static func haste(id:int,ratio:float)->float:
  id=Tactics.model_id(id)
- if id==Tactics.PORTER: return 0.
+ if id in [Tactics.PORTER,Tactics.JAILER]: return 0.
  return smoothstep(.45,1.12,ratio) if PACE.has(id) else smoothstep(1.,1.68,ratio)
 
 static func stride(id:int,run:float)->Vector4:
@@ -311,6 +320,10 @@ static func stride(id:int,run:float)->Vector4:
    step.x=.57+.08*run
    step.y=.048
    step.z=.56
+  elif id==Tactics.JAILER:
+   step.x=.78
+   step.y=.049
+   step.z=.58
   elif id in [Tactics.SOLDIER,Tactics.LANCER,Tactics.ACOLYTE]:
    step.x=lerpf(.80,1.02,run)
    step.y*=.79
@@ -334,7 +347,13 @@ static func advance(e:Dictionary,id:int,walking:float,speed:float,height:float,d
   if Tactics.is_wolf(id): length=lerpf(1.24,2.12,smoothstep(.24,1.14,ratio))*size
   var moving:float=smoothstep(.01,.38,ratio)
   e.paw_stride=move_toward(e.get("paw_stride",1.24*size if Tactics.is_wolf(id) else .44),length,dt*2.2*size)
-  e.paw_weight=move_toward(e.get("paw_weight",0.),moving,dt*9.)
+  if Tactics.is_wolf(id):
+   e.paw_travel=e.get("paw_travel",0.)+walking*e.side
+   # Completar el cambio de apoyo incluso al pasar al acecho lento.
+   var moving_paws:bool=ratio>.04 or (ratio>.012 and e.get("paw_weight",0.)>.5)
+   e.paw_weight=move_toward(e.get("paw_weight",0.),1. if moving_paws else 0.,dt*4.5)
+  else:
+   e.paw_weight=move_toward(e.get("paw_weight",0.),moving,dt*9.)
   e.paw_phase=fposmod(e.get("paw_phase",0.)+walking/e.paw_stride,1.)
  var previous:=stride(id,e.run)
  e.run=move_toward(e.run,haste(id,ratio),dt*5.2)

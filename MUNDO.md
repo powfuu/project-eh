@@ -2,7 +2,9 @@
 
 ## Primer recorrido
 
-El terreno mide **14.028 metros** de extremo a extremo, incluido el Refugio. Camina hacia la derecha, pasa la armería y sigue por el Valle de las campanas. Tras el valle encontrarás la Mina del bronce, el Pozo de fundición y el Bosque de Linde. El recorrido termina en la Ciudadela del eclipse. Puedes volver caminando en dirección contraria.
+El terreno mide **14.100 metros** de extremo a extremo, incluido el Refugio. Camina hacia la derecha, pasa la armería y sigue por el Valle de las campanas. Tras el valle encontrarás la Mina del bronce, el Pozo de fundición y el Bosque de Linde. El recorrido termina en la Ciudadela del eclipse. Puedes volver caminando en dirección contraria.
+
+Hacia la izquierda, cruza el Patio de las voces y pasa bajo el arco de piedra. El Bosque de poniente se recorre a pie. Tras los cerezos y el claro de los faroles, usa la acción de interacción bajo el segundo pórtico para entrar en el Bosque de Linde. La misma puerta permite regresar. La esquiva permite pasar junto al rival de práctica.
 
 Las 55 áreas comparten el mismo espacio. No hace falta interactuar para avanzar. Las puertas y escaleras ofrecen atajos opcionales y los guardianes custodian los pasos sellados y las almas perdidas selladas. Las patrullas lejanas pausan su actividad y conservan sus heridas hasta el descanso.
 
@@ -66,3 +68,19 @@ Los recorridos suman 13 992 metros de juego fuera del Refugio, contando los inte
 - [Reacción al clima](scripts/world_weather.gd) reúne cómo responde cada material. Las [normas del mundo vivo](NORMAS_MUNDO.md) son obligatorias para todo arte nuevo.
 - [Atlas](scripts/realm_map.gd) dibuja el mapa de zona, el continente y la brújula.
 - Ejecuta `godot --headless --path . --script tests/realm.gd` después de importar los recursos. La prueba comprueba la navegación por teclado desde cada región, recorre el grafo, comprueba los atajos y valida la serialización en memoria.
+
+### Bosque de poniente · sector occidental del Refugio (ID 0) · 29/12/2026
+
+- Propuesta pendiente de validación visual. El paso occidental amplía el recorrido 72 m sin desplazar la capilla, el patio, los puntos de práctica ni el Valle. El origen de los guardados sigue en 0.
+- De este a oeste, el arco de piedra en −17,5 m da paso a los cerezos. El claro queda entre dos faroles y el pórtico de −88,5 m enlaza con Linde (ID 2). El último metro permite accionar la puerta desde ambos lados.
+- En la escena EchoesOfDawn, [el bosque](scripts/western_forest.gd) usa el horizonte del Prado, árboles a media distancia, pórticos y faroles sobre la calzada del Valle. [El umbral](scripts/refuge_passage.gd) invierte el perfil de las hiladas para enlazar con el piso a cota cero. La luz, el viento y el clima proceden de Stage y WorldWeather. Sin sistema térmico propio.
+- [El atlas local](scripts/world_map.gd) mantiene dos láminas y marcadores independientes. El [recorrido de prueba](tests/western_forest.gd) comprueba esquiva, pasos de ida y vuelta, salida este y carga de posiciones simuladas. Controles adicionales en map_connections, world_routing y world_weather.
+- Revisión a mediodía con HUD en −12, −18, −23, −30, −53 y −88,5 m. Pendientes de validación visual la noche y los cambios de clima, además de pantalla completa, Steam Deck y mando físico.
+- Medición breve en Apple M3, OpenGL Compatibility, ventana de 1600 × 900. Doce fotogramas por posición tras cuatro de calentamiento. Media de 23,0 ms en el claro, 31,9 ms en el arco oeste y 50,3 ms en la salida este. El monitor indicó 4,33 GB de texturas en el conjunto del juego. La muestra no acredita 60 FPS estables.
+
+### Refugio · paisaje tras los arcos (ID 0) · 29/12/2026
+
+- Propuesta pendiente de validación. En EchoesOfDawn, [las capas de la capilla](scripts/chapel_layers.gd) usan ValleAcueducto.png como paisaje fijo y fuente del reflejo. Los vanos dan al exterior entre el Bosque de poniente y el Valle de las Campanas. Se conservan la arquitectura, los apoyos y ambos pasos.
+- [Los cerezos](scripts/chapel_cherries.gd) reutilizan ValleArboleda.png y los recortes de [las ramas del Valle](scripts/valley_branches.gd). Cada árbol tiene cuatro ramas con pivotes propios y una base fija. Los pétalos siguen el viento del escenario. La fachada oculta el conjunto.
+- [El material del bosque](scripts/chapel_woodland.gdshader) conserva las coordenadas del arte y recibe la luz, la bruma, la humedad y la escarcha. La vegetación y el acueducto mantienen distintas velocidades de paralaje.
+- Revisión desde el patio, el centro y la armería. Pruebas de los ocho climas a cuatro horas del día, recarga y paralaje en ambos sentidos. En Apple M3 a 1600 × 900, la muestra de 30 fotogramas del centro dio 12,76 ms de media y 4,33 GB de texturas en el conjunto del juego. Pendiente medir en Steam Deck.

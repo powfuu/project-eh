@@ -120,6 +120,8 @@ var hud_face:=CreatorPortrait.new()
 var front:=CreatorPortrait.new()
 var preview_mount:=Node2D.new()
 const OPEN_SECONDS:=.24
+const ATLAS_OPEN_SECONDS:float=.52
+const ATLAS_CLOSE_SECONDS:float=.46
 const UIAnimation=preload("res://scripts/ui_motion.gd")
 var ui:=UIAnimation.new()
 var pause_motion:=UIAnimation.new()
@@ -155,6 +157,8 @@ var bag_marker_from:float=0.
 var bag_marker_x:float=0.
 var canvas:Node2D=self
 var opening_panel:String=""
+var atlas_blend:float=0.
+var atlas_retained:bool=false
 var opening_progress:float=1.
 var camp_slide:float=0.
 
@@ -208,6 +212,14 @@ func advance_menu(dt:float)->void:
   if opening_panel!=panel: pause_motion.reset()
  if panel=="reply" or panel=="answer": panel="chat"
  if opening_panel!=panel:
+  if opening_panel=="map":
+   menu_layer.transform=Transform2D.IDENTITY
+   menu_layer.self_modulate=Color.WHITE
+   # AtlasTransition conserva el último dibujo hasta completar el repliegue.
+   if atlas_retained and panel in ["","wheel"]:
+    opening_progress=0.
+    return
+  if panel=="map": atlas_blend=float(game.realm.global_view)
   practice_last_usec=0
   ui.reset()
   if is_instance_valid(turning_page):
@@ -284,10 +296,23 @@ func advance_menu(dt:float)->void:
  if panel=="inventory": advance_bag(dt)
  if camp_slide!=0.: camp_slide=move_toward(camp_slide,0.,dt/OPEN_SECONDS)
  if opening_progress<1.:
-  opening_progress=move_toward(opening_progress,1.,dt/OPEN_SECONDS)
+  var duration:float=ATLAS_OPEN_SECONDS if panel=="map" else OPEN_SECONDS
+  opening_progress=move_toward(opening_progress,1.,dt/duration)
   var rest:float=pow(1.-opening_progress,3)
   menu_layer.modulate.a=1.-rest
   menu_layer.position.y=0. if panel in ["map","creator"] else 9.*rest
+ if panel=="map" and atlas_blend!=float(game.realm.global_view):
+  var world:bool=game.realm.global_view
+  atlas_blend=move_toward(atlas_blend,float(world),dt/.34)
+  var phase:float=smoothstep(0.,1.,1.-absf(2.*atlas_blend-1.))
+  var zoom:float=.026*phase
+  var pivot:Vector2=get_viewport_rect().size*.5
+  pivot.x*=.45 if atlas_blend<.5 else 1.55
+  menu_layer.scale=Vector2.ONE*(1.+zoom)
+  menu_layer.position=-pivot*zoom
+  menu_layer.self_modulate=Color.WHITE.lerp(Color("13121a"),phase)
+  # Conservar el dibujo saliente hasta que se oscurezca, sin copiar la pantalla.
+  if (atlas_blend>=.5)!=world: return
  menu_layer.queue_redraw()
  if panel=="bestiary":
   # El color y los adornos se funden sobre la misma malla al asentarse la ceniza.
@@ -429,7 +454,35 @@ func _bind_book_rigs(refresh:bool)->void:
   var parts:Array[RivalRig]=[pose.rig]
   rigs[pose.id*8+Cel.REST]=parts
 
+# La textura antigua incluye el muro iluminado. Conservar solo los tres cirios.
+func _isolate_wax()->void:
+ if chapel.gallery: return
+ var candles:=chapel.get_node("Candles") as Sprite2D
+ var wax:Image=candles.texture.get_image()
+ for y:int in wax.get_height():
+  for x:int in wax.get_width():
+   var pixel:=Vector2(x+.5,y+.5)+candles.position
+   var alpha:float=0.
+   for wick:Vector2 in chapel.WICKS:
+    var d:=pixel-wick
+    var radius:float=9. if wick==chapel.WICKS[1] else 8.
+    var rim:float=5.+2.*pow(d.x/radius,2.)
+    alpha=maxf(alpha,(1.-smoothstep(radius-1.,radius+1.,absf(d.x)))*smoothstep(rim-1.,rim+1.,d.y))
+   var c:=wax.get_pixel(x,y)
+   c.a=alpha*(1.-.56*smoothstep(532.,541.,pixel.y))
+   wax.set_pixel(x,y,c)
+ candles.texture=ImageTexture.create_from_image(wax)
+ candles.scale.y=1.02
+ charts.wax=candles
+
 func _lemon_hot_reload()->void:
+ _isolate_wax()
+ if not charts.windows:
+  var vista:Image=chapel.WOODLAND.get_image()
+  charts.prepare_windows(vista,chapel.OPENINGS.get_image(),REFUGE_PLATE.get_image())
+  charts.windows=ImageTexture.create_from_image(vista)
+ if not landscape is RefugePassage: landscape = RefugePassage.new()
+ else: landscape.refresh_jamb()
  _prepare_resolve()
  preload("res://scripts/menu_item.gd").configure_text(get_window())
  _bind_book_rigs(true)
@@ -484,6 +537,9 @@ func _ready()->void:
  chapel_bounds.add_child(chapel.near_trees)
  chapel_bounds.add_child(chapel)
  chapel.build(CHAPEL,ink)
+ var vista:Image=chapel.WOODLAND.get_image()
+ var windows_job:int=WorkerThreadPool.add_task(charts.prepare_windows.bind(vista,chapel.OPENINGS.get_image(),REFUGE_PLATE.get_image()))
+ _isolate_wax()
  soul_fx.setup(atmosphere.noise,RANK_COLORS)
  soul_fx.draw.connect(draw_soul_flights)
  add_child(soul_fx)
@@ -573,6 +629,8 @@ func _ready()->void:
  cast_image.generate_mipmaps()
  cast_art=ImageTexture.create_from_image(cast_image)
  prepare_map_faces()
+ WorkerThreadPool.wait_for_task_completion(windows_job)
+ charts.windows=ImageTexture.create_from_image(vista)
  WorkerThreadPool.wait_for_task_completion(book_job)
  _bind_book_rigs(false)
  _prepare_resolve()
@@ -717,16 +775,18 @@ const ZONE_EXIT_SECONDS:float=.36
 
 func _process(dt:float)->void:
  if game.panel.is_empty() and game.life>0:
-  if announced_tile!=game.tile and zone_age>0. and zone_age<ZONE_DURATION:
+  var west:bool=game.atlas.region=="poniente"
+  var zone:int=-2 if west else game.tile
+  if announced_tile!=zone and zone_age>0. and zone_age<ZONE_DURATION:
    zone_exit=move_toward(zone_exit,1.,dt/ZONE_EXIT_SECONDS)
-  if announced_tile!=game.tile and (zone_exit>=1. or zone_age<=0. or zone_age>=ZONE_DURATION):
-   announced_tile=game.tile
-   zone_key=game.realm.data[0]
+  if announced_tile!=zone and (zone_exit>=1. or zone_age<=0. or zone_age>=ZONE_DURATION):
+   announced_tile=zone
+   zone_key=Game.Atlas.FOREST.name if west else game.realm.data[0]
    zone_exit=0.
    zone_age=0.
-  elif announced_tile==game.tile and zone_exit>0.:
+  elif announced_tile==zone and zone_exit>0.:
    zone_exit=move_toward(zone_exit,0.,dt/ZONE_EXIT_SECONDS)
-  elif announced_tile==game.tile and zone_age<ZONE_DURATION and game.realm.arrival<=3.1 and game.remaining("death_reveal")<=0.:
+  elif announced_tile==zone and zone_age<ZONE_DURATION and game.realm.arrival<=3.1 and game.remaining("death_reveal")<=0.:
    zone_age+=dt
  if anime_resolve!=null: anime_resolve.present(dt,game.panel.is_empty() and game.life>0)
  if game.seated:
@@ -864,7 +924,8 @@ func draw_soul_flights()->void:
  if pulse>0.:
   soul_fx.hand_flame(glow,soul_heart,u,pulse,age)
 
-var landscape:=preload("res://scripts/landscape.gd").new()
+const RefugePassage := preload("res://scripts/western_forest.gd")
+var landscape: RefugePassage = RefugePassage.new()
 var charts:=preload("res://scripts/realm_map.gd").new()
 var fire_x:=Game.CAMP_X
 
@@ -982,7 +1043,9 @@ func actor_region(tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,ash_rank:int=-1,b
 
 const SUN_HOURS:=[0.0,4.0,5.5,8.0,12.5,14.0,15.5,20.5,24.0]
 const SUN_COLORS:=[Color("526299"),Color("67729c"),Color("ffcca9"),Color("f7f4ef"),Color(1.08,1.08,1.04),Color.WHITE,Color("fca176"),Color("636498"),Color("526299")]
+var sunlight:Color=Color.WHITE
 var daylight:Color=Color.WHITE
+var zone_light:Color=Color.WHITE
 var dusk:float=0.0
 var shadow_shift:float=0.0
 
@@ -996,9 +1059,13 @@ func update_sun(delta:float)->void:
  for i:int in range(1,SUN_HOURS.size()):
   if hour<=SUN_HOURS[i]:
    var target_light:Color=SUN_COLORS[i-1].lerp(SUN_COLORS[i],smoothstep(SUN_HOURS[i-1],SUN_HOURS[i],hour))
-   daylight=daylight.lerp(target_light,blend)
+   sunlight=sunlight.lerp(target_light,blend)
    break
- dusk=1.0-smoothstep(0.43,0.95,daylight.g)
+ dusk=1.0-smoothstep(0.43,0.95,sunlight.g)
+ # La sombra del acceso afecta al cielo, fondos, suelo y figuras sin adelantar el ocaso.
+ var cover:float=1.-smoothstep(2.,10.,absf(game.cam.x-(Game.Atlas.WEST_EDGE if game.cam.x<0. else Game.Realm.THRESHOLD)))
+ var shade:float=.065*cover*(1.-dusk)*(1.-atmosphere.flash)
+ daylight=sunlight.darkened(shade)
  var target_shift:float=54.0*cos(PI*clampf((hour-5.0)/15.0,0.0,1.0))*(1.0-dusk)
  shadow_shift=lerpf(shadow_shift,target_shift,blend)
 
@@ -1117,11 +1184,13 @@ func _draw()->void:
  center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
  if shake<=0.: center+=impact_offset(game.fx)
  # The chapel shader also matches the atlas texture dimensions.
- var mapping:bool=game.panel=="map"
+ # Mantener el escenario bajo la parte del atlas que todavía no se ha revelado.
+ var mapping:bool=game.panel=="map" and opening_progress>=1.
  var entry:bool=game.tile==1 and game.cam.x<Game.Realm.THRESHOLD+17.
  world_sky.visible=not mapping and game.tile<Game.Realm.Atlas.FIRST_VAULT
  var edge:float=clampf(center.x+Game.Realm.THRESHOLD*u,0.,1600.)
- chapel_bounds.visible=not mapping and (not game.tile or entry) and edge>0.
+ var forest_only:bool=not game.tile and center.x+Game.Atlas.WEST_EDGE*u>2100.
+ chapel_bounds.visible=not mapping and not forest_only and (not game.tile or entry) and edge>0.
  chapel_bounds.size=Vector2(edge,900.)
  stage_ink.set_shader_parameter(&"chapel_edge",edge)
  material=null if mapping else stage_ink
@@ -1146,8 +1215,24 @@ func _draw()->void:
    world_light(Vector2(-3000.,pos(game.cam.x,0.).y-51.0-728.0*1.14+1.0))
   landscape.draw(self)
  else:
-  environment()
+  if forest_only:
+   world_light(Vector2(-3000.,pos(game.cam.x,0.).y-51.-728.*1.14+1.))
+   stage_ink.set_shader_parameter(&"floor_scroll",800.-center.x)
+  else: environment()
   if game.cam.x>1.: landscape.draw(self)
+  elif game.cam.x< -3.: landscape.draw_west(self)
+ # El terreno ya mezcla interior, clima, cielo y relámpagos en las fronteras.
+ # Reutilizar ese color una vez por fotograma y retirar el del mapa anterior.
+ zone_light=daylight
+ var mineral:Color=Color(daylight,0.)
+ if game.tile or game.cam.x>1.:
+  mineral=stage_ink.get_shader_parameter(&"valley_stone")
+  zone_light=daylight.lerp(Color(mineral,1.),smoothstep(1.,Game.Realm.THRESHOLD,game.cam.x))
+ elif game.cam.x< -3.:
+  mineral=stage_ink.get_shader_parameter(&"valley_stone")
+  zone_light=daylight.lerp(Color(mineral,1.),mineral.a)
+ mineral.a=maxf(mineral.a,dusk)
+ stage_ink.set_shader_parameter(&"valley_stone",mineral)
  if game.panel in ["creator","shop"]: return
  if not game.tile:
   draw_refuge_ladder()
@@ -1174,12 +1259,13 @@ func _draw()->void:
    shade=(.53 if o.value==1 else .32)*(1.-smoothstep(.035,.24,o.age))
   box(FULL,Color("080622",shade))
   shine(pos(o.p.x,o.p.y),u*3.1,Color(CombatFX.ICE if parried else GOLD,shade*.68))
- # Dejar visibles colmillos y garras al atravesar la silueta de la heroína.
+ # Los colmillos del Roedor y el Lobo pasan por delante. El Patriarca
+ # taparía al personaje entero. Sus marcas ya se dibujan sobre ambos.
  var foreground_beasts:=PackedInt32Array()
  for foe_index:int in range(game.foes.size()):
   var e:Dictionary=game.foes[foe_index]
   if game.tile and (absf(e.x-game.cam.x)>15. or (e.hp<=0 and e.fade<=Game.RESPAWN_DELAY)): continue
-  if e.hp>0 and e.clock>0. and Game.creature_id(e) in [Game.Tactics.RODENT,Game.Tactics.WOLF,Game.Tactics.ELDER_WOLF]:
+  if e.hp>0 and e.clock>0. and Game.creature_id(e) in [Game.Tactics.RODENT,Game.Tactics.WOLF]:
    foreground_beasts.append(foe_index)
    continue
   monster(e,0.,foe_index)
@@ -1199,7 +1285,10 @@ func _draw()->void:
    boss_display.sigil(self,e,true)
  if game.life>0:
   death_captured=false
-  draw_hero()
+  if game.warp_light>0.:
+   draw_warp(pos(game.x,game.y),SIZE[game.hero]*u,game.warp_light)
+  else:
+   draw_hero()
  else:
   draw_death()
  for index:int in foreground_beasts:
@@ -1210,7 +1299,8 @@ func _draw()->void:
   if e.hp>0 and e.tile==game.tile and Game.creature_id(e)==Game.Tactics.ELDER_WOLF and e.move==Game.Tactics.Move.SIGIL:
    boss_display.sigil(self,e)
  world_actors=false
- landscape.soul_entry(self,pos(game.x,game.y),SIZE[game.hero]*u,game.realm.soul_clock-game.realm.hero_entry)
+ if game.warp_light<=0.:
+  landscape.soul_entry(self,pos(game.x,game.y),SIZE[game.hero]*u,game.realm.soul_clock-game.realm.hero_entry)
  draw_impacts(true)
  effects()
  if game.panel.is_empty():
@@ -1839,9 +1929,10 @@ func environment(offset:float=0.)->void:
   for wick:Vector2 in chapel.WICKS:
    var t:=clock*5.2+wick.x
    var flame:Vector2=origin+wick*scale_px
-   var strength:=0.75+0.12*sin(t)+0.08*sin(t*2.7)
-   shine(flame,(75+45*dusk)*strength,Color("f396423a"))
-   shine(flame,13*strength,Color("ffba60b0"))
+   var strength:=.92+.06*sin(t)+.04*sin(t*2.7)
+   shine(flame,(47.+12.*dusk)*strength,Color(1.,.51,.18,.16*strength))
+   shine(flame,17.*strength,Color(1.,.59,.18,.38*strength))
+   shine(flame,5.*strength,Color("fff2bfed"))
   # UV band 14 selects the window light shafts in tinta.
   draw_colored_polygon(PackedVector2Array([Vector2.ZERO,Vector2(1600,0),FULL.end,Vector2(0,900)]),WHITE,
    PackedVector2Array([Vector2(0,14),Vector2(1,14),Vector2(1,15),Vector2(0,15)]),atmosphere.noise)
@@ -2598,7 +2689,7 @@ func stand(id:int,p:Vector2,face:int,tint:Color,breath:Vector2)->void:
   start=Vector2.ZERO
  if projecting_hero:
   project_piece(tex,Rect2(-data[4]*size.x,-size.y,size.x,size.y),Rect2(start,size),Transform2D(0.,Vector2(face*s,s),0.,p))
- draw_set_transform(p+Vector2.DOWN,0,Vector2(face*s,s))
+ canvas.draw_set_transform(p+Vector2.DOWN,0,Vector2(face*s,s))
  if worn(id,0) and id<2:
   blade(id,0,Vector2(-data[4]*size.x,-size.y)+breath*0.68,grip_axis(id,0,region),tint)
  if worn(id,0) and id>=2:
@@ -2615,8 +2706,8 @@ func stand(id:int,p:Vector2,face:int,tint:Color,breath:Vector2)->void:
    uv.append((start+local)/tex.get_size()+(Vector2(2,0) if world_actors else Vector2.ZERO))
   if i>0:
    var j:=i*2
-   draw_colored_polygon(PackedVector2Array([corners[j-2],corners[j-1],corners[j+1],corners[j]]),tint,PackedVector2Array([uv[j-2],uv[j-1],uv[j+1],uv[j]]),tex)
- draw_set_transform(Vector2.ZERO)
+   canvas.draw_colored_polygon(PackedVector2Array([corners[j-2],corners[j-1],corners[j+1],corners[j]]),tint,PackedVector2Array([uv[j-2],uv[j-1],uv[j+1],uv[j]]),tex)
+ canvas.draw_set_transform(Vector2.ZERO)
 
 func draw_rig(id:int,p:Vector2,face:int,tint:Color)->void:
  var parts:=locomotion(id)
@@ -2931,7 +3022,7 @@ func key_hint(at:Vector2,key:String,label:String,size:int,centered:bool=false,le
 # Draw the active speaker above both sprites, even when they overlap.
 func speaker_prompt()->void:
  var g:=game
- if not g.grounded:
+ if not g.grounded or g.warp_light>0.:
   ui.age(&"speaker","")
   return
  var x:float
@@ -2949,8 +3040,12 @@ func speaker_prompt()->void:
   return
  elif place:
   x=place.x
-  label=place.label
-  action=place.action
+  if place.kind=="grave":
+   label=tr("%d almas")%g.realm.grave.amount
+   action=tr("Recuperar tus almas")
+  else:
+   label=place.label
+   action=place.action
   height=3.45 if place.kind=="fire" else 2.67
  elif g.tile:
   ui.age(&"speaker","")
@@ -2974,8 +3069,6 @@ func speaker_prompt()->void:
  var show_prompt:float=ui.reveal(&"speaker",label)
  p.y=maxf(130.,p.y)+12.*(1.-show_prompt)
  var w:=serif.get_string_size(label,0,-1,21).x
- var half:float=maxf(w*.5+72.,122.)*(.8+.2*show_prompt)
- draw_texture_rect(glow,Rect2(p-Vector2(half,49),Vector2(half*2.,111)),false,Color("080609df"))
  for side:int in [-1,1]:
   var tip:=p+Vector2(side*(w*.5+13.),-7)
   diamond(tip,3.2,SILVER)
@@ -3125,7 +3218,13 @@ func _capture_death()->void:
  var previous:Node2D=canvas
  canvas=death_body
  world_actors=true
- character(game.hero,22,pos(game.x,game.y),game.side,Color.WHITE)
+ var foot:Vector2=pos(game.x,game.y)
+ if game.warp_light<=0. or game.life<=0:
+  character(game.hero,22,foot,game.side,Color.WHITE)
+ elif game.playing_beta():
+  draw_beta_player(foot)
+ else:
+  character(game.hero,0,foot,game.side)
  world_actors=false
  canvas=previous
 
@@ -3153,11 +3252,71 @@ func draw_death()->void:
   ash_dust.cinders(death_points,origin,extent,1.08*age/.82-.06,u,landscape.SUN,landscape.SOUL_PEARL)
  ash_dust.flush(canvas)
 
+# El viaje y la derrota nunca coinciden. Compartir la captura transparente de la pose.
+var warp_motes:ArrayMesh
+
+func build_warp_motes()->ArrayMesh:
+ var vertices:=PackedVector2Array()
+ var samples:=PackedVector2Array()
+ var corners:=PackedVector2Array([Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)])
+ var indices:=PackedInt32Array()
+ var order:=PackedInt32Array([0,1,2,0,2,3])
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=427
+ for i:int in 4800:
+  var uv:=Vector2(2.5+rng.randf_range(-.37,.37),50.+rng.randf_range(.04,.94))
+  vertices.append_array(corners)
+  for corner:int in 4: samples.append(uv)
+  for index:int in order: indices.append(i*4+index)
+ var arrays:Array=[]
+ arrays.resize(Mesh.ARRAY_MAX)
+ arrays[Mesh.ARRAY_VERTEX]=vertices
+ arrays[Mesh.ARRAY_TEX_UV]=samples
+ arrays[Mesh.ARRAY_INDEX]=indices
+ var mesh:=ArrayMesh.new()
+ mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+ return mesh
+
+func draw_warp(foot:Vector2,height:float,phase:float)->void:
+ # La salida comienza bajo el cierre del atlas. Dejar que descubra los pies.
+ if game.atlas_flight>0.: phase=clampf((phase-.22)/.78,0.,1.)
+ var extent:=Vector2.ONE*height*1.48
+ var origin:Vector2=foot-extent*Vector2(.5,.91)
+ var factor:float=512./extent.x
+ death_view.canvas_transform=Transform2D(0.,Vector2.ONE*factor,0.,-origin*factor)
+ death_body.queue_redraw()
+ death_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+ if phase<.08:
+  draw_hero()
+  return
+ var progress:float=clampf((phase-.16)/.59,0.,1.)
+ var lift:float=smoothstep(.08,.72,phase)
+ shadow(foot,1.-smoothstep(.08,.4,phase),0.,SIZE[game.hero]/2.45)
+ origin.y-=height*.12*lift
+ var focus:Vector2=origin+extent*Vector2(.5,.91-.68*progress)
+ var energy:float=smoothstep(.08,.26,phase)*(1.-smoothstep(.69,.98,phase))
+ shine(focus,height*.54,Color(landscape.SUN,.37*energy))
+ canvas.draw_set_transform(origin,0.,extent)
+ var pose:Texture2D=death_view.get_texture()
+ if phase<.80: actor_region(pose,Rect2(0,0,1,1),Rect2(0,0,512,512),Color(Color.WHITE,phase),16)
+ if warp_motes==null: warp_motes=build_warp_motes()
+ canvas.draw_mesh(warp_motes,pose,Transform2D.IDENTITY,Color(Color.WHITE,phase))
+ canvas.draw_set_transform(Vector2.ZERO)
+ for i:int in 9:
+  var t:float=clampf((phase-.18-i*.052)/.39,0.,1.)
+  if t<=0. or t>=1.: continue
+  var power:float=sin(PI*t)
+  var angle:float=i*2.4+t*3.6
+  var at:Vector2=foot+Vector2(cos(angle)*(.08+t*.32),-.08-i*.097-t*(.64+.26*sin(i*1.7)))*height
+  landscape.soul_veil(self,at,height*.24*power,height*.054*power,angle,Color(landscape.SOUL_PEARL,.84*power),Color(landscape.SUN,.0))
+  shine(at,height*.108,Color(landscape.SUN,.8*power))
+  CombatFX.star(self,at,PI*.5,height*.046*power,height*.01*power,Color(landscape.SOUL_PEARL,power))
+
 func draw_hero()->void:
  var g:=game
  stage_ink.set_shader_parameter(&"mfu_damage",clampf(1.-float(g.life)/maxi(1,g.max_life),0.,1.) if g.is_mfu() else 0.)
  var p:=pos(g.x,g.y)
- var a:=g.phase()
+ var a:=g.weapon_phase()
  var frame:=player_frame()
  var accent:Color=ENAMEL[g.item(g.hero,0)] if g.item(g.hero,0)>0 else ACCENTS[g.hero]
  var root:=p
@@ -3200,7 +3359,7 @@ func draw_hero()->void:
  rain_contact.clear()
  if pickup!=null and (pickup.elapsed<soul_turn.RETURN_END if g.playing_beta() else (pickup.elapsed>=.075 and pickup.elapsed<1.925)):
   soul_heart=soul_turn.draw(self,root,pickup)
- elif g.playing_beta() and (strike_hit or sit_weight>0. or g.remaining("stand")>0.0 or (frame in [0,28] and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
+ elif g.playing_beta() and ((strike_hit and g.combat_arm()!=OriginWeapon.KATANA) or sit_weight>0. or g.remaining("stand")>0.0 or (frame in [0,28] and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
   draw_beta_player(root)
  elif g.hero==1 and g.remaining("dash")>0.:
   var dash: bool = g.remaining("eva_dash")>0.0
@@ -3773,6 +3932,16 @@ func effects()->void:
  for o:Dictionary in game.fx:
   if o.age<0 or absf(o.p.x-game.cam.x)>17.: continue
   var q:float=clampf(o.age/o.duration,0,1)
+  # Fijar la chispa una vez, sobre la púa dibujada durante la pausa.
+  if o.has("maul_source"):
+   var source:Dictionary=o.maul_source
+   var pose:RivalMotion.Flow=source.get("_flow")
+   if pose!=null and pose.maul_contact.is_finite():
+    var strike:Vector2=pose.maul_contact*Game.ENEMY_HEIGHT[source.kind]
+    var at:float=source.x+strike.x*source.side
+    var z:float=game.local_height(source.x,at,pose.altitude-strike.y)
+    o.p=Vector2(at,maxf(game.y,z))
+   o.erase("maul_source")
   var p:=pos(o.p.x,o.p.y)
   if o.kind==Game.Feedback.VAULT:
    vault_flash(vault_point,q)
@@ -3918,23 +4087,19 @@ func marker(p:Vector2,kind:String,k:float=1.0)->void:
   "resident":
    diamond(p,6*k,WHITE)
 
+func grave_marker(at:Vector2,k:float)->void:
+ shine(at,21.*k,Color(charts.GOLD,.32+.1*sin(clock*2.6)))
+ charts.icon(self,"grave",at,25.*k,charts.GOLD)
+
 func minimap()->void:
  charts.compass(self)
 
-const REFUGE_PLATE:=preload("res://art/AtlasRefugio.png")
+const REFUGE_PLATE:=preload("res://art/mundo/refugio_ceniza/Capilla.png")
 func refuge_plate()->Texture2D:
  return chapel.gallery.plate if chapel.gallery else REFUGE_PLATE
 
-const PATH_Y:=[530.0,533.0,526.0,518.0,521.0,523.0,525.0,520.0,515.0,510.0,512.0,521.0,523.0,528.0,538.0,533.0]
-
-# Heights sampled along the chapel walkway, in the unzoomed 1600 x 900 view.
 func atlas_point(x:float)->Vector2:
- var a:=game.atlas
- var limits:=a.bounds()
- var t:=clampf(inverse_lerp(limits.x,limits.y,x),0,1)*(PATH_Y.size()-1)
- var index:=mini(floori(t),PATH_Y.size()-2)
- var y:=lerpf(PATH_Y[index],PATH_Y[index+1],t-index)
- return Vector2(a.screen_x(x),520+(y-520)*a.zoom*Game.Atlas.PLATE_SCALE)
+ return Vector2(game.atlas.screen_x(x),charts.AXIS_Y)
 
 func atlas_caption(label:String,p:Vector2,size:int,tone:Color)->void:
  var width:=serif.get_string_size(label,0,-1,size).x
@@ -3951,10 +4116,8 @@ func resident_icon(id:int)->Texture2D:
  return EVA_ICON if id==Game.EVA_SLOT else cast_art
 
 func prepare_map_faces()->void:
- map_face_points.clear()
+ map_face_points=PackedVector2Array([Vector2(-17,-17),Vector2(17,-17),Vector2(17,9),Vector2(0,19),Vector2(-17,9)])
  map_face_uv.clear()
- for i:int in range(40):
-  map_face_points.append(Vector2.RIGHT.rotated(TAU*i/40.)*17.)
  for id:int in range(FACE.size()+1):
   var source:Rect2=MERCHANT_FACE if id==FACE.size() else FACE[id]
   if id==Game.CAYN_SLOT: source=Rect2(854,72,540,540)
@@ -3966,9 +4129,9 @@ func prepare_map_faces()->void:
 
 func map_face(point:Vector2,id:int,hover:float,offset:Vector2)->void:
  canvas.draw_set_transform(offset+point,0.,Vector2.ONE*(1.+.13*hover))
- canvas.draw_circle(Vector2.ZERO,19,INK,true,-1,true)
+ shine(Vector2.ZERO,34,INK)
  canvas.draw_colored_polygon(map_face_points,Color.WHITE,map_face_uv[id],resident_icon(id))
- canvas.draw_arc(Vector2.ZERO,17.5,0,TAU,40,PEARL if id==FACE.size() else SILVER.lerp(PEARL,hover),1.+hover,true)
+ canvas.draw_polyline(PackedVector2Array([Vector2(-17,9),Vector2(0,19),Vector2(17,9)]),SILVER.lerp(PEARL,hover),1.5,true)
  canvas.draw_set_transform(offset)
 
 func world_plan()->void:
@@ -3990,89 +4153,79 @@ func world_plan()->void:
  var plate:=Rect2(origin,FULL.size*magnification)
  # Extend the outermost painted pixels under the vignette beyond 16:9.
  var source:=Rect2((frame.position-origin)/plate.size,frame.size/plate.size)
- var map_art:Texture2D=refuge_plate()
- canvas.draw_texture_rect_region(map_art,frame,Rect2(source.position*map_art.get_size(),source.size*map_art.get_size()),Color("d3d4d7"),false,false)
- charts.refuge(self,origin,Vector2.ONE*magnification,offset)
+ var forest:bool=a.region=="poniente"
+ var map_art:Texture2D=RefugePassage.Valley.VISTAS[1] if forest else refuge_plate()
+ var crop:=Rect2(source.position*map_art.get_size(),source.size*map_art.get_size())
+ canvas.draw_texture_rect_region(map_art,frame,crop,Color("d3d4d7"),false,false)
+ if not forest: charts.refuge(self,frame,crop,offset)
  wash(Rect2(frame.position,Vector2(frame.size.x,200+offset.y)),Color.BLACK,Color("00000000"))
  wash(Rect2(frame.position.x,580,frame.size.x,320+offset.y),Color("00000000"),Color.BLACK)
  if offset.x>0:
   var edge:=Vector2(offset.x+64,frame.size.y)
   wash(Rect2(frame.position,edge),Color.BLACK,Color("00000000"),false)
   wash(Rect2(Vector2(1536,frame.position.y),edge),Color("00000000"),Color.BLACK,false)
- for side:int in [-1,1]:
-  var point:=Vector2(800+side*231,88)
-  rule(point+Vector2(side*194,0),388,Color(SILVER,.64))
-  diamond(point,5,SILVER)
-  diamond(point,3,OBSIDIAN)
- middle("A T L A S    /    V I G I L I A",Vector2(800,52),14,UI_ACCENT)
- atlas_caption(tr(region.name).to_upper(),Vector2(800,105),42,IVORY)
- txt(("Y   Mundo      × %.1f" if g.using_pad else "Tab   Mundo      × %.1f")%a.zoom,Vector2(80,84),16,SILVER)
- txt(tr(Game.CLIMATES[climate()]),Vector2(1260,52),16,UI_ACCENT,HORIZONTAL_ALIGNMENT_RIGHT,260)
- txt("B     Cerrar" if g.using_pad else "M  /  Esc     Cerrar",Vector2(1260,84),16,SILVER,2,260)
+ wash(Rect2(frame.position,Vector2(frame.size.x,268.+offset.y)),Color("08080be8"),Color("08080b00"))
+ menu_embers(.65,false,true)
+ charts.header(self,mouse)
+ wash(Rect2(frame.position.x,270,frame.size.x,200),Color("07080d00"),Color("07080dc8"))
+ wash(Rect2(frame.position.x,470,frame.size.x,frame.end.y-470.),Color("07080dc8"),Color("07080d99"))
+ charts.local_title(self,region.name,a.bounds().y-a.bounds().x)
+ charts.scale_axis(self)
  for area:Array in region.areas:
   var left:=maxf(plan.position.x,a.screen_x(area[0]))
   var right:=minf(plan.end.x,a.screen_x(area[1]))
   if right-left<155: continue
   var x:float=(left+right)*0.5
   var active:bool=g.x>=area[0] and g.x<area[1]+(0.01 if area[1]==a.bounds().y else 0.0)
-  atlas_caption(area[2],Vector2(x,679),26,UI_ACCENT if active else PEARL)
+  atlas_caption(tr(area[2]),Vector2(x,679),26,UI_ACCENT if active else PEARL)
   if active:
    rule(Vector2(x,700),164,UI_ACCENT)
    diamond(Vector2(x,699),5,UI_ACCENT)
  var sites:Array[Array]=[]
+ if forest:
+  sites.append([Game.Atlas.FOREST_GATE,"pin",tr(Game.Realm.Atlas.zone(2)[0]),-34])
+  sites.append([Game.Atlas.WEST_EDGE,"pin",tr(Game.Atlas.REFUGE.name),-34])
  for i:int in range(Game.PEOPLE.size()):
+  if forest: break
   if not g.resident_visible(i): continue
   var name_tag:String=tr(Game.NAMES[Game.CAYN_SPEAKER]) if i==Game.CAYN_SLOT else g.hero_name(i)
-  sites.append([Game.PEOPLE[i],"resident",name_tag,-36,i])
+  sites.append([Game.PEOPLE[i],"resident",name_tag,-48,i])
  for e:Dictionary in g.foes:
-  if e.hp>0: sites.append([e.x,"rival",tr(Game.CREATURES[Game.creature_id(e)][0]) if is_same(g.focus_enemy,e) else "",31])
+  if not forest and e.hp>0: sites.append([e.x,"rival",tr(Game.CREATURES[Game.creature_id(e)][0]) if is_same(g.focus_enemy,e) else "",74])
  a.targets.clear()
  var destination:float=a.pins.get(a.region,INF)
  var pin_age:float=ui.age(&"destination",destination)
  var marked:=false
- sites.append([g.x,"player",g.hero_name(g.hero),0])
+ if not forest: sites.append([Game.CAMP_X,"fire",tr("Hoguera"),-48])
  var hovered:=""
  var cursor:=atlas_point(clampf(a.world_x(mouse.x),a.bounds().x,a.bounds().y))
  for index:int in range(sites.size()):
   var site:Array=sites[index]
   var foot:=atlas_point(site[0])
-  if foot.x<12 or foot.x>1588: continue
+  if foot.x<plan.position.x or foot.x>plan.end.x: continue
   var point:=foot+Vector2(0,site[3])
   var hot:=point.distance_to(mouse)<Game.Atlas.HIT_RADIUS
   var hover:float=ui.weight(index,hot)
   if hover>0.: shine(point,36.,Color(UI_ACCENT,.35*hover))
-  if site[1]!="player":
-   a.targets[point]=site[0]
+  a.targets[point]=site[0]
   if hot:
    hovered=site[2]
    cursor=foot
-  if site[3]!=0:
-   canvas.draw_line(foot,point,Color("000000bd"),2,true)
-   canvas.draw_line(foot,point,Color("ffffff80"),1,true)
-  if site[1] in ["resident","merchant"]:
+  if site[1]=="resident":
    map_face(point,site[4],hover,offset)
-  elif site[1]=="player":
-   canvas.draw_arc(point,16+sin(clock*3),0,TAU,48,PEARL,1.4,true)
-   marker(point,site[1],1.6)
+  elif site[1]=="rival":
+   diamond(point,6,Color("f18d77"))
   else:
-   marker(point,site[1],1.24+.36*hover)
-  if site[1]!="player" and site[0]==destination:
+   charts.icon(self,"fire" if site[1]=="fire" else "road",point,28.,UI_ACCENT)
+  if site[0]==destination:
    marked=true
-   var radius:float=14. if site[1]=="rival" else 19.
-   canvas.draw_arc(point,radius,0,TAU,48,AQUA,2.5,true)
-   var tip:=point-Vector2(0,radius+11.)
-   diamond(tip,10,INK)
-   diamond(tip,7,AQUA)
-   diamond(tip,3,WHITE)
- if is_finite(destination) and pin_age<.52:
-  var ring:float=pin_age/.52
-  canvas.draw_arc(atlas_point(destination),8.+42.*ring,0,TAU,48,Color(UI_ACCENT,1.-ring),2.,true)
+   charts.icon(self,"pin",point-Vector2(0,33),22.,UI_ACCENT)
  if is_finite(destination) and not marked:
   var foot:=atlas_point(destination)
-  if foot.x>=12 and foot.x<=1588:
+  if foot.x>=plan.position.x and foot.x<=plan.end.x:
    var point:=foot-Vector2(0,30+16.*(1.-smoothstep(0.,.19,pin_age)))
    canvas.draw_line(foot,point,UI_ACCENT,1.5,true)
-   marker(point,"pin",1.24)
+   charts.icon(self,"pin",point,24.,UI_ACCENT)
    if point.distance_to(mouse)<Game.Atlas.HIT_RADIUS:
     hovered=tr("Destino")
     cursor=foot
@@ -4083,28 +4236,25 @@ func world_plan()->void:
   var distance:=absf(a.world_x(cursor.x)-g.x)
   var label:="%.1f m"%distance
   if not hovered.is_empty(): label=hovered+"    ·    "+label
-  atlas_caption(label,cursor-Vector2(0,94 if marked and cursor.x==a.screen_x(destination) else 70),20,PEARL)
+  atlas_caption(label,cursor-Vector2(0,119 if marked and cursor.x==a.screen_x(destination) else 92),20,PEARL)
  if is_finite(keyboard):
   var key_at:=atlas_point(keyboard)
-  var title:="Hoguera" if keyboard==Game.CAMP_X else "Salida al valle"
+  var title:=tr("Claro de los faroles") if forest else tr("Armería") if keyboard==Game.MERCHANT else tr("Salida al valle")
   for site:Array in sites:
-   if site[1] in ["resident","merchant"] and site[0]==keyboard:
+   if site[0]==keyboard:
     title=site[2]
     key_at.y+=site[3]
     break
   charts.highlight(self,key_at,25.)
   var caption:=Vector2(clampf(key_at.x,148.,1452.),key_at.y-68.)
   atlas_caption("%s    ·    %.1f m"%[title,absf(keyboard-g.x)],caption,21,UI_ACCENT)
- if a.screen_x(g.x)<0 or a.screen_x(g.x)>1600:
-  var side:=signf(a.screen_x(g.x)-800)
-  focus_mark(Vector2(800+side*740,520),int(side))
- veil(Rect2(292,736,1016,51),.61,64)
- for i:int in range(5):
-  var p:=Vector2(329+206*i,761)
-  marker(p,["player","resident","rival","merchant","pin"][i],1.1)
-  txt(["Posición","Habitante","Rival","Mercader","Destino"][i],p+Vector2(20,6),17,WHITE,0,-1,true)
- rule(Vector2(800,802),1270,STROKE)
- charts.local_controls(self)
+ if not forest:
+  for i:int in 4:
+   var p:=Vector2(453+205*i,766)
+   if i==2: diamond(p,6,Color("f18d77"))
+   else: charts.icon(self,["fire","npc","","pin"][i],p,20.,SILVER)
+   txt(tr(["Hoguera","Habitante","Rival","Destino"][i]),p+Vector2(20,6),17,WHITE,0,-1,true)
+ charts.footer(self)
 
 var meter_colors:PackedColorArray=PackedColorArray([Color.WHITE,Color.WHITE,Color.WHITE,Color.WHITE])
 
@@ -4618,6 +4768,30 @@ func draw_zone_name(rise:float)->void:
  var glint:float=smoothstep(0.,.72,zone_age)*(1.-smoothstep(2.8,3.95,zone_age))
  rule(center,span*lerpf(.42,1.12,spread),Color(GOLD.lerp(PEARL,.28),.74*glint*visibility))
 
+func draw_recovery_notice(left:float,rise:float)->void:
+ var age:float=Game.Realm.RECOVERY_NOTICE-left
+ var reveal:float=smoothstep(.78,Game.SoulFlight.ARRIVAL,age)
+ var fade:float=smoothstep(0.,.56,left)
+ var alpha:float=reveal*fade
+ if alpha<=0.: return
+ var label:String=tr("Alma recuperada")
+ var size:int=32
+ var width:float=capitals.get_string_size(label,0,-1,size).x
+ var y:float=810.-rise+12.*(1.-reveal)-5.*(1.-fade)
+ var origin:=Vector2(800.-width*.5,y)
+ draw_string_outline(capitals,origin,label,0,-1,size,4,Color(INK,.84*alpha))
+ draw_string(capitals,origin,label,0,-1,size,Color(charts.PEARL,alpha))
+ var center:=Vector2(800.,y+18.)
+ var span:float=(width*.5+55.)*smoothstep(.78,1.52,age)
+ var tint:=Color(charts.GOLD,alpha)
+ for side:int in [-1,1]:
+  var start:=center+Vector2(side*15.,0)
+  var end:=start+Vector2(side*span,0)
+  canvas.draw_line(start,end,Color(charts.GOLD,.76*alpha),1.2,true)
+  diamond(end,3.2,tint)
+  shine(end,13.,Color(tint,alpha*(1.-smoothstep(1.38,1.85,age))))
+ canvas.draw_texture_rect(charts.signs["grave"],Rect2(center-Vector2(12,12),Vector2(24,24)),false,tint)
+
 func hud()->void:
  var g:=game
  if g.panel!="": return
@@ -4637,8 +4811,13 @@ func hud()->void:
  var notice:float=ui.reveal(&"notice",hint)
  var remaining:=g.atlas.arrival_time
  var reserved:float=maxf(remaining,g.remaining("notice") if hint!="" else 0.)
+ var recovery:float=g.remaining("soul_recovered")
+ var recovering:bool=recovery>0. and recovery<Game.Realm.RECOVERY_NOTICE-.78
+ if recovery>0.: reserved=maxf(reserved,minf(recovery,Game.Realm.RECOVERY_NOTICE-recovery))
  draw_zone_name(rise+74.*smoothstep(0.,.32,reserved))
- if remaining>0:
+ if recovering:
+  draw_recovery_notice(recovery,rise)
+ elif remaining>0:
   var age:=Game.Atlas.MESSAGE_DURATION-remaining
   var alpha:=smoothstep(0,0.18,age)*smoothstep(0,0.48,remaining)
   var y:=814.0-rise+6.0*(1.0-alpha)
@@ -4894,8 +5073,9 @@ func lighting(p:Vector2)->Color:
  var base:Color=WEATHER_LIGHT[0].lerp(WEATHER_LIGHT[climate()],weather_strength)
  var warm:=0.12+0.07*sin(clock*3+p.x*0.013)
  if world_actors:
+  base=base.lerp(WEATHER_LIGHT[0],.35*smoothstep(1.,Game.Realm.THRESHOLD,game.cam.x))
   var warmth:float=camp_heat()*(1.-smoothstep(0.,2.55*u,absf(p.x-pos(fire_x,0).x)))
-  return (base.lerp(Color.WHITE,0.15)*Color.WHITE.lerp(daylight,0.57)).lerp(Color(1.38,1.04,.78),warmth*(.62+.07*sin(clock*7.7)))
+  return (base.lerp(Color.WHITE,0.15)*Color.WHITE.lerp(zone_light,0.57)).lerp(Color(1.38,1.04,.78),warmth*(.62+.07*sin(clock*7.7)))
  warm+=0.44*maxf(0,1-absf(p.x-pos(Game.MERCHANT,0).x)/215)
  return base.lerp(Color(1.35,1.02,0.74),warm)
 
@@ -5715,7 +5895,9 @@ func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array
      released_serial=game.serial
      released_from=(shot_origin-center)/u
     shot_origin=center+released_from*u
-  weapon.trail(canvas,body,AQUA if game.duel.countering() or game.duel.on_beat else ink)
+  if weapon.attack and not weapon.shoot:
+   var limit:Vector2=pos(game.x+game.side*game.duel.reach,game.y)
+   weapon.trail(canvas,body,AQUA if game.duel.countering() or game.duel.on_beat else ink,limit)
  var arm_width:float=.77*(1.+limbs.x*.8+limbs.z*.5)
  var far_tint:Color=tint*Color(.76,.74,.81)
  if live and game.playing_beta():

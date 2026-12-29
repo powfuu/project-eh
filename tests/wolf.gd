@@ -29,6 +29,9 @@ func run()->void:
    for move:int in [T.PRIMARY[breed],T.SECONDARY[breed]]+T.EXTRA[breed]:
     if T.marked(move): continue
     for side:float in [-1.,1.]:
+     if breed==T.ELDER_WOLF:
+      # Misma prueba a media distancia con el filo entre el pecho y el blanco.
+      strike(g,stage,move,side,hz,4.7-T.reach(move,breed)-T.contact_margin(breed,move))
      for offset:float in [-.025,.025]:
       strike(g,stage,move,side,hz,offset)
    check_pursuit(g,hz)
@@ -47,7 +50,8 @@ func check_openings(g:Game)->void:
   var reach:float=T.reach(move,breed)
   assert(mind.select(e,reach+.1,false,false,0.,false)==-1)
   assert(mind.select(e,reach,false,false,0.,false)==move)
-  assert(mind.select(e,1.8,false,false,0.,false) in [T.Move.CUT,T.Move.LOW])
+  for gap:float in [1.8,3.8,4.7]:
+   assert(mind.select(e,gap,false,false,0.,false) in [T.Move.CUT,T.Move.LOW])
   assert(mind.select(e,1.8,false,true,0.,false)==T.Move.RISE)
 
 func check_stride(g:Game,stage:Stage,hz:int,speed:float)->void:
@@ -124,6 +128,9 @@ func strike(g:Game,stage:Stage,move:int,side:float,hz:int,offset:float)->void:
    assert(absf(T.span(move,breed)-reach)<.05,"Alcance %d %.3f"%[move,reach])
    assert(e._flow.edge==skin.edge and e.lift<.001)
    if breed==T.ELDER_WOLF:
+    var target:float=(g.x-e.x)*side
+    assert(target>skin.tooth.x*Game.wolf_mount(breed)+.2,"El hocico sobrepasó el blanco en %d"%move)
+    if offset<0.: assert(target<=reach+T.contact_margin(breed,move)+.01)
     var grip:Vector2=skin.axe.grip
     var blade:Vector2=skin.edge
     var frozen:=Motion.new()

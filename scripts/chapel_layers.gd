@@ -15,8 +15,9 @@ var distant_grove: Sprite2D
 var mist: ShaderMaterial
 const WALL := preload("res://art/mundo/refugio_ceniza/Capilla.png")
 const OPENINGS := preload("res://art/chapel_wall.png")
-const WOODLAND := preload("res://art/chapel_ashes.png")
-const BOUGHS := preload("res://art/chapel_grove.png")
+const WOODLAND := preload("res://art/mundo/ValleAcueducto.png")
+const Cherries = preload("res://scripts/chapel_cherries.gd")
+var cherries: Cherries
 const EAST_PILLAR: float = 1670.0 + 269.0
 const GROVE := preload("res://art/mundo/tinta/Bosque.png")
 const BRONZE := preload("res://art/mundo/tinta/Campana.png")
@@ -55,7 +56,6 @@ func build(source: Texture2D, ink: Material) -> void:
  woodland.hide()
  woodland.ignore_camera_scroll = true
  woodland.scroll_scale = Vector2(.12, .12)
- woodland.scale = Vector2.ONE * 1.38
  canopy.shader = preload("res://scripts/chapel_woodland.gdshader")
  canopy.set_shader_parameter(&"clouds", preload("res://art/chapel_clouds.png"))
  sprite(woodland, "Forest", WOODLAND, Vector2.ZERO).material = canopy
@@ -174,21 +174,29 @@ func _process(_delta: float) -> void:
   install_ink(art)
  elif not art.is_empty(): install_gallery(art)
 
+func frame_openings() -> void:
+ var old_trees := get_node_or_null("WindowTrees") as Node2D
+ if old_trees: old_trees.hide()
+ for tree: Node2D in near_trees.get_children():
+  if tree is Sprite2D: tree.hide()
+ if not is_instance_valid(cherries):
+  cherries = Cherries.new()
+  near_trees.add_child(cherries)
+ cherries.paint.set_shader_parameter(&"air_noise",masonry.get_shader_parameter(&"air_noise"))
+
 func install_ash(wall: Texture2D) -> void:
  if not wall or wall.get_size() != WALL.get_size(): return
  for label: String in ["Courtyard", "WestAisle", "EastAisle", "Facade"]:
   (get_node(label) as Sprite2D).texture = wall
  for label: String in ["Suspension0", "Suspension1", "DistantTrees"]:
   (get_node(label) as CanvasItem).hide()
+ woodland.scale = Vector2.ONE * 1.26
+ (woodland.get_node("Forest") as Sprite2D).texture = WOODLAND
  woodland.show()
  get_node("Courtyard").show()
  if forest: forest.hide()
- for tree: Sprite2D in near_trees.get_children():
-  tree.texture = BOUGHS
-  tree.scale.x = tree.scale.y * .94
-  tree.modulate = Color(.96,.95,.94,.87)
- near_trees.scale.y = 1.24
- wind.set_shader_parameter(&"misty_grove",true)
+ near_trees.scale = Vector2.ONE
+ frame_openings()
  masonry.set_shader_parameter(&"masonry",OPENINGS)
  masonry.set_shader_parameter(&"woodland",WOODLAND)
  floor_source = wall
@@ -280,6 +288,11 @@ func animate(t: float, travel: float, mode: int, pressure: float, strength: floa
   forest.scale = Vector2(2200.0,maxf(675.0,position.y+850.0))/scale/forest.texture.get_size()
   mist.set_shader_parameter(&"wind",Vector4(t,pressure,give.x,strength))
  else:
+  if cherries:
+   var sky: Vector4 = canopy.get_shader_parameter(&"sky")
+   cherries.advance(t,pressure,sky.z,give,mode,strength)
+  canopy.set_shader_parameter(&"weather",mode)
+  canopy.set_shader_parameter(&"strength",strength)
   wind.set_shader_parameter("pressure",pressure)
   wind.set_shader_parameter("force",give.y)
   wind.set_shader_parameter("weather",mode)

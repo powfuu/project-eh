@@ -40,6 +40,8 @@ var endpoint:=Vector2.ZERO
 # Keep the chosen swing through touchdown, including a late release.
 var aerial:bool=false
 var aim:float=0.
+var low_cut:float=0.
+var contact_phase:float=0.
 
 static func impact(heavy:bool)->float:
  return .43 if heavy else .345
@@ -53,6 +55,8 @@ func magic_flight(age:float)->float:
 func begin(heavy:bool,chain:int,counter:bool,perfect:bool,timed:bool,arm:int,in_air:bool=false)->void:
  aerial=in_air
  aim=0.
+ low_cut=0.
+ contact_phase=0.
  if counter:
   cut=Cut.ECLIPSE if heavy else Cut.REPLY
  elif heavy:

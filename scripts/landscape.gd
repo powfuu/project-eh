@@ -186,8 +186,11 @@ func draw(s:Node2D)->void:
   panorama(s,view,scroll,top,tone)
  var valley:float=reveal*(1.-smoothstep(-12.,12.,x-r.world[1].origin-r.world[1].data[2])) if area==1 or (joining and left==1) else 0.
  s.stage_ink.set_shader_parameter(&"valley_stone",Color(tone,valley))
- s.wash(Rect2(0,0,1600,360),Color(Color("040813"),.51*reveal-.36*valley),Color("05051300"))
- s.wash(Rect2(0,floor_y-310,1600,400),Color(MIST,0),Color(MIST,.66*reveal-.45*valley))
+ # La jamba cubre el final de la bruma, incluso con el paralaje del muro.
+ var outer_edge:float=clampf(s.pos(r.THRESHOLD,0.).x-188.,0.,1600.) if entry else 0.
+ if outer_edge<1600.:
+  s.wash(Rect2(outer_edge,0,1600.-outer_edge,360),Color(Color("040813"),.51*reveal-.36*valley),Color("05051300"))
+  s.wash(Rect2(outer_edge,floor_y-310,1600.-outer_edge,400),Color(MIST,0),Color(MIST,.66*reveal-.45*valley))
  if joining:
   Motion.nature(s,view_at(r,left,x),floor_y,1.-weight)
   Motion.nature(s,view_at(r,right,x),floor_y,weight)
@@ -215,6 +218,8 @@ func draw(s:Node2D)->void:
  grass.draw(s,Valley.ROAD,r.world[1].origin,r.world[1].data[2])
  if not entry: s.draw_tracks()
  s.wash(Rect2(0,680,1600,220),Color("03050b00"),Color(Color("03050b"),.92*reveal-.52*valley))
+ if entry and g.tile==1:
+  refuge_shrine(s)
  region=first
  while region>0:
   var district:RefCounted=r.world[region]
@@ -289,39 +294,44 @@ func grove(s:Node2D,tree:int,tone:Color,rate:float,pitch:float,height:float,leve
  var index:=floori(x/pitch)
  var stamp:float=s.clock
  var sway:float=WorldWeather.give(WorldWeather.Body.BRANCH,s.climate(),s.weather_strength)
- for k:int in range(index-2,index+4):
+ var cherry:bool=id==1 and shrine!=null
+ var trees:Array[Vector2]=Valley.FAR_TREES if rate<.6 else Valley.NEAR_TREES
+ for k:int in range(0 if cherry else index-2,trees.size() if cherry else index+4):
   var n:float=sin(k*82.71+rate*30+id)
-  var at:float=k*pitch+n*pitch*.25+pitch*.27
+  var at:float=trees[k].x*rate if cherry else k*pitch+n*pitch*.25+pitch*.27
   if at<0. or at>=Atlas.LAND[id][2]*rate: continue
   var px:float=800+(at-x)*u
-  var size:float=height*u*(1.+.26*n)
+  var size:float=trees[k].y*u if cherry else height*u*(1.+.26*n)
   var margin:float=size*.72 if id==1 else 480.
   if px< -margin or px>1600.+margin: continue
   var depth:float=s.game.realm.elevation(at/rate+shift)*rate
   var foot:float=level-depth*u+s.game.realm.elevation(s.game.cam.x)*rate*u
-  var cherry:bool=id==1 and shrine!=null
   var sheet:Texture2D=shrine if cherry else TREES
   var region:Rect2=GROVE_CELLS[3 if rate<.6 or k%2==0 else 1] if cherry and grove_art else SHRINE_CELLS[1]
   var cell:=Vector2(tree%3,tree/3)
-  var wind:float=(sin(stamp*1.6+at)+.32*sin(stamp*3.+n))*.012*sway+.02*s.breeze()*minf(1.,sway)
   var tint:Color=tone*Color("939da9" if rate<.6 else "b4b1b8")
   if cherry and rate<.6:
-   tint=tone*Color("a7a5a9bd")
-  # Root stays fixed. The crown bends farther than the lower branches.
-  var last:=Vector2(px,foot)
-  var half:=Vector2(size*.5*(region.size.aspect() if cherry else 1.),0.)
-  var span:Vector2=region.size/sheet.get_size() if cherry else Vector2(1./3.,.5)
-  var start:Vector2=region.position/sheet.get_size() if cherry else cell*span
-  if cherry: start.y+=8.
-  for step:int in range(1,9):
-   var t:=step/8.
-   var lag:float=.004*sway*(sin(stamp*1.6+at-t*.85)-sin(stamp*1.6+at))
-   var next:=Vector2(px+(wind+lag)*size*t*t,foot-size*t)
-   var uv:=TREE_TAG+start+Vector2(0,(1.-t)*span.y)
-   var du:=Vector2(span.x,0)
-   var dv:=Vector2(0,span.y/8.)
-   s.draw_colored_polygon(PackedVector2Array([next-half,next+half,last+half,last-half]),tint,PackedVector2Array([uv,uv+du,uv+du+dv,uv+dv]),sheet)
-   last=next
+   tint=tone*Color("b8b6baff")
+  if cherry and grove_art:
+   var branches: ValleyBranches = slim_cherry if region.position.y>0. else wide_cherry
+   branches.draw(s,sheet,region,Vector2(px,foot),size,tint,at,sway)
+  else:
+   var wind:float=(sin(stamp*1.6+at)+.32*sin(stamp*3.+n))*.012*sway+.02*s.breeze()*minf(1.,sway)
+   # Root stays fixed. The crown bends farther than the lower branches.
+   var last:=Vector2(px,foot)
+   var half:=Vector2(size*.5*(region.size.aspect() if cherry else 1.),0.)
+   var span:Vector2=region.size/sheet.get_size() if cherry else Vector2(1./3.,.5)
+   var start:Vector2=region.position/sheet.get_size() if cherry else cell*span
+   if cherry: start.y+=8.
+   for step:int in range(1,9):
+    var t:=step/8.
+    var lag:float=.004*sway*(sin(stamp*1.6+at-t*.85)-sin(stamp*1.6+at))
+    var next:=Vector2(px+(wind+lag)*size*t*t,foot-size*t)
+    var uv:=TREE_TAG+start+Vector2(0,(1.-t)*span.y)
+    var du:=Vector2(span.x,0)
+    var dv:=Vector2(0,span.y/8.)
+    s.draw_colored_polygon(PackedVector2Array([next-half,next+half,last+half,last-half]),tint,PackedVector2Array([uv,uv+du,uv+du+dv,uv+dv]),sheet)
+    last=next
   if rate>.6 and tree in [0,1,4]:
    for leaf:int in 3:
     var phase:float=stamp*.23+at+leaf*.33
@@ -436,7 +446,14 @@ var soul_indices: PackedInt32Array = PackedInt32Array()
 const ASH_DURATION: float = 1.55
 var angel_dust: Array[PackedVector4Array] = []
 
+const ValleyBranches = preload("res://scripts/valley_branches.gd")
+var wide_cherry: ValleyBranches
+var slim_cherry: ValleyBranches
+
 func _init()->void:
+ if grove_art:
+  wide_cherry = ValleyBranches.new(GROVE_CELLS[1],grove_art.get_size(),TREE_TAG)
+  slim_cherry = ValleyBranches.new(GROVE_CELLS[3],grove_art.get_size(),TREE_TAG)
  prepare_angel_dust()
  soul_vertices.resize((SOUL_STEPS+1)*3)
  soul_colors.resize(soul_vertices.size())
@@ -922,7 +939,8 @@ func fallen_angel(s: Node2D, site: Dictionary, ground: Vector2, frame: int)->voi
 
 func refuge_shrine(s: Node2D)->void:
  var realm: RefCounted = s.game.realm
- for point: Dictionary in realm.points:
+ # El último ángel sigue en el encuadre tras pasar al distrito del Valle.
+ for point: Dictionary in realm.world[0].points:
   if point.kind!="lost_soul" or absf(point.x-s.game.cam.x)>14.0: continue
   var ground: Vector2 = s.pos(point.x,0.0)
   fallen_angel(s,point,ground,REFUGE_FRAMES[point.value-10])
@@ -975,7 +993,7 @@ func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
   Motion.sparks(s,pos-Vector2(0,u*.28),p.x,SUN,u*1.9)
   s.shine(pos-Vector2(0,u*.35),u*(1.3+.12*breath),Color(SUN,.32))
  var base:=pos-Vector2(0,8)
- if not (shrine and torii and p.area==1 and p.kind in ["stairs","road","vault"]):
+ if p.kind!="grave" and not (shrine and torii and p.area==1 and p.kind in ["stairs","road","vault"]):
   s.draw_texture_rect(s.glow,Rect2(base-Vector2(128,18),Vector2(256,36)),false,Color("060511df"))
  match p.kind:
   "stairs":
@@ -1013,8 +1031,8 @@ func landmark(s:Node2D,p:Dictionary,tone:Color)->void:
   "lost_soul":
    lost_soul(s,pos,p.x)
   "grave":
-   s.shine(base,158.+breath*19.,Color(ICE,.7))
-   for j:int in 10: s.diamond(base-Vector2(sin(j*41.+time)*29.,fposmod(time*36.+j*17.,135.)),4.,ICE)
+   lost_soul(s,pos,p.x,INF,SUN,1.0,SOUL_PEARL)
+   s.grave_marker(pos+Vector2.UP*1.72*u,u*.018)
   "npc":
    var job:int=p.value
    if job in [0,2,3] and p.area<Atlas.FIRST_INN:
@@ -1043,7 +1061,8 @@ func scenery(s:Node2D,id:int,tone:Color,shift:float,sites:Array[Dictionary])->vo
   decor={24:[1,9,18],25:[8,8,15],26:[10,11,19],27:[0,9,17],29:[10,9,24],30:[10,9,24],31:[7,8,14],37:[3,9,24]}[chamber]
  else:
   decor=DECOR[id]
- for layer:int in 2:
+ # En el Valle solo los accesos reales llevan pórtico.
+ for layer:int in range(1 if id==1 and shrine else 0,2):
   var pitch:float=decor[2] if layer==0 else 7.6
   var unit:int=decor[layer]
   var index:=floori((s.game.cam.x-shift)/pitch)
@@ -1060,9 +1079,7 @@ func scenery(s:Node2D,id:int,tone:Color,shift:float,sites:Array[Dictionary])->vo
    if hidden: continue
    var base:Vector2=s.pos(x+shift,.62 if not layer else .38)
    if id==1 and shrine:
-    if layer==0 and step%3==0:
-     valley_object(s,2,base,5.8*s.u,tone)
-    elif layer==1 and step%2==0:
+    if layer==1 and step%2==0:
      var lamp_height:float=s.u*(1.56+.18*seed_value)
      valley_object(s,0,base,lamp_height,tone)
      s.shine(base-Vector2(0,lamp_height*.63),64.,Color(SUN,.35+.06*sin(s.clock*3.+x)))

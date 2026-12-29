@@ -107,6 +107,9 @@ func check_steps(g:Game,rig:Rig,id:int,turns:bool)->void:
  var slip:float=0.
  var facing:float=1.
  var feet:=rig.stride.boots
+ var paws:=PackedVector2Array()
+ var paw_layer:Rig.MeshLayer
+ var planted:=Vector4i.ZERO
  # Parada completa, marcha atrás y nuevo impulso antes de que el
  # segundo talón termine de asentarse. Medir ambas suelas en el mundo.
  # El último giro empieza en 262. Incluir la salida del pie libre.
@@ -123,6 +126,27 @@ func check_steps(g:Game,rig:Rig,id:int,turns:bool)->void:
   Game.Gait.advance(e,id,dx*e.side,walk,height,DT)
   motion.present(e,id,tick*DT)
   rig.pose(motion)
+  # Los dos lobos usan cuatro patas articuladas. El par de botas de la
+  # malla auxiliar no llega al escenario. Medir las cuatro huellas reales.
+  if Tactics.is_wolf(id):
+   var skin:=rig.wolf_skin
+   var mount:float=Game.wolf_mount(id)
+   var grounded:bool=false
+   for i:int in 4:
+    var sole:Vector2=skin.paws[i]
+    var floor_y:float=(skin.SOLES[i].y-skin.BASE.y)/skin.SCALE
+    assert(sole.is_finite() and sole.y<.001)
+    if absf(sole.y-floor_y)<.002: grounded=true
+    if skin.view!=null or skin.visible_mesh()!=paw_layer: continue
+    assert(sole.distance_to(paws[i])/DT<11.,"Salto de pata %d en %d"%[id,tick])
+    if absf(sole.y-floor_y)<.000001 and absf(paws[i].y-floor_y)<.000001:
+     slip+=absf((sole.x-paws[i].x)*motion.facing+dx/mount)
+     planted[i]+=1
+   if skin.view==null and motion.pivot==0. and motion.run<.55:
+    assert(grounded,"Trote sin apoyo %d en %d"%[id,tick])
+   paw_layer=skin.visible_mesh()
+   paws=skin.paws.duplicate()
+   continue
   assert(absf(maxf(feet[0].contact.y,feet[1].contact.y))<.00001)
   for i:int in range(2):
    # Al cambiar de perfil el pie cercano ocupa la profundidad del
@@ -138,7 +162,11 @@ func check_steps(g:Game,rig:Rig,id:int,turns:bool)->void:
    last[i]=sole
   facing=motion.facing
  assert(slip<(.065 if turns else .05),"Deslizamiento en %d de %.4f"%[id,slip])
- for boot:Rig.Stride.Boot in feet: assert(boot.contact.is_equal_approx(boot.rest))
+ if Tactics.is_wolf(id):
+  for i:int in 4:
+   assert(planted[i]>0 and paws[i].is_equal_approx((rig.wolf_skin.SOLES[i]-rig.wolf_skin.BASE)/rig.wolf_skin.SCALE))
+ else:
+  for boot:Rig.Stride.Boot in feet: assert(boot.contact.is_equal_approx(boot.rest))
 
 # El avance del ataque se calcula en la física. Seguir las suelas en el
 # mundo desde el último paso de aproximación hasta retirar el arma.
@@ -194,6 +222,8 @@ func check_turn(g:Game,rig:Rig,id:int)->void:
   if rig.stride!=null and rig.stride.gauntlet!=null:
    # Medir también la punta en pantalla al invertir el dibujo.
    var point:Vector2=rig.stride.gauntlet.pose*rig.stride.focus
+   # El Soldado y el Lancero dibujan la hoja articulada en otra malla.
+   if id in [Tactics.SOLDIER,Tactics.LANCER]: point=rig.guard_skin.tip
    point.x*=motion.facing
    if front!=motion.facing:
     assert(point.distance_to(tip)<.19,"Giro de arma %d, salto %.4f"%[id,point.distance_to(tip)])
@@ -258,6 +288,7 @@ func check_transition(g:Game,rig:Rig,id:int,move:int,transition:Transition)->voi
  elif transition==Transition.REVERSE: e.clock*=.18
  var previous:PackedVector2Array=PackedVector2Array()
  var peak:float=0.
+ var profile:float=1.
  for tick:int in range(38 if transition==Transition.LATE_CROSS else 25):
   if (transition==Transition.CROSS and tick==1) or (transition==Transition.LATE_CROSS and tick==6):
    e.spent=true
@@ -277,6 +308,16 @@ func check_transition(g:Game,rig:Rig,id:int,move:int,transition:Transition)->voi
   rig.pose(motion)
   # El pivote y el reflejo del dibujo se aplican en el escenario.
   # Comparar la trayectoria local de todos los puntos de la malla.
+  if rig.wolf_skin!=null:
+   var mesh:=rig.wolf_skin.visible_mesh()
+   if mesh!=layer:
+    # Un perfil dibujado en otra celda tiene otra topología.
+    assert(previous.is_empty() or motion.pivot>0. or mesh==rig.wolf_skin)
+    layer=mesh
+    previous.clear()
+   elif profile!=motion.facing:
+    for j:int in previous.size(): previous[j].x*=-1.
+   profile=motion.facing
   var slack:float=.19/stride_limit(id,.19)
   for j:int in range(previous.size()):
    peak=maxf(peak,previous[j].distance_squared_to(layer.posed[j])*slack*slack)
@@ -288,12 +329,14 @@ func check_transition(g:Game,rig:Rig,id:int,move:int,transition:Transition)->voi
    # consumir recorrido ni adelantar el batido de las alas.
    motion.present(e,id,tick*DT)
    rig.pose(motion)
+   if rig.wolf_skin!=null: assert(layer==rig.wolf_skin.visible_mesh())
    assert(previous==layer.posed,"Avance en pausa %d / %d / %d"%[id,move,tick])
    if tick==8:
     # La disolución debe salir de la pose visible, incluso a medio giro.
     motion.sample(id,Motion.State.DEFEAT,move,0.)
     motion.last_pose(e._flow,id,0.)
     rig.pose(motion)
+    if rig.wolf_skin!=null: assert(layer==rig.wolf_skin.visible_mesh())
     assert(previous==layer.posed,"Salto al morir %d / %d"%[id,move])
  assert(peak<.19*.19,"Salto en %d / %d / %d de %.4f"%[id,move,transition,sqrt(peak)])
 

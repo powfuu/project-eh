@@ -40,8 +40,13 @@ func check(g:Game,id:int,move:int,hz:int,side:int,miss:bool)->bool:
  g.side=-side
  g.x=e.x+side*(T.reach(move,id)+.5 if miss else minf(2.,T.span(move,id)))
  T.begin(e,id,move,g.x,Game.creature_gap(e)+Game.FOE_APPROACH_MARGIN)
- if e.active<.03 or e.active>.061 or e.recovery<.199 or e.recovery>.301: return false
- if id==T.ELDER_WOLF:
+ if id==T.JAILER:
+  var overhead:bool=move in [T.Move.SLAM,T.Move.CRUSH]
+  if not is_equal_approx(e.wind,.72 if overhead else .65): return false
+  if not is_equal_approx(e.recovery,.43 if overhead else .39): return false
+  if not is_equal_approx(e.active,.06) or not T.heavy_contact(id,move): return false
+ elif e.active<.03 or e.active>.061 or e.recovery<.199 or e.recovery>.301: return false
+ elif id==T.ELDER_WOLF:
   var expected:float=.57 if T.closing(move) else (.53 if move==T.Move.RISE else .43)
   var heavy:bool=move in [T.Move.POUNCE,T.Move.RUSH,T.Move.RISE]
   if T.heavy_contact(id,move)!=heavy or not is_equal_approx(e.wind,expected): return false

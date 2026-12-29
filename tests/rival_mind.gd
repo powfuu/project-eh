@@ -34,7 +34,7 @@ func _init()->void:
   duel(id)
  assert(1.5*opened.x/rivals.x<float(opened.y)/rivals.y)
  signals()
- print("PASS Mente, respuestas, avisos y ritmo de 53 rivales")
+ print("PASS Mente, respuestas, avisos y ritmo de %d rivales"%Mind.Concept.TABLE.size())
  print("PASS Un señor castiga más errores que un peón")
  game.free()
  quit()
@@ -59,7 +59,7 @@ func identity(id:int)->void:
  assert(mind.id==id and mind.kit.size()==Tactics.EXTRA[id].size()+2)
  assert(mind.reaction>=Mind.REACTION and mind.reaction<=.27)
  # Una forma nueva de la misma familia no hereda la mente de la anterior.
- foe.form=(foe.form+1)%3
+ foe.form=(foe.form+1)%Game.practice_count(foe.kind)
  game.update_enemy(foe,0.)
  var other:int=Game.creature_id(foe)
  if other==Tactics.HOMUNCULUS:
@@ -77,7 +77,15 @@ func characters()->void:
   if id==Tactics.HOMUNCULUS: continue
   var concept:Mind.Concept=Mind.Concept.of(id)
   var kit:Array=[Tactics.PRIMARY[id],Tactics.SECONDARY[id]]+Tactics.EXTRA[id]
-  for trait_key:Array in [[&"temper",concept.temper],[&"stance",concept.stance],[&"manner",concept.manner]]:
+  var traits:Array=[[&"temper",concept.temper]]
+  # El Patriarca comparte la base animada del Lobo y tiene su propia IA.
+  if Tactics.model_id(id)==id:
+   traits.append([&"stance",concept.stance])
+   traits.append([&"manner",concept.manner])
+  else:
+   assert(id==Tactics.ELDER_WOLF and Tactics.model_id(id)==Tactics.WOLF)
+   assert(concept.stalk!=Mind.Concept.of(Tactics.WOLF).stalk and Move.SIGIL in kit)
+  for trait_key:Array in traits:
    assert(not seen.has(trait_key),"%s repetido en %d"%[trait_key[0],id])
    seen[trait_key]=id
   assert(concept.temper.x<=concept.temper.y and concept.temper.z<=4. and concept.next.size()>=2)

@@ -22,10 +22,8 @@ func run()->void:
  var setup:int=Time.get_ticks_usec()-start
  var memory:float=Performance.get_monitor(Performance.MEMORY_STATIC)-initial_memory
  assert(g.realm.world.size()==Atlas.LAST+1)
- var patrol:Dictionary=g.realm.world[1].foes.front()
+ var practice:Dictionary=g.foes.front()
  var landmark:Dictionary=g.realm.world[1].points.front()
- patrol.hp-=1
- var wounded:int=patrol.hp
  g.life-=1
  g.drinks=1
  var health:int=g.life
@@ -33,7 +31,7 @@ func run()->void:
  var distance:float=r.limits.y-r.limits.x
  var actors:Array[Dictionary]=g.foes
  var population:Array[Dictionary]=r.population
- assert(population.size()>500)
+ assert(population.size()==1 and is_same(population[0],practice))
  var end:float=r.limits.x
  for id:int in Atlas.TERRAIN:
   var district:Game.Realm.District=r.world[id]
@@ -66,7 +64,8 @@ func run()->void:
    assert(g.tile==dest and r.id==dest)
    assert(g.fx.has(effect) and effect.p.x==location)
    assert(is_same(actors,g.foes) and is_same(population,r.population))
-   assert(is_same(r.world[1].foes.front(),patrol) and patrol.hp==wounded)
+   assert(g.foes.size()==int(dest==0))
+   if dest==0: assert(is_same(g.foes.front(),practice))
    assert(is_same(r.world[1].points.front(),landmark))
    assert(r.arrival==0. and g.panel.is_empty())
    assert(g.life==health and g.drinks==1)
@@ -94,7 +93,7 @@ func run()->void:
  g.camp_menu()
  g.choose(0)
  await g.camp_rest.finished
- assert(g.realm.world[1].foes.front().hp==patrol.max)
+ assert(r.population.size()==1 and g.foes.size()==1 and g.creature_id(g.foes[0])==g.practice_id)
  if "--traverse" in OS.get_cmdline_user_args(): traverse(g)
  print("Instancia · ",setup," µs · ",memory," bytes · proceso ",Performance.get_monitor(Performance.TIME_PROCESS)," s")
  g.queue_free()
@@ -103,12 +102,6 @@ func run()->void:
  quit()
 
 func traverse(g:Game)->void:
- # Isolate world geometry from combat. Keep the physics and camera code live.
- for enemy:Dictionary in g.realm.population:
-  if not enemy.has("arena"): continue
-  enemy.hp=0
-  enemy.fade=0.
-  enemy.farm=false
  g.panel=""
  g.seated=false
  g.auto_move=1

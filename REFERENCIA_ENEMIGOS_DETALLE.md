@@ -1,8 +1,10 @@
 # ECHOES OF DAWN · Historial técnico de enemigos
 
-**Norma permanente para todo enemigo nuevo o modificado, sin excepción de rango.** Aplicar la [técnica 60/10/30](REFERENCIA_ENEMIGOS.md#ritmo-de-combate-obligatorio) y completar la ficha de verificación en cada intervención.
+**Norma permanente para todo enemigo nuevo o modificado, sin excepción de rango.** Aplicar la [técnica 60/10/30](REFERENCIA_ENEMIGOS.md#ritmo-de-combate-obligatorio), comprobar la [distancia y el contacto visible](REFERENCIA_ENEMIGOS.md#distancia-y-contacto-visible) y completar la ficha de verificación en cada intervención.
 
 ## Ritmo y contacto en F y C
+
+La revisión del 29 de diciembre de 2026 incluye los rangos F, C y X. Consultar el [análisis de combate y las pruebas](docs/enemigos/Combate_F_C_X.md) y las [fichas de tiempos y contacto en ambos sentidos](docs/enemigos/Contacto_F_C_X.md). Pendiente de valoración del equipo.
 
 Revisión de trabajo, pendiente de aprobación visual. Los intervalos de esta revisión sustituyen las cifras históricas de los ataques físicos afectados. Se conservan las ilustraciones y articulaciones de cada rival.
 
@@ -18,7 +20,51 @@ Revisión de trabajo, pendiente de aprobación visual. Los intervalos de esta re
 
 - En un cruce por la espalda, el golpe directo reserva 340–420 ms para el cambio de apoyo si la recuperación prevista era más corta. El contacto no se prolonga. La prueba de giro tras contacto de `rival_ai.gd` pasó en las tres frecuencias.
 - Verificación de trabajo en Godot 4.8. Pasaron los 744 casos y `rival_contact.gd`. Se compararon dos ataques por rival en los dos perfiles en vídeo a 30 FPS. La media del visor en M3 fue de 0,565 ms por pose, sin incluir el renderizado. Falta medir en Steam Deck.
-- Pendiente antes de aprobar. En continuidad quedan saltos al invertir o cruzar al Vigía, Homúnculo, Lobo y Carcelero, además de apoyos o giros de arma del Lobo, Soldado y Lancero. Revisar también el cabeceo del Lobo, las persecuciones de los rivales 5, 24 y 26 y la variedad del Ratero en el patio. Las pruebas generales señalan además a los rivales 9 y 32, fuera de estos rangos.
+- Pendiente antes de aprobar. En continuidad quedan saltos al invertir o cruzar al Vigía, Homúnculo y Lobo, además de apoyos o giros de arma del Lobo, Soldado y Lancero. Revisar también el cabeceo del Lobo, las persecuciones de los rivales 5, 24 y 26 y la variedad del Ratero en el patio. Las pruebas generales señalan además a los rivales 9 y 32, fuera de estos rangos.
+
+## Auditoría de impulso en F, C y X
+
+**Criterios de revisión, pendientes de aprobación visual.** En Godot se compararon cuatro poses sin efectos en ambos sentidos por acción, al 54 % y 88 % del aviso, 12 ms después de la liberación y al 36 % de la recuperación. Son 75 entradas de catálogo y 79 secuencias al desglosar los cinco conjuros del Patriarca. La comparación aísla el cuerpo y el arma. No mide la distancia de carrera, el deslizamiento en el escenario ni la coincidencia del efecto con el blanco.
+
+| Segundo del vídeo | Rival | Cómo debe producirse el ataque |
+|---|---|---|
+| 00–04 | F · Ratero | Recoger la daga junto al flanco. El paso lanza la punta, el giro corta y la pierna impulsa el salto. En el ascendente, extender rodilla antes de levantar la mano. |
+| 05–09 | F · Roedor | Comprimir cuartos traseros, impulsar el hocico y cerrar los incisivos. En carrera plantar las patas delanteras al frenar. El barrido requiere giro del cuello. |
+| 10–14 | F · Vigía | Adelantar la punta con el pie para pinchar. En corte y ascendente girar el hombro y dejar pasar la hoja. La finta cambia de altura antes del compromiso. |
+| 15–20 | C · Homúnculo | Distinguir mordida, presa aérea, desgarro, pinza, sístole y mirada. Cargar mandíbula, patas, garras, pecho u ojo según el caso. Los códigos de movimiento comunes tienen aquí significado propio. |
+| 21–26 | C · Lobo | Los saltos y la carrera nacen de los cuartos traseros y cierran con la boca. Apoyar la pata contraria al arañar. Distinguir amago de mordida. |
+| 27–32 | C · Murciélago | Plegar alas en picado y abrirlas al frenar. Alternar garras con contragiro del pecho. En el proyectil, inspirar, sostener con las alas, soltar desde la boca y absorber el retroceso. |
+| 33–37 | F · Soldado | El escudo equilibra el peso al sacar la hoja. Retraer el codo para pinchar. Cargar hombro para el golpe alto y flexionar las piernas para el ascendente. |
+| 38–42 | F · Porteador | Usar la campana como péndulo. El hombro y el codo deben preceder al cáliz. El golpe corto debe recorrer un arco antes de frenar. Revisar sobre todo el segundo 39. |
+| 43–47 | F · Lancero | La mano trasera empuja y la delantera guía el asta. Mantener el eje en la estocada. Para segar o golpear desde arriba, girar ambas manos alrededor del apoyo. |
+| 48–55 | C · Salteador | Separar salto, tajo corto, finta, ascendente, caída, puñalada y revés. Cargar la pierna antes de lanzar el cuchillo hacia delante sin soltarlo. Recoger la mano libre al cambiar de dirección. |
+| 56–61 | C · Carcelero | Mantener los dos agarres. El paso pone el cuerpo a distancia y la maza barre después. Comprobar el giro del mango en los seis golpes con `tests/procession.gd`. |
+| 62–68 | C · Acólito | El brazo mueve la cadena antes que la brasa. Elevar el foco para el sello, recoger y expulsar al frente para el proyectil, descargar hacia la losa para la onda. |
+| 69–78 | X · Patriarca | La mandíbula sujeta el hacha. La nuca dirige el filo y las patas absorben el peso. Para el eclipse fijar la marca, para la marea abrir los frentes, para la lluvia elevar el foco, para la pinza cerrar los lados y para la fractura plantar el filo. |
+
+**Puntos abiertos.** El Porteador conserva la clave `THRUST` con muy poco giro del cáliz y una estela de punta. Revisar el arco y la estela juntos. En el Murciélago se anula el impulso longitudinal de lanzamiento al conjurar y la carga del disparo se dibuja en una posición fija. Comprobar la salida desde la boca. En el Acólito comparar el centro de la brasa con la altura de la onda al liberarla. Los cambios de animación en curso requieren otra captura antes de aprobar.
+
+### Tiempos de la auditoría
+
+Valores base de `Tactics.begin` en Godot 4.8, sin adaptación ni furia, en el orden del vídeo. Cada terna indica aviso, actividad y recuperación en milisegundos. La actividad de una zona o proyectil incluye su persistencia o recorrido.
+
+| ID | Acciones |
+|---|---|
+| 0 | CUT 430/50/241 · LOW 500/50/280 · THRUST 470/50/263 · POUNCE 500/60/280 · RISE 490/50/274 |
+| 1 | LOW 460/50/258 · POUNCE 500/60/280 · CUT 380/50/213 · SWEEP 500/50/280 · RUSH 500/60/280 |
+| 2 | THRUST 500/50/280 · CUT 500/50/280 · LOW 500/50/280 · RISE 500/50/280 · FEINT 500/50/280 |
+| 3 | SWEEP 460/60/255 · POUNCE 1210/60/300 · LOW 710/380/620 · RISE 490/60/275 · SLAM 1120/480/1030 · RUSH 1030/460/870 |
+| 4 | POUNCE 500/60/280 · LOW 360/50/202 · CUT 360/50/202 · RUSH 500/60/280 · RISE 370/50/207 · FEINT 360/50/202 |
+| 5 | DIVE 500/60/280 · CUT 474/50/265 · POUNCE 500/60/280 · LOW 500/50/280 · RISE 360/50/202 · BOLT 550/605/298 |
+| 24 | CUT 500/50/280 · LOW 496/50/278 · THRUST 500/50/280 · RISE 360/50/202 · SLAM 500/60/280 |
+| 25 | SWEEP 460/60/258 · THRUST 390/50/218 · SLAM 500/60/280 · LOW 460/50/258 · RISE 410/50/230 |
+| 26 | THRUST 500/50/280 · CUT 500/50/280 · LOW 500/50/280 · FEINT 500/50/280 · SLAM 500/60/280 |
+| 27 | POUNCE 500/60/280 · LOW 360/50/202 · CUT 400/50/224 · FEINT 400/50/224 · RISE 440/50/246 · SLAM 500/60/280 · THRUST 440/50/246 · SWEEP 440/50/246 |
+| 28 | SLAM 720/60/430 · SWEEP 650/60/390 · CRUSH 720/60/430 · RUSH 650/60/390 · RISE 650/60/390 · LOW 650/60/390 |
+| 29 | SIGIL 610/190/391 · SWEEP 500/50/280 · BOLT 610/538/391 · LOW 500/50/280 · RISE 484/50/271 · WAVE 610/743/391 · REAP 500/50/280 |
+| 55 | POUNCE 570/60/300 · LOW 430/50/241 · CUT 430/50/241 · RUSH 570/60/300 · RISE 530/60/297 · SIGIL 880/240/560 |
+
+En el Patriarca, `SIGIL` corresponde al eclipse. Las otras variantes de `patriarch_magic.gd` son marea 830/710/520, lluvia 1020/820/620, pinza 940/680/590 y fractura 1060/760/730. En esta revisión pasaron los 804 casos de `rival_impact.gd`, los bordes de `rival_contact.gd` y los rituales de `wolf.gd` a 30, 60 y 120 Hz. Pendiente comprobar con efectos todos los demás lanzamientos y las interrupciones.
 
 ## Cómo usar este documento
 
@@ -118,6 +164,58 @@ Revisión de trabajo del ID 55. Conservar los 70 ms adicionales de preparación 
 La adaptación al jugador puede prolongar la espera. El fallo y el cruce pueden alargar la recogida. La cámara sigue la dirección del golpe con 2,5 o 4 píxeles de desplazamiento. Los cinco conjuros conservan sus propios avisos, trayectorias y zonas seguras.
 
 Comprobar con `tests/rival_impact.gd`, `tests/rival_contact.gd` y `tests/wolf.gd`. En Godot 4.8 pasaron los cinco contactos físicos a izquierda y derecha, dentro y fuera del alcance, a 30, 60 y 120 Hz. También pasaron el agarre del hacha, las esquivas, los apoyos, la persecución y los hechizos. La prueba del lobo desactiva la vida infinita únicamente en su instancia. Pendiente de aprobación visual.
+
+### Murciélago de sangre · ID 5 · Rango C
+
+Revisión de reflejos pendiente de aprobación. En `tinta.gdshader`, la textura de rival de 622 × 569 (`Murcielago5_anime.res`) atenúa hasta un 40 % los brillos fríos de alas, pelo y extremidades. El marfil de los colmillos recibe una corrección menor. Se conservan el atlas original, la membrana granate, el ojo rojo y el destello de daño.
+
+Comparación de vuelo y zarpazo en Godot 4.8 a 30 FPS, hacia ambos lados, con la misma pose e iluminación. El corte conserva el ritmo 60/10/30 con 474 ms de aviso, 50 ms de contacto y 265 ms de recuperación en la secuencia medida. Pasaron `rival_impact.gd` y `rival_contact.gd` a 30, 60 y 120 Hz. Pendiente de revisar en el libro y durante la aparición y disolución.
+
+### Carcelero de hierro · ID 28 · Rango C
+
+Referencia de apoyo y reparto del peso en `Porteador25_osario_paso.png`. Se conserva el recorte de `Cripta_corte.png`. En los mazazos verticales, la maza sube por encima del casco. La cadera inicia el avance, la mano superior guía la cabeza y la inferior tira del pomo. Los dos codos se flexionan antes de frenar contra la losa. La tela termina de caer durante la recogida. Si el jugador cruza por detrás, el Carcelero conserva el lado anunciado hasta cerrar el contacto. El paso al caminar gira en 280 ms y la recogida con la maza requiere 460 ms más la inercia.
+
+Revisión de brazos y casco pendiente de aprobación. Cada brazo articula dos piezas entre la hombrera y el agarre. La última lámina del brazal gira hasta 0,36 radianes respecto al antebrazo. El yelmo pivota en la gola y sigue la altura del blanco. En los dos verticales los puños pasan delante del visor. El barrido parte del costado alto, la embestida descarga desde encima del hombro y el golpe bajo cae hacia los tobillos. En el ascendente la maza se retrasa por debajo de los puños y el casco se eleva. Cada ataque tiene su propio arco de descarga y recogida. Al revisar ambos perfiles, comprobar que las manos conservan su separación y que el visor acompaña la frenada.
+
+La hombrera del primer plano gira sobre el hombro con un recorrido menor que el del brazo. El recorte deja a la vista el paño al levantar la maza. En `tests/procession.gd`, `check_maul` reconstruye los cuatro segmentos desde los vértices dibujados. Comprueba la escala y el apoyo de la hombrera, la flexión de los dos brazales, ambos codos, el contacto de los guantes con el mango y la extensión máxima de cada pieza durante las 288 poses. La revisión conserva la tabla de tiempos y el alcance de cada golpe.
+
+Revisión de cel shading y maza pendiente de aprobación. La banda U=126 de `tinta.gdshader` separa los planos fríos del hierro, el granate y el ocre de las llaves sin modificar el atlas compartido. Comparar con `Lancero26_v3_escala.png` y `Acolito29_articulado_1.png`. En `procession_skin.gd` la cabeza y la distancia del puño superior a la punta miden 1,66 veces el original del atlas. El mango se prolonga bajo el segundo guante. Los dos agarres comparten la transformación rígida del arma.
+
+Marcha como la del Porteador, sin pasar a carrera. Se aplica el 72 % de la velocidad base de marcha y el 69 % de la de persecución. El ciclo cubre 0,78 alturas y la fase depende de la distancia recorrida. Aceleración en 610 ms y frenada desde velocidad punta en 310 ms. Las botas pasan bajo la cadera, la rodilla trasera gana recorrido al cruzar el faldón y los puños siguen al pecho con retraso.
+
+**Maza a dos manos.** Los seis ataques se resuelven por giro. La pierna impulsa la cadera, los brazos arrastran el mango y la cabeza de hierro continúa por inercia después del contacto. En `RUSH` la carrera acerca al Carcelero y termina en un mazazo diagonal de unos 141° con estela curva. Evitar cualquier estocada, incluso al cerrar distancia. En `RISE` las púas parten cerca de la losa y suben al enderezarse el torso. `check_maul` mide el giro entre carga y contacto y exige más de 1,55 rad en las bajadas y más de 1,10 rad en sentido contrario en el ascendente. Revisión visual pendiente de aprobación.
+
+La cadera retrocede durante la carga. El paso gana hasta 0,32 unidades en los dos mazazos verticales y 0,21 en los demás golpes de apoyo. El impulso se concentra en los últimos 190 ms del aviso. La embestida conserva su carrera. El alcance desde el eje del cuerpo es de 2,26 en `SLAM`, 2,27 en `CRUSH`, 2,01 en `RISE`, 2,28 en `LOW` y 2,36 en barrido y embestida. La prueba `check_maul` de `tests/procession.gd` verifica la altura de carga, el contacto bajo y las siete púas durante las 48 poses de cada ataque.
+
+Ritmo 60/10/30 con las ventanas breves de contacto del proyecto. Tiempos medidos en Godot 4.8 sin adaptación ni pausa de impacto.
+
+| Ataques | Aviso | Contacto | Recogida |
+| --- | ---: | ---: | ---: |
+| `SLAM`, `CRUSH` | 720 ms | 60 ms | 430 ms |
+| `SWEEP`, `RUSH`, `RISE`, `LOW` | 650 ms | 60 ms | 390 ms |
+
+Por petición de una maza más pesada se alargan aviso y recuperación respecto al intervalo habitual. La pose se sostiene entre el 48 % y el 60 % del aviso (86 o 78 ms). La descarga ocupa el último 40 % (288 o 260 ms). La zona de daño conserva sus 60 ms. `tests/rival_impact.gd` comprueba ambos ritmos sin cambiar los límites de los demás rivales.
+
+Los seis golpes aplican pausa selectiva de 82 ms y desplazamiento direccional de cámara de 4 píxeles al acertar.
+
+Se compararon los seis ataques hacia izquierda y derecha. El daño se limita a la fase activa y conserva el alcance físico independiente del arco visual. Pruebas aisladas del ID 28 con `procession.gd` y `rival_continuity.gd` sobre 288 poses y 30 transiciones. Los 144 cruces de `rival_turn.gd` cubren cuatro momentos por ataque y sentido a 30, 60 y 120 Hz. Pendiente de aprobación visual.
+
+**Guardia a corta distancia · revisión pendiente de aprobación.** En el ascendente, el mango cruzaba el cuerpo antes de la descarga. El Carcelero ahora busca frenar a 1,94 unidades y permite acercarse hasta 1,56 entre apoyos en suelo llano. En guardia, la coraza cede hacia la pierna trasera y los codos se pliegan. Se conserva la escala de la maza. Se toma del Porteador la transferencia del apoyo, del Lancero la continuidad entre guantes y asta y del Patriarca la separación entre aviso y descarga.
+
+La púa más adelantada de las siete limita el recorrido de los dos puños. A distancia mínima, la separación respecto al eje de la protagonista se mantuvo en unas 0,32 unidades o más hasta los últimos 50 ms de preparación. Al conectar fue de 0,08. La estela queda detrás del hierro y la chispa de daño nace sobre la púa. Durante una esquiva se conserva el lado anunciado. El roce en guardia y la recogida no dañan.
+
+| Gesto | Impulso y frenada a corta distancia | Primer daño a 30 / 60 / 120 Hz |
+|---|---|---|
+| Mazazo | La pierna trasera lleva la cadera hacia delante. La mano superior baja el hierro desde el casco y el pomo frena el rebote. | 733 / 733 / 725 ms |
+| Aplastamiento | El torso carga más atrás. Rodillas y codos absorben la caída sobre la losa. | 733 / 733 / 725 ms |
+| Barrido | El pecho rota desde el costado alto. El guante inferior recoge el mango al pasar por la cintura. | 667 / 650 / 650 ms |
+| Carga | El Carcelero planta el pie delantero para frenar la carrera. El hombro inicia la diagonal y el codo amortigua la salida. | 667 / 650 / 650 ms |
+| Ascendente | Tras flexionar las rodillas, el Carcelero eleva la cadera y arrastra las púas desde el suelo. La mano inferior frena al elevar el casco. | 667 / 650 / 650 ms |
+| Bajo | La rodilla delantera cede y baja el hombro. El codo recoge el arco rasante a la altura de los tobillos. | 667 / 650 / 650 ms |
+
+Se mantiene la variante pesada del ritmo 60/10/30 de la tabla anterior. Los tiempos se cuentan desde el inicio del ataque sin demora adaptativa. En Godot 4.8 se revisaron las seis secuencias en ambos sentidos, con y sin efectos, y la vista del libro. En 12 desvíos y 12 rodadas se conservaron los puntos de vida. La rodada permite cruzar el arma mientras dura la evasión. En `tests/jailer_space.gd` pasaron 162 secuencias a 30, 60 y 120 Hz, incluidas las siete púas, el borde exterior, fallos, entrada con puños y daga y cruce a la espalda. Pasaron también `rival_contact`, `rival_impact`, `rival_turn`, `combat_poses` y `rival_ai`. La prueba de virotes de `procession` requiere vida normal en la instancia de prueba.
+
+En Apple M3, tres series de 3.840 pasos tras el calentamiento dieron una mediana de 0,576 ms antes y 0,567 ms después para actualizar al Carcelero y calcular su pose a 120 Hz. Medición sin dibujo de pantalla. Queda por valorar la distancia en partida con mando.
 
 ### Contacto de los siete enemigos
 
@@ -731,6 +829,20 @@ Escribir qué situación resuelve cada acción. Si dos preparaciones se distingu
 
 **Cómo conservar una corrección.** Anotar el síntoma visto en pantalla, el cambio concreto, lo que se decidió mantener y la prueba que detectaría una recaída. En el Homúnculo se limitó la subida de la cabeza conservando la respiración. En el Goblin se recogieron los brazos y se redistribuyó el alcance hacia el cuerpo conservando los tiempos de golpe. En el Roedor se aisló el vientre del movimiento de las patas y se conservó la velocidad de persecución.
 
+### Prueba de proximidad en Godot
+
+Para cada golpe físico, repetir en ambos sentidos a 30, 60 y 120 Hz. Usar vida normal en la instancia de prueba sin cambiar los ajustes del editor. Comparar con la misma cámara a velocidad normal y por fotogramas, primero sin efectos y después con ellos.
+
+| Situación | Qué comprobar |
+|---|---|
+| Jugador quieto y rival que se acerca. Después, invertir quién avanza. | Esperar un ciclo de guardia a distancia mínima. El arma queda fuera del cuerpo y se ven los apoyos. Repetir en el centro, contra ambas paredes y en desnivel cuando corresponda. Sin saltos de posición ni penetración del suelo. |
+| Distancia mínima, frenada habitual y justo dentro y fuera del alcance | Seguir el extremo peligroso desde la carga hasta la recogida. Comparar posición y altura con el primer y último instante de daño posible. El blanco fuera de alcance conserva la vida. El contacto confirmado produce el número de impactos previsto en el lugar correcto. |
+| Interrupción, desvío si procede y rodada a la espalda | Comprobar que la postura se recupera sin tirones, el ataque respeta el lado anunciado y el giro no repite el daño. Volver a entrar y comprobar que puños y daga alcanzan la zona vulnerable a ras de suelo. |
+
+En los rivales, contrastar `Game.creature_gap` y la frenada de la IA con `span`, `reach`, `contact_margin` y `melee_limit` de `scripts/rival_tactics.gd`. Medir el borde visible de la pose a la altura del blanco. El pivote del arma y el rectángulo transparente del atlas pueden dar una medida falsa. Resolver el daño en física sin depender del último fotograma dibujado.
+
+**Caso de referencia para la prueba.** El [Carcelero de hierro](#carcelero-de-hierro--id-28--rango-c) usa las siete púas de la maza. [jailer_space.gd](tests/jailer_space.gd) reconstruye sus posiciones y comprueba la distancia, el suelo, el daño y la respuesta del jugador. Ejecutar `"$GODOT" --headless --path . --script res://tests/jailer_space.gd` al tocar el ID 28 o la separación compartida. Para otro rival, adaptar la medición a su anatomía y cubrir su propio repertorio. Las distancias del Carcelero son específicas de su arma.
+
 ### Integración en Godot y pruebas que conviene repetir
 
 1. **Identidad.** En `scripts/game.gd`, `creature_id` calcula `kind * 3 + form`. Las primeras 18 familias tienen tres formas. La última contiene al Centinela (54, S) y al Patriarca (55, X). Consultar `practice_count` al recorrerlas. Revisar `CREATURES` por ID y `GRADE`, `ENEMY_HP` y `ENEMY_HEIGHT` por familia. Para una variante con altura propia, consultar `creature_height` y el caso del Roedor. Cambiar la altura familiar afecta a sus tres formas.
@@ -744,6 +856,7 @@ Escribir qué situación resuelve cada acción. Si dos preparaciones se distingu
 | Giro y salida del ataque | `tests/rival_turn.gd`, `tests/rival_contact.gd` | Revisar el apoyo central, la salida en guardia y la correspondencia entre contacto y orientación. |
 | Cuello, brazos, salto o efectos | `tests/homunculus_motion.gd`, `tests/homunculus_mind.gd` | Reposo del libro, retirada en guardia, aterrizaje y recorrido completo de la fractura. |
 | Arma y articulaciones | `tests/ratero.gd` | Marcha lenta, mano libre y contacto de la daga por ambos lados. |
+| Guardia, frenada y contacto a corta distancia | `tests/rival_contact.gd`, `tests/rival_impact.gd`, `tests/combat_poses.gd`, `tests/combat_terrain.gd` y prueba propia del rival | Repetir la [prueba de proximidad](#prueba-de-proximidad-en-godot). Comprobar qué ID y ataques cubre cada prueba. |
 | Cuadrúpedo, giro o mordida | `tests/roedor.gd` | Vientre estable, cambio de perfil, cierre sobre un blanco quieto y retirada. |
 | Sistema compartido o ID nuevo | `tests/rival_motion.gd`, `tests/rival_repertoire.gd`, `tests/rival_ai.gd`, `tests/parry.gd` | Probar el ID afectado y las otras formas de su familia. Si se toca el sistema común, comparar también los tres modelos aprobados. |
 
@@ -752,6 +865,10 @@ Al cerrar la ficha, incorporar el nuevo caso a la tabla inicial, actualizar el r
 ## 14. Ficha para copiar al empezar cada enemigo
 
 **Control obligatorio 60/10/30 para cada ataque y cada revisión**
+
+- [ ] Inventariar todas las acciones y variantes. Justificar cada una según anatomía, masa, agarre o foco y especificar qué gesto sería incoherente.
+- [ ] Mostrar la secuencia sin efectos en ambos sentidos. Registrar qué inicia el impulso, qué lo transmite, qué impacta y qué parte se frena al final.
+- [ ] Repetir con efectos. En magia medir origen, fijación, emisión, recorrido o zona y persistencia. En cuerpo a cuerpo comprobar el extremo del arma y la dirección del arco.
 
 - [ ] Anotar preparación, pose sostenida, duración activa, recuperación y cualquier tiempo adicional.
 - [ ] Comprobar apoyo, pelvis, hombro, extremo que daña, estela independiente y arrastre secundario.
@@ -816,6 +933,7 @@ Repetir una fila por cada zona relevante del apartado 13. Incluir la parte lejan
 | Ejecución | ¿Qué articulación inicia el movimiento y cuál termina? |
 | Tiempos | Preparación, tramo final, fase activa, daño efectivo y recuperación en ms. |
 | Espacio | Avance, altura, alcance interior y exterior, trayectoria y huecos seguros. |
+| Proximidad | Separación mínima y distancia de frenada. ¿Qué borde se midió y dónde coincide con el daño? ¿Qué ocurre al acercarse durante la carga y al entrar durante la recogida? |
 | Defensa | ¿Admite parry? ¿Se salta, esquiva o evita por posición? |
 | Consecuencias | Impacto, reacción si falla, suelo, persistencia, disipación y posibles enlaces. |
 | Evidencia | Grabación normal y lenta, pruebas en ambos sentidos y resultado aprobado. |
@@ -835,6 +953,7 @@ Repetir una fila por cada zona relevante del apartado 13. Incluir la parte lejan
 - [ ] Si salta, se entiende qué pie empuja, cómo viaja y cómo recibe el peso.
 - [ ] Los ataques tienen funciones distintas y señales previas reconocibles.
 - [ ] El jugador puede identificar el origen del peligro y una respuesta válida.
+- [ ] Se completó la [prueba de proximidad](#prueba-de-proximidad-en-godot) en ambos sentidos. La guardia deja espacio, el arma sale limpia del golpe y se puede responder con armas cortas o cruzar con una esquiva.
 - [ ] El daño llega con el efecto visible y termina al desaparecer el peligro.
 - [ ] El escenario responde en el área correcta sin tapar la acción.
 - [ ] Se comprueban giros, cruces, golpes recibidos, interrupciones y pausas.

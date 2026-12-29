@@ -35,7 +35,7 @@ func run()->void:
      boundaries(id,move,facing)
    for move:int in Tactics.EXTRA[Tactics.THIEF]: boundaries(Tactics.THIEF,move,facing)
    for move:int in Tactics.EXTRA[Tactics.RODENT]: boundaries(Tactics.RODENT,move,facing)
-   for guard:int in [Tactics.WATCHMAN,Tactics.SENTINEL]:
+   for guard:int in [Tactics.WATCHMAN,Tactics.SENTINEL,5,Tactics.ACOLYTE]:
     for move:int in Tactics.EXTRA[guard]: boundaries(guard,move,facing)
    homunculus(facing)
    collisions(facing)
@@ -85,7 +85,8 @@ func boundaries(id:int,move:int,facing:int)->void:
   g.request_parry()
   advance(lead+dt)
   assert(e.spent)
-  if lead>.170:
+  var spell:bool=id in [5,Tactics.ACOLYTE] and Tactics.ranged(move)
+  if lead>.170 or spell:
    assert(g.life<g.max_life and not g.guarding and g.remaining("counter")==0.)
    assert(cues.count(&"hurt")==1 and e.stun==0.)
    continue
@@ -99,7 +100,8 @@ func boundaries(id:int,move:int,facing:int)->void:
    assert(e.recoil==0. and point.x==e.mark)
   else:
    assert((point.x-g.x)*facing>0. and absf(point.x-g.x)<absf(e.x-g.x))
-   assert(point.y<=Tactics.SHAPE[move].y+Tactics.SHAPE[move].z)
+   var shape:Vector4=Tactics.strike_shape(id,move)
+   assert(point.y<=shape.y+shape.z)
    if move!=Move.FROST: assert(e.recoil*facing>0.)
 
 func homunculus(facing:int)->void:

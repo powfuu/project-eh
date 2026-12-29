@@ -94,10 +94,11 @@ func check_contact_speed()->void:
     assert(at>last,"Reloj detenido en el ataque %d"%move)
     last=at
 
-# El fallo puede añadir 120 ms después de arrancar la acción.
+# El fallo prolonga el apoyo hasta el mínimo del rival y añade 120 ms.
 # Reservar otro tick por cada cambio de fase del reloj de combate.
 func attack_ticks(e:Dictionary)->int:
- return ceili((e.wind+e.active+e.recovery+.12)/DT)+3
+ var miss:float=maxf(e.recovery,Tactics.TEMPO[ID].w*.8)+.12
+ return ceili((e.wind+e.active+miss)/DT)+3
 
 # Se arma, aguanta y descarga. El pico de velocidad pertenece al golpe,
 # nunca a la carga, y antes de soltarlo el cuerpo queda casi inmóvil.

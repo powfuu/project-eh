@@ -118,6 +118,11 @@ func run()->void:
      for phase:float in [.05,.35,Game.CLAW_START+.01,Game.CLAW_END+.01]:
       check_cross(game,id,move,side,phase,hz)
       crossings+=1
+  for move:int in [T.PRIMARY[T.JAILER],T.SECONDARY[T.JAILER]]+T.EXTRA[T.JAILER]:
+   for side:float in [-1.,1.]:
+    for phase:float in [.05,.35,Game.CLAW_START+.01,Game.CLAW_END+.01]:
+     check_cross(game,T.JAILER,move,side,phase,hz)
+     crossings+=1
   print("PASS ",crossings," cruces en preparación, contacto y recuperación a ",hz," Hz")
   print("PASS Giros de las siete criaturas en ambos sentidos a ",hz," Hz")
  game.free()

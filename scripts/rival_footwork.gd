@@ -25,6 +25,7 @@ var active:bool=false
 var cached:bool=false
 var distance:float=0.
 var soles:Array[Vector2]=[Vector2.ZERO,Vector2.ZERO]
+var requested:Array[Vector2]=[Vector2.ZERO,Vector2.ZERO]
 var pitch:=Vector2.ZERO
 var start_pitch:=Vector2.ZERO
 var offset:Array[Vector2]=[Vector2.ZERO,Vector2.ZERO]
@@ -33,6 +34,7 @@ var carry:=Vector2.ZERO
 var recenter:float
 var rise:float=1.
 var release:float=1.
+var stop_charge:bool=false
 var brake:float=1.
 var lead:int=0
 var advance:float=0.
@@ -163,11 +165,16 @@ func begin(weight:float,step:Vector4)->void:
   # El salto o la estocada asumen el apoyo. Entregarles la diferencia
   # entre la postura dibujada y la nominal sin cortar el paso a medias.
   if active or interrupted:
-   start[0]=offset[0]
-   start[1]=offset[1]
+   if stop_charge:
+    lead=0 if soles[0].y<soles[1].y else 1
+    start[0]=soles[0]
+    start[1]=soles[1]
+   else:
+    start[0]=offset[0]
+    start[1]=offset[1]
    start_pitch=pitch
    release=0.
-  release=minf(1.,release+dt/.145)
+  release=minf(1.,release+dt/(.24 if stop_charge else .145))
   pivot_step=false
   brake=1.
   active=false
@@ -202,6 +209,7 @@ func begin(weight:float,step:Vector4)->void:
   brake=minf(1.,brake+dt/(span if pivot_step else .242))
   rise=0.
  rise=minf(1.,rise+dt/.092)
+ if release>=1.: stop_charge=false
  last_weight=weight
 
 func mirror_pair(pair:Array[Vector2])->void:
@@ -211,6 +219,7 @@ func mirror_pair(pair:Array[Vector2])->void:
 
 # El pie ha cedido porque la pierna no daba más de sí. Recordar dónde queda.
 func yield_to(i:int,drag:Vector2)->void:
+ if cached: return
  soles[i]+=drag
  offset[i]+=drag
 
@@ -232,7 +241,9 @@ func strike_step(i:int,home:float)->Vector2:
  return at
 
 func place(i:int,nominal:Vector2,rest:Vector2,path:Vector3,target:Vector2,home:float,other:float,jump:Vector2)->Vector2:
- if cached: return soles[i]
+ # Al repetir una pose, resolver el tobillo desde el apoyo original.
+ # La cesión de la planta sólo se acumula al avanzar el reloj.
+ if cached: return requested[i]
  var foot:Vector2=nominal
  if pace>=0.:
   # La carrera de la embestida ya incluye el avance del cuerpo.
@@ -242,7 +253,13 @@ func place(i:int,nominal:Vector2,rest:Vector2,path:Vector3,target:Vector2,home:f
  elif striking:
   foot=strike_step(i,home)+jump
  if release<1.:
-  foot+=start[i]*(1.-smoothstep(0.,1.,release))
+  if stop_charge:
+   # Caer sobre el pie libre y cruzar el otro sólo después del apoyo.
+   var phase:float=clampf(2.*release-(0. if i==lead else 1.),0.,1.)
+   foot=start[i].lerp(Vector2(home,0.),smoothstep(0.,1.,phase))
+   foot.y-=.056*tanh(absf(start[i].x-home)/.13)*sin(PI*phase)**2
+  else:
+   foot+=start[i]*(1.-smoothstep(0.,1.,release))
   foot.y=minf(foot.y,0.)
  elif active and (brake<1. or pivot_step):
   var t:float=clampf(brake*2.-(0. if i==lead else 1.),0.,1.)
@@ -291,5 +308,6 @@ func place(i:int,nominal:Vector2,rest:Vector2,path:Vector3,target:Vector2,home:f
    foot.x=soles[i].x-distance
  carry[i]=foot.x-target.x
  offset[i]=foot-nominal
+ requested[i]=foot
  soles[i]=foot
  return foot

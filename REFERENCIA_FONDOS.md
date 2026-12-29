@@ -14,6 +14,15 @@
 
 **Qué puede evolucionar.** Se pueden mejorar las uniones, el dibujo, la profundidad y la respuesta ambiental dentro del encargo. Los cortes de un puente, los patrones en espejo, las sombras flotantes y los fundidos visibles son defectos que corregir. Una prueba nueva solo sustituye al referente cuando el equipo la aprueba. Registrar entonces qué criterio cambia, la fecha y las vistas que lo demuestran.
 
+## Movimiento y clima en cada entrega
+
+En toda creación o revisión de fondos, incluso si se pide solo mejorar una vista, incluir de oficio la animación ambiental, el clima y la hora del día. Aplicar [Movimiento por piezas](NORMAS_MUNDO.md#movimiento-por-piezas) desde la composición inicial.
+
+1. Mirar las dos zonas vecinas a la misma hora. Identificar qué se ve a través de cada hueco y qué elementos comparten luz, viento y distancia.
+2. Separar el paisaje fijo de las piezas móviles. Registrar soporte, pivote, retardo y material de cada pieza. Conservar las coordenadas de textura del arte. Evitar cualquier deformación del fondo para fingir viento.
+3. Compartir el reloj y el viento del escenario. Comprobar la respuesta por material a intensidad cero, parcial, máxima y de vuelta a cero. La luz de los claros debe acompañar el amanecer, el ocaso y la noche.
+4. Revisar una ráfaga completa con cámara quieta y repetir en marcha en ambos sentidos. Comprobar pausa, anclajes y oclusión. Entregar una toma en movimiento y anotar qué condiciones se verificaron y cuáles quedan pendientes.
+
 ## Galería de referencia
 
 Abrir los originales a tamaño nativo antes de dibujar. Para generar una pieza, adjuntar la vista de conjunto del referente más próximo, el detalle pertinente del otro y una captura del destino. Consultar también las referencias activas del estudio. Mantener el material de consulta fuera de la exportación.
@@ -24,7 +33,7 @@ Abrir los originales a tamaño nativo antes de dibujar. Para generar una pieza, 
 
 [Abrir la capilla](art/mundo/refugio_ceniza/Capilla.png). Es la base de las paredes y del pavimento. La [escena jugable](scenes/EchoesOfDawn.tscn) añade la campana, las velas, las estatuas y el bosque. Consultar [las capas de la capilla](scripts/chapel_layers.gd) y [su montaje en Stage](scripts/stage.gd). Conservar libres los huecos de los arcos y respetar los recortes de las naves laterales. El suelo empieza en la fila 728 de esta textura de 1672 × 941.
 
-**Encuadres de control.** En el centro, comparar campana, pilar iluminado y suelo. Al caminar hacia el este, detenerse frente a la hornacina de las velas y después en el último pilar. Volver sobre los mismos pasos. Las ramas del bosque se ven a través de los vanos. El muro opaco debe tapar los cerezos exteriores incluso cuando el viento incline la copa. Si aparecen raíces suspendidas o flores delante de las velas, revisar la oclusión y el paralaje antes de retocar el dibujo.
+**Encuadres de control.** En el centro, comparar campana, pilar iluminado y suelo. Al caminar hacia el este, detenerse frente a la hornacina de las velas y después en el último pilar. Volver sobre los mismos pasos. Las ramas del bosque se ven a través de los vanos. El muro opaco debe tapar los cerezos exteriores incluso cuando giren las ramas. Si aparecen raíces suspendidas o flores delante de las velas, revisar la oclusión y el paralaje antes de retocar el dibujo.
 
 ### Valle de las Campanas · composición y profundidad
 
@@ -124,6 +133,8 @@ Usar `stage.breeze()`, `atmosphere.flow`, la tabla de materiales de `WorldWeathe
 **Al crear un mapa**, comprobar IDs persistentes, orden físico, elevación, conexiones de ida y vuelta, accesos opcionales, sellos, descubrimiento y retorno tras cargar partida. Mantener nombres traducibles. Una mejora de fondo conserva rutas, colisiones, enemigos, guardados y posición de los marcadores.
 
 ## Verificación y entrega
+
+- [ ] Guardar vídeo de la animación ambiental a cámara fija y en marcha. Verificar que la piedra y los troncos permanezcan estables y que el cambio de clima sea gradual.
 
 - [ ] Comparar antes y después en los mismos encuadres con el Refugio y el Valle a la misma escala. Recorrer las dos fronteras en ambos sentidos y grabar el desplazamiento si cambia el paralaje.
 - [ ] Revisar clima, hora, pausas, reinicio, partida nueva y partida existente de prueba. Verificar 720p, 1080p y 4K en 16:9, ventana y pantalla completa. Si cambia el mapa, comprobar teclado, ratón, mando, desconexión y reasignación.

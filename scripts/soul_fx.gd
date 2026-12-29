@@ -46,6 +46,11 @@ static func mote_count(reward:int)->int:
 
 func draw_flight(glow:Texture2D,flight:Game.SoulFlight,source:Vector2,heart:Vector2,u:float)->void:
  var age:float=flight.age
+ if flight.recovery and age<.42:
+  var fade:float=1.-smoothstep(.03,.42,age)
+  var radius:float=u*(.32+.54*fade)
+  draw_texture_rect(glow,Rect2(source-Vector2.ONE*radius,Vector2.ONE*radius*2.),false,Color("ffe5a7",.54*fade))
+  light(glow,source,u*.22*fade,fade)
  var count:int=mote_count(flight.reward)
  var axis:=Vector2(flight.direction,1.)*u*(1.38 if flight.boss else 1.)
  # En combate cuerpo a cuerpo hay más solapamiento de velos aditivos.

@@ -1,5 +1,14 @@
 # Echoes of Dawn · Guía de enemigos
 
+## Impulso y coherencia de cada ataque
+
+> **SIEMPRE, para todo rango y toda revisión.** Antes de animar, enumerar el repertorio real, incluidas las variantes de magia, las fintas y las fases de jefe. Para cada acción explicar qué inicia el movimiento, qué parte transmite la fuerza, qué llega al blanco y qué absorbe la frenada. Aplicar después el ritmo 60/10/30.
+
+1. **Identidad y apoyo.** Abrir la ilustración y el montaje. Marcar pie de apoyo, centro de masa, articulaciones útiles y límites de la armadura. En cuadrúpedos revisar el empuje del tren posterior, en vuelo la batida y la compensación del pecho. La carrera acerca al atacante. El golpe necesita además su propio impulso.
+2. **Arma y trayectoria.** Seguir el extremo que hace daño, desde la carga hasta que se detiene. Una punta permite una estocada con paso, alineación y recogida. Una maza o campana requiere un arco impulsado desde arriba, abajo o el costado. La mano guía y la masa llega después. Una cadena se tensa antes de arrastrar el foco. Comprobar que la dirección de la estela coincide con ese recorrido, también cuando se reutiliza una acción interna.
+3. **Magia.** Identificar la fuente y el gesto que la alimenta. Mostrar concentración, fijación del blanco, descarga y reacción física. Un proyectil debe salir del foco sin saltar de posición. Una zona debe tener un vínculo visible con el conjurador, aviso antes del daño y salida segura. Medir aparte el tiempo de vuelo o persistencia. Registrar qué ocurre al interrumpir, girar o matar al lanzador.
+4. **Criterio de aceptación.** Revisar guardia, carga sostenida, aceleración, primer y último contacto, inercia y vuelta a guardia. Comparar a izquierda y derecha, a velocidad normal y por fotogramas. Sin efectos debe leerse qué va a golpear y desde dónde. Con efectos, probar acierto, fallo, interrupción y esquiva al borde. Rechazar armas empujadas como lanzas sin punta, muñecas que generan solas el golpe, apoyos que patinan y magia que aparece sin preparación. Registrar los resultados por acción en la ficha.
+
 ## Ritmo de combate obligatorio
 
 > **SIEMPRE. En cada alta y cada modificación de un enemigo, de cualquier rango, aplicar y verificar la técnica 60/10/30.** Incluirla en su ficha y comprobar el gesto en Godot antes de cerrar. La aprobación de una ilustración no valida el combate.
@@ -8,7 +17,7 @@
 |---|---|---|
 | Anticipación | 50–60 %, normalmente 350–500 ms | Cargar el apoyo, bajar el centro de gravedad y sostener la pose extrema. El jugador debe poder leer la dirección. |
 | Golpe | 10–15 %, normalmente 30–60 ms | Acelerar el extremo del arma. Mostrar una estela breve y activar el daño físico solo en el contacto. |
-| Recuperación | 30–35 %, normalmente 200–300 ms | Sobrepasar el blanco, frenar y recobrar el equilibrio. La tela, cola o cadena termina el gesto dos o tres fotogramas después. |
+| Recuperación | 30–35 %, normalmente 200–300 ms | Completar el arco por el espacio libre, frenar y recobrar el equilibrio. La tela, cola o cadena termina el gesto dos o tres fotogramas después. |
 
 Usar tiempos de simulación. A 60 Hz cada paso dura 16,67 ms. Los porcentajes orientan el ritmo. Priorizar la ventana de daño, la legibilidad y el recorrido real. Separar amagos, vuelo, impactos sucesivos, lanzamiento, viaje y persistencia de la magia. Documentar las diferencias por ataque.
 
@@ -16,6 +25,16 @@ Usar tiempos de simulación. A 60 Hz cada paso dura 16,67 ms. Los porcentajes or
 - **Estela independiente.** Seguir la punta durante el barrido con un arco, una prolongación de la estocada o varias trazas de garra. El efecto visual nunca amplía el área de daño.
 - **Impacto confirmado.** Pausar atacante y víctima 40–50 ms en golpes ligeros y 70–100 ms en remates pesados. Mantener ambiente, audio e interfaz en marcha. Aplicar destello blanco o rojo de 1–2 fotogramas a la víctima, cámara direccional de 2–4 píxeles con caída en tiempo real y retroceso amortiguado con colisiones. Integrar una sola vez el avance físico. Una esquiva o fallo no activa la respuesta de daño.
 - **Prueba obligatoria.** Revisar ambos sentidos a velocidad real y cuadro a cuadro. Ensayar a 30, 60 y 120 Hz, con acierto, fallo, cruce, defensa e interrupción. Ejecutar `tests/rival_impact.gd` y `tests/rival_contact.gd`. Ampliar la cobertura al introducir técnicas o familias. Consultar el [registro técnico](REFERENCIA_ENEMIGOS_DETALLE.md#ritmo-y-contacto-en-f-y-c).
+
+## Distancia y contacto visible
+
+**Regla permanente para el jugador, todos los rangos y jefes.** Acercarse hasta que los cuerpos se detengan y esperar sin atacar. Debe distinguirse cuándo es seguro estar ahí y cuándo llega el golpe. Si el mango cruza el torso y la cabeza del arma aparece al otro lado mientras el blanco sigue quieto e ileso, la secuencia falla aunque los tiempos sean correctos.
+
+1. **Guardia y aproximación.** Distinguir la separación mínima entre cuerpos, la distancia a la que frena el atacante y el alcance de cada golpe. Si falta espacio, ajustar el paso y recoger el arma con el apoyo, el torso y los codos. Conservar la longitud, los agarres y el diseño. Evitar empujar al jugador, agrandar la colisión o añadir daño pasivo para disimular un cruce.
+2. **Preparación y golpe.** Seguir todo el contorno peligroso, incluidas las púas, el filo o las garras. Comprobar el arma completa durante la carga. El daño solo corresponde a la ventana activa y al recorrido visible. La estela sigue ese recorrido y la chispa de impacto nace donde conecta. Un fallo no produce respuesta de daño.
+3. **Esquiva y recogida.** Respetar la dirección comprometida. Al cruzar a la espalda, el arma no debe perseguir al jugador ni volver a golpear al girar. Conservar los huecos seguros, la réplica con armas cortas y la salida de la esquiva. Distinguir en la ficha un cruce intencional durante la evasión de una penetración en guardia.
+
+Aplicar la [prueba de proximidad en Godot](REFERENCIA_ENEMIGOS_DETALLE.md#prueba-de-proximidad-en-godot) junto con el ritmo 60/10/30. Si la corrección requiere cambiar un diseño o una animación fuera del encargo, documentar el fallo y pedir autorización.
 
 ## Criterio vigente para altas y modificaciones
 
@@ -140,4 +159,6 @@ Copiar la [ficha detallada](REFERENCIA_ENEMIGOS_DETALLE.md#14-ficha-para-copiar-
 - Diseño aprobado, escala, paleta, materiales y archivos.
 - Apoyos, gesto de reposo, partes móviles, giro y enlaces.
 - Por ataque, anotar función, aviso, tiempos, alcance, defensa, efecto y recuperación.
+- Registrar la separación en guardia, la frenada y el punto de contacto a distancia mínima y al borde del alcance. Verificar que se puede responder con puños y daga.
+- Adjuntar la secuencia de apoyo, carga, transmisión, contacto o emisión y frenada. Identificar el punto medido y justificar la trayectoria según el arma o la anatomía.
 - Pruebas, vídeo, decisiones aprobadas y pendientes.

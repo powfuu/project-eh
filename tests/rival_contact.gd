@@ -2,7 +2,7 @@ extends SceneTree
 
 const Game=preload("res://scripts/game.gd")
 const T=Game.Tactics
-const IDS:=[T.THIEF,T.RODENT,T.WATCHMAN,T.HOMUNCULUS,T.WOLF,T.SENTINEL,T.ELDER_WOLF]
+const IDS:=[T.THIEF,T.RODENT,T.WATCHMAN,T.SOLDIER,T.PORTER,T.LANCER,T.HOMUNCULUS,T.WOLF,5,27,T.JAILER,T.ACOLYTE,T.SENTINEL,T.ELDER_WOLF]
 
 func _init()->void:
  var game:=Game.new()
@@ -54,6 +54,10 @@ func check(g:Game,id:int,move:int,side:float,dt:float)->void:
  if id==T.HOMUNCULUS and move==T.Hunt.SCISSORS:
   assert(not T.in_arc(e,e.x+side*1.28,0.))
   assert(T.in_arc(e,e.x+side*1.28,.25))
+ # En el ascendente, el interior del filo no desaparece de golpe.
+ if id==T.WATCHMAN and move==T.Move.RISE:
+  assert(T.in_arc(e,e.x+side*1.25,0.,.85))
+  assert(not T.in_arc(e,g.x,0.,.85))
  # No golpear a quien entra tarde en el extremo de un arco ya recogido.
  if id==T.THIEF or (id in [T.SENTINEL,T.WATCHMAN] and move==T.Move.RISE):
   e.clock=Game.CLAW_END-.001

@@ -71,6 +71,10 @@ func pursuit(id:int,facing:int)->void:
  var walk:float=Tactics.TEMPO[id].x
  var limit:float=Tactics.pursuit_speed(id)
  assert(limit>walk and limit<=1.15*walk+.00001)
+ # Medir el paso de cada especie después de aplicar su cadencia de marcha.
+ var scale:float={5:.75,Tactics.SOLDIER:.55,Tactics.LANCER:.62,Tactics.JAILER:.69}.get(id,1.)
+ walk*=.72 if id==Tactics.JAILER else scale
+ limit*=scale
  var peak:=0.
  var lift:=0.
  var crossed:=false
@@ -83,7 +87,7 @@ func pursuit(id:int,facing:int)->void:
   crossed=crossed or absf(game.x-foe.x)<(Tactics.reach(Move.POUNCE,id)+.25 if id==Tactics.ELDER_WOLF else 5.2)
   peak=maxf(peak,absf(foe.velocity))
   lift=maxf(lift,foe.lift)
- assert(crossed and peak>walk and foe.step==1,"Persecución %d"%id)
+ assert(crossed and peak>walk and peak<=limit+.0001 and foe.step==1,"Persecución %d"%id)
  assert((lift>.04)==(id in Game.Gait.GLIDE))
  if id in Game.Gait.GLIDE: assert(not foe.has("footfalls"))
  if Tactics.STYLE[id] not in [Tactics.Style.CAST,Tactics.Style.HYBRID]:
@@ -173,6 +177,9 @@ func repertoire(id:int,facing:int)->void:
   assert(game.life==game.max_life-power)
 
 func decisions()->void:
+ # El blanco de la medición de repertorio debe sobrevivir los 42 segundos.
+ var original_life:int=game.max_life
+ game.max_life=10000
  for id:int in range(Game.CREATURES.size()):
   reset(id,1)
   # Entradas y salidas de alcance, sin imponer ninguna técnica al rival.
@@ -197,6 +204,7 @@ func decisions()->void:
   game.strike(foe,foe.hp)
   game.update_enemy(foe,foe.fade+.01)
   assert(foe.history.is_empty() and foe.fence==0. and foe.fence_cd==0. and foe.bait==0.)
+ game.max_life=original_life
  reset(15,1)
  assert(Tactics.choose(15,foe,1.52,false,true)==Move.RISE)
  assert(Tactics.choose(15,foe,3.5,true)==Move.RUSH)
@@ -219,8 +227,9 @@ func fencing(id:int,facing:int)->void:
  foe.step=2 if id==Tactics.SENTINEL else 1
  game._physics_process(dt)
  assert(foe.fence>0. and not Tactics.parrying(foe))
- for tick:int in range(ceili(.12/dt)):
-  if foe.fence<=.46: break
+ # El primer ligero llega en 60 ms. Lanzarlo cuando ya se ve la guardia.
+ for tick:int in range(ceili(Tactics.FENCE_DURATION/dt)):
+  if foe.fence<=Tactics.FENCE_START+.02: break
   game._physics_process(dt)
  game.request_attack(false)
  for tick:int in range(ceili(.32/dt)): game._physics_process(dt)

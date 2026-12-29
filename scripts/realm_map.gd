@@ -17,7 +17,7 @@ func color(p:Dictionary,r:Realm)->Color:
   "vault": return RED
   "stairs": return Color("cda4ff")
   "npc": return Color("c6e19c")
-  "grave": return ICE
+  "grave": return GOLD
   "fire": return ICE if p.key in r.stones else Color("afabb8")
  return PALE
 
@@ -111,6 +111,26 @@ func draw_threat(s:Node2D,enemy:Dictionary,dx:float)->void:
  c.draw_colored_polygon(_threat_right,Color(tint.darkened(0.25),alpha))
  c.draw_set_transform(Vector2.ZERO)
 
+func next_area(g:Node)->String:
+ var r:Realm=g.realm
+ var side:int=g.side
+ if g.tile==0:
+  var sections:Array=g.Atlas.SECTIONS
+  for i:int in sections.size():
+   if g.x<sections[i][1] or i==sections.size()-1:
+    var adjacent:int=i+side
+    if adjacent>=0 and adjacent<sections.size(): return sections[adjacent][2]
+    if adjacent<0: return Atlas.zone(2)[0]
+    break
+ else:
+  var adjacent:int=r.sector(g.x)+side
+  var names:String=r.data[7]
+  if adjacent>=0 and adjacent<names.get_slice_count("|"):
+   return names.get_slice("|",adjacent)
+ var region:int=r.east if side>0 else r.west
+ if region<0: return ""
+ return r.world[region].data[0] if region<r.world.size() else Atlas.zone(region)[0]
+
 func compass(s:Node2D)->void:
  var g:Node=s.game
  var r:Realm=g.realm
@@ -121,20 +141,29 @@ func compass(s:Node2D)->void:
   draw_site(s,(g.CAMP_X-g.x)*unit,"fire",GOLD)
   for i:int in g.PEOPLE.size():
    if g.resident_visible(i): draw_site(s,(g.PEOPLE[i]-g.x)*unit,"npc",PEARL)
-  for section:Array in g.Atlas.REFUGE.areas:
+  for section:Array in g.Atlas.SECTIONS:
    var dx:float=(section[0]-g.x)*unit
    if absf(dx)<RANGE_PX:
     s.diamond(HUB+Vector2(dx,0),3.7,Color(PALE,edge_alpha(dx)*smoothstep(14,26,absf(dx))*0.72))
  for p:Dictionary in r.points:
   var dx:float=(p.x-g.x)*unit
-  if absf(dx)<RANGE_PX and r.active(p):
+  if p.kind!="grave" and absf(dx)<RANGE_PX and r.active(p):
    draw_site(s,dx,p.kind,color(p,r))
  for e:Dictionary in g.foes:
   draw_threat(s,e,(e.x-g.x)*unit)
- var area:String=""
- if not refuge:
-  area=r.data[7].split("|")[r.sector(g.x)]
-  if g.x>=r.farm.x and g.x<=r.farm.y and r.farm.y>0: area=s.tr("Coto de caza")
+ var side:int=g.side
+ var label_x:float=HUB.x+side*132.0
+ var area:String=next_area(g)
+ var target:float=r.marker(g.x)
+ var guided:bool=is_finite(target) and (target-g.x)*side>=0
+ if not guided and not area.is_empty(): area=s.tr(area)
+ if guided:
+  area="%s   ·   %.0f m"%[s.tr(Atlas.zone(r.next_exit)[0]),absf(target-g.x)]
+  var at:=HUB+Vector2(side*(225+1.5*sin(s.clock*3.0)),0)
+  s.canvas.draw_polyline(PackedVector2Array([at+Vector2(0,-5),at+Vector2(side*6,0),at+Vector2(0,5)]),GOLD,1.5,true)
+ if not area.is_empty():
+  s.canvas.draw_texture_rect(s.glow,Rect2(label_x-178,61,356,46),false,Color(INK,0.48))
+  s.middle(area,Vector2(label_x,89),17 if guided else 18,GOLD if guided else PEARL,true)
  if g.atlas.pins.has(g.atlas.region):
   var dx:float=g.atlas.pins[g.atlas.region]-g.x
   var pin:=HUB+Vector2(clampf(dx*unit,-RANGE_PX,RANGE_PX),-30)
@@ -142,18 +171,22 @@ func compass(s:Node2D)->void:
   s.shine(pin,16,Color(INK,0.8))
   s.shine(pin,14+5*pulse,Color(GOLD,0.35+0.25*pulse))
   s.diamond(pin,6.5,GOLD)
-  if refuge:
-   if absf(dx)>g.Atlas.ARRIVAL_RADIUS: area="%.1f m"%absf(dx)
-  else: area+="   ·   %.0f m"%absf(dx)
- if not area.is_empty():
-  s.canvas.draw_texture_rect(s.glow,Rect2(622,61,356,46),false,Color(INK,0.48))
-  s.middle(area,Vector2(800,89),16 if refuge else 18,GOLD if refuge else PEARL,true)
- var target:=r.marker(g.x)
- if is_finite(target):
-  var side:=1 if target>g.x else -1
-  var at:=HUB+Vector2(side*(225+1.5*sin(s.clock*3.0)),0)
-  s.canvas.draw_polyline(PackedVector2Array([at+Vector2(0,-5),at+Vector2(side*6,0),at+Vector2(0,5)]),GOLD,1.5,true)
-  s.middle("%s   ·   %.0f m"%[Atlas.zone(r.next_exit)[0],absf(target-g.x)],Vector2(800,89 if area.is_empty() else 111),17,GOLD,true)
+  if absf(dx)>g.Atlas.ARRIVAL_RADIUS:
+   s.middle("%.1f m"%absf(dx) if refuge else "%.0f m"%absf(dx),Vector2(HUB.x,111 if not area.is_empty() else 89),16,GOLD,true)
+
+ if not r.grave.is_empty() and not r.world.is_empty():
+  # El guardado conserva la posición local de la caída, incluso en otra región.
+  var distance:float=r.world[r.grave.id].origin+r.grave.x-g.x
+  var offset:float=clampf(distance*unit,-RANGE_PX,RANGE_PX)
+  var grave_at:Vector2=HUB+Vector2(offset,-32.)
+  if g.atlas.pins.has(g.atlas.region):
+   var pin_x:float=clampf((g.atlas.pins[g.atlas.region]-g.x)*unit,-RANGE_PX,RANGE_PX)
+   if absf(pin_x-offset)<16.: grave_at.x+=18. if offset<=0. else -18.
+  s.grave_marker(grave_at,1.)
+  if absf(distance*unit)>RANGE_PX:
+   var arrow:Vector2=grave_at+Vector2.RIGHT*signf(distance)*16.
+   for dy:int in [-4,4]:
+    s.canvas.draw_line(arrow+Vector2(-5.*signf(distance),dy),arrow,GOLD,1.7,true)
 
 func draw(s:Node2D)->void:
  var g:Node=s.game
@@ -165,14 +198,120 @@ func draw(s:Node2D)->void:
  s.box(Rect2(-offset,Vector2(1600,900)+offset*2),INK)
  if r.global_view: world(s,r,mouse)
  else: local(s,r,mouse)
- s.txt("Y" if g.using_pad else "Tab",Vector2(55,59),19,GOLD)
- s.middle("ZONA",Vector2(180,59),22,PALE if r.global_view else GOLD,true)
- s.middle("MUNDO",Vector2(340,59),22,GOLD if r.global_view else PALE,true)
- s.rule(Vector2(340 if r.global_view else 180,77),154.,GOLD)
- s.middle("A T L A S     /     V I G I L I A",Vector2(800,57),16,PALE,true)
- s.txt("B     Cerrar" if g.using_pad else "M   /   Esc     Cerrar",Vector2(1330,59),18,PALE,2,202)
- s.rule(Vector2(800,88),1540,LINE)
+ header(s,mouse)
+ footer(s)
  s.canvas.draw_set_transform(Vector2.ZERO)
+
+# El atlas comparte pestañas, teclas y transiciones con la mochila.
+var _pad_id:int=-2
+var _sony:bool=false
+
+func button(s:Node2D,key:String,pad:String,sony:String)->String:
+ if not s.game.using_pad: return key
+ if _pad_id!=s.hud_device:
+  _pad_id=s.hud_device
+  _sony=s.hud_binding(&"equipment_confirm")=="×"
+ return sony if _sony else pad
+
+# Siluetas de la cartografía, en la misma retícula de 32 unidades que WheelIcons.
+const WHEEL:Texture2D=preload("res://art/WheelIcons.svg")
+const SIGNS:={
+ "road":"M3 9L7 5H15V2H17V5H28V13H17V16H25L30 20L25 24H17V30H15V24H4V16H15V13H7Z M9 8V10H25V8Z M7 19V21H23V19Z",
+ "vault":"M2 28H5V16Q5 8 16 2Q27 8 27 16V28H30V30H20V17Q20 13 16 10Q12 13 12 17V30H2Z M8 24H9V16Q9 11 15 7Q8 10 8 16Z M23 24H24V16Q24 10 17 7Q23 11 23 16Z",
+ "town":"M1 29V11L5 5L9 11V17H12V9L16 1L20 9V17H23V11L27 5L31 11V29H19V24Q19 21 16 20Q13 21 13 24V29Z M4 13V18H6V13Z M15 10V15H17V10Z M26 13V18H28V13Z",
+ "peak":"M0 26L10 10L14 15L21 4L32 26H27L21 12L13 26H9L12 20L10 17L5 26Z M17 26L21 18L24 26Z",
+ "stairs":"M2 26H8V20H14V14H20V8H30V11H23V17H17V23H11V29H2Z M4 4L12 12V6H14V16H4V14H10L2 6Z",
+ "grave":"M18 0C11 6 22 10 22 17C22 25 10 25 10 17C10 11 14 10 13 7Q15 9 14 12C18 8 11 6 18 0Z M16 12Q16.6 16.4 20 17Q16.6 17.6 16 22Q15.4 17.6 12 17Q15.4 16.4 16 12Z M10 5C-3 13 3 28 14 29L16 32L18 29C29 28 35 13 22 5C32 15 25 26 16 26C7 26 0 15 10 5Z",
+ "soul":"M16 0Q18 14 29 16Q18 18 16 32Q14 18 3 16Q14 14 16 0Z",
+ "pin":"M16 0L25 12L16 32L7 12Z M16 6L11 12L16 19L21 12Z"
+}
+var signs:Dictionary[String,Texture2D]={}
+
+func build_signs()->void:
+ for kind:String in SIGNS:
+  var svg:String='<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 32 32"><path fill="white" fill-rule="evenodd" d="%s"/></svg>'%SIGNS[kind]
+  var image:=Image.new()
+  if image.load_svg_from_string(svg)==OK:
+   image.generate_mipmaps()
+   signs[kind]=ImageTexture.create_from_image(image)
+
+func icon(s:Node2D,kind:String,at:Vector2,size:float,tint:Color)->void:
+ var sheet:Texture2D=signs.get(kind,WHEEL)
+ var src:=Rect2(0,0,128,128)
+ match kind:
+  "home": src.position.x=384
+  "npc": src.position.x=128
+  "fire": src.position=Vector2(640,128)
+ var rect:=Rect2(at-Vector2.ONE*size*.5,Vector2.ONE*size)
+ s.canvas.draw_texture_rect_region(sheet,rect.grow(1.7),src,Color(INK,.94))
+ s.canvas.draw_texture_rect_region(sheet,rect,src,tint)
+
+func needle(s:Node2D,at:Vector2,size:float)->void:
+ var dir:Vector2=Vector2.RIGHT*size*s.game.side
+ var tail:=at-dir*.8
+ var notch:=at-dir*.35
+ s.shine(at,size*2.,INK)
+ s.shine(at,size*(1.9+.2*sin(s.clock*3.)),Color(PEARL,.4))
+ for side:int in [-1,1]:
+  var wing:=tail+Vector2(0,side*size*.73)
+  s.canvas.draw_colored_polygon(PackedVector2Array([at+dir,wing,notch]),Color.WHITE if side<0 else Color("c2b9a2"))
+
+func header(s:Node2D,mouse:Vector2)->void:
+ var world_view:bool=s.game.realm.global_view
+ var margin:Vector2=s.game.atlas_offset()
+ s.wash(Rect2(-margin,Vector2(1600.+2.*margin.x,110.+margin.y)),Color("050507da"),Color("05050700"))
+ s.rule(Vector2(800,79),1560.,s.STROKE)
+ s.key_hint(Vector2(72,47),button(s,"Tab","Y","△"),"",18,true)
+ for i:int in 2:
+  var rect:=Rect2(110+i*150,18,150,51)
+  var active:bool=world_view==(i==1)
+  s.ui_tile(rect,active,rect.has_point(mouse),&"atlas_tab")
+  s.tab_label(tr("Zona") if i==0 else tr("Mundo"),rect,20,s.IVORY if active or rect.has_point(mouse) else s.SILVER)
+ if world_view:
+  var filtered:bool=s.game.realm.travel_filter
+  s.ui_tile(Realm.FILTER,filtered,Realm.FILTER.has_point(mouse))
+  s.key_hint(Vector2(1033,48),button(s,"F","LS","L3"),tr("Visitadas") if filtered else tr("Todas"),17,true)
+  s.txt(tr("%d hogueras   ·   %d guardianes")%[s.game.realm.stones.size(),s.game.realm.cleared.size()],Vector2(1155,48),18,s.IVORY,2,377,true)
+ else:
+  s.txt(tr(s.game.CLIMATES[s.climate()]),Vector2(1115,48),18,s.IVORY,2,305,true)
+  s.diamond(Vector2(1445,42),3.5,GOLD)
+  s.txt("× %.1f"%s.game.atlas.zoom,Vector2(1464,48),17,GOLD,2,68)
+
+func footer(s:Node2D)->void:
+ var r:Realm=s.game.realm
+ var pad:bool=s.game.using_pad
+ s.rule(Vector2(800,834),1550.,s.STROKE)
+ var x:float=1530.
+ x-=s.key_hint(Vector2(x,871),button(s,"Esc","B","○"),tr("Cerrar"),18)+42.
+ if r.global_view:
+  if r.selected!=0:
+   s.key_hint(Vector2(x,871),button(s,"Z / X","LB / RB","L1 / R1"),tr("Hoguera"),18)
+  node(s,Vector2(76,865),0,PEARL,false)
+  s.txt(tr("Refugio"),Vector2(98,871),17,PALE,0,-1,true)
+  node(s,Vector2(220,865),Atlas.TOWNS[0],PEARL,false)
+  s.txt(tr("Población"),Vector2(242,871),17,PALE,0,-1,true)
+  node(s,Vector2(390,865),Atlas.FIRST_VAULT,PEARL,false)
+  s.txt(tr("Mazmorra"),Vector2(412,871),17,PALE,0,-1,true)
+  return
+ var a:RefCounted=s.game.atlas
+ var marked:bool=a.pins.has(a.region)
+ if marked:
+  x-=s.key_hint(Vector2(x,871),tr("Clic der.") if r.mouse_active else button(s,"R","X","□"),tr("Borrar"),18)+42.
+ x-=s.key_hint(Vector2(x,871),tr("Clic") if r.mouse_active else button(s,"E","A","×"),tr("Marcar"),18)+42.
+ if not r.mouse_active:
+  s.key_hint(Vector2(x,871),"← →" if pad else "A / D",tr("Lugar"),18)
+ if marked:
+  icon(s,"pin",Vector2(76,865),22.,GOLD)
+  s.txt(tr("Destino a %.1f m")%absf(a.pins[a.region]-s.game.x),Vector2(100,871),18,GOLD,0,-1,true)
+ else:
+  needle(s,Vector2(76,865),11.)
+  s.txt(s.game.hero_name(s.game.hero),Vector2(100,871),18,s.IVORY,0,280,true)
+
+func local_title(s:Node2D,title:String,length:float)->void:
+ s.heading(tr(title),Vector2(94,187),46,PEARL,1300)
+ s.canvas.draw_line(Vector2(96,215),Vector2(148,215),GOLD,1.3,true)
+ s.diamond(Vector2(151,215),3.7,GOLD)
+ s.txt(tr("%d m")%length,Vector2(170,221),18,GOLD)
 
 const Motion=preload("res://scripts/world_motion.gd")
 const MAP_RECT:=Rect2(34,93,1100,740)
@@ -193,37 +332,19 @@ func follow(to:Vector2,time:float)->Vector2:
  return cursor
 
 func highlight(s:Node2D,at:Vector2,radius:float)->void:
- var time:float=s.clock
- s.shine(at,radius*2.35,Color(GOLD,.47))
- for j:int in 4:
-  var heading:=time*.7+j*PI*.5
-  var r:=radius+1.6*sin(time*4.)
-  s.canvas.draw_arc(at,r,heading-.49,heading+.49,14,INK,4.,true)
-  s.canvas.draw_arc(at,r,heading-.49,heading+.49,14,GOLD,2.,true)
-  s.diamond(at+Vector2.from_angle(heading+PI*.25)*r,3.8,Color.WHITE)
+ var gap:=radius+1.6*sin(s.clock*3.)
+ s.shine(at,radius*2.35,Color(GOLD,.3))
+ for side:int in [-1,1]:
+  var tip:=at+Vector2(side*gap,0)
+  var wing:=Vector2(-side*6,7)
+  var chevron:=PackedVector2Array([tip+wing,tip,tip+Vector2(wing.x,-wing.y)])
+  s.canvas.draw_polyline(chevron,INK,4.,true)
+  s.canvas.draw_polyline(chevron,GOLD,1.7,true)
 
 func node(s:Node2D,at:Vector2,id:int,tint:Color,focus:bool)->void:
- var radius:float=14. if focus else 11.
- var c:Node2D=s.canvas
- var rim:Color=GOLD if focus else Color("ad9877")
- s.shine(at,24.,Color(INK,.84))
- s.diamond(at,radius+6.,INK)
- s.diamond(at,radius+4.,rim)
- c.draw_circle(at,radius+1.,INK,true,-1,true)
- c.draw_arc(at,radius,0,TAU,40,rim,1.25,true)
- if focus: c.draw_circle(at,radius-2.,Color(GOLD,.18),true,-1,true)
- if Atlas.vault(id):
-  c.draw_arc(at+Vector2(0,2),5.,PI,TAU,16,tint,2.,true)
-  for sign_x:int in [-1,1]:
-   c.draw_line(at+Vector2(sign_x*5,2),at+Vector2(sign_x*5,6),tint,2.,true)
-  s.diamond(at+Vector2(0,3),3.,tint)
- elif id in Atlas.TOWNS:
-  s.box(Rect2(at+Vector2(-5,-2),Vector2(10,7)),tint)
-  for k:int in 3: s.box(Rect2(at+Vector2(-5+k*4,-5),Vector2(2,5)),tint)
-  s.box(Rect2(at+Vector2(-1,1),Vector2(2,4)),INK)
- else:
-  s.diamond(at,radius*.7,tint)
-  if id!=0: s.diamond(at,radius*.32,INK)
+ var kind:String="home" if id==0 else "town" if id in Atlas.TOWNS else "vault" if Atlas.vault(id) else "peak"
+ s.shine(at,44. if focus else 33.,Color(INK,.98))
+ icon(s,kind,at,36. if focus else 25.,tint)
 
 func weather(s:Node2D)->void:
  var t:float=s.clock
@@ -242,19 +363,67 @@ func weather(s:Node2D)->void:
  for i:int in 8:
   Motion.sparkle(s,Vector2(110.+posmod(47*i,150),196.+posmod(181*i,105)),5.*sin(t*1.9+i),ICE)
 
-# The refuge plate is painted at a 1600 × 900 reference size. Keep the fixtures
-# attached to the masonry when the player drags or magnifies the plan.
-func refuge(s:Node2D,origin:Vector2,scale_by:Vector2,offset:Vector2)->void:
+# La misma máscara que ash_window en tinta. Se recorta el bosque una sola vez.
+var windows:Texture2D
+var wax:Sprite2D
+
+func prepare_windows(vista:Image,key:Image,wall:Image)->void:
+ for img:Image in [vista,key,wall]:
+  if img.is_compressed(): img.decompress()
+  img.clear_mipmaps()
+ var width:=wall.get_width()
+ var height:=wall.get_height()
+ vista.convert(Image.FORMAT_RGBA8)
+ vista.resize(width,roundi(width/vista.get_size().aspect()),Image.INTERPOLATE_LANCZOS)
+ vista.crop(width,height)
+ for y:int in height:
+  for x:int in width:
+   var mask:=key.get_pixel(x,y)
+   var alpha:=smoothstep(.03,.94,mask.g-maxf(mask.r,mask.b))
+   if alpha>0. and x<455 and y<248:
+    alpha*=smoothstep(.31,.52,wall.get_pixel(x,y).g)
+   vista.set_pixel(x,y,Color(vista.get_pixel(x,y),alpha))
+ vista.generate_mipmaps()
+
+func refuge(s:Node2D,frame:Rect2,source:Rect2,offset:Vector2)->void:
+ var scale_by:=frame.size/source.size
+ var origin:=frame.position-source.position*scale_by
  var t:float=s.clock
+ if not s.chapel.gallery:
+  var light:Color=Color.WHITE.lerp(s.daylight,.6)*Color("c4c6ca")
+  if windows: s.canvas.draw_texture_rect_region(windows,frame,source,light,false,false)
+  var bell:Sprite2D=s.chapel.bell
+  var ribbon:Sprite2D=s.chapel.ribbon
+  var wind:float=s.breeze()
+  var give:Vector4=s.WorldWeather.all_bodies(s.climate(),s.weather_strength)
+  var angle:=.085+.033*give.w*(sin(t*1.52)+.22*sin(t*2.31+.7))-.055*wind
+  var sway:float=-angle+give.z*(.078*sin(t*1.52-.8)+.04*sin(t*2.7))-.32*wind*minf(1.,give.z)
+  var wall:=Transform2D(0.,scale_by,0.,offset+origin)
+  var bronze:=wall*Transform2D(angle,bell.scale,0.,bell.position)
+  s.canvas.draw_set_transform_matrix(bronze)
+  s.canvas.draw_texture_rect_region(bell.texture,Rect2(bell.offset,bell.region_rect.size),bell.region_rect,light*bell.self_modulate)
+  s.canvas.draw_set_transform_matrix(bronze*Transform2D(sway,ribbon.scale,0.,ribbon.position))
+  s.canvas.draw_texture_rect_region(ribbon.texture,Rect2(ribbon.offset,ribbon.region_rect.size),ribbon.region_rect,light*ribbon.self_modulate)
+  if wax and source.intersects(Rect2(1460,464,124,96)):
+   s.canvas.draw_set_transform_matrix(wall*wax.transform)
+   s.canvas.draw_texture(wax.texture,Vector2.ZERO,light)
+   s.canvas.draw_set_transform_matrix(wall)
+   for flame:Sprite2D in s.chapel.flames:
+    var at:=flame.position
+    var intensity:=1.+.09*sin(t*5.2+at.x)+.05*sin(t*12.+at.x)
+    s.shine(at,56.*intensity,Color("ff863854"))
+    s.shine(at,16.*intensity,Color("ffb45c91"))
+    s.canvas.draw_texture_rect(flame.texture,Rect2(at+flame.offset*intensity,flame.texture.get_size()*intensity),false)
+  s.canvas.draw_set_transform(offset)
+  return
+ scale_by*=s.refuge_plate().get_size()/Vector2(1600,900)
  for i:int in 32:
-  var p:=Vector2(posmod(i*239,1560)+20.,46.+posmod(i*71,161))
-  var star:=origin+p*scale_by
-  if star.x<0. or star.x>1600. or star.y<0. or star.y>900.: continue
-  Motion.sparkle(s,star,(2.3+1.9*sin(t*2.+i))*minf(1.,scale_by.x),Color.WHITE)
- var dawn:bool=s.chapel.gallery!=null
- var forge:=origin+(Vector2(1448,485) if dawn else Vector2(1367,481))*scale_by
- var shrine:=origin+(Vector2(1060,419) if dawn else Vector2(1039,419))*scale_by
- var chimney:=origin+(Vector2(1450,236) if dawn else Vector2(1426,243))*scale_by
+  var star:=origin+Vector2(posmod(i*239,1560)+20.,46.+posmod(i*71,161))*scale_by
+  if frame.has_point(star):
+   Motion.sparkle(s,star,(2.3+1.9*sin(t*2.+i))*minf(1.,scale_by.x),Color.WHITE)
+ var forge:=origin+(Vector2(1448,485))*scale_by
+ var shrine:=origin+(Vector2(1060,419))*scale_by
+ var chimney:=origin+(Vector2(1450,236))*scale_by
  if forge.x<1850 and forge.x> -250:
   s.shine(forge,112.*scale_by.x,Color("ff8638",.54+.15*sin(t*7.)))
   Motion.flame(s,forge,23.*scale_by.y,2.)
@@ -282,23 +451,25 @@ func preview(s:Node2D,selected:int)->void:
  var tex:Texture2D=Art.VIEWS[view/2] if selected else s.refuge_plate()
  if selected==1: tex=Art.Valley.VISTAS[1]
  var src:=tex.get_size()*Vector2(1.,.5 if selected>1 else 1.)
- var width:=minf(src.x,src.y*1.95)
- var offset:=(src.x-width)*(.5+.32*sin(t*.17))
- var rect:=Rect2(1159,96,415,230)
- s.canvas.draw_texture_rect_region(tex,rect,Rect2(offset,src.y*(view%2)+6,width,src.y-12),Color(Color.WHITE,.58+.42*fade))
- if not selected:
-  var scale_by:=rect.size/Vector2(width,src.y-12)
-  refuge(s,rect.position-Vector2(offset,6)*scale_by,scale_by*src/Vector2(1600,900),s.game.atlas_offset())
- for j:int in 14:
-  var age:=fposmod(t*.18+j*.36,1.)
-  Motion.sparkle(s,Vector2(1185+posmod(87*j,359),300.-age*154.),sin(PI*age)*3.,GOLD)
- s.wash(Rect2(1159,192,415,135),Color(INK,0),INK)
+ var rect:=Rect2(1134,0,466,448)
+ var width:=minf(src.x,(src.y-12.)*rect.size.aspect())
+ var offset:=0. if not selected and not s.chapel.gallery else (src.x-width)*.5
+ var source:=Rect2(offset,src.y*(view%2)+6,width,src.y-12)
+ s.canvas.draw_texture_rect_region(tex,rect,source,Color(Color.WHITE,.54+.3*fade))
+ if not selected: refuge(s,rect,source,s.game.atlas_offset())
+ s.wash(Rect2(1134,0,140,448),INK,Color(INK,0),false)
+ s.wash(Rect2(1134,0,466,170),INK,Color(INK,0))
+ s.wash(Rect2(1134,145,466,304),Color(INK,0),INK)
+ for j:int in 22:
+  var age:=fposmod(t*.085+j*.36,1.)
+  Motion.sparkle(s,Vector2(1170+posmod(87*j,415),375.-age*253.),sin(PI*age)*2.8,GOLD)
 
 # Both directions share the same curve, including the highlighted connection.
 var roads:Dictionary[Vector2i,PackedVector2Array]={}
 var highway_widths:PackedFloat32Array=PackedFloat32Array()
 
 func _init()->void:
+ build_signs()
  var total:float=0.
  for id:int in Atlas.TERRAIN:
   if id!=0: total+=Atlas.zone(id)[2]
@@ -322,14 +493,14 @@ func highway(s:Node2D,r:Realm)->void:
  var cursor_x:float=51.
  var player_x:float=-1.
  var c:Node2D=s.canvas
- var band:Rect2=Rect2(40,774,1088,54)
- s.wash(band,Color("08080bd8"),INK)
- s.inventory_surface(band)
  for index:int in Atlas.TERRAIN.size():
   var id:int=Atlas.TERRAIN[index]
   var visited:bool=id in r.visited
   var width:float=highway_widths[index]
   var active:bool=r.selected==id
+  if r.travel_filter and not visited and id!=r.id and not active:
+   cursor_x+=width
+   continue
   if index>0:
    var prev:int=Atlas.TERRAIN[index-1]
    if roads.has(Vector2i(prev,id)) and (not r.travel_filter or (visited and prev in r.visited)) and r.selected!=prev and not active:
@@ -338,45 +509,55 @@ func highway(s:Node2D,r:Realm)->void:
     c.draw_polyline(path,Color(GOLD,.82 if visited and prev in r.visited else .37),1.25,true)
   var center:Vector2=Vector2(cursor_x+width*.5,801)
   var ink:Color=GOLD if active else PALE if visited else Color("807a71")
-  var segment:Rect2=Rect2(cursor_x+1,784,width-2,34)
+  var height:=8. if active else 5. if id in Atlas.TOWNS else 2.5
+  c.draw_line(center-Vector2(0,height),center+Vector2(0,height),Color(ink,1. if active or visited else .52),1.6,true)
   if active:
-   s.wash(segment,Color(GOLD,.24),Color(GOLD,.04))
-   s.rule(center+Vector2(0,17),width,GOLD)
-  c.draw_line(Vector2(cursor_x,801),Vector2(cursor_x+width,801),Color(ink,.85 if visited else .23),2. if active else 1.,true)
-  if id<Atlas.FIRST_INN and (visited or not r.travel_filter):
-   var size:float=10. if active else 7. if id in Atlas.TOWNS or id==0 else 5.
-   s.diamond(center,size+2.,INK)
-   s.diamond(center,size,ink)
-   if not visited or id in Atlas.TOWNS: s.diamond(center,size*.55,INK)
+   s.shine(center,25.,Color(GOLD,.55))
+   s.diamond(center-Vector2(0,14),4.,GOLD)
   if r.id==id:
-   var bounds:Vector2=s.game.atlas.bounds()
+   var bounds:Vector2=r.limits_for_district()
    player_x=cursor_x+width*inverse_lerp(bounds.x,bounds.y,s.game.x)
   cursor_x+=width
  if player_x>=0.:
-  var tip:Vector2=Vector2(player_x,784.+sin(s.clock*3.)*1.5)
-  c.draw_line(tip,Vector2(player_x,815),INK,3.)
-  c.draw_line(tip,Vector2(player_x,815),Color.WHITE,1.25,true)
-  s.diamond(tip,7.,INK)
-  s.diamond(tip,5.,Color.WHITE)
+  needle(s,Vector2(player_x,801),8.)
+
+func travel_trace(s:Node2D,source:Vector2,target:Vector2,phase:float)->void:
+ var control:Vector2=source.lerp(target,.5)
+ control.y+=105. if control.y<235. else -105.
+ var progress:float=smoothstep(0.,.78,phase)
+ for i:int in 26:
+  var t:float=maxf(0.,progress-i*.013)
+  var at:Vector2=source.lerp(control,t).lerp(control.lerp(target,t),t)
+  var weight:float=(1.-i/26.)*(1.-smoothstep(.72,1.,phase))
+  s.shine(at,12.*weight,Color(GOLD,.44*weight))
+  s.diamond(at,3.*weight,PEARL)
+  if i==0: Motion.sparkle(s,at,11.*weight,PEARL)
+ var pulse:float=smoothstep(.48,.92,phase)
+ s.shine(target,95.*pulse,Color(GOLD,.85*pulse))
+ s.shine(Vector2(1214,Realm.row(s.game.realm.waypoint).get_center().y),60.*pulse,Color(GOLD,.6*pulse))
+ for i:int in 12:
+  var ray:Vector2=Vector2.from_angle(i*TAU/12.+pulse*.45)
+  s.diamond(target+ray*(18.+50.*pulse),4.*sin(PI*pulse),PEARL)
 
 func world(s:Node2D,r:Realm,mouse:Vector2)->void:
  var selected:=r.selected
  var region:=Atlas.zone(selected)
  var time:float=s.clock
- var gamepad:bool=s.game.using_pad
- s.inventory_surface(Rect2(1159,96,415,737))
- s.rule(Vector2(800,841),1530,LINE)
- s.canvas.draw_texture_rect(PLATE,MAP_RECT,false,Color("d9d8e6"))
+ preview(s,selected)
+ s.canvas.draw_texture_rect(PLATE,MAP_RECT,false,Color("c4c0c6"))
  weather(s)
- s.wash(Rect2(34,93,1100,95),Color("0c0b10ab"),Color("05051200"))
- s.wash(Rect2(34,728,1100,106),Color("07070c00"),Color("07070cc2"))
+ s.wash(Rect2(34,93,1100,145),INK,Color(INK,0))
+ s.wash(Rect2(34,644,1100,189),Color(INK,0),INK)
+ s.wash(Rect2(34,93,115,740),INK,Color(INK,0),false)
+ s.wash(Rect2(978,93,156,740),Color(INK,0),INK,false)
+ s.menu_embers(.58,false,true)
+ s.rule(Vector2(584,801),1090.,LINE)
  highway(s,r)
- s.box(MAP_RECT,Color.TRANSPARENT,LINE)
  var current:=Atlas.parent(r.id)
  var hover:=-1
  var next:Array[int]=Atlas.neighbors(selected)
  for link:int in next:
-  if link>=Atlas.FIRST_INN or (r.travel_filter and not link in r.visited): continue
+  if link>=Atlas.FIRST_INN or not r.region_visible(link): continue
   var path:PackedVector2Array=roads[Vector2i(selected,link)]
   var seal:=Atlas.seal(selected,link)
   var blocked:=seal!=0 and not seal in r.cleared
@@ -394,161 +575,221 @@ func world(s:Node2D,r:Realm,mouse:Vector2)->void:
    s.diamond(star,4.,Color.WHITE)
  for i:int in Atlas.FIRST_INN:
   var at:=Realm.map_pos(i)
-  if r.travel_filter and not i in r.visited: continue
+  if not r.region_visible(i): continue
   if at.distance_to(mouse)<23: hover=i
-  var tint:=Color("f1e4c5") if r.first_fire(i)>=0 else RED if Atlas.vault(i) else Color("908d92")
+  var tint:=PEARL if i in r.visited else Color("b4aca0")
+  if r.first_fire(i)<0: tint=RED if Atlas.vault(i) else Color("908d92")
   node(s,at,i,GOLD if i==selected else tint,i in [selected,hover])
   if not r.grave.is_empty() and Atlas.parent(r.grave.id)==i:
-   s.shine(at,40.,Color(ICE,.88))
-   s.diamond(at+Vector2(0,22),8.,ICE)
+   s.grave_marker(at+Vector2(0,24),1.1)
   if i==current:
-   s.diamond(at-Vector2(0,26.+3.*sin(time*2.)),10.,INK)
-   s.diamond(at-Vector2(0,26.+3.*sin(time*2.)),7.,Color.WHITE)
+   needle(s,at-Vector2(0,30.+2.*sin(time*2.)),10.)
   if i==r.goal: s.diamond(at+Vector2(18,0),7.,GOLD)
  var target:=Realm.map_pos(selected)
  var focus:=follow(target,time)
- highlight(s,focus,22.)
- var marked:=selected if hover<0 else hover
- var label:Vector2=Realm.map_pos(marked)
- label.x=clampf(label.x,184,982)
- label.y+=-51 if label.y>174 else 54
- var name_text:String=Atlas.zone(marked)[0]
- var w:float=s.serif.get_string_size(name_text,0,-1,20).x+51.
- s.box(Rect2(label-Vector2(w*.5,22),Vector2(w,38)),Color("080711ef"),LINE)
- s.middle(name_text,label+Vector2(0,5),20,GOLD,true)
- s.rule(label+Vector2(0,16),w-14.,GOLD)
- var axis:=1359.
- preview(s,selected)
- var category:="MAZMORRA" if Atlas.vault(selected) else "POBLACIÓN" if selected in Atlas.TOWNS else "REGIÓN" if selected else "SANTUARIO"
- s.middle(category,Vector2(axis,310),15,GOLD,true)
- s.inscription(region[0],Vector2(1179,350),360,26,s.IVORY)
- var subtitle:String="Explorado" if selected in r.visited else "Por descubrir"
- if selected in r.cleared: subtitle="Guardián vencido"
- if not r.grave.is_empty() and Atlas.parent(r.grave.id)==selected: subtitle="%d almas perdidas"%r.grave.amount
- s.middle(subtitle+"   ·   %d m"%region[2],Vector2(axis,392),17,PALE)
- s.rule(Vector2(axis,405),356,LINE)
- s.middle("LB     HOGUERAS     RB" if gamepad else "Z     HOGUERAS     X",Vector2(axis,438),17,GOLD,true)
+ highlight(s,focus,30.)
+ if s.game.atlas_flight>0.:
+  travel_trace(s,Realm.map_pos(current),target,s.game.atlas_flight)
+ elif hover>=0 and hover!=selected:
+  var label:=Realm.map_pos(hover)
+  label.y+=-46 if label.y>168 else 48
+  var title:=tr(Atlas.zone(hover)[0])
+  var w:float=s.serif.get_string_size(title,0,-1,18).x+32.
+  label.x=clampf(label.x,45.+w*.5,1120.-w*.5)
+  s.veil(Rect2(label-Vector2(w*.5,16),Vector2(w,32)),.9,14.)
+  s.middle(title,label+Vector2(0,6),18,GOLD,true)
+ var category:String=tr("Mazmorra") if Atlas.vault(selected) else tr("Población") if selected in Atlas.TOWNS else tr("Región") if selected else tr("Santuario")
+ s.heading(category,Vector2(1164,272),16,GOLD,386)
+ s.rule(Vector2(1464,274),138.,Color(GOLD,.6))
+ s.heading(tr(region[0]),Vector2(1164,318),33,s.IVORY,389)
+ var subtitle:String=tr("Explorado") if selected in r.visited else tr("Por descubrir")
+ if selected in r.cleared: subtitle=tr("Guardián vencido")
+ if not r.grave.is_empty() and Atlas.parent(r.grave.id)==selected: subtitle=tr("%d almas perdidas")%r.grave.amount
+ s.txt(subtitle,Vector2(1164,355),17,PALE,0,268,true)
+ s.txt(tr("%d m")%region[2],Vector2(1454,355),16,GOLD,2,78)
+ s.rule(Vector2(1359,382),368.,LINE)
+ s.heading(tr("Hogueras"),Vector2(1164,429),19,s.IVORY,236)
  var names:PackedStringArray=region[7].split("|")
+ s.txt("%02d   /   %02d"%[r.waypoint+1,names.size()],Vector2(1430,428),15,GOLD,2,102)
  for i:int in names.size():
   var slot:=Realm.row(i)
   var lit:=("%d/%d"%[selected,i]) in r.stones
   var active:=i==r.waypoint
-  var tint:Color=s.UI_ACCENT if lit else Color("93909c")
-  s.selection_cell(slot,active,slot.has_point(mouse))
-  if lit:
-   s.shine(slot.position+Vector2(23,26),24.+3.*sin(time*3.),Color(tint,.34))
-  s.diamond(slot.position+Vector2(23,27),8,tint)
-  if not lit: s.diamond(slot.position+Vector2(23,27),5,INK)
-  s.txt(names[i],slot.position+Vector2(48,34),20,GOLD if active else PALE,0,283,true)
- s.focus_frame(Realm.row(r.waypoint),&"atlas_waypoint")
+  var tint:Color=s.UI_ACCENT if lit else s.SILVER
+  var hot:=slot.has_point(mouse)
+  var row_y:=slot.get_center().y
+  if active or hot:
+   s.wash(slot,Color(GOLD,.14 if active else .06),Color(GOLD,0.),false)
+  s.rule(Vector2(1359,row_y+30),390.,s.STROKE)
+  var at:=Vector2(1214,row_y)
+  if active: s.shine(at,34.,Color(GOLD,.32))
+  icon(s,"fire",at,25. if active else 19.,GOLD if active else tint if lit else s.SILVER)
+  s.txt(tr(names[i]),Vector2(1245,row_y+7),21 if active else 19,GOLD if active else PALE,0,287,true)
+ var chosen:Rect2=s.ui.slide(&"atlas_waypoint",Realm.row(r.waypoint),.16)
+ var arrow:=Vector2(1174,chosen.get_center().y)
+ s.canvas.draw_polyline(PackedVector2Array([arrow+Vector2(-6,-7),arrow,arrow+Vector2(-6,7)]),GOLD,2.,true)
  var available:=("%d/%d"%[selected,r.waypoint]) in r.stones
- s.selection_cell(Realm.TRAVEL,available,Realm.TRAVEL.has_point(mouse))
+ s.rule(Vector2(1359,674),368.,LINE)
  s.ui_tile(Realm.TRAVEL,available,Realm.TRAVEL.has_point(mouse))
- var action:="A    Viajar" if gamepad else "E    Viajar"
- s.middle(r.map_notice if r.map_notice else action if available else "Hoguera sin encender",Vector2(axis,710),20,GOLD if available else PALE,true)
- s.selection_cell(Realm.ROUTE,false,Realm.ROUTE.has_point(mouse))
- var path_text:="    Borrar ruta" if r.goal!=-1 and selected in [r.id,r.goal] else "    Estás aquí" if selected==r.id else "    Trazar ruta"
- var path_key:="" if selected==r.id and r.goal==-1 else "X" if gamepad else "R"
- s.middle(path_key+path_text,Vector2(axis,773),19,PALE,true)
- s.middle("%d hogueras    /    %d guardianes"%[r.stones.size(),r.cleared.size()],Vector2(axis,824),17,PALE,true)
- var filter_key:="L3" if gamepad else "F"
- s.middle(filter_key+("    Ver todo" if r.travel_filter else "    Visitadas"),Realm.FILTER.get_center()+Vector2(0,6),18,GOLD if r.travel_filter else PALE,true)
- s.middle("Cruceta    Región          LB / RB    Hoguera          A    Viajar          X    Ruta          B    Cerrar" if gamepad else "WASD o flechas    Mover          Z / X    Hoguera          Espacio    Volver a tu región          E    Viajar          R    Ruta",Vector2(800,871),18,PALE,true)
+ if r.map_notice or not available:
+  s.middle(tr(r.map_notice) if r.map_notice else tr("Hoguera sin encender"),Vector2(1359,710),18,PALE,true)
+ else:
+  s.key_hint(Vector2(1359,709),button(s,"E","A","×"),tr("Viajar"),20,true)
+ var here:bool=selected==r.id and r.goal==-1
+ if here:
+  needle(s,Vector2(1290,765),10.)
+  s.middle(tr("Estás aquí"),Vector2(1368,772),18,PALE,true)
+ else:
+  s.ui_tile(Realm.ROUTE,false,Realm.ROUTE.has_point(mouse))
+  var erase:bool=r.goal!=-1 and selected in [r.id,r.goal]
+  s.key_hint(Vector2(1359,772),button(s,"R","X","□"),tr("Borrar ruta") if erase else tr("Trazar ruta"),18,true)
+
+const AXIS_Y:=478.
+const SITE_NAMES:={"road":"Paso","fire":"Hoguera","vault":"Mazmorra","stairs":"Escalera","npc":"Habitante","lost_soul":"Alma","grave":"Tu alma"}
+
+func scale_axis(s:Node2D)->void:
+ var a:RefCounted=s.game.atlas
+ var plan:Rect2=a.PLAN
+ var left:=Vector2(plan.position.x,AXIS_Y)
+ var right:=Vector2(plan.end.x,AXIS_Y)
+ var c:Node2D=s.canvas
+ c.draw_line(left,right,Color(PEARL,.83),1.25,true)
+ var unit:float=a.scale_px()
+ var step:=1.
+ for interval:float in [0.1,0.2,0.5,1.,2.,5.,10.,20.,50.]:
+  step=interval
+  if unit*step>=11.: break
+ var start:float=a.bounds().x
+ var first:=ceili((a.world_x(left.x)-start)/step)
+ var last:=floori((a.world_x(right.x)-start)/step)
+ var player:float=a.screen_x(s.game.x)
+ var wave:float=fposmod(s.clock*.18,1.)*plan.size.x
+ for i:int in range(first,last+1):
+  var x:float=a.screen_x(start+i*step)
+  var major:bool=i%10==0
+  var h:=13. if major else 8. if i%5==0 else 4.
+  var light:=1.-smoothstep(0.,78.,absf(absf(x-player)-wave))
+  var at:=Vector2(x,AXIS_Y+5.)
+  c.draw_line(at,at+Vector2.DOWN*(h+light*5.),Color(PEARL,(.76 if major else .32)+.22*light),1.,true)
+  if major:
+   s.middle(str(roundi(i*step)),at+Vector2(0,35),14,PALE)
+ for side:int in [-1,1]:
+  var edge:=left if side<0 else right
+  s.heading(tr("O") if side<0 else tr("E"),edge+Vector2(side*59-18,8),23,PEARL,36,1)
+  s.rule(edge+Vector2(side*18,0),44.,GOLD)
+  var x:float=player+side*wave
+  if x>=left.x and x<=right.x:
+   var power:=smoothstep(0.,56.,minf(x-left.x,right.x-x))
+   c.draw_texture_rect(s.glow,Rect2(x-60,AXIS_Y-8,120,16),false,Color(GOLD,.65*power))
+   s.shine(Vector2(x,AXIS_Y),14.,Color(GOLD,power))
+ if player>=left.x and player<=right.x:
+  c.draw_texture_rect(s.glow,Rect2(player-112,AXIS_Y-19,224,38),false,Color(GOLD,.48))
+  needle(s,Vector2(player,AXIS_Y),18.)
+ else:
+  s.focus_mark(Vector2(800+signf(player-800.)*690,AXIS_Y),int(signf(player-800.)))
 
 func local(s:Node2D,r:Realm,mouse:Vector2)->void:
  var g:Node=s.game
  var a:RefCounted=g.atlas
  var area:int=r.sector(g.x)
  var view:=Atlas.view(r.id,area)
- if r.id==1:
-  var tex:Texture2D=Art.Valley.VISTAS[area]
-  var width:float=740.*tex.get_size().aspect()
-  s.canvas.draw_texture_rect(tex,Rect2((1600.-width)*(.5+.32*sin(s.clock*.18)),93.,width,740.),false,Color("a7a3b2"))
- else: Art.panorama(s,view,300.+a.center_x+sin(s.clock*.18)*48.,93.,Color("a7a3b2"))
+ var tex:Texture2D=Art.Valley.VISTAS[area] if r.id==1 else Art.VIEWS[view/2]
+ var src:=tex.get_size()*Vector2(1.,1. if r.id==1 else .5)
+ var margin:Vector2=g.atlas_offset()
+ var frame:=Rect2(-margin,Vector2(1600,900)+margin*2.)
+ var width:float=minf(src.x,(src.y-12.)*frame.size.aspect())
+ var x:float=(src.x-width)*inverse_lerp(a.bounds().x,a.bounds().y,a.center_x)
+ s.canvas.draw_texture_rect_region(tex,frame,Rect2(x,src.y*(view%2)+6,width,src.y-12),Color("e0dce1"))
  if view<24 and view!=19:
-  Motion.flock(s,Vector2(fposmod(s.clock*92.+484.,1680.),245.+23.*sin(s.clock)),s.clock,13.,Color("16142abb"),6)
- for i:int in 53:
-  var age:=fposmod(s.clock*(.07+i%4*.014)+i*.712,1.)
-  Motion.sparkle(s,Vector2(45+posmod(i*719,1500)+22.*sin(age*4.+i),733.-age*531.),sin(PI*age)*3.,ICE if view in [6,7,9,10,19,25] else GOLD)
- s.wash(Rect2(0,93,1600,410),INK,Color("0b0a1234"))
- s.wash(Rect2(0,458,1600,375),Color("0b0a1234"),INK)
- s.middle(r.data[0].to_upper(),Vector2(800,163),34,Color.WHITE,true)
- s.middle("%d m     /     × %.1f"%[r.data[2],a.zoom],Vector2(800,201),17,GOLD)
- var road:=PackedVector2Array()
+  Motion.flock(s,Vector2(fposmod(s.clock*54.+484.,1680.),202.+23.*sin(s.clock)),s.clock,10.,Color("16142abb"),6)
+ s.wash(Rect2(-margin,Vector2(frame.size.x,300.+margin.y)),Color("08080bef"),Color("08080b18"))
+ s.wash(Rect2(-margin,Vector2(1050.+margin.x,frame.size.y)),Color("07070bd8"),Color("07070b00"),false)
+ s.wash(Rect2(frame.position.x,260,frame.size.x,200),Color("07080d00"),Color("07080ddc"))
+ s.wash(Rect2(frame.position.x,460,frame.size.x,frame.end.y-460.),Color("07080ddc"),INK)
+ s.menu_embers(.72,false,true)
+ for i:int in 40:
+  var age:=fposmod(s.clock*(.047+i%4*.012)+i*.712,1.)
+  Motion.sparkle(s,Vector2(45+posmod(i*719,1500)+22.*sin(age*4.+i),455.-age*390.),sin(PI*age)*2.8,GOLD)
+ local_title(s,r.data[0],r.data[2])
+ scale_axis(s)
  var plan:Rect2=a.PLAN
- for j:int in 361:
-  var px:float=plan.position.x+j*plan.size.x/360.
-  road.append(Vector2(px,455.-r.elevation(a.world_x(px))*36.))
- var contour:=road.duplicate()
- contour.append(Vector2(plan.end.x,691.))
- contour.append(Vector2(plan.position.x,691.))
- s.canvas.draw_colored_polygon(contour,Color("080914a8"))
- for i:int in range(0,360,6):
-  var length:float=12.+24.*absf(sin(i*7.9))
-  s.canvas.draw_line(road[i],road[i]+Vector2(-6.,length),Color("eac88235"),1.,true)
- s.canvas.draw_polyline(road,Color("0a0712cd"),9.,true)
- var progress:float=clampf((a.screen_x(g.x)-plan.position.x)/plan.size.x,0.,1.)
- if progress>0.:
-  var lit:=road.slice(0,maxi(2,1+floori(progress*360.)))
-  s.canvas.draw_polyline(lit,Color(GOLD,.65),5.,true)
-  var pulse:float=fposmod(s.clock*.18,1.)*(lit.size()-1)
-  Motion.sparkle(s,lit[floori(pulse)].lerp(lit[ceili(pulse)],fposmod(pulse,1.)),6.,GOLD)
- s.canvas.draw_polyline(road,PALE,2.,true)
- if r.farm.y>0:
-  var start:=maxf(plan.position.x,a.screen_x(r.farm.x))
-  var end:=minf(plan.end.x,a.screen_x(r.farm.y))
-  if end>start:
-   s.rule(Vector2((start+end)*.5,562.),end-start,RED)
-   s.middle("Coto",Vector2((start+end)*.5,587),16,RED,true)
- var hovered:=""
- var row:=0
+ if r.farm.y>0.:
+  var west:float=maxf(plan.position.x,a.screen_x(r.farm.x))
+  var east:float=minf(plan.end.x,a.screen_x(r.farm.y))
+  if east>west:
+   s.rule(Vector2((west+east)*.5,AXIS_Y-3.),east-west,RED)
+   if east-west>50.: s.middle(tr("Coto"),Vector2((west+east)*.5,AXIS_Y-18.),15,RED,true)
+ var last_above:float=-INF
+ var last_low:float=-INF
+ var last_below:float=-INF
  var focus:=Vector2.INF
+ var selected:Dictionary={}
+ var kinds:Dictionary={}
  a.targets.clear()
  for p:Dictionary in r.points:
   if not r.active(p): continue
+  var kind:String=p.kind
+  kinds[kind]=true
   var px:float=a.screen_x(p.x)
-  if px<plan.position.x-1 or px>plan.end.x+1: continue
-  var foot:=Vector2(px,455.-r.elevation(p.x)*36)
-  var at:=Vector2(px,[321,629,392,520][row%4])
-  row+=1
-  var tint:=color(p,r)
-  var hot:=mouse.distance_to(at)<26.
+  if px<plan.position.x-1. or px>plan.end.x+1.: continue
+  var fire:=kind=="fire"
+  var below:bool=kind in ["vault","stairs","npc","grave"] or kind=="road" and (p.x-r.origin<4. or r.origin+r.data[2]-p.x<4.)
+  if not fire and px-last_above<42.: below=true
+  # Reservar la línea superior a las hogueras cuando coinciden varios hitos.
+  if kind=="lost_soul" and Atlas.vault(r.id) and px>a.screen_x(r.origin+r.data[2]-8.)-42.: below=true
+  var dy:=78. if below else -53. if fire else -43.
+  if below and px-last_below<42.:
+   if px-last_low>=42.:
+    dy=120.
+    last_low=px
+   else:
+    dy=-43.
+    last_above=px
+  elif below: last_below=px
+  else: last_above=px
+  var at:=Vector2(px,AXIS_Y+dy)
   a.targets[at]=p.x
-  s.canvas.draw_line(foot,at,Color(tint,.8),1.,true)
-  s.diamond(foot,5.,tint)
-  s.canvas.draw_circle(at,25.,Color("090b13f3"),true,-1,true)
-  s.canvas.draw_arc(at,25.,0,TAU,40,GOLD if hot else tint,2 if hot else 1,true)
-  if p.kind=="lost_soul":
-   s.shine(at,24.0,Color(GOLD,0.32))
-   s.canvas.draw_texture_rect(s.SOUL_FLAME,Rect2(at-Vector2(10,15),Vector2(20,30)),false,GOLD)
-  else:
-   var icon:int={"road":4,"stairs":0,"vault":2,"npc":5,"fire":1,"grave":1}[p.kind]
-   Art.site(s,icon,at+Vector2(0,17),30.,Color.WHITE)
-  if p.kind in ["road","fire","vault","stairs"]:
-   s.middle(p.label,at+Vector2(0,-32 if at.y<450 else 49),16,tint,true)
-  if hot or is_equal_approx(p.x,r.point_x) and is_finite(r.point_x):
+  var active:bool=mouse.distance_to(at)<a.HIT_RADIUS or is_finite(r.point_x) and is_equal_approx(p.x,r.point_x)
+  var lit:bool=fire and p.key in r.stones
+  var ink:=GOLD if active or lit else PEARL
+  var size:=34. if fire else 21. if kind=="lost_soul" else 26.
+  if active:
+   selected=p
    focus=at
-   hovered="%s    ·    %s    ·    %.1f m"%[p.label,p.action,absf(p.x-g.x)]
- if focus.is_finite(): highlight(s,follow(focus,s.clock),31.)
+  var foot:=Vector2(px,AXIS_Y)
+  if absf(px-a.screen_x(g.x))>21.:
+   s.diamond(foot,5.,INK)
+   s.diamond(foot,3.8,ink)
+  if lit or active: s.shine(at,40.,Color(GOLD,.37))
+  if kind=="grave": s.grave_marker(at,1.42)
+  else: icon(s,"soul" if kind=="lost_soul" else kind,at,size,ink)
+  if fire:
+   var baseline:=Vector2(clampf(px,185.,1415.),382.)
+   s.atlas_caption(tr(p.label),baseline,21,GOLD if lit else PALE)
+ if focus.is_finite(): highlight(s,follow(focus,s.clock),26.)
  else: last_focus=Vector2.INF
  for e:Dictionary in r.world[r.id].foes:
   var px:float=a.screen_x(e.x)
   if e.hp>0 and px>=plan.position.x and px<=plan.end.x:
-   s.diamond(Vector2(px,440.-r.elevation(e.x)*36.),6.,RED)
- for at:float in [g.x,a.pins.get(a.region,-999.),r.marker(g.x)]:
+   s.diamond(Vector2(px,AXIS_Y-12.),5.,RED)
+ for at:float in [a.pins.get(a.region,INF),r.marker(g.x)]:
   if not is_finite(at): continue
   var px:float=a.screen_x(at)
-  if px<plan.position.x or px>plan.end.x: continue
-  var pos:=Vector2(px,455.-r.elevation(at)*36.)
-  s.shine(pos,34.,GOLD)
-  s.diamond(pos,17,INK)
-  s.diamond(pos,13,Color.WHITE if at==g.x else GOLD)
- s.middle(hovered if hovered else "Selecciona un lugar con A y D" if not g.using_pad else "Selecciona un lugar con la cruceta",Vector2(800,765),22,GOLD,true)
- local_controls(s)
-
-func local_controls(s:Node2D)->void:
- var g:Node=s.game
- if g.realm.mouse_active:
-  s.middle("Clic    Marcar          Clic derecho    Borrar          Rueda    Zoom          Arrastrar    Mover          Espacio    Centrar",Vector2(800,859),18,PALE,true)
-  return
- s.middle("Cruceta    Lugar y zoom          A    Marcar          X    Borrar          B    Cerrar" if g.using_pad else "A / D    Lugar          W / S    Zoom          E    Marcar          R    Borrar          Espacio    Centrar          Tab    Mundo",Vector2(800,859),18,PALE,true)
+  if px>=plan.position.x and px<=plan.end.x:
+   icon(s,"pin",Vector2(px,AXIS_Y-19.),24.,GOLD)
+ var name_text:String=tr(r.data[7].get_slice("|",area))
+ var info:=tr("Posición actual")
+ if not selected.is_empty():
+  name_text=tr("%d almas")%r.grave.amount if selected.kind=="grave" else tr(selected.label)
+  info=tr("%s   ·   %s   ·   %.1f m")%[tr(SITE_NAMES[selected.kind]),tr(selected.action),absf(selected.x-g.x)]
+ elif a.on_plate(mouse):
+  info=tr("Distancia   ·   %.1f m")%absf(a.world_x(mouse.x)-g.x)
+  s.diamond(Vector2(mouse.x,AXIS_Y),6.,GOLD)
+ s.middle(info,Vector2(800,646),18,GOLD,true)
+ s.heading(name_text,Vector2(200,698),33,PEARL,1200,1)
+ var legend_x:float=800.-91.*kinds.size()+29.
+ for kind:String in SITE_NAMES:
+  if not kinds.has(kind): continue
+  icon(s,"soul" if kind=="lost_soul" else kind,Vector2(legend_x,783),19.,PALE)
+  s.txt(tr(SITE_NAMES[kind]),Vector2(legend_x+21,789),17,PALE,0,152,true)
+  legend_x+=182.

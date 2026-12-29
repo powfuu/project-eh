@@ -70,6 +70,9 @@ func check_refuge_map(g:G)->void:
  pad(g,JOY_BUTTON_X)
  assert(not g.atlas.pins.has("refugio"))
  pad(g,JOY_BUTTON_Y)
+ assert(r.global_view and r.travel_filter and not r.region_visible(10))
+ pad(g,JOY_BUTTON_LEFT_STICK)
+ assert(not r.travel_filter)
  pad(g,JOY_BUTTON_DPAD_UP)
  assert(r.global_view and r.selected==1)
  pad(g,JOY_BUTTON_LEFT_SHOULDER)
@@ -174,7 +177,7 @@ func run()->void:
  key(g,KEY_R)
  assert(not g.atlas.pins.has(g.atlas.region))
  key(g,KEY_TAB)
- assert(g.panel=="map" and r.global_view)
+ assert(g.panel=="map" and r.global_view and r.travel_filter)
  key(g,KEY_X)
  assert(r.waypoint==1)
  key(g,KEY_TAB)
@@ -183,13 +186,16 @@ func run()->void:
  assert(r.waypoint==1)
  key(g,KEY_Z)
  assert(r.waypoint==0)
+ key(g,KEY_F)
+ assert(not r.travel_filter)
  r.select_region(12)
  key(g,KEY_F)
  assert(r.travel_filter and r.selected in r.visited)
  key(g,KEY_SPACE)
- assert(not r.travel_filter and r.selected==1)
+ assert(r.travel_filter and r.selected==1)
+ key(g,KEY_F)
  key(g,KEY_RIGHT)
- g.focus_enemy=g.foes.front()
+ g.focus_enemy=r.world[0].foes.front()
  key(g,KEY_E)
  assert(g.panel=="map" and g.tile==1)
  g.focus_enemy={}
@@ -197,16 +203,31 @@ func run()->void:
  key(g,KEY_DOWN)
  assert(r.selected==0)
  key(g,KEY_E)
- assert(g.panel=="" and g.tile==0)
+ assert(g.camp_rest and g.panel=="map" and g.tile==1)
+ key(g,KEY_ESCAPE)
+ assert(g.panel=="map")
+ g.camp_rest.custom_step(.45)
+ assert(g.atlas_flight>0. and g.tile==1)
+ g.camp_rest.custom_step(1.)
+ assert(g.panel.is_empty() and g.tile==1 and g.warp_light>0.)
+ g.camp_rest.custom_step(.7)
+ assert(g.tile==0 and g.get_node("MapTravel/Fade").modulate.a==1.)
+ g.camp_rest.custom_step(2.)
+ assert(not g.camp_rest and g.warp_light==0. and g.realm.arrival<=3.1)
  key(g,KEY_M)
  key(g,KEY_TAB)
+ assert(r.travel_filter)
+ key(g,KEY_F)
  r.select_region(10)
  assert(not r.visited.has(10) and r.first_fire(10)==0)
  key(g,KEY_E)
+ g.camp_rest.custom_step(4.)
  assert(g.panel=="" and g.tile==10 and r.home=="10/0" and r.nearest(g.x).key=="10/0")
  r.warp(g,"0/0")
  # Follow the compass through real doors and borders.
  r.open_map(g,true)
+ assert(r.travel_filter)
+ key(g,KEY_F)
  r.select_region(25)
  key(g,KEY_R)
  assert(r.next_exit==1)
@@ -224,29 +245,16 @@ func run()->void:
   assert(r.id!=before_area)
   steps+=1
  assert(g.tile==25 and r.goal==-1)
- var types:Dictionary={}
- var count:=0
  var length:=0
  var lost_souls: int = 0
  var markets:=0
  var camps:=0
- var hunts:=0
  for id:int in range(1,A.LAST+1):
   r.travel(g,id,0)
   assert(g.tile==id and g.atlas.bounds().y==r.origin+r.data[2])
   length+=int(r.data[2])
   var paths:=0
-  var hunter:Dictionary={}
-  for foe:Dictionary in r.world[id].foes:
-   var idx:=g.creature_id(foe)
-   types[idx]=true
-   count+=1
-   assert(foe.arena.x<=foe.x and foe.x<=foe.arena.y)
-   if foe.farm: hunter=foe
-  if r.farm.y>0:
-   if not hunter: print("Coto vacío ",id)
-   else: hunts+=1
-  if id in A.TOWNS or A.inn(id): assert(r.world[id].foes.is_empty())
+  assert(r.world[id].foes.is_empty() and g.foes.is_empty())
   for p:Dictionary in r.points:
    g.x=p.x
    assert(r.nearest(g.x)==p)
@@ -258,18 +266,12 @@ func run()->void:
     "stairs": paths+=int(p.value==0)
     "road","vault":
      paths+=1
-     if A.seal(id,p.value):
-      g.interact()
-      assert(g.tile==id)
     "lost_soul":
      lost_souls+=1
      var balance: int = g.earned_souls()
      var flasks: int = g.drinks
      g.interact()
-     if p.value==3:
-      assert(r.active(p) and g.earned_souls()==balance)
-      continue
-     var reward: int = 30+id*3+20*p.value
+     var reward:int=400+id*10 if p.value==3 else 30+id*3+20*p.value
      assert(not r.active(p) and g.drinks==flasks)
      assert(g.earned_souls()==balance+reward)
      g.advance_soul_flights(2.0)
@@ -277,22 +279,7 @@ func run()->void:
     "npc": markets+=1
   assert(paths==A.neighbors(id).size())
   if A.vault(id):
-   var boss:Dictionary=r.world[id].foes.back()
-   assert(boss.warden and G.is_boss(boss))
-   if id==A.FIRST_VAULT: assert(G.creature_id(boss)==G.Tactics.ELDER_WOLF)
-   g.x=boss.x-2.
-   boss.arrival=0.
-   g.strike(boss,boss.max+1)
-   assert(id in r.cleared)
-   g.timers.clear()
-   for sealed: Dictionary in r.points:
-    if sealed.kind!="lost_soul" or sealed.value!=3: continue
-    g.x=sealed.x
-    var before: int = g.earned_souls()
-    g.interact()
-    assert(not r.active(sealed) and g.earned_souls()==before+400+id*10)
-    g.interact()
-    assert(g.earned_souls()==before+400+id*10)
+   assert(r.cleared.is_empty())
    g.x=r.origin+r.data[2]-1.5
    if g.statue_flight()!=null:
     g.interact()
@@ -305,18 +292,7 @@ func run()->void:
  r.goal=25
  r.guide(g.x)
  assert(r.next_exit!=r.east and is_finite(r.marker(g.x)))
- # Kills in a hunting area return after the cooldown. The others wait for rest.
- var prey:Dictionary={}
- for e:Dictionary in r.world[r.id].foes:
-  if e.farm:
-   prey=e
-   break
- assert(not prey.is_empty())
- g.strike(prey,prey.max+1)
- g.update_enemy(prey,10.)
- assert(prey.hp==0)
- g.update_enemy(prey,25.)
- assert(prey.hp==prey.max)
+ assert(r.population.size()==1 and g.foes.is_empty())
  r.travel(g,5,0)
  g.drinks=3
  g.souls=100
@@ -342,7 +318,7 @@ func run()->void:
     g.interact()
     assert(g.tile==idx and r.nearest(g.x).value==1)
     break
- assert(r.cleared.size()==12 and r.stones.size()==109)
+ assert(r.cleared.is_empty() and r.stones.size()==109)
  var config:=ConfigFile.new()
  config.set_value(G.SaveSlot.SECTION,"realm",r.state())
  var loaded:=ConfigFile.new()
@@ -351,13 +327,7 @@ func run()->void:
  other.read(loaded)
  assert(other.state()==r.state())
  assert(lost_souls==120 and other.spoils.size()==lost_souls)
- print("Mundo ",length," m, ",count," enemigos, ",types.size()," tipos, ",markets," NPC, ",lost_souls, " almas perdidas, ",camps," hogueras, ",hunts," cotos")
- # El bestiario incluye criaturas sin encuentro asignado en el mundo.
- var roster:Dictionary={}
- for area:int in range(1,A.LAST+1):
-  for unit:int in A.zone(area)[6]: roster[unit]=true
-  if A.vault(area): roster[A.VAULTS[area-A.FIRST_VAULT][4]]=true
- assert(types==roster and count==590 and hunts==18)
+ print("Mundo ",length," m, ",markets," NPC, ",lost_souls," almas perdidas, ",camps," hogueras")
  for id:int in range(A.LAST+1):
   r.travel(g,id)
   for dest:int in range(A.FIRST_INN):

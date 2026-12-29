@@ -42,6 +42,52 @@ func check_grip(skin:Procession,seam:int)->void:
     break
   assert(covered,"Hueco en el dorso de la mano del Porteador")
 
+# Reconstruir cada placa desde la malla visible para detectar separación de
+# codos, manos fuera del mango y alargamientos al cruzar el visor.
+func arm_plate(skin:Procession,i:int)->Transform2D:
+ var src:=Transform2D(skin.src[i+1]-skin.src[i],skin.src[i+2]-skin.src[i],skin.src[i])
+ var dst:=Transform2D(skin.vertices[i+1]-skin.vertices[i],skin.vertices[i+2]-skin.vertices[i],skin.vertices[i])
+ return dst*src.affine_inverse()
+
+func check_maul(skin:Procession,move:int,frame:int)->void:
+ var rotation:float=(skin.point-skin.wrist).angle_to(skin.tip-skin.hand)
+ var near_arm:=arm_plate(skin,skin.claw_start)
+ var near_cuff:=arm_plate(skin,skin.elbow_seam)
+ var far_arm:=arm_plate(skin,skin.arm_start)
+ var far_cuff:=arm_plate(skin,skin.far_elbow_seam)
+ var socket:=Vector2(226,811)
+ var elbow:=Vector2(143,892)
+ var lower:=skin.hand+Procession.LOWER_GRIP.rotated(rotation)*skin.unit
+ var plate:=arm_plate(skin,skin.shoulder_start)
+ assert(absf(plate.x.length()-skin.unit)<.00001)
+ assert(absf(plate.y.length()-skin.unit)<.00001)
+ assert((plate*Vector2(258,786)).distance_to(near_arm*socket)<.08,"Hombrera separada")
+ for side:int in range(2):
+  var seam:int=skin.elbow_seam if side==0 else skin.far_elbow_seam
+  var bone:Transform2D=near_cuff if side==0 else far_cuff
+  var grip:Vector2=lower if side==0 else skin.hand
+  for i:int in range(seam+3,seam+5):
+   var axis:Vector2=bone*skin.src[i]-grip
+   var edge:Vector2=skin.vertices[i]-grip
+   assert(absf(axis.angle_to(edge))<=.361 and absf(axis.length()-edge.length())<.0001,"Flexión del brazal")
+ assert((near_arm*elbow).distance_to(near_cuff*Vector2(151,880))<.0001)
+ assert((far_arm*elbow).distance_to(far_cuff*Vector2(355,871))<.0001)
+ assert((near_cuff*skin.free_wrist).distance_to(lower)<.0001)
+ assert((far_cuff*Vector2(438,856)).distance_to(skin.hand)<.0001)
+ assert((near_arm*socket).distance_to(near_arm*elbow)<.275)
+ assert((far_arm*socket).distance_to(far_arm*elbow)<.236)
+ assert((near_arm*elbow).distance_to(lower)<.274)
+ assert((far_arm*elbow).distance_to(skin.hand)<.254)
+ var bottom:float=-INF
+ for spike:Vector2 in Procession.MACE_SPIKES:
+  var offset:Vector2=(spike-skin.wrist).rotated(rotation)*skin.unit*Procession.MACE_SCALE
+  bottom=maxf(bottom,skin.hand.y+offset.y)
+ assert(bottom<.0001,"Púa bajo la losa")
+ assert(T.heavy_contact(T.JAILER,move))
+ if move in [T.Move.SLAM,T.Move.CRUSH]:
+  if frame==13: assert(skin.hand.y< -1. and skin.tip.y<skin.hand.y)
+  if frame==23: assert(bottom>-.015 and skin.hand.y>-.4,"Mazazo sin apoyo")
+
 func check_bell(skin:Procession,foe:Dictionary)->void:
  # El cáliz conserva su tamaño aunque cambie el ángulo de la muñeca.
  var rim:int=skin.porter.bell_start+2
@@ -180,6 +226,7 @@ func run()->void:
     assert(foe.recovery>=.20 and foe.recovery<=.30)
     assert(is_equal_approx(T.Read.turn_duration(id,0.),.25))
    var physical:bool=not T.ranged(move) and move not in [T.Move.QUAKE,T.Move.FROST]
+   var loaded_maul:=Vector2.ZERO
    if physical:
     var span:float=T.span(move,id)+T.contact_margin(id,move)
     for facing:float in [-1.,1.]:
@@ -215,6 +262,16 @@ func run()->void:
     if id==T.PORTER:
      check_bell(skin,foe)
      check_grip(skin,seam)
+    if id==T.JAILER:
+     check_maul(skin,move,frame)
+     var shaft:Vector2=skin.tip-skin.hand
+     if frame==13: loaded_maul=shaft
+     if frame==23:
+      var arc:float=loaded_maul.angle_to(shaft)
+      if move==T.Move.RISE:
+       assert(arc< -1.1 and loaded_maul.y>0.,"El ascendente debe arrancar desde abajo")
+      else:
+       assert(arc>1.55 and loaded_maul.y<0.,"La maza debe barrer un arco, golpe %d"%move)
     var length:float=skin.point.distance_to(skin.wrist)*skin.unit
     assert(absf(skin.hand.distance_to(skin.tip)-length)<.0001,"Arma %d / %d"%[id,move])
     if frame==23:

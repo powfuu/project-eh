@@ -19,6 +19,9 @@ varying flat float landscape_pass;
 varying flat float scenery_kind;
 uniform vec4 valley_stone : source_color = vec4(1.,1.,1.,0.);
 uniform float land_scroll;
+uniform vec3 valley_bank;
+uniform float valley_left;
+uniform vec3 crossing;
 uniform float land_edge;
 uniform bool refuge_edge;
 uniform float chapel_edge = 1600.;
@@ -74,7 +77,10 @@ varying vec2 impact_point;
 void vertex() {
  // Las bandas U=122 y U=124 distinguen las tintas de Porteador y Prior.
  float crypt_ink=0.;
- if (UV.x>=121.9 && UV.x<125.1) {
+ if (UV.x>=125.9 && UV.x<127.1) {
+  UV.x-=120.;
+  crypt_ink=6.;
+ } else if (UV.x>=121.9 && UV.x<125.1) {
   float prior=step(123.9,UV.x);
   UV.x-=116.+2.*prior;
   crypt_ink=4.+prior;
@@ -128,13 +134,17 @@ void vertex() {
  impact_point=VERTEX;
  // Banda exclusiva de los decorados exteriores. Viajeros y figuras conservan V original.
  scenery_kind=0.;
+ bool far_oak=UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=15.9 && UV.y<16.6;
+ if (far_oak) UV.y-=12.;
  bool torii=UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=13.9 && UV.y<15.1;
  if (torii) UV.y-=4.;
  bool valley_art=UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=9.9 && UV.y<13.1;
  if (valley_art) UV.y-=8.;
+ if (valley_art && UV.y>3.9 && UV.y<5.1) impact_point=(MODEL_MATRIX*vec4(VERTEX,0.,1.)).xy;
  if (UV.x>=-4.1 && UV.x<=-2.9 && UV.y>=1.9 && UV.y<9.1) {
   scenery_kind=floor((UV.y+.1)*.5);
   UV.y-=2.*scenery_kind;
+  if (far_oak) scenery_kind+=.125;
   if (valley_art) scenery_kind+=torii ? .5 : .25;
  }
  landscape_pass=float(UV.y < -0.75)+float(UV.y < -2.75)+float(UV.y < -4.75);
@@ -183,7 +193,21 @@ void vertex() {
   float ash_rank = floor((UV.y-16.0)*0.5);
   UV.y -= 16.0+2.0*ash_rank;
   ash_data.xy = VERTEX;
-  if (ash_rank >= 8.0 && ash_rank < 16.0) {
+  // Bandas 16 y 17: silueta y partículas del mismo viaje en ambos sentidos.
+  if (ash_rank == 16. || ash_rank == 17.) {
+   ash_data.w = ash_rank - 14.;
+   if (ash_rank == 17.) {
+    vec2 sample_at=UV-vec2(2.,0.);
+    float key=fract(dot(sample_at,vec2(137.43,91.17)));
+    float start=.16+(.91-sample_at.y)*.86+.038*(key-.5);
+    float t=clamp((COLOR.a-start)/(.22+.17*key),0.,1.);
+    float angle=key*31.+4.2*t;
+    float speed=fract(dot(sample_at,vec2(71.93,341.57)));
+    vec2 drift=vec2((.12+.14*speed)*sin(angle),-.11-.81*speed*speed)*t;
+    float radius=(.0028+.0052*key)*smoothstep(0.,.07,t)*(1.-smoothstep(.54,1.,t));
+    VERTEX=sample_at+drift+VERTEX*radius*vec2(1.,1.25+t*speed*2.);
+   }
+  } else if (ash_rank >= 8.0 && ash_rank < 16.0) {
    // Al aparecer, el rango colorea solo la ceniza. El cuerpo ya trae su sombreado.
    ash_color = ash_palette[clamp(int(ash_rank)-8,0,7)];
   } else {
@@ -1154,6 +1178,142 @@ vec3 painted_planes(vec3 pigment, float value, float contour, float strength) {
  return mix(pigment,max(paint,vec3(.0)),strength);
 }
 
+// Máscara elíptica de los efectos de agua y bruma.
+float blossom(vec2 p, vec2 center, vec2 span) {
+ vec2 q=(p-center)/span;
+ return 1.-smoothstep(.06,1.,dot(q,q));
+}
+
+// Contorno del bronce en VallePuente. La cara derecha queda detrás del poste.
+float bronze_mask(vec2 p) {
+ float dome=length((p-vec2(1307.,363.))/vec2(38.,45.));
+ float side=abs(p.x-1307.)-38.-.041*(p.y-363.);
+ float top=p.y<363. ? (dome-1.)*39. : side;
+ float bottom=p.y-427.5+.0045*pow(abs(p.x-1307.),2.);
+ return 1.-smoothstep(-.8,.7,max(top,bottom));
+}
+
+// La corriente entra entre los apoyos y se abre hacia la orilla derecha.
+float river_mask(vec2 p) {
+ float far_edge=622.+24.*smoothstep(652.,996.,p.x)+16.*smoothstep(1020.,1235.,p.x);
+ float shore=694.-9.*smoothstep(1020.,1240.,p.x);
+ float water=smoothstep(far_edge,far_edge+5.,p.y)*(1.-smoothstep(shore-7.,shore,p.y));
+ water*=smoothstep(627.,650.,p.x)*(1.-smoothstep(1250.,1300.,p.x));
+ water*=smoothstep(0.,6.,p.x-593.-1.98*(p.y-602.));
+ water*=smoothstep(.96,1.08,length((p-vec2(1023.,641.))/vec2(41.,15.)));
+ water*=smoothstep(.95,1.08,length((p-vec2(1134.,649.))/vec2(43.,16.)));
+ return water;
+}
+
+// Desde el cedro hasta la ribera, en coordenadas de ValleContinuo.
+// Los ejes de las pilas están en 1440, 1830 y 2260. La cornisa es común.
+vec4 meadow_arcade(vec2 p,vec3 art) {
+ bool east=p.x>=1830.;
+ float run=p.x-1440.;
+ float bay=east ? (p.x-1830.)/430. : run/390.;
+ float crest=208.-.151*run;
+ float height=p.y-crest;
+ float grit=texture(air_noise,p*.0028).r-.5;
+ float coverage=smoothstep(-2.,1.,height+grit*10.);
+ // Proyectar los sillares entre ejes completos, incluida la cara en sombra.
+ float u=656.+320.*bay;
+ float v=655.+(p.y-655.)*336./(655.-crest);
+ float dx=(u-876.)/(u<876. ? 132. : 64.);
+ float dy=max(0.,512.-v)/113.;
+ float inner=(length(vec2(dx,dy))-1.)*100.;
+ coverage*=smoothstep(-1.,1.,inner);
+ if (height<36.+grit*18.) {
+  u=945.+run*.26;
+  v=291.-.157*(u-945.)+height*.79;
+ }
+ // La cara de la pila continúa hasta el estribo sin repetir hiladas.
+ float shadow=0.;
+ if (east && p.x>2260.) {
+  float side=p.x-2260.;
+  u=976.+side*.74;
+  shadow=smoothstep(44.,48.,side);
+  coverage*=1.-smoothstep(81.,83.,side+grit*6.);
+ } else if (east && bay<.24) {
+  // Conservar la otra mitad del pilar hasta la sombra del arco.
+  float across=p.x-1830.;
+  float joint=smoothstep(82.,85.,across+grit*5.);
+  u=mix(976.+across*.9,u,joint);
+  v-=.15*across*(1.-joint);
+ }
+ // Los bordes opacos siguen el cedro, las flores y la línea de arbustos.
+ float cedar=1481.+max(0.,p.y-332.)*.18+grit*14.;
+ coverage*=smoothstep(cedar-1.,cedar+1.,p.x);
+ if (p.y<365.) coverage*=1.-smoothstep(.72,.76,art.b);
+ float ground=mix(644.,514.,smoothstep(1730.,2220.,p.x));
+ coverage*=1.-smoothstep(ground-2.,ground+1.,p.y+grit*36.);
+ return vec4(u,v,coverage,shadow);
+}
+
+// Cada vano recorta un plano lejano. Su posición depende solo de la cámara.
+// Las coordenadas de las pilas, el pretil y la vegetación cercana son fijas.
+float aqueduct_window(vec2 p) {
+ bool west=p.x<1000.;
+ vec2 center=west ? vec2(876.,512.) : vec2(1260.,518.);
+ vec2 radii=west ? vec2(p.x<876. ? 132. : 64.,113.) : vec2(156.,154.);
+ vec2 q=vec2(p.x-center.x,min(0.,p.y-center.y))/radii;
+ float mask=1.-smoothstep(.991,1.009,length(q));
+ if (!west) mask*=1.-smoothstep(1253.,1255.,p.x+.12*(p.y-420.));
+ return mask*(1.-smoothstep(637.,649.,p.y));
+}
+
+vec3 valley_water(vec3 trees,vec2 p,float depth) {
+ float t=weather_time;
+ float h=clamp((p.y-533.)/88.,0.,1.);
+ float flight=sqrt(h+.014)-.118;
+ float x=p.x+5.*flight;
+ float spray=texture(air_noise,vec2(x*.011,flight*.86-t*.79)).r;
+ float lace=texture(air_noise,vec2(x*.026,flight*.55-t*.47)).r;
+ float radius=19.-8.*smoothstep(0.,.33,flight)+5.*h*h;
+ float edge=abs(x)-radius-(spray-.5)*(4.+h*11.);
+ float flow=smoothstep(520.,525.,p.y)*smoothstep(-5.,1.,depth)*(1.-smoothstep(610.,624.,p.y));
+ float sheet=(1.-smoothstep(-3.,2.,edge))*flow;
+ float foam=1.-smoothstep(.5,5.,abs(depth-1.));
+ vec3 water=vec3(.65,.72,.76)+.48*(spray-.45)+.25*(lace-.5)+.22*foam;
+ trees=mix(trees,water,sheet*(.76+.18*lace));
+ if (p.y<578.) return trees;
+ float drift=texture(air_noise,p*vec2(.002,.006)-vec2(t*.042,t*.058)).r;
+ float mist=blossom(p,vec2(-4.,619.),vec2(105.,40.));
+ float splash=blossom(p,vec2(-4.,622.),vec2(57.,10.));
+ float rise=blossom(p,vec2(-4.,615.),vec2(39.,17.));
+ splash+=rise*smoothstep(.48,.73,texture(air_noise,vec2(p.x*.018,p.y*.009+t*.41)).r);
+ return mix(trees,vec3(.87,.9,.93),mist*(.23+.46*drift)+splash*(.14+.15*spray));
+}
+
+// Silueta a contraluz detrás del pasamanos y sus postes.
+vec3 bridge_walker(vec3 ink,vec2 b) {
+ float dx=(b.x-crossing.x)*crossing.y;
+ if (crossing.z<=0. || abs(dx)>34. || b.y<385. || b.y>542.) return ink;
+ float offset=b.x-736.;
+ float rail=458.+offset*offset*(offset<0. ? .00032 : .00028);
+ float y=b.y-rail;
+ if (y>43.) return ink;
+ float post=min(min(abs(b.x-495.),abs(b.x-670.)),min(abs(b.x-925.),abs(b.x-359.)));
+ float visible=1.-smoothstep(-3.,0.,y);
+ // Dos ranuras entre travesaños. Conservar también los montantes de madera.
+ float gaps=smoothstep(11.,13.,y)*(1.-smoothstep(17.,19.,y))
+           +smoothstep(30.,32.,y)*(1.-smoothstep(40.,42.,y));
+ visible+=gaps*(1.-smoothstep(.015,.06,ink.r-ink.g));
+ visible*=smoothstep(9.,12.,post+max(0.,-y-18.));
+ float stride=sin(crossing.x*.109)*crossing.y;
+ vec2 q=vec2(dx,y+68.+2.4*stride*stride);
+ float hood=length((q-vec2(4.,11.))*vec2(1.,.86))-10.;
+ float cloak=max(abs(q.x+2.)-10.-.17*(q.y-16.),16.-q.y+.32*abs(q.x));
+ float pack=length((q-vec2(-14.,33.))*vec2(1.,.56))-9.;
+ float sleeve=length((q-vec2(5.+stride*7.,41.))*vec2(1.,.28))-6.;
+ cloak=max(cloak,q.y-75.+.24*abs(dx));
+ float leg=abs(abs(dx)-abs(stride)*(.42*max(y,0.)+2.))-4.;
+ float shape=min(min(hood,cloak),min(pack,sleeve));
+ shape=min(shape,max(leg,-y));
+ float alpha=1.-smoothstep(-2.2,2.2,shape);
+ vec3 wool=mix(vec3(.18,.17,.19),vec3(.38,.31,.25),smoothstep(5.,17.,-dx*crossing.y));
+ return mix(ink,wool,alpha*visible*crossing.z);
+}
+
 void fragment() {
  float dialogue = layer_flags.x;
  float travel_piece = layer_flags.y;
@@ -1364,7 +1524,45 @@ void fragment() {
   }
  }
  vec2 art_uv=UV;
- if (landscape_pass>.5 || (statue>4.5 && valley_road<.5)) {
+ int vista=landscape_pass>1.5 && landscape_pass<2.5 ? east_profile : west_profile;
+ bool linde=landscape_pass>.5 && vista==1 && size==vec2(1536.,1024.);
+ if (linde) art_uv.x=mod((impact_point.x+land_scroll)*(500./694.),1328.)/size.x;
+ bool bank_view=valley_bank.z>0. && vista==24 && landscape_pass>.5 && size==vec2(1817.,866.);
+ bool continuous=bank_view || (vista==24 && landscape_pass>.5 && size==vec2(4096.,850.));
+ vec2 valley_px=bank_view ? valley_bank.xy+UV*size*valley_bank.z : UV*size;
+ float glints=0.;
+ float bronze=1.;
+ vec2 reveal_uv=UV;
+ if (bank_view) {
+  vec2 px=UV*size;
+  if (px.y>310. && px.y<439. && px.x>1250. && px.x<1347.) {
+   // Giro rígido alrededor del herraje, independientemente de la cámara.
+   vec2 pivot=vec2(1306.,300.);
+   float angle=.078*tanh(give.w*(.58*sin(weather_time*1.95)+.56*wind_pressure));
+   float c=cos(angle), sn=sin(angle);
+   vec2 local=pivot+mat2(vec2(c,-sn),vec2(sn,c))*(px-pivot);
+   if (bronze_mask(vec2(1307.,375.)+(px-vec2(1307.,375.))*vec2(.88,.9))>0. || bronze_mask(local)>0.) {
+    bronze=bronze_mask(local);
+    art_uv=vec2(clamp(local.x,1267.,1345.),local.y-1.)/size;
+    // Al girar deja ver el apoyo oscuro y, bajo el borde, el bosque.
+    reveal_uv=(px.y>418. && px.x>1276. ? vec2(px.x,432.) : vec2(1262.,px.y))/size;
+   }
+  }
+  if (px.y>620. && px.y<700. && px.x>620. && px.x<1300.) {
+   float water=river_mask(px);
+   if (water>0.) {
+    float t=weather_time;
+    float speed=.6+.4*min(give.x,1.8);
+    vec2 q=px*vec2(.0031,.046);
+    float r=texture(air_noise,q-vec2(t*.075+airflow*.008,t*.19)).r;
+    float v=texture(air_noise,q*vec2(.53,.71)+vec2(-t*.047,t*.092)).r;
+    float ripple=(r-.5)+.57*(v-.5);
+    vec2 reflected=px+vec2(12.,4.5)*ripple*speed;
+    art_uv+=water*river_mask(reflected)*(reflected-px)/size;
+    glints=water*speed*(.16*ripple+.38*smoothstep(.62,.78,.55*r+.45*v));
+   }
+  }
+ } else if (!continuous && (landscape_pass>.5 && !linde || (statue>4.5 && valley_road<.5))) {
   // Interpolar el movimiento entre zonas, no según el color de cada píxel.
   // Así la tinta y el interior de la hoja viajan juntos incluso con vendaval.
   vec2 p=UV*size;
@@ -1391,27 +1589,98 @@ void fragment() {
  // Lower the black point of the masonry without dimming the windows.
  if (landscape_pass>0.5) {
   // Moving light follows the distant terrain. Keep architectural edges still.
-  vec2 p=impact_point+vec2(land_scroll,0.);
+  vec2 p=continuous ? valley_px : impact_point+vec2(land_scroll,0.);
   float shaft=p.x+0.38*p.y;
   float veil=texture(air_noise,vec2(shaft*0.00094-weather_time*0.014,0.42+weather_time*0.009)).r;
   float sun=smoothstep(0.52,0.57,veil)+0.4*smoothstep(0.68,0.70,veil);
+  if (continuous) sun=smoothstep(.43,.64,veil)+.4*smoothstep(.64,.81,veil);
   vec4 landscape_sample=texture(TEXTURE,art_uv);
-  // El acueducto continúa tras el cedro y desciende hacia el seto del prado.
-  vec2 arcade_uv=art_uv;
-  float arcade=0.;
-  int vista=landscape_pass>1.5 && landscape_pass<2.5 ? east_profile : west_profile;
-  if (vista==24 && size.x==4096. && size.y==850. && art_uv.x>.348 && art_uv.x<.516) {
-   vec2 q=art_uv*vec2(2000.,415.);
-   float run=q.x-696.;
-   float depth=1.+run*.00088;
-   arcade_uv=vec2(574.-run*(.98+run*.00046), (q.y-271.)*depth+277.)/vec2(2000.,415.);
-   float trunk=smoothstep(.22,.49,landscape_sample.r);
-   float cover_trunk=smoothstep(696.,717.,q.x)*mix(trunk,1.,smoothstep(747.,782.,q.x));
-   arcade=cover_trunk*smoothstep(51.,116.,q.y)*(1.-smoothstep(266.,308.,q.y))
-          *(1.-smoothstep(952.,1032.,q.x));
-   landscape_sample.rgb=mix(landscape_sample.rgb,texture(TEXTURE,arcade_uv).rgb,arcade);
+  if (bronze<1.) landscape_sample=mix(texture(TEXTURE,reveal_uv),landscape_sample,bronze);
+  // Fondo tras la piedra y el puente de madera. Un único desplazamiento
+  // rígido por plano, sin animar la textura con el viento.
+  vec3 fixed_art=landscape_sample.rgb;
+  float distant=0.;
+  vec2 far_uv=art_uv;
+  if (continuous && !bank_view && p.x>725. && p.x<1278. && p.y>350. && p.y<675.) {
+   distant=aqueduct_window(p);
+   far_uv=vec2(2030.+.49*(p.x-1000.)-.25*(valley_left-410.),352.+(p.y-350.)*.47)/size;
+  }
+  // Un mismo avance en Linde y a poniente del portal. Las columnas enlazan
+  // con las hojas del tramo siguiente, sin invertir el dibujo en cada vuelta.
+  if (linde) {
+   vec2 wood=art_uv*size-vec2(0.,512.);
+   float seam=17.+7.*sin(wood.y*.035)+4.*sin(wood.y*.12);
+   float cover=1.-smoothstep(seam-8.,seam+8.,wood.x);
+   if (cover>0.) {
+    vec3 last=texture(TEXTURE,art_uv+vec2(1328.,0.)/size).rgb;
+    landscape_sample.rgb=mix(landscape_sample.rgb,last,cover);
+   }
+   // Los huecos del claustro dejan ver la arboleda al otro lado.
+   if (wood.x>1130. && wood.x<1300. && wood.y>202. && wood.y<380.) {
+    bool small=wood.x<1200.;
+    float x=small ? 1168. : (wood.x<1257. ? 1243. : 1275.);
+    float sill=small ? 370. : 355.-(wood.x-1242.)*.18;
+    float half_width=small ? 8. : 10.;
+    float top=(small ? 289. : 225.)+abs(wood.x-x)*1.8;
+    distant=(1.-smoothstep(half_width-1.,half_width+1.,abs(wood.x-x)))*
+      smoothstep(top,top+6.,wood.y)*(1.-smoothstep(sill-5.,sill,wood.y));
+    float shift=wood.x-(impact_point.x-800.)*(500./694.)-1215.;
+    far_uv=vec2(1002.+.47*(wood.x-1215.)-.095*shift,512.+265.+(wood.y-220.)*.72)/size;
+   }
+  }
+  if (distant>0.) {
+   vec3 trees=texture(TEXTURE,far_uv).rgb;
+   if (linde) trees=mix(trees,vec3(.69,.85,.96),.19);
+   else if (!bank_view && p.x<1278.) {
+    trees=mix(trees*vec3(.62,.69,.78),vec3(.59,.62,.65),.23+.69*smoothstep(478.,656.,p.y));
+    // La cornisa y el salto comparten el paralaje del bosque tras los arcos.
+    vec2 fall=vec2((far_uv.x*size.x-1952.)/.49,p.y);
+    if (abs(fall.x)<=156. && fall.y>=447.) {
+     float rock=texture(air_noise,fall*.009).r-.5;
+     // El arroyo baja entre dos orillas de roca y desemboca en la poza.
+     float rise=clamp((533.-fall.y)/51.,0.,1.);
+     float bend=rise*(54.+12.*sin(rise*5.));
+     float bank=abs(fall.x-bend)+rock*7.;
+     float rim=533.+rock*5.-3.*sin(fall.x*.11);
+     float depth=fall.y-rim;
+     float ridge=481.+.13*abs(fall.x)+rock*35.;
+     float cover=smoothstep(ridge-1.,ridge+1.,fall.y);
+     float bed=clamp((fall.y-462.)*.52,0.,82.);
+     vec2 rock_uv=vec2(3358.+fall.x,555.+bed);
+     vec3 stone=texture(TEXTURE,rock_uv/size).rgb;
+     vec3 cliff=mix(stone*vec3(.69,.75,.81),vec3(.46,.51,.55),.32);
+     float channel=1.-smoothstep(18.-13.*rise,20.-13.*rise,bank);
+     float ripple=texture(air_noise,vec2(fall.x*.01,fall.y*.037-weather_time*.38)).r;
+     vec3 stream=mix(vec3(.29,.39,.43),vec3(.72,.78,.79),ripple);
+     cliff=mix(cliff,stream,channel*(1.-smoothstep(-2.,1.,depth)));
+     float shore=616.+rock*14.+abs(fall.x)*.09;
+     vec3 pool=texture(TEXTURE,vec2(3090.+fall.x*.36,645.+(fall.y-616.)*.5)/size).rgb;
+     cliff=mix(cliff,mix(pool,stream,.39),smoothstep(shore-1.,shore+1.,fall.y));
+     trees=mix(trees,cliff,cover*(1.-smoothstep(128.,155.,abs(fall.x))));
+     if (fall.y>=520.) trees=valley_water(trees,fall,depth);
+    }
+   } else {
+    trees=mix(trees,vec3(.69,.7,.71),.12);
+   }
+   landscape_sample.rgb=mix(landscape_sample.rgb,trees,distant);
+  }
+  vec4 arcade=vec4(0.);
+  if (continuous && !bank_view && p.x>1430. && p.x<2350. && p.y>48. && p.y<665.) {
+   arcade=meadow_arcade(p,fixed_art);
+   if (arcade.z>0.) {
+    vec3 stone=texture(TEXTURE,arcade.xy*TEXTURE_PIXEL_SIZE).rgb;
+    landscape_sample.rgb=mix(landscape_sample.rgb,stone,arcade.z);
+   }
   }
   COLOR=paint_tint*landscape_sample;
+  if (bank_view) {
+   // La ribera nace tras la corteza. La frontera no depende de la cámara.
+   vec2 b=UV*size;
+   float bark=clamp(282.-.30*b.y,68.,175.);
+   float fringe=texture(air_noise,b*.009).r-.5;
+   float line=bark+fringe*(b.y<280. ? 32. : 7.);
+   COLOR.a*=smoothstep(line-.75,line+.75,b.x);
+  }
   bool east = landscape_pass>1.5 && landscape_pass<2.5;
   if (landscape_pass>1.5) {
    float border=impact_point.x-land_edge;
@@ -1444,7 +1713,13 @@ void fragment() {
   vec3 hue=mix(vec3(1.,0.83,0.55),vec3(0.47,0.66,1.),twilight);
   vec2 d=TEXTURE_PIXEL_SIZE*1.35;
   vec3 flank=(texture(TEXTURE,art_uv+d).rgb+texture(TEXTURE,art_uv-d).rgb)*.5;
-  if (arcade>0.) flank=mix(flank,(texture(TEXTURE,arcade_uv+d).rgb+texture(TEXTURE,arcade_uv-d).rgb)*.5,arcade);
+  flank=mix(flank,art,distant);
+  if (bronze<1.) flank=mix(texture(TEXTURE,reveal_uv).rgb,flank,bronze);
+  if (arcade.z>0.) {
+   vec2 at=arcade.xy*TEXTURE_PIXEL_SIZE;
+   vec3 adjacent=(texture(TEXTURE,at+d).rgb+texture(TEXTURE,at-d).rgb)*.5;
+   flank=mix(flank,adjacent,arcade.z);
+  }
   vec3 edge=clamp((art-flank)*paint_tint.rgb,vec3(-.15),vec3(.15));
   vec3 flat_art=mix(art,flank,.32);
   float level=dot(flat_art,vec3(.299,.587,.114));
@@ -1452,6 +1727,21 @@ void fragment() {
   vec3 ink=painted_planes(flat_art,level,line,.67);
   // Veladura fría en la distancia y luces cálidas en los claros.
   ink=mix(ink,vec3(.245,.275,.397),.12*(1.-smoothstep(.38,.8,level)));
+  if (continuous) {
+   // La luz atraviesa la misma bruma desde las cascadas hasta el claro.
+   float clearing=smoothstep(1480.,2030.,p.x);
+   float lit=smoothstep(.39,.86,level);
+   float shade=lit*smoothstep(1250.,1490.,p.x)*(1.-clearing)*(1.-arcade.z);
+   ink*=mix(vec3(1.),vec3(.68,.77,.88),shade);
+   float vapor=blossom(p,vec2(1510.,592.),vec2(466.,135.));
+   ink=mix(ink,vec3(.69,.69,.68),vapor*smoothstep(.22,.52,level)*.22);
+   if (arcade.z>0.) {
+    ink*=1.-.26*arcade.w*arcade.z;
+    float mist=.055+.13*smoothstep(495.,657.,p.y);
+    ink=mix(ink,vec3(.76,.71,.62),mist*arcade.z);
+   }
+   if (bank_view) ink=bridge_walker(ink+vec3(.86,.82,.71)*glints,UV*size);
+  }
   bool valley_view=profile>=24 && profile<=26;
   if (valley_view && (weather==1 || weather==4 || weather==6)) sun*=1.-weather_strength;
   COLOR.rgb=ink*paint_tint.rgb+hue*sun*(.02+.09*luma);
@@ -1463,7 +1753,7 @@ void fragment() {
    float crest=smoothstep(.04,.14,edge.g)*smoothstep(.36,.66,veil);
    COLOR.rgb+=vec3(.12,.16,.19)*crest*weather_strength*(weather==4 ? 1. : .45);
   }
-  if (weather==1 || weather==4 || weather==6) COLOR.rgb=horizon_weather(COLOR.rgb,art,art_uv*size*(724./min(size.y,1312.)),smoothstep(.02,.13,edge.g),living(art));
+  if (weather==1 || weather==4 || weather==6) COLOR.rgb=horizon_weather(COLOR.rgb,art,continuous ? valley_px*(724./850.) : art_uv*size*(724./min(size.y,1312.)),smoothstep(.02,.13,edge.g),living(art));
   if (valley_view && (weather==1 || weather==4 || weather==6)) {
    float cover=valley_finish;
    if (weather!=1) {
@@ -1653,7 +1943,18 @@ void fragment() {
   }
  }
  bool beast_turn=rival>1.5 && rival<2.5 && size==vec2(2172.,724.);
- if (rival>5.5) {
+ if (rival>6.5) {
+  // Carcelero. Tres planos de hierro con líneas oscuras y remaches de luz.
+  vec3 ink=texture(TEXTURE,UV).rgb;
+  float v=dot(ink,vec3(.30,.59,.11));
+  vec3 iron=mix(vec3(.054,.045,.066),vec3(.19,.178,.211),smoothstep(.119,.155,v));
+  iron=mix(iron,vec3(.378,.36,.397),smoothstep(.265,.294,v));
+  iron=mix(iron,vec3(.67,.636,.608),smoothstep(.47,.515,v));
+  float warm=smoothstep(.047,.105,ink.r-ink.g);
+  vec3 dyed=mix(vec3(.17,.072,.077),vec3(.48,.195,.176),smoothstep(.18,.212,v));
+  dyed=mix(dyed,vec3(.70,.51,.31),smoothstep(.32,.363,v));
+  COLOR.rgb=mix(mix(iron,dyed,warm),ink,.15)*paint_tint.rgb;
+ } else if (rival>5.5) {
   // Musgo seco en tres planos. El hueso, el ojo y el filo reciben luz cálida.
   vec3 ink=texture(TEXTURE,UV).rgb;
   float leaf=smoothstep(.03,.16,min(ink.g,ink.r)-ink.b)*smoothstep(-.075,.012,ink.g-ink.r);
@@ -1852,9 +2153,14 @@ void fragment() {
    vec3 dye=scenery_kind>3.5 ? vec3(.34,.49,.69) : vec3(.55,.21,.32);
    paint=mix(paint,dye*value*1.62,cloth);
   }
-  if (fract(scenery_kind)>.1) {
+  if (scenery_kind==2.125) {
+   paint=mix(paint,vec3(.39,.54,.66),.34+.23*smoothstep(.31,.49,UV.y));
+  } else if (fract(scenery_kind)>.1) {
    // El último pilar del Refugio oculta los cerezos del Valle al cruzar el umbral.
-   if (crown && refuge_edge) COLOR.a *= step(chapel_edge,impact_point.x);
+   if (crown && refuge_edge) {
+    // Poniente queda a la izquierda de su jamba y el Valle a la derecha.
+    COLOR.a *= floor_scroll<0. ? 1.-step(land_edge,impact_point.x) : step(chapel_edge,impact_point.x);
+   }
    paint=mix(raw_art.rgb,paint,.16);
    if (scenery_kind==1.5) {
     paint*=mix(vec3(1.),vec3(.56,.51,.48),smoothstep(.79,.985,UV.y));
@@ -2026,7 +2332,20 @@ void fragment() {
    }
   }
  }
- if (ash_data.z >= 0.0) {
+ if (ash_data.w>1.5) {
+  vec4 pose=texture(TEXTURE,UV);
+  vec3 gold=vec3(1.,.78,.41);
+  vec3 pearl=vec3(1.,.985,.93);
+  if (ash_data.w>2.5) {
+   float r=length(ash_data.xy);
+   COLOR=vec4(mix(pearl,gold,smoothstep(.18,.72,r)),pose.a*(1.-smoothstep(.22,1.,r)));
+  } else {
+   float noise=grain(UV*40.)*.065+grain(UV*156.)*.045-.055;
+   float d=.16+(.91-UV.y)*.86+noise-ash_data.z;
+   vec3 rim=mix(pearl,gold,smoothstep(.0,.046,d));
+   COLOR=vec4(mix(rim,pose.rgb,smoothstep(.028,.088,d)),pose.a*smoothstep(-.01,.012,d));
+  }
+ } else if (ash_data.z >= 0.0) {
   vec2 ash_uv = ash_data.xy;
   float ash_age = ash_data.z;
   float ash_stone = ash_data.w;
@@ -2075,6 +2394,12 @@ void fragment() {
   vec3 pearl=mix(vec3(.48,.65,.79),vec3(1.,.985,.93),clamp(rim+light*.65,0.,1.));
   COLOR.rgb=mix(COLOR.rgb,pearl,veil);
   COLOR.a*=echo ? .44+.56*rim : mix(1.,.17+.77*rim,veil)/paint_tint.a;
+ }
+ // Murciélago de sangre. Suavizar las luces frías sin apagar el granate ni el ojo.
+ if (rival==1. && size==vec2(622.,569.) && floor_shadow<.5) {
+  float shine=smoothstep(.22,.62,min(COLOR.g,COLOR.b));
+  float ivory=smoothstep(.015,.10,COLOR.r-COLOR.b);
+  COLOR.rgb*=1.-shine*mix(.40,.16,ivory);
  }
  if (rival>.5 && min(paint_tint.r,min(paint_tint.g,paint_tint.b))>5.) COLOR.rgb=vec3(1.);
  if (strike_flash && actor>.5 && rival<.5 && dialogue<.5 && floor_shadow<.5) COLOR.rgb=vec3(1.);

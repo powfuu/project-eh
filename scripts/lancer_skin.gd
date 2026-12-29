@@ -76,22 +76,25 @@ func position_skin(s:Stride,m:Motion)->void:
  var cut:bool=m.hunt_move==T.Move.CUT
  var pull:float=m.stroke.x
  var hit:float=0.
- if m.state==Motion.State.ATTACK:
-  hit=smoothstep(13.,Motion.CONTACT,m.frame)*(1.-smoothstep(Motion.RELEASE,40.,m.frame))
+ var strength:float=m.strike_weight()
+ var key:float=m.strike_key()
+ if key>0.:
+  hit=smoothstep(13.,Motion.CONTACT,key)*(1.-smoothstep(Motion.RELEASE,40.,key))*strength
  var slam:bool=m.hunt_move==T.Move.SLAM
  var feint:bool=m.hunt_move==T.Move.FEINT
  var advance:float=.22 if slam else (.165 if m.hunt_move==T.Move.THRUST else (.055 if low or feint else -.035))
  var shift:float=.014*beat+.009*step+.045*m.balance.y+.09*m.body.w+advance*hit-.04*pull
  var drop:float=.007*settle+.009*beat+.6*m.balance.z+.32*m.body.y+.036*m.landing+.04*m.intensity
  var hip:=spin.socket(Vector2(shift,-.527+drop+(.075 if low else .033)*hit),.012)
- var lean:float=.022*beat-.017*step+.23*m.body.x+.13*m.balance.x+.06*hit-.08*pull-.34*spin.yaw
+ var lean:float=.022*beat-.017*step+.23*m.body.x+.13*m.balance.x+.06*hit-.08*pull
+ lean=lerpf(lean,-.51,spin.yaw)
  var chest:=pin(ROOT,hip,lean)
  support(s.boots[1],hip,true,spin)
  support(s.boots[0],hip,false,spin)
  var trail:float=walk*sin(m.gait-1.05)
  var recoil:float=.0
- if m.state==Motion.State.ATTACK:
-  recoil=smoothstep(18.,26.,m.frame)*(1.-smoothstep(28.,42.,m.frame))
+ if key>0.:
+  recoil=smoothstep(18.,26.,key)*(1.-smoothstep(28.,42.,key))*strength
  var drag:float=.18*spin.transfer-.09*pull+.16*hit-.11*recoil
  fabric(pin(ROOT,hip,.36*lean),ROOT,395.,.115*trail+.55*drag,.052,t*3.1)
  put(chest)
@@ -106,7 +109,7 @@ func position_skin(s:Stride,m:Motion)->void:
  var angle:float=.046*sin(t*2.35-.65)*rest+.018*swing-.006*follow-.1*check-.52*spin.yaw
  angle+=pull*(.19 if low else (-.48 if cut else .08))
  if slam: angle-=.68*pull
- if feint: angle-=.22*pull*sin(m.frame*.33)
+ if feint: angle-=.22*pull*sin((key if key>0. else m.frame)*.33)
  var target:float=.44 if low else (.15 if cut else -.055)
  if slam: target=.21
  if feint: target=-.14
@@ -117,7 +120,7 @@ func position_skin(s:Stride,m:Motion)->void:
   hand.x=lerpf(hand.x,T.span(m.hunt_move,T.LANCER)/1.86+.018-(POINT-GRIP).rotated(angle).x*unit,hit)
   hand.y=lerpf(hand.y,-.46 if low else (-.41 if cut else -.535),hit)
  # Al cambiar de perfil el asta pasa por la vertical del apoyo.
- var cross:float=spin.lead*(1.-hit)
+ var cross:float=spin.yaw
  angle=lerpf(angle,-PI*.5-(POINT-GRIP).angle(),cross)
  hand=hand.lerp(Vector2(0.,-.82),cross)
  var lance:=pin(GRIP,hand,angle)

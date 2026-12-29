@@ -156,8 +156,9 @@ static func ground_step(move:int,i:int,f:float,distance:float,progress:float)->V
 
 func position_skin(m:Motion)->void:
  var t:float=m.seconds
- var biting:bool=m.state==Motion.State.ATTACK
- var frame:float=m.bite_frame if biting else 0.
+ var frame:float=m.strike_pose(true)
+ var biting:bool=frame>0. or m.state==Motion.State.ATTACK
+ var strength:float=m.strike_weight()
  var move:int=m.hunt_move if biting else -1
  var reach:float=smoothstep(14.,23.,frame)*(1.-smoothstep(32.,41.,frame))
  var leap:float=m.effort.x if move==Move.POUNCE else 0.
@@ -249,7 +250,7 @@ func position_skin(m:Motion)->void:
  chin=(jaw*Vector2(1740,628)-BASE)/SCALE
  eye=(skull*EYE-BASE)/SCALE
  shine=m.flare
- flash=smoothstep(20.,23.,frame)*(1.-smoothstep(23.,31.,frame))
+ flash=smoothstep(20.,23.,frame)*(1.-smoothstep(23.,31.,frame)) if m.state==Motion.State.ATTACK else 0.
  blink=Motion.Homunculus.pulse(t,4.6,.68,.035)*calm
  flick=deg_to_rad(pose.w)*.56+.21*sin(34.*t)*Motion.Homunculus.pulse(t,3.1,.42,.13)*calm
  flick+=.19*gallop+.28*m.pivot+.17*thrust-.14*land
@@ -275,7 +276,7 @@ func position_skin(m:Motion)->void:
      var tuck:float=smoothstep(14.,20.,f)*(1.-smoothstep(23.,31.,f))
      foot+=Vector2(-106.*thrust+62.*tuck,-73.*tuck-24.*leap)
    else:
-    foot+=ground_step(move,i,frame,m.bite_distance,m.bite_progress)
+    foot+=ground_step(move,i,frame,m.bite_distance,m.bite_progress)*strength
   # Frena con las delanteras abiertas. Las ancas recogen primero y
   # las delanteras marcan la salida hacia la nueva dirección.
   foot*=1.-m.pivot

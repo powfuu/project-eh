@@ -25,7 +25,7 @@ func run()->void:
  var elapsed:int=Time.get_ticks_usec()-start
  assert(check_landscape(r))
  var initial:Array=population(r)
- assert(initial.size()>=590)
+ assert(initial.size()==1 and initial[0][0]==0)
  for dest:int in range(1,Atlas.LAST+1):
   assert(follow(g,dest))
   assert(follow(g,0))
@@ -43,11 +43,8 @@ func run()->void:
  for site:Dictionary in r.points:
   if site.kind=="vault" and site.value==25:
    r.guide(site.x)
-   assert(r.marker(site.x)!=site.x)
-   r.cleared[25]=true
-   r.guide(site.x)
    assert(r.next_exit==25 and r.marker(site.x)==site.x)
- assert(r.cleared.has(25))
+ assert(r.cleared.is_empty())
  for area:int in range(Atlas.FIRST_VAULT,Atlas.FIRST_INN):
   r.bind_district(g,area)
   r.goal=area+Atlas.FIRST_DEPTH-Atlas.FIRST_VAULT

@@ -1,0 +1,145 @@
+extends "res://scripts/refuge_passage.gd"
+
+const Map = preload("res://scripts/world_map.gd")
+# Posición en metros, altura y recorte de la arboleda.
+const TREELINE: Array[Vector3] = [
+ Vector3(-78,7.7,1), Vector3(-61,5.5,3), Vector3(-39,7.6,1), Vector3(-26,5.3,3)
+]
+const NO_SITES: Array[Dictionary] = []
+
+const CANOPY := Rect2(3,112,2166,499)
+const BLOSSOMS: Array[Vector2] = [
+ Vector2(123,221), Vector2(422,218), Vector2(656,291), Vector2(866,298),
+ Vector2(1403,314), Vector2(1617,242), Vector2(1808,294), Vector2(2022,224)
+]
+var forest_art: Texture2D
+
+func refresh_jamb() -> void:
+ super.refresh_jamb()
+ if ResourceLoader.exists(WorldWeather.PONIENTE_PATH,"Texture2D"):
+  forest_art=load(WorldWeather.PONIENTE_PATH) as Texture2D
+
+func _canopy(s:Node2D, distance:float, floor_y:float, tone:Color, fade:float, reveal:float) -> void:
+ # El claro mira al Refugio. Las ojivas aparecen al acercarse a Linde.
+ var ratio:float=750./CANOPY.size.y
+ var left:float=clampf((distance+7.)/87.,0.,1.)*(CANOPY.size.x-1600./ratio)
+ var top:float=minf(-1.,floor_y-694.)
+ var band:float=-6. if fade>=1. else -4.
+ var src:=Rect2(CANOPY.position.x+left,CANOPY.position.y+band*forest_art.get_height(),1600./ratio,CANOPY.size.y)
+ var profile:int=Valley.Profiles.VALLEY+1
+ s.stage_ink.set_shader_parameter(&"west_profile" if fade>=1. else &"east_profile",profile)
+ if fade<1.:
+  s.stage_ink.set_shader_parameter(&"land_edge",-200.)
+ else:
+  s.stage_ink.set_shader_parameter(&"land_scroll",left*ratio)
+ RenderingServer.canvas_item_add_texture_rect_region(s.get_canvas_item(),Rect2(0,top,1600,750),forest_art.get_rid(),src,Color(tone,fade),false,false)
+ var origin:=Vector2(-left*ratio,top)-CANOPY.position*ratio
+ var wind:float=Motion.give(s,WorldWeather.Body.LEAF)
+ var drift:float=tanh(s.breeze()*wind)
+ for i:int in BLOSSOMS.size():
+  var tip:Vector2=origin+BLOSSOMS[i]*ratio
+  if tip.x< -170. or tip.x>1700.: continue
+  for j:int in 4:
+   var seed:float=i*4.137+j*2.39
+   var age:float=fposmod(s.clock*(.17+.025*sin(seed))+seed,1.)
+   var phase:float=s.clock*2.5+seed
+   var fall:=Vector2(42.*cos(seed)+age*(48.+80.*drift)+22.*sin(phase),age*245.+9.*cos(phase))
+   var alpha:float=sin(PI*age)*.86*fade*reveal*minf(1.,wind)
+   Motion.falling_leaf(s,tip+fall,3.8+1.6*sin(seed),phase,Color(tone*Color("ffe0d9"),alpha))
+
+# El portal tiene dos coordenadas en el atlas y un único encuadre al cruzarlo.
+func draw(s:Node2D)->void:
+ var r:RefCounted=s.game.realm
+ if r.id==2 and r.returning_west and s.game.cam.x>r.linde_gate-16.:
+  draw_west(s,r.linde_gate-Map.FOREST_GATE)
+ else:
+  super.draw(s)
+
+func draw_west(s:Node2D, offset:float=0.)->void:
+ var r:RefCounted=s.game.realm
+ var x:float=s.game.cam.x-offset
+ var distance:float=x-Map.FOREST_GATE
+ var forest:float=smoothstep(1.,23.,distance)
+ var foot:Vector2=s.pos(Map.WEST_EDGE+offset,0.)
+ var pier:float=foot.x+174.
+ var light:Color=s.daylight*Color.WHITE.lerp(s.WEATHER_LIGHT[s.climate()],s.weather_strength*.55)
+ var tone:Color=light*Color.WHITE.lerp(Color("99aecf"),s.dusk)
+ tone=tone.lerp(Color.WHITE,s.atmosphere.flash*.45)
+ var reveal:float=smoothstep(-10.,10.,Map.WEST_EDGE-x)
+ var scroll:float=(r.linde_gate+distance-r.THRESHOLD)*15.
+ var depth:float=s.game.cam.y-r.elevation(s.game.cam.x)-s.game.camera_height()
+ var floor_y:float=643.+depth*60.
+ s.stage_ink.set_shader_parameter(&"land_scroll",scroll)
+ s.stage_ink.set_shader_parameter(&"land_edge",pier)
+ s.stage_ink.set_shader_parameter(&"refuge_edge",pier<1680.)
+ s.stage_ink.set_shader_parameter(&"valley_stone",Color(tone,reveal*forest))
+ s.stage_ink.set_shader_parameter(&"valley_finish",WorldWeather.VALLEY_EXPOSURE[s.climate()].y)
+ var canopy:float=smoothstep(-10.,3.,distance) if forest_art else 0.
+ if canopy<1.:
+  panorama(s,Atlas.view(2,0),scroll,minf(-1.,floor_y-660.),tone)
+ if canopy>0.:
+  _canopy(s,distance,floor_y,tone,canopy,reveal)
+ # La bruma termina bajo la jamba, antes de las losas interiores.
+ var outside:float=clampf(pier,0.,1600.)
+ if outside>0.:
+  s.wash(Rect2(0,0,outside,360),Color(Color("040813"),.51-.32*forest),Color("05051300"))
+  s.wash(Rect2(0,floor_y-310,outside,400),Color(MIST,0),Color(MIST,.66-.44*forest))
+ Motion.nature(s,1,floor_y,reveal)
+ Valley.air(s,floor_y,reveal*forest)
+ if canopy<1.: distant_oaks(s,r.linde_gate+distance-r.world[2].origin,Color(tone,1.-canopy),floor_y)
+ if distance<15.:
+  var origin:float=Map.FOREST_GATE+offset+r.world[2].origin-r.linde_gate
+  var depth_tint:=Color(tone,1.-smoothstep(-2.,14.,distance))
+  linde_trees(s,origin,depth_tint)
+  Paths.draw(s,Paths.LINDE,origin,depth_tint,NO_SITES)
+ for tree:Vector3 in TREELINE:
+  var root:Vector2=s.pos(tree.x+offset,0.)-Vector2(0,68)
+  root.x+=(800.-root.x)*(.55 if tree.y<6. else .22)
+  if root.x> -560. and root.x<2160.:
+   var branches: ValleyBranches = slim_cherry if tree.z==3 else wide_cherry
+   if branches:
+    branches.draw(s,grove_art,GROVE_CELLS[int(tree.z)],root,tree.y*s.u,tone*Color("cdc5ba"),tree.x,Motion.give(s,WorldWeather.Body.BRANCH))
+   else:
+    valley_object(s,int(tree.z),root,tree.y*s.u,tone)
+ _ground(s,offset,tone)
+ if forest<1.:
+  s.wash(Rect2(0,680,1600,220),Color("03050b00"),Color(Color("03050b"),.92*(1.-forest)))
+ if pier> -400. and foot.x<1900.:
+  _apron(s,Vector2(1600.-foot.x,foot.y),1600.-pier-55.,true)
+  if jamb:
+   var base:=Vector2(pier,foot.y-32.)
+   var scale_px:=Vector2(-.45,.45)
+   var placement:=Transform2D(0.,scale_px,0.,base-Vector2(424.,1506.)*scale_px)
+   s.draw_texture_rect(s.glow,Rect2(base-Vector2(240,19),Vector2(415,43)),false,Color("100e11dc"))
+   s.draw_mesh(arch,jamb,placement,s.chapel.modulate.lerp(tone,.45))
+ for gate:float in [Map.FOREST_GATE,Map.WEST_EDGE-3.]:
+  if absf(gate-x)<16.: valley_object(s,2,s.pos(gate+offset,0.)-Vector2(0,30),5.7*s.u,tone)
+ Paths.draw(s,Paths.WEST,offset,_sheltered(s,tone),NO_SITES,true)
+
+func _ground(s:Node2D, offset:float, tone:Color)->void:
+ var r:RefCounted=s.game.realm
+ var tint:Color=tone*Color("e4dfe2")
+ s.stage_ink.set_shader_parameter(&"road_floor_tint",tint)
+ var west:float=Map.FOREST_GATE+offset
+ var cam:float=s.game.cam.x-west
+ var phase:float=r.linde_gate-r.THRESHOLD
+ # La piedra de Linde se introduce bajo la hierba por el mismo borde que en el Valle.
+ var index:=floori(cam+phase)
+ for i:int in range(index-14,mini(index+15,ceili(phase+20.))):
+  var at:float=i-phase
+  var a:Vector2=s.pos(west+at,0.)
+  var b:Vector2=s.pos(west+at+1.,0.)
+  b.x+=.35
+  pavement(s,a,b,road_phase(i),road_phase(i+1),r.world[2].data[4],
+   Color(tint,1.-smoothstep(18.,19.,at)),Color(tint,1.-smoothstep(18.,19.,at+1.)))
+ var start:float=west+10.
+ var length:float=Map.WEST_EDGE+offset-start
+ index=floori(s.game.cam.x-start)
+ for i:int in range(maxi(0,index-14),mini(int(length)+2,index+15)):
+  var a:Vector2=s.pos(start+i,0.)
+  var b:Vector2=s.pos(start+i+1.,0.)
+  b.x+=.35
+  var left:float=smoothstep(0.,8.,i)
+  var right:float=smoothstep(0.,8.,i+1.) if i<length+1. else 0.
+  pavement(s,a,b,road_phase(i),road_phase(i+1),-1,Color(tint,left),Color(tint,right))
+ grass.draw(s,Valley.ROAD,start,length)

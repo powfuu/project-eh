@@ -66,6 +66,8 @@ const GROVE_PATH: String = "res://art/mundo/ValleArboleda.png"
 const SIGN_PATH: String = "res://art/mundo/ValleIndicador.png"
 const TORII_PATH: String = "res://art/mundo/ValleTorii.png"
 const VALLEY_PATH: String = "res://art/mundo/ValleContinuo.png"
+const PONIENTE_PATH: String = "res://art/mundo/Poniente.png"
+const JAMB_PATH: String = "res://art/mundo/refugio_ceniza/Jamba.png"
 const MINE_EDGE_PATH: String = "res://art/mundo/ValleUmbral.png"
 static var SURFACES: Dictionary[String, String] = {
  "res://art/mundo/refugio_ceniza/Capilla.png": ASH_SURFACES["Capilla.png"],
@@ -93,10 +95,14 @@ static var SURFACES: Dictionary[String, String] = {
 const HORIZONS: String = "res://art/mundo/Horizonte"
 
 static func _static_init() -> void:
+ if ResourceLoader.exists(JAMB_PATH):
+  SURFACES[JAMB_PATH] = "piedra del umbral expuesta a lluvia, nieve y escarcha"
  if ResourceLoader.exists(TORII_PATH):
   SURFACES[TORII_PATH] = "madera lacada y piedra bajo lluvia, nieve y hielo"
  if ResourceLoader.exists(SIGN_PATH):
   SURFACES[SIGN_PATH] = "madera y bronce con lluvia, nieve y hielo"
+ if ResourceLoader.exists(PONIENTE_PATH):
+  SURFACES[PONIENTE_PATH] = "luz filtrada, pétalos al viento, lluvia, nieve y escarcha"
  if ResourceLoader.exists(VALLEY_PATH):
   SURFACES[VALLEY_PATH] = SURFACES["res://art/mundo/VallePuente.png"]
  if ResourceLoader.exists(MINE_EDGE_PATH):

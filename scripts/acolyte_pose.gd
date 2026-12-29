@@ -90,13 +90,19 @@ func censer(s:Guard,body:Transform2D,m:Motion)->Transform2D:
   var height:float=Motion.Game.ENEMY_HEIGHT[Motion.Tactics.ACOLYTE/3]
   if move in [Move.BOLT,Move.WAVE]:
    # Resolver desde la brasa antes de limitar el brazo, también al recogerlo.
-   var source:=Vector2(Motion.Tactics.CENSER_START,-1.08 if move==Move.BOLT else -.41)/height
+   var source:=Vector2(Motion.Tactics.CENSER_START,-Motion.Tactics.SHOT_HEIGHT if move==Move.BOLT else -.41)/height
    axis=axis.lerp(source-chain.rotated(pitch)-root-offset,release)
   elif move!=Move.SIGIL:
    var reach:float=Motion.Tactics.span(move,Motion.Tactics.ACOLYTE)/height
    var dx:float=reach-(root+axis+offset).x
    pitch=lerpf(pitch,acos(clampf(dx/chain.length(),-.98,.98))-chain.angle(),release)
  var grip:Vector2=root+axis.limit_length(135.*s.unit)+offset
+ if m.swivel.yaw>0.:
+  # Colgar la brasa sobre el eje del giro, sin estirar la cadena.
+  var tuck:float=m.swivel.yaw
+  grip=grip.lerp(Vector2(.053,-.54),tuck)
+  var angle:float=acos(clampf(-.053/chain.length(),-1.,1.))-chain.angle()
+  pitch=lerp_angle(pitch,angle,tuck)
  return s.pin(s.wrist,grip,pitch)
 
 func cut(s:Guard,cuts:Array[PackedVector2Array])->void:

@@ -19,7 +19,8 @@ const CAMP_SCALE:float=CAMP_HEIGHT*1254./1237.
 const WOOD_OFFSET:float=(CAMP_WOOD.x-.5)*CAMP_SCALE
 const SEAT_DISTANCE:float=1.85
 const CAMP_LEFT_REACH:float=SEAT_DISTANCE-WOOD_OFFSET+.1
-const THRESHOLD:float=preload("res://scripts/world_map.gd").REFUGE.limits.y
+const LocalMap=preload("res://scripts/world_map.gd")
+const THRESHOLD:float=LocalMap.REFUGE.limits.y
 const SERVICES:=["Armería","Tabernera","Alquimia","Caravana","Exploradora","Centinela"]
 const PEOPLE:=[
  ["Orso","Vera","Lys","Samir","Sena","Darel"],
@@ -45,6 +46,7 @@ var selected:=0
 var waypoint:=0
 var arrival:=0.
 var service:=0
+const RECOVERY_NOTICE:float=3.35
 var grave:Dictionary={}
 var farm:=Vector2.ZERO
 var goal:=-1
@@ -65,9 +67,18 @@ class District:
  var merchant:String
 
 var world:Array[District]=[]
+var linde_gate:float=INF
+var returning_west:bool=false
+
+func _find_linde_gate()->void:
+ linde_gate=INF
+ for site:Dictionary in world[2].points:
+  if site.kind=="road" and site.value==0:
+   linde_gate=site.x
+   break
 
 const CELL:float=8.
-var limits:Vector2=Vector2(-17.5,THRESHOLD)
+var limits:Vector2=Vector2(LocalMap.FOREST_EDGE,THRESHOLD)
 var population:Array[Dictionary]=[]
 var cells:Dictionary[int,Array]={}
 var active_cell:int=-999
@@ -97,8 +108,40 @@ func prepare(g:Node)->void:
   if region==0: district.foes=practice
   else: populate(g)
  limits.y=cursor
+ _find_linde_gate()
  bind_district(g,0)
  index_population(g)
+
+func refresh_west(g:Node)->void:
+ if world.is_empty(): return
+ if limits.x==LocalMap.FOREST_EDGE:
+  _find_linde_gate()
+  return
+ limits.x=LocalMap.FOREST_EDGE
+ world[0].data=Atlas.zone(0)
+ if id==0: data=world[0].data
+ # Añadir solo los dos accesos sin reiniciar visitas, botín ni encuentros.
+ var layout:=new()
+ for area:int in [0,2]:
+  layout.build(area)
+  for site:Dictionary in layout.points:
+   if site.kind=="road" and site.value==2-area:
+    site.x+=world[area].origin
+    world[area].points.append(site)
+    break
+ _find_linde_gate()
+ guide(g.x)
+
+func refresh_encounters(g:Node)->void:
+ if not Atlas.PRACTICE_ONLY or world.is_empty() or population.size()<=1: return
+ for region:int in range(1,world.size()):
+  world[region].foes.clear()
+  for site:Dictionary in world[region].points:
+   if site.action=="Atajo sellado": site.action="Cruzar"
+ g.focus_enemy={}
+ g.duel.target={}
+ index_population(g)
+ guide(g.x)
 
 # Spatial cells refer to the same actors in every overlapping patrol range.
 func index_population(g:Node)->void:
@@ -115,13 +158,14 @@ func index_population(g:Node)->void:
  update_window(g)
 
 func update_window(g:Node)->void:
- var cell:int=floori(g.x/CELL)
+ var in_refuge:bool=g.x<THRESHOLD
+ var cell:int=int(in_refuge) if Atlas.PRACTICE_ONLY else floori(g.x/CELL)
  if active_cell==cell: return
  active_cell=cell
  for enemy:Dictionary in g.foes:
   if enemy.hp<=0 and enemy.has("tag"): enemy.sleep_time=g.elapsed
  g.foes.clear()
- if cell<=2: g.foes.append_array(world[0].foes)
+ if in_refuge: g.foes.append_array(world[0].foes)
  if cells.has(cell): g.foes.append_array(cells[cell])
  for enemy:Dictionary in g.foes:
   if enemy.has("sleep_time"):
@@ -131,6 +175,7 @@ func update_window(g:Node)->void:
 func bind_district(g:Node,region:int)->void:
  var district:District=world[region]
  id=region
+ if id!=2: returning_west=false
  data=district.data
  points=district.points
  farm=district.farm
@@ -220,6 +265,7 @@ func build(region:int)->void:
  farm=Vector2.ZERO
  if id==0:
   point(GATE,"road",Atlas.zone(1)[0],"Salir al valle",1)
+  point(LocalMap.FOREST_GATE,"road",tr(Atlas.zone(2)[0]),tr("Entrar"),2)
   for i: int in REFUGE_SOULS.size():
    lost_soul(REFUGE_SOULS[i],10+i)
   return
@@ -322,6 +368,10 @@ func area_at(x:float)->int:
  return area
 
 func elevation(x:float)->float:
+ # El último tramo reproduce la pendiente del otro lado del pórtico.
+ if x<LocalMap.FOREST_GATE+22. and is_finite(linde_gate):
+  var distance:float=x-LocalMap.FOREST_GATE
+  return elevation(linde_gate+distance)*(1.-smoothstep(14.,22.,distance)) if distance> -40. else 0.
  var area:int=area_at(x)
  if area==0 or area in Atlas.TOWNS or Atlas.inn(area): return 0.
  var district:District=world[area]
@@ -350,6 +400,7 @@ func pack(g:Node,unit:int,at:float,arena:Vector2,repeatable:=false,boss:=false)-
 
 func populate(g:Node)->void:
  world[id].foes.clear()
+ if Atlas.PRACTICE_ONLY: return
  var roster:Array=data[6]
  if roster.is_empty(): return
  var width:float=data[2]
@@ -376,12 +427,39 @@ func populate(g:Node)->void:
  if vault:
   pack(g,Atlas.VAULTS[id-Atlas.FIRST_VAULT][4],origin+width-34.,Vector2(origin+width-53,origin+width-17),false,true)
 
+func limits_for_district()->Vector2:
+ return Vector2(limits.x,THRESHOLD) if id==0 else Vector2(origin,origin+data[2])
+
+func refuge_map(g:Node)->void:
+ var key:String="poniente" if g.x<LocalMap.WEST_EDGE else "refugio"
+ if g.atlas.region!=key:
+  g.atlas.region=key
+  g.atlas.zoom=1.
+  g.atlas.arrival_time=0.
+  g.atlas.open(g.x)
+
 func locate(g:Node)->void:
  if world.is_empty(): return
+ # Dos coordenadas del mismo paso. Conservar velocidad, altura, cámara y estado.
+ if is_finite(linde_gate):
+  var shift:float=0.
+  if id==0 and g.x<=LocalMap.FOREST_GATE-.45:
+   shift=linde_gate-LocalMap.FOREST_GATE
+   returning_west=true
+  elif id==2 and returning_west and g.x>=linde_gate+.45:
+   shift=LocalMap.FOREST_GATE-linde_gate
+  if shift!=0.:
+   g.x+=shift
+   g.cam.x+=shift
+   g.focus_enemy={}
+   g.duel.target={}
  update_window(g)
  var region:int=area_at(g.x)
- if region==id: return
+ if region==id:
+  if not id: refuge_map(g)
+  return
  bind_district(g,region)
+ if not id: refuge_map(g)
  g.atlas.arrival_time=0.
  if goal==id: goal=-1
  guide(g.x)
@@ -389,6 +467,7 @@ func locate(g:Node)->void:
   visited[id]=true
 
 func travel(g:Node,region:int,anchor:int=-1,rest:=false,stair:int=-1)->void:
+ returning_west=false
  var previous:=id
  var framing:Vector2=g.cam-Vector2(g.x,elevation(g.x))
  var shortcut:bool=not rest and anchor<0
@@ -408,7 +487,8 @@ func travel(g:Node,region:int,anchor:int=-1,rest:=false,stair:int=-1)->void:
  g.atlas.zoom=1.
  g.atlas.arrival_time=0.
  if id==0:
-  g.x=GATE
+  g.x=LocalMap.FOREST_GATE if previous==2 and shortcut else GATE
+  refuge_map(g)
   g.cam=Vector2(g.x+.9,g.camera_height())
  else:
   g.x=origin+8.
@@ -492,7 +572,7 @@ func interact(g:Node)->bool:
    g.sit_at_camp(p.key,p.x)
   "lost_soul":
    if g.charge_held or g.statue_flight()!=null: return true
-   if p.value==3 and not id in cleared:
+   if p.value==3 and not Atlas.PRACTICE_ONLY and not id in cleared:
     g.notify(tr("El guardián conserva el sello"))
     return true
    var reward:int=400+id*10 if p.value==3 else 30+id*3+20*p.value
@@ -512,10 +592,10 @@ func interact(g:Node)->bool:
     stone_scatter[p.key]=batches
    g.collect_lost_soul(p.x,reward)
   "grave":
-   g.recover_souls(grave.amount)
+   g.recover_souls(grave.amount,p.x)
    grave.clear()
    points.erase(p)
-   g.notify("Almas recuperadas")
+   g.timers.soul_recovered=RECOVERY_NOTICE
   "npc":
    service=p.value
    match service:
@@ -568,7 +648,8 @@ var travel_filter:bool=false
 var repeat_at:int=0
 
 func open_map(g:Node,world:bool)->void:
- travel_filter=false
+ if not id: refuge_map(g)
+ travel_filter=true
  point_x=INF
  global_view=world
  mouse_active=false
@@ -593,7 +674,7 @@ func neighbor(from:int,axis:Vector2)->int:
  var best:=INF
  var result:=from
  for i:int in Atlas.FIRST_INN:
-  if travel_filter and not i in visited: continue
+  if not region_visible(i): continue
   var offset:=map_pos(i)-origin
   var distance:=offset.length()
   if offset.dot(axis)<=distance*.44: continue
@@ -603,21 +684,26 @@ func neighbor(from:int,axis:Vector2)->int:
    result=i
  return result
 
+func region_visible(region:int)->bool:
+ return not travel_filter or region in visited or region==Atlas.parent(id)
+
 func toggle_filter()->void:
  travel_filter=not travel_filter
- if travel_filter and not selected in visited:
+ if not region_visible(selected):
   var closest:=INF
   var to:=0
   for i:int in Atlas.FIRST_INN:
    var d:=map_pos(selected).distance_squared_to(map_pos(i))
-   if d<closest and i in visited:
+   if d<closest and region_visible(i):
     closest=d
     to=i
   select_region(to)
 
 func local_sites(g:Node)->Array[float]:
  var locations:Array[float]=[]
- if not id:
+ if not id and g.x<LocalMap.WEST_EDGE:
+  locations.assign([LocalMap.FOREST_GATE,-53.5,LocalMap.WEST_EDGE])
+ elif not id:
   locations.assign([g.MERCHANT,g.CAMP_X,GATE])
   for i:int in g.PEOPLE.size():
    if i!=g.hero or i==0: locations.append(g.PEOPLE[i])
@@ -683,7 +769,11 @@ func map_input(g:Node,event:InputEvent)->bool:
   point_x=INF
   g.using_pad=false
  if key==KEY_TAB or (click and Rect2(35,21,422,72).has_point(event.position)):
+  var was_global:bool=global_view
   global_view=not global_view if key==KEY_TAB or event.position.x<110 else event.position.x>=259.
+  if global_view and not was_global:
+   travel_filter=true
+   if not region_visible(selected): select_region(Atlas.parent(id))
   g.atlas.held=false
   g.atlas.dragged=false
   return true
@@ -705,14 +795,13 @@ func map_input(g:Node,event:InputEvent)->bool:
   waypoint=posmod(waypoint+(1 if key==KEY_X else -1),1 if selected==0 else 3)
  elif key==KEY_F or (click and FILTER.has_point(event.position)): toggle_filter()
  elif key==KEY_SPACE:
-  travel_filter=false
   select_region(Atlas.parent(id))
  elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_E]:
   fast_travel(g)
  elif click:
   map_notice=""
   for i:int in Atlas.FIRST_INN:
-   if travel_filter and not i in visited: continue
+   if not region_visible(i): continue
    if map_pos(i).distance_to(event.position)<24.:
     select_region(i)
     return true
@@ -810,5 +899,5 @@ func fast_travel(g:Node)->void:
  if g.life<=0 or not g.action_ready() or not g.focus_enemy.is_empty(): return
  for e:Dictionary in g.foes:
   if e.hp>0 and absf(e.x-g.x)<7 and g.in_combat_area(e): return
- warp(g,key)
+ g.start_map_travel(key)
 

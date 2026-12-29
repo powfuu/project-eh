@@ -79,12 +79,15 @@ static func projectile(c:Node2D,e:Dictionary,p:Vector2,u:float,wind:float,hit:fl
  if e.spent: return
  var wave:bool=e.move==Move.WAVE
  var axis:Vector2=Vector2.RIGHT*Tactics.shot_direction(e)*u
- var y:float=-Tactics.shot_height(e)
+ var y:float=-Tactics.shot_height(e)-e.get("effect_floor",0.)
  var at:Vector2=p+Vector2((Tactics.shot_x(e,hit)-e.x) if wind>=1. else e.side*Tactics.shot_start(e),y)*u
- if wind<1. and e.kind*3+e.form==Tactics.ACOLYTE and e.has("_flow"):
+ var id:int=e.kind*3+e.form
+ if wind<1. and e.has("_flow") and (id==Tactics.ACOLYTE or id==5):
   var flow:Motion.Flow=e._flow
-  var focus:Vector2=p+flow.edge*Vector2(signf(flow.heading),1.)*Motion.Game.ENEMY_HEIGHT[e.kind]*u
-  at=focus.lerp(at,smoothstep(.58,1.,wind))
+  var socket:Vector2=flow.muzzle if id==5 else flow.edge
+  var focus:Vector2=p+Vector2.UP*flow.altitude*u+socket*Vector2(signf(flow.heading),1.)*Motion.Game.ENEMY_HEIGHT[e.kind]*u
+  # La onda cae de la brasa a la losa al soltarla. El disparo nace en la boca.
+  at=focus.lerp(at,smoothstep(.81,1.,wind))
  if e.move==Move.BOLT and e.kind*3+e.form==Tactics.CROSSBOW:
   if wind<1.: return
   var tail:=at-axis*.46
@@ -228,7 +231,7 @@ static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,i
  var foot:Vector2=p+Vector2.UP*flow.altitude*unit
  var tip:Vector2=foot+flow.edge*Vector2(side,1.)*tall
  var radius:float=Tactics.strike_shape(id,move).x*unit
- if move in [Move.THRUST,Move.RUSH]:
+ if (move==Move.THRUST and id!=Tactics.PORTER) or (move==Move.RUSH and id!=Tactics.JAILER):
   # La estocada se prolonga desde la punta hasta el alcance real.
   var margin:float=.045 if Tactics.EDGE_REACH.has(id) else .25
   var length:float=maxf(margin*unit,radius-absf(tip.x-foot.x))
@@ -246,6 +249,14 @@ static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,i
  # Nace junto a la hoja y se abre hasta donde alcanza el golpe.
  var spread:float=lerpf(minf(absf(tip.x-foot.x),radius),radius,.6)
  var span:=Vector2(side*spread,rise*tall*(.2 if low else (.46 if move==Move.SWEEP else .74)))
+ if id==Tactics.PORTER and move==Move.THRUST:
+  # De la carga al contacto el borde avanza .85 y baja .22.
+  span=Vector2(side*.85,.22)*unit
+  center=tip-Vector2(span.x,0.)
+ if id==Tactics.JAILER:
+  # Una descarga corta deja la estela detrás de la cabeza de hierro.
+  span=Vector2(side*.54,rise*(.76 if low else 1.18))*unit
+  center=tip-Vector2(span.x,0.)
  var ray:Vector2=(tip-center)/span
  var head:float=clampf(ray.angle(),-1.5,1.35)
  var claws:int=3 if id==5 or (id!=27 and move in [Move.POUNCE,Move.DIVE]) else 1
@@ -299,7 +310,7 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
   return
  var radius:float=shape.x*unit
  if Tactics.marked(move):
-  var center:Vector2=p+Vector2((e.mark-e.x)*unit,0.)
+  var center:Vector2=p+Vector2(e.mark-e.x,-e.get("effect_floor",0.))*unit
   Impact.magic_warning(canvas,center,radius,unit,ink,wind)
   return
  if move==Move.FROST:
@@ -333,7 +344,7 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
    r.y*=1.71
   slash(canvas,from,r,progress,unit*.132,ink)
   return
- if move in [Move.RUSH,Move.THRUST]:
+ if move==Move.THRUST or (move==Move.RUSH and id!=Tactics.JAILER):
   var drive:float=smoothstep(.7,1.,wind)
   var point:Vector2=from.lerp(tip,drive)
   var fade:float=drive*(1.-smoothstep(.34,1.,hit))

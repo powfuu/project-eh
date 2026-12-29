@@ -2,7 +2,15 @@
 
 Para crear o modificar fondos, pisos, ambientación, mapas, conexiones o elementos del escenario, lee [la guía de fondos y mundo](REFERENCIA_FONDOS.md), abre su [galería](REFERENCIA_FONDOS.md#galería-de-referencia) y consulta [las normas del mundo vivo](NORMAS_MUNDO.md). **El Refugio y el Valle de las Campanas son las dos referencias visuales principales.** Estudia ambos en Godot antes de intervenir y aplica su estilo anime respetando la identidad de cada zona. Compara la zona en Godot con sus dos vecinas y conserva el diseño aprobado fuera del encargo.
 
+**Animación ambiental obligatoria.** Separa las piezas móviles de los fondos. Prohibido simular viento deformando la imagen, desplazando sus UV o inclinando el árbol completo por franjas. Ancla las ramas a sus bifurcaciones, los objetos colgantes al soporte y la corriente al cauce. Comprueba los apoyos con cámara fija y en marcha según las [normas de movimiento](NORMAS_MUNDO.md#movimiento-por-piezas).
+
+# Combate cuerpo a cuerpo de Echoes of Dawn
+
+**Obligatorio para el jugador, enemigos de cualquier rango y jefes.** Al crear o cambiar ataques, armas, movimiento, IA o colisiones, comprobar la [distancia y el contacto visible](REFERENCIA_ENEMIGOS.md#distancia-y-contacto-visible). Acercarse hasta el límite y esperar sin atacar. Si el arma atraviesa al otro personaje en guardia, preparación o recogida, revisar la frenada y la postura. Nunca añadir daño por roce para ocultarlo. Verificar en Godot que el golpe visible coincide con el daño y que siguen funcionando las armas cortas y la esquiva. Registrar el resultado en la ficha.
+
 # Enemigos de Echoes of Dawn
+
+**OBLIGATORIO antes de crear o modificar cualquier enemigo.** Justificar [el impulso de cada ataque y hechizo](REFERENCIA_ENEMIGOS.md#impulso-y-coherencia-de-cada-ataque) según anatomía, apoyo, agarre, masa y foco mágico. Revisar todas las variantes en los dos sentidos, sin efectos y con ellos. Si el gesto no explica el contacto o la emisión, corregirlo antes de aprobar. El nombre interno de una acción nunca determina por sí solo su animación.
 
 **Siempre que se cree o modifique un enemigo, de cualquier rango, aplicar y comprobar la [técnica de combate 60/10/30](REFERENCIA_ENEMIGOS.md#ritmo-de-combate-obligatorio).** Registrar los tiempos, el contacto y las pruebas en ambos sentidos en su ficha.
 

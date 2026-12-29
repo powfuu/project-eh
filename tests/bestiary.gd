@@ -74,6 +74,7 @@ func check_entry(game:Game,stage:Stage)->void:
  assert(not stage.portrait_layer.visible)
 
 func run()->void:
+ set_meta(&"new_game",true)
  var game:Game=load("res://scenes/EchoesOfDawn.tscn").instantiate()
  root.add_child(game)
  game.test_mode=true

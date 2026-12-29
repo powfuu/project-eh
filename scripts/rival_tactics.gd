@@ -115,7 +115,7 @@ const CROSSBOW:=32
 # Componentes para ataque horizontal, ascendente y a plomo. No incluye
 # el avance del cuerpo, que ya se integra en la posición del rival.
 const EDGE_REACH:={
- 25:Vector3(1.61,1.49,1.52),27:Vector3(2.,1.83,1.89),28:Vector3(1.97,1.71,1.83),
+ 25:Vector3(1.61,1.49,1.52),27:Vector3(2.,1.83,1.89),28:Vector3(2.36,2.01,2.26),
  29:Vector3(1.52,1.49,1.48),5:Vector3(1.62,1.58,1.59),
  6:Vector3(1.68,1.6,1.6),7:Vector3(1.97,1.81,1.91),8:Vector3(1.79,1.75,1.7),
  30:Vector3(1.95,2.04,1.92),31:Vector3(2.12,2.09,2.),32:Vector3(1.82,1.74,1.84),
@@ -126,6 +126,10 @@ const EDGE_REACH:={
  40:Vector3(2.19,2.11,2.04)}
 const SOLDIER:=24
 const PORTER:=25
+const JAILER:=28
+# Pie delantero, coraza, guardia a dos manos y espacio de la protagonista.
+const JAILER_GAP:=1.56
+const JAILER_APPROACH:=1.94
 const ACOLYTE:=29
 const CENSER_START:=1.10
 const LANCER:=26
@@ -159,6 +163,18 @@ const BITE_TEMPO:={
  Move.RUSH:Vector3(.72,.105,.69)}
 const RAT_FLIGHT:=.40
 
+# Cota de los pies del blanco sobre el apoyo del atacante. Medida en los
+# perfiles de contacto, incluyendo el grosor del arma y el arco que barre.
+const CONTACT_HEIGHT:={
+ THIEF:{Move.POUNCE:.82,Move.RISE:2.16},
+ 5:{Move.DIVE:1.16,Move.CUT:.92,Move.POUNCE:1.05,Move.RISE:1.32},
+ SOLDIER:{Move.CUT:1.04,Move.RISE:1.82},
+ PORTER:{Move.SWEEP:1.35,Move.LOW:.69,Move.RISE:2.08},
+ LANCER:{Move.CUT:.83,Move.FEINT:1.29,Move.SLAM:.86},
+ 27:{Move.POUNCE:1.68,Move.LOW:1.04,Move.FEINT:1.05,Move.SLAM:1.14,Move.THRUST:1.42,Move.SWEEP:1.68},
+ JAILER:{Move.SWEEP:1.25,Move.CRUSH:1.02,Move.RISE:2.58},
+ ACOLYTE:{Move.SWEEP:1.14,Move.RISE:1.8}}
+
 static func bite_launch(move:int,wind:float,impact:float)->float:
  var drive:float=RAT_FLIGHT if move==Move.POUNCE else (.49 if move==Move.RUSH else .15)
  return impact*maxf(.32,1.-drive/wind)
@@ -190,14 +206,18 @@ static func strike_shape(id:int,move:int)->Vector4:
   return sword
  if id==RODENT and BITE_SHAPE.has(move): return BITE_SHAPE[move]
  if id==HOMUNCULUS and HUNT_SHAPE.has(move): return HUNT_SHAPE[move]
+ var contact:Vector4=SHAPE[move]
+ if CONTACT_HEIGHT.has(id): contact.y=CONTACT_HEIGHT[id].get(move,contact.y)
  if EDGE_REACH.has(id) and not ranged(move) and move!=Move.QUAKE and move!=Move.FROST:
   var edge:Vector3=EDGE_REACH[id]
-  var contact:Vector4=SHAPE[move]
   contact.x=edge.y if move==Move.RISE else (edge.z if move==Move.SLAM else edge.x)
+  if id==JAILER:
+   if move==Move.LOW: contact.x=2.28
+   elif move==Move.CRUSH: contact.x=2.27
+   if move!=Move.RUSH: contact.w+=.32 if move in [Move.SLAM,Move.CRUSH] else .21
   # El Verdugo cubre la distancia de apertura con el paso del hachazo.
   if id==9 and move==Move.SLAM: contact.w+=SHAPE[move].x-contact.x
-  return contact
- return SHAPE[move]
+ return contact
 # Preparación, contacto y salida. El salto consume los últimos 380 ms
 # de preparación, incluso cuando el Ratero retiene el golpe.
 const KNIFE_TEMPO:={
@@ -234,7 +254,7 @@ static func model_id(id:int)->int:
  return WOLF if id==ELDER_WOLF else id
 
 # Duración compartida por la decisión de atacar y la animación.
-const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54, LANCER:.52, SOLDIER:.46, PORTER:.25, ACOLYTE:.32}
+const TURN_SECONDS:={WOLF:.33, ELDER_WOLF:.33, RODENT:.38, THIEF:.20, HOMUNCULUS:.20, SENTINEL:.48, WATCHMAN:.54, LANCER:.52, SOLDIER:.46, PORTER:.25, JAILER:.46, ACOLYTE:.32, 5:.26, 27:.34}
 const PORTER_TEMPO:={
  Move.SWEEP:Vector3(TEMPO[PORTER].y,TEMPO[PORTER].z,TEMPO[PORTER].w),
  Move.THRUST:Vector3(.39,.14,.37),Move.SLAM:Vector3(.57,.17,.50),
@@ -380,6 +400,7 @@ const FENCE_END:=.15
 const BOW_START:=1.4
 const BOW_HEIGHT:=1.22
 const SHOT_START:=.58
+const SHOT_HEIGHT:=1.08
 const SHOT_RADIUS:=.16
 const BAIT_TIME:=.44
 
@@ -421,12 +442,13 @@ class Read:
  # El Ratero y el Homúnculo completan el paso en 200 ms incluso en carrera.
  static func turn_duration(id:int,weight:float=1.)->float:
   var inertia:=0. if id in [HOMUNCULUS,THIEF] else TURN_INERTIA*weight
-  return TURN_SECONDS[id]+inertia
+  # Un guardián de bóveda conserva su familia fuera del encuentro.
+  return TURN_SECONDS.get(id,.43)+inertia
 
  func face(e:Dictionary,id:int,direction:float)->void:
   if direction==e.side: return
   e.side=direction
-  if TURN_SECONDS.has(id):
+  if TURN_SECONDS.has(id) or e.get("warden",false):
    # Reservar el paso entero incluso si el rival no se está dibujando.
    pivot_left=turn_duration(id)
 
@@ -573,12 +595,15 @@ static func projectile(move:int)->bool:
 # El peso depende del gesto. Una finta o un disparo siguen siendo ligeros.
 # El Homúnculo comparte índices de movimiento con otros rivales.
 # Sólo la mordida y los dos golpes de garra chocan contra la guardia.
-static func can_deflect(id:int,move:int)->bool:
+static func can_deflect(id:int,move:int,warden:bool=false)->bool:
+ if warden and (ranged(move) or move in [Move.QUAKE,Move.FROST]): return false
  if id==ELDER_WOLF: return move!=Move.SIGIL
  if id==HOMUNCULUS: return move in [Hunt.BITE,Hunt.PIN,Hunt.SCISSORS]
+ if id==5 or id==ACOLYTE: return not ranged(move)
  return true
 
 static func heavy_contact(id:int,move:int)->bool:
+ if id==JAILER: return direct_strike(id,move)
  if id==ELDER_WOLF: return closing(move) or move==Move.RISE
  if charged(move) or move in [Move.SLAM,Move.ERUPTION]: return true
  return STYLE[id]==Style.HEAVY and move in [Move.SWEEP,Move.REAP,Move.RUSH,Move.DIVE]
@@ -630,6 +655,11 @@ static func span(move:int,id:int)->float:
  if id==THIEF and KNIFE_RANGE.has(move): return KNIFE_RANGE[move]
  var width:=strike_shape(id,move).x
  return (width+CLAW_EXTENSION)*wolf_scale(id) if is_wolf(id) and not ranged(move) else width
+
+# El Patriarca busca llegar con la hoja del hacha. Usar la separación
+# del cuerpo como destino deja al blanco detrás de los colmillos.
+static func axe_approach(move:int)->float:
+ return span(move,ELDER_WOLF)-.64*AXE_SCALE
 
 static func reach(move:int,id:int)->float:
  if id==ELDER_WOLF and move==Move.SIGIL: return 7.6
@@ -720,14 +750,22 @@ static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool
 const HOMUNCULUS_LUNGE:=.18
 const HUNTER_LUNGE:=.21
 # Rango F y C. El Patriarca comparte dibujo con el Lobo, pero no su ritmo.
-static func impact_rhythm(id:int)->bool:
- return (id>=0 and id<=5) or (id>=SOLDIER and id<=ACOLYTE) or id==ELDER_WOLF
+static func impact_rhythm(id:int,warden:bool=false)->bool:
+ return warden or (id>=0 and id<=5) or (id>=SOLDIER and id<=ACOLYTE) or id==ELDER_WOLF
 
-static func direct_strike(id:int,move:int)->bool:
- return impact_rhythm(id) and can_deflect(id,move) and not ranged(move) and move not in [Move.QUAKE,Move.FROST]
+static func direct_strike(id:int,move:int,warden:bool=false)->bool:
+ return impact_rhythm(id,warden) and can_deflect(id,move) and not ranged(move) and move not in [Move.QUAKE,Move.FROST]
 
 static func grounded_strike(id:int,move:int)->bool:
  return direct_strike(id,move) and not closing(move)
+
+static func recovery_time(id:int,e:Dictionary)->float:
+ var read:Read=e.read
+ if not read.crossed: return e.recovery
+ # Cambiar de apoyo al recoger el arma necesita el arco completo.
+ if direct_strike(id,e.move,e.get("warden",false)): return maxf(e.recovery,clampf(read.turn_time(id,e.move),.34,.42))
+ if id in [HOMUNCULUS,RODENT]: return e.recovery
+ return minf(e.recovery,read.turn_time(id,e.move))
 
 # El Salteador reserva el último tramo del salto para el aterrizaje.
 static func raider_leap(clock:float,impact:float,end:float)->float:
@@ -738,7 +776,9 @@ static func raider_leap(clock:float,impact:float,end:float)->float:
 
 static func lunge_start(e:Dictionary,usual:float,impact:float)->float:
  if grounded_strike(e.kind*3+e.form,e.move):
-  return impact*(1.-.13/e.wind)
+  # El apoyo y la física comparten el mismo impulso después de cargar la maza.
+  var duration:float=.19 if e.kind*3+e.form==JAILER else .13
+  return impact*(1.-duration/e.wind)
  if e.kind*3+e.form==SENTINEL and closing(e.move):
   return impact*(1.-(.46 if e.move==Move.POUNCE else .29)/e.wind)
  if is_wolf(e.kind*3+e.form) and closing(e.move):
@@ -845,7 +885,14 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
   e.wind=maxf(.27 if is_wolf(id) else .37,e.wind*(.91-.045*read.crosses))
  # El vuelo y las zonas persistentes tienen reloj propio. La presa
  # aérea del Homúnculo necesita su preparación y su arco completos.
- if direct_strike(id,move) and id!=HOMUNCULUS:
+ if e.get("warden",false) and not impact_rhythm(id) and direct_strike(id,move,true):
+  # La bóveda conserva el aviso largo de las armas pesadas. El gesto
+  # continúa después del filo, sin una hitbox durante toda la recogida.
+  var heavy:bool=heavy_contact(id,move) or closing(move)
+  e.wind=clampf(e.wind,.53 if heavy else .43,.72 if heavy else .57)
+  e.active=.06 if heavy else .05
+  e.recovery=e.wind*.56
+ elif direct_strike(id,move) and id!=HOMUNCULUS:
   var heavy:bool=heavy_contact(id,move)
   e.wind=clampf(e.wind,.46 if heavy else .36,.5)
   if closing(move): e.wind=.5
@@ -853,6 +900,10 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
   if id==ELDER_WOLF: e.wind+=.07
   e.active=.06 if heavy or closing(move) else .05
   e.recovery=clampf(e.wind*.56,.2,.3)
+  if id==JAILER:
+   var overhead:bool=move in [Move.SLAM,Move.CRUSH]
+   e.wind=.72 if overhead else .65
+   e.recovery=.43 if overhead else .39
  # Alternar el compás sin acortar el aviso ni cambiar un ataque en curso.
  read.target_x=target
  read.jumped=false
@@ -865,6 +916,7 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
   if e.spell==Magic.Art.FAULT: Magic.plant(e,target)
  e.origin=e.x
  var stride_limit:float=strike_shape(id,move).w
+ if id==ELDER_WOLF and not ranged(move): gap=axe_approach(move)
  e.lunge=clampf(absf(target-e.x)+lead-gap,0.,stride_limit)
  # Absorber la carrera en el primer apoyo sin añadir alcance.
  e.plant=minf(e.lunge*.36,maxf(0.,e.velocity*e.side)*e.wind*.11) if move!=Move.FEINT else 0.
@@ -881,7 +933,7 @@ static func shot_start(e:Dictionary)->float:
 
 static func shot_height(e:Dictionary)->float:
  if e.move==Move.WAVE: return .22
- return BOW_HEIGHT if e.kind*3+e.form==CROSSBOW else 1.08
+ return BOW_HEIGHT if e.kind*3+e.form==CROSSBOW else SHOT_HEIGHT
 
 static func shot_x(e:Dictionary,progress:float)->float:
  return e.origin+shot_direction(e)*lerpf(shot_start(e),SHAPE[e.move].x,clampf(progress,0.,1.))
@@ -912,6 +964,7 @@ static func contact_margin(id:int,move:int)->float:
   HOMUNCULUS: return .17 if can_deflect(id,move) else 0.
   WATCHMAN,SENTINEL: return .18 if move in [Move.THRUST,Move.SWEEP,Move.CUT] else .17
   WOLF,ELDER_WOLF: return .18
+  ACOLYTE: return .08
  # Los demás perfiles conservan la forma de sus áreas y hechizos.
  return .08 if move in [Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.RUSH,Move.POUNCE,Move.DIVE,Move.RISE,Move.CRUSH,Move.FEINT,Move.SLAM] else 0.
 
@@ -929,10 +982,17 @@ static func melee_limit(id:int,move:int,active:float)->float:
  if EDGE_REACH.has(id) and move!=Move.FROST:
   return outer-.12*smoothstep(.66,1.,active)
  if id==THIEF:
-  var pull:=.18 if move==Move.LOW else .41
-  return outer-pull*smoothstep(.04,.83,active)
+  # La hoja sólo recorre las claves 23 a 27 mientras puede herir.
+  var pull:=.08
+  if move==Move.POUNCE: pull=.15
+  elif move==Move.RISE: pull=.25
+  elif move in [Move.LOW,Move.THRUST]: pull=.05
+  return outer-pull*smoothstep(.08,1.,active)
  if id in [WATCHMAN,SENTINEL]:
   if move==Move.RISE:
+   # Al ascender, el extremo rebasa la cabeza antes que la parte
+   # del filo próxima al puño. El Vigía recoge la espada más tarde.
+   if id==WATCHMAN: return outer-.41*smoothstep(.20,1.,active)
    return outer*(1.-smoothstep(.06,.48,active))
   if move in [Move.CRUSH,Move.POUNCE]:
    return outer-.37*smoothstep(0.,.61,active)
@@ -955,7 +1015,7 @@ static func in_arc(e:Dictionary,player:float,height:float,active:float=0.)->bool
  if height>shape.y or projectile(e.move): return false
  if marked(e.move): return absf(player-e.mark)<=shape.x
  if e.move==Move.QUAKE or (e.move==Move.REAP and not EDGE_REACH.has(id)): return absf(ahead)<=shape.x
- if ahead<0. and EDGE_REACH.has(id): return false
+ if ahead<0. and (EDGE_REACH.has(id) or id in [SOLDIER,LANCER] or e.get("warden",false)): return false
  var limit:float=melee_limit(id,e.move,active)
  # Al deshacer el paso de la finta, la suma de avances puede dejar la
  # garra a unas milmillonésimas del límite exacto.

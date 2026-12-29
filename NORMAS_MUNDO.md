@@ -15,6 +15,14 @@ Nada del mundo es un decorado fijo. Todo fondo, objeto o planta reacciona al cli
 9. **En interiores no llueve ni nieva.** Las criptas conservan un movimiento leve. Bajo el mar, la lluvia, la nieve y el hielo llegan como corriente (`WorldWeather.reaching`).
 10. **Los PNG no se tocan.** La reacción vive en el código y en los shaders.
 
+## Movimiento por piezas
+
+- Mantener la panorámica estable. Separar las partes móviles con recortes, mallas articuladas o sprites independientes. Si una pieza está pintada en el fondo, conservarla fija hasta poder aislarla y resolver lo que queda detrás. Nunca ondular una zona del paisaje para sugerir viento.
+- En árboles, fijar raíces y tronco. Cada rama gira desde su unión real con la madera. Las ramitas y flores siguen el movimiento de su rama y responden con distinto retardo a la misma ráfaga. No partir una rama por la mitad ni estirar la textura.
+- En campanas y otros objetos suspendidos, conservar tamaño y silueta durante el giro. Comprobar la suspensión, el peso, la oclusión por los postes y el fondo descubierto. Evitar dobles contornos.
+- En agua, limitar el desplazamiento de reflejos a la superficie líquida. Tanto el punto visible como el reflejo muestreado deben estar dentro del cauce. Fijar orillas, rocas, pilares y origen de las cascadas. La velocidad y dirección de la corriente deben concordar con la pendiente.
+- Verificar en Godot a cámara fija durante una ráfaga completa y al avanzar y retroceder. Comparar extremos de giro, pausa, calma y vendaval. Rechazar huecos en bifurcaciones, vibración de arquitectura, deslizamiento de apoyos y deformación del fondo. Guardar una toma en movimiento para revisión.
+
 ## Qué hace cada clima
 
 | Clima | Plantas y ramas | Tela | Campanas y metal | Suelo y horizonte | Fauna y aire |

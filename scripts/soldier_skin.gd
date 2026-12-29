@@ -69,10 +69,12 @@ func position_skin(s:Stride,m:Motion)->void:
  var wind:float=m.stroke.x
  var hit:float=0.
  var follow:float=0.
- if m.state==Motion.State.ATTACK:
+ var strength:float=m.strike_weight()
+ var key:float=m.strike_key()
+ if key>0.:
   var start:float=9.5 if m.hunt_move==T.Move.SLAM else 11.
-  hit=smoothstep(start,Motion.CONTACT,m.frame)*(1.-smoothstep(Motion.RELEASE,45.,m.frame))
-  follow=smoothstep(Motion.CONTACT,Motion.RELEASE,m.frame)
+  hit=smoothstep(start,Motion.CONTACT,key)*(1.-smoothstep(Motion.RELEASE,45.,key))*strength
+  follow=smoothstep(Motion.CONTACT,Motion.RELEASE,key)
  var walk:float=m.weight*(1.-spin.yaw)*(1.-clampf(hit+wind,0.,1.))
  var sway:float=walk*sin(m.gait-.5)
  var rest:float=(1.-walk)*(1.-hit)
@@ -108,7 +110,8 @@ func position_skin(s:Stride,m:Motion)->void:
  var push:float=clampf(reach-blade*cos(strike)-.56,.075,.32)
  var drop:float=clampf(level+.51,-.04,.094)
  var hip:=spin.socket(Vector2(.013*pulse+.012*sway-.055*wind+push*hit,-.53+.01*pulse+.009*walk*cos(2.*m.gait)+drop*hit+.04*m.intensity+.03*m.landing),.01)
- var lean:float=.031*pulse+.028*sway-.12*wind+(.22+1.65*drop)*hit-.45*spin.yaw+.19*m.body.x
+ var lean:float=.031*pulse+.028*sway-.12*wind+(.22+1.65*drop)*hit+.19*m.body.x
+ lean=lerpf(lean,-.746,spin.yaw)
  var chest:=pin(ROOT,hip,lean)
  support(s.boots[1],hip,true,spin)
  support(s.boots[0],hip,false,spin)
@@ -131,8 +134,8 @@ func position_skin(s:Stride,m:Motion)->void:
  var trailing:float=pace*cos(m.gait-.67)
  # El contrapeso empieza antes del corte y vuelve sin un segundo tirón.
  var lift:float=0.
- if m.state==Motion.State.ATTACK:
-  lift=smoothstep(6.,Motion.CONTACT+2.,m.frame)*(1.-smoothstep(27.,45.,m.frame))
+ if key>0.:
+  lift=smoothstep(6.,Motion.CONTACT+2.,key)*(1.-smoothstep(27.,45.,key))*strength
  # Cuando el brazo avanza, el antebrazo se recoge. Al volver, cae por su peso.
  var upper_angle:float=-.095+.16*lean+.015*pace-.060*stride+.025*pulse-.055*wind-.10*spin.lead
  var bend:float=1.04-.10*pace+.133*trailing+.038*pulse+.07*halt-.096*wind
@@ -162,7 +165,8 @@ func position_skin(s:Stride,m:Motion)->void:
   # Mantener el filo delante de la cara al levantar la muñeca.
   var margin:float=eye.x+.095-hand.x-blade*cos(angle)
   hand.x+=.5*(margin+sqrt(margin*margin+.0004))
- var fold:float=spin.lead*(1.-hit)
+ # Incluso en la salida de un mazazo, pasar el filo por el eje del giro.
+ var fold:float=spin.yaw
  hand=hand.lerp(Vector2(0.,-.56),fold)
  angle=lerp_angle(angle,-PI*.5,fold)
  var knife:=pin(FIST,hand,angle-(POINT-FIST).angle())

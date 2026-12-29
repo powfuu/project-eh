@@ -50,7 +50,7 @@ func reset(facing:int,distance:float)->Mind:
  foe.cool=0.
  return foe.mind
 
-# Los otros 53 rivales piensan con su propia mente, nunca con ésta.
+# El resto del bestiario toma decisiones con su propia mente.
 func only_homunculus()->void:
  dt=1./60.
  for id:int in range(Game.CREATURES.size()):
@@ -78,11 +78,12 @@ func healing(facing:int)->void:
 func whiffs(facing:int)->void:
  var punished:=0
  for attempt:int in range(40):
-  var mind:=reset(facing,2.8)
+  var mind:=reset(facing,3.12)
   foe.step=1
   mind.patience=9.
   game.serial+=1
   game.duel.begin(false,0,false,false,false,-1)
+  assert(not game.melee_connects(foe,true))
   var seen:=0.
   while seen<.42 and foe.step==1:
    game.timers.attack=game.duel.duration*.6
@@ -103,7 +104,8 @@ func stalking(facing:int)->void:
  assert(absf(absf(game.x-foe.x)-Mind.MEASURE)<.4)
  # Contra la pared no puede ceder terreno. Invadirlo provoca el zarpazo.
  mind=reset(facing,1.4)
- foe.x=Game.PRACTICE_WEST if facing>0 else Game.PRACTICE_EAST
+ var bounds:=Game.pursuit_bounds(foe)
+ foe.x=bounds.x if facing>0 else bounds.y
  game.x=foe.x+facing*1.4
  foe.step=1
  mind.patience=9.

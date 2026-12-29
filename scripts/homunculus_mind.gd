@@ -50,6 +50,7 @@ var swing_seen:float=0.
 var near_seen:float=0.
 var answered_swing:int=-1
 var answered_heal:bool=false
+var answered_air:bool=false
 var swing:int=-1
 var open_swing:bool=false
 
@@ -76,6 +77,7 @@ func perceive(e:Dictionary,far:float,healing:bool,charging:bool,airborne:bool,sw
  if not healing: answered_heal=false
  charge_seen=charge_seen+dt if charging else 0.
  air_seen=air_seen+dt if airborne else 0.
+ if not airborne: answered_air=false
  near_seen=near_seen+dt if far<CROWDED else 0.
  open_swing=exposed
  if swing_id!=swing:
@@ -267,6 +269,6 @@ func hesitate(e:Dictionary)->void:
 # Corrige el impulso durante la carga. Al despegar, la distancia queda fijada.
 func track(e:Dictionary,far:float,approach:float,dt:float)->void:
  var advanced:float=(e.x-e.origin)*e.side
- var limit:float=Tactics.HUNT_SHAPE[e.move].w if e.kind*3+e.form==Tactics.HOMUNCULUS else Tactics.SHAPE[e.move].w
+ var limit:float=Tactics.strike_shape(e.kind*3+e.form,e.move).w
  var goal:float=clampf(advanced+far+e.read.lead()-approach,0.,limit)
  e.lunge=move_toward(e.lunge,maxf(goal,e.plant),dt*3.2)

@@ -10,9 +10,8 @@ var game:=Game.new()
 func start(id:int,move:int,side:int)->Dictionary:
  game.spawn()
  game.foes.clear()
- game.add_minion(id/3,game.tile,-14.)
+ game.add_creature(id,game.tile,-14.,Vector2(-24.,-4.))
  var e:Dictionary=game.foes[0]
- e.form=id%3
  e.side=side
  e.arrival=0.
  game.x=e.x+side*(3.74 if T.projectile(move) else 1.52)
@@ -35,7 +34,9 @@ func attack(id:int,move:int,side:int,dt:float)->void:
  var feedback:Dictionary=game.fx.back()
  assert(feedback.kind==Game.Feedback.HURT and feedback.text.is_empty())
  assert(feedback.heavy==T.heavy_contact(id,move))
- assert((game.remaining("freeze")>0.)==feedback.heavy)
+ if T.impact_rhythm(id):
+  assert(is_equal_approx(game.remaining("freeze"),.082 if feedback.heavy else .045))
+ else: assert((game.remaining("freeze")>0.)==feedback.heavy)
  assert(feedback.axis.is_normalized())
  if id==T.HOMUNCULUS:
   check_hunt_floor(e,move,side)

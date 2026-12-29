@@ -13,7 +13,7 @@ class TrailProbe extends "res://scripts/landscape.gd":
 	var pieces: Array[Dictionary] = []
 
 	func pavement(_stage: Node2D, a: Vector2, b: Vector2, u0: float, u1: float,
-			ground: int, ca: Color, cb: Color) -> void:
+			ground: int, ca: Color, cb: Color, _join: Vector2 = Vector2.ZERO) -> void:
 		pieces.append({ "a": a, "b": b, "uv": Vector2(u0, u1),
 			"ground": ground, "alpha": Vector2(ca.a, cb.a) })
 
@@ -192,7 +192,7 @@ func check_atlas(stage: Stage) -> bool:
 	for index: int in Atlas.TERRAIN.size():
 		var id: int = Atlas.TERRAIN[index]
 		realm.bind_district(game, id)
-		var bounds: Vector2 = atlas.bounds()
+		var bounds: Vector2 = realm.limits_for_district()
 		var span: float = bounds.y - bounds.x
 		assert(is_equal_approx(span, realm.data[2]))
 		assert(is_equal_approx(bounds.x, realm.limits.x + cursor))
@@ -215,6 +215,13 @@ func check_atlas(stage: Stage) -> bool:
 				assert(path.size() == back.size() and path.size() >= 33)
 				for k: int in path.size():
 					assert(path[k] == back[-1 - k] and Charts.MAP_RECT.has_point(path[k]))
+		if id == 0:
+			assert(Game.Atlas.FOREST.limits.x == bounds.x and Game.Atlas.REFUGE.limits.y == bounds.y)
+			assert(Game.Atlas.FOREST.limits.y == Game.Atlas.REFUGE.limits.x)
+			realm.refuge_map(game)
+			bounds = atlas.bounds()
+		else:
+			assert(bounds == atlas.bounds())
 		realm.open_map(game, false)
 		for zoom: float in [1.0, 8.0]:
 			atlas.magnify(zoom / atlas.zoom, 800.0)

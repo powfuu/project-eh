@@ -4,7 +4,6 @@ const Stage = preload("res://scripts/stage.gd")
 
 var _mask: ShaderMaterial = ShaderMaterial.new()
 var _progress: float = 0.0
-var _active: bool = false
 
 @onready var stage: Stage = get_parent() as Stage
 
@@ -14,26 +13,30 @@ func _ready() -> void:
 func _process(delta: float) -> void:
  var panel: String = stage.game.panel
  var opening: bool = panel == "map"
- if not opening and not _active:
+ if not opening and not stage.atlas_retained:
   return
  if opening and _progress == 1.0 and stage.opening_progress == 1.0:
   return
  var layer: Node2D = stage.menu_layer
- if not _active:
-  _active = true
+ if not stage.atlas_retained:
+  stage.atlas_retained = true
   # El atlas conserva su propio material al reaparecer el escenario y el HUD.
-  layer.use_parent_material = false
   layer.z_index = 1
- var duration: float = Stage.OPEN_SECONDS if opening else Stage.CLOSE_SECONDS
+ if opening:
+  layer.use_parent_material = false
+ var duration: float = Stage.ATLAS_OPEN_SECONDS if opening else Stage.ATLAS_CLOSE_SECONDS
  _progress = move_toward(_progress, float(opening), delta / duration)
- if not opening and (_progress <= 0.0 or not panel.is_empty()):
-  if panel.is_empty():
+ if not opening and (_progress <= 0.0 or panel not in ["", "wheel"]):
+  if panel in ["", "wheel"]:
    layer.hide()
   layer.material = null
   layer.use_parent_material = true
   layer.z_index = 0
   _progress = 0.0
-  _active = false
+  stage.atlas_retained = false
+  # Sincronizar el panel antes de que pueda entrar otra apertura.
+  if stage.opening_panel == "map":
+   stage.advance_menu(0.0)
   return
  # La máscara sustituye al fundido común mientras se conserva el último dibujo.
  if not opening:

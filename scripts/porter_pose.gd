@@ -16,7 +16,7 @@ const DARK:=Vector2(125,157)
 # componente desplaza la cadera en la dirección del golpe.
 const PREPARE:={
  Move.SWEEP:Vector4(.12,.19,-.37,-.054),
- Move.THRUST:Vector4(.69,.46,.17,-.086),
+ Move.THRUST:Vector4(.69,.46,-.42,-.086),
  Move.SLAM:Vector4(-1.39,-.10,-.72,-.024),
  Move.LOW:Vector4(.47,.79,.53,-.061),
  Move.RISE:Vector4(.29,1.06,.92,-.055)}
@@ -121,7 +121,7 @@ func sample(m:Motion)->void:
   pose.z-=lag*(strike.z-up.z)*load*hit
  if m.pivot>0.:
   # Al girar, recoger la campana hacia la vertical junto a la rodilla.
-  pose=pose.lerp(Vector4(.63,1.68,1.72,-.034),m.pivot)
+  pose=pose.lerp(Vector4(.84,1.78,1.81,-.038),m.swivel.yaw)
  var slam:bool=move==Move.SLAM
  var low:bool=move==Move.LOW
  var rise:bool=move==Move.RISE
@@ -138,6 +138,9 @@ func sample(m:Motion)->void:
  lean=.034*step+.014*breath-.105*load+pitch*push+m.body.x*recoil
  drift=Vector2(pose.w+.013*step,.014*dip+.006*breath+.014*weight+bend)
  drift+=Vector2(m.body.w,m.body.y)*recoil
+ if m.swivel.yaw>0.:
+  lean=lerpf(lean,-.6,m.swivel.yaw)
+  drift=drift.lerp(Vector2(-.124,-.004),m.swivel.yaw)
  # La cabeza sigue el apoyo con retraso y termina de bajar al recoger la campana.
  var foot_nod:float=.029*cos(2.*gait-1.54)*weight
  var strike_nod:float=-.056 if rise else (.066 if slam or low else .041)

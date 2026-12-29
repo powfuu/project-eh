@@ -2,8 +2,9 @@ extends RefCounted
 
 # Stable IDs are used in saves. Map positions are on the 1100 x 740 relief.
 # Name, position, width, natural climate, ground, foliage, encounters, waystones.
+const PRACTICE_ONLY:bool=true
 const LAND := [
- ["Refugio",Vector2(487,370),36,0,1,-1,[],"Hoguera del refugio"],
+ ["Refugio",Vector2(487,370),108,0,1,-1,[],"Hoguera del refugio"],
  ["Valle de las campanas",Vector2(494,301),324,2,0,0,[24,0,26,4,25],"Acueducto|Prado del vigía|Puente del alba"],
  ["Bosque de Linde",Vector2(318,307),408,2,0,0,[4,2,27,5,34],"Túmulo verde|Coto de lobos|Roble partido"],
  ["Camposanto de Véspera",Vector2(311,204),291,1,1,1,[1,30,31,7,9],"Sepultura común|Fosa de los santos|Colina de las viudas"],
@@ -110,6 +111,8 @@ static func neighbors(id:int)->Array[int]:
   var v:Array=VAULTS[i]
   if id==i+FIRST_VAULT: result.assign([v[1],v[2]])
   elif id in [v[1],v[2]]: result.append(i+FIRST_VAULT)
+ if id==0: result.append(2)
+ elif id==2: result.append(0)
  if id in TOWNS: result.append(FIRST_INN+TOWNS.find(id))
  elif id>=FIRST_INN: result.append(parent(id))
  if vault(id): result.append(FIRST_DEPTH+id-FIRST_VAULT)
@@ -119,6 +122,7 @@ static func vault(id:int)->bool:
  return id>=FIRST_VAULT and id<FIRST_INN
 
 static func seal(from:int,to:int)->int:
+ if PRACTICE_ONLY: return 0
  var dungeon:=maxi(from,to)
  if vault(dungeon) and VAULTS[dungeon-FIRST_VAULT][2]==mini(from,to): return dungeon
  return 0
