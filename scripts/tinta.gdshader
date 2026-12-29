@@ -3,8 +3,7 @@ shader_type canvas_item;
 #include "res://scripts/background_ao.gdshaderinc"
 
 varying vec4 paint_tint;
-varying flat float soft_ink;
-varying flat float mfu_hair;
+varying flat vec4 pass_flags;
 uniform sampler2D mfu_anchors : filter_nearest, repeat_disable;
 uniform sampler2D mfu_idle : source_color, filter_linear, repeat_disable;
 uniform sampler2D mfu_views : source_color, filter_linear, repeat_disable;
@@ -32,7 +31,6 @@ uniform sampler2D horizons : filter_linear, repeat_disable;
 varying flat float floor_shadow;
 varying flat float statue;
 varying flat float valley_road;
-varying flat float camp_variant;
 uniform vec4 shadow_color : source_color = vec4(0.070588,0.058824,0.12549,1.0);
 uniform float floor_scroll;
 uniform float wall_x;
@@ -63,7 +61,6 @@ uniform vec2 sources[5];
 // Agrupar las marcas de UV para respetar el límite de 16 varyings de GLES3.
 varying vec3 actor_flags;
 varying vec4 layer_flags;
-varying flat float air_pass;
 varying vec4 ash_data; // xy: coordenadas locales, z: edad, w: piedra
 varying vec3 ash_color;
 uniform vec3 ash_palette[8];
@@ -77,7 +74,7 @@ varying flat vec2 impact_pass;
 varying vec2 impact_point;
 
 void vertex() {
- soft_ink=float(UV.y>=127.9 && UV.y<131.1);
+ float soft_ink=float(UV.y>=127.9 && UV.y<131.1);
  UV.y-=128.*soft_ink;
  // Las bandas U=122 y U=124 distinguen las tintas de Porteador y Prior.
  float crypt_ink=0.;
@@ -100,12 +97,12 @@ void vertex() {
  float homunculus=float(UV.x>=35.9 && UV.x<37.1);
  UV.x-=30.0*homunculus;
  mfu_cell=vec2(-1.);
- // Herida y retroceso usan bandas propias para no desplazar las etiquetas del pelo.
- if (UV.x>=125.9 && UV.x<133.1) {
-  float extra_pose=floor((UV.x-125.9)*.5);
+ // U=136–143 para poses adicionales. U=126–135 pertenece a la cripta y los hechizos.
+ if (UV.x>=135.9 && UV.x<143.1) {
+  float extra_pose=floor((UV.x-135.9)*.5);
   float frame=floor((UV.y+.1)*.5);
   mfu_cell=vec2(11.+extra_pose,frame);
-  UV-=vec2(122.+2.*extra_pose,2.*frame);
+  UV-=vec2(132.+2.*extra_pose,2.*frame);
  }
  if (UV.x>=89.9 && UV.x<121.1) {
   float frame=floor((UV.x-89.9)*.5);
@@ -134,7 +131,7 @@ void vertex() {
   }
   UV.x+=4.*world;
  }
- mfu_hair=float(UV.x>=7.9 && UV.x<9.1);
+ float mfu_hair=float(UV.x>=7.9 && UV.x<9.1);
  if (mfu_hair>0.5) {
   // La banda V=4 identifica solo el pelo del dash en el mundo.
   if (UV.y>=3.9) {
@@ -174,7 +171,7 @@ void vertex() {
  }
  // The creator already displays the painted travel palette directly.
  // Banda de piedra de Landscape, común a figuras y fragmentos.
- camp_variant=-1.;
+ float camp_variant=-1.;
  if (UV.x < -12.5) {
   camp_variant=floor((-UV.x-12.5)*.5);
   UV.x+=8.+2.*camp_variant;
@@ -239,7 +236,7 @@ void vertex() {
   ash_data.z = COLOR.a;
   COLOR.a = 1.0;
  }
- air_pass = step(13.9,UV.y);
+ float air_pass = step(13.9,UV.y);
  UV.y -= air_pass*14.0;
  float flask = step(11.9,UV.y);
  UV.y -= flask*12.0;
@@ -256,6 +253,7 @@ void vertex() {
  UV.x -= (actor+eva)*2.0;
  actor_flags = vec3(actor, eva, rival+homunculus+2.*elder+.25*far_paw+3.*thief_turn+crypt_ink);
  layer_flags = vec4(dialogue, travel_piece, hearth, flask);
+ pass_flags = vec4(soft_ink, mfu_hair, camp_variant, air_pass);
  paint_tint = COLOR;
 }
 
@@ -1342,6 +1340,10 @@ vec4 woodland_sample(sampler2D sheet, vec2 at, vec2 dimensions) {
 }
 
 void fragment() {
+ float soft_ink = pass_flags.x;
+ float mfu_hair = pass_flags.y;
+ float camp_variant = pass_flags.z;
+ float air_pass = pass_flags.w;
  float dialogue = layer_flags.x;
  float travel_piece = layer_flags.y;
  float hearth = layer_flags.z;

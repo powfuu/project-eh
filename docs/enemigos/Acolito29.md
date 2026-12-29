@@ -36,3 +36,9 @@ Godot a 30 Hz, ambos perfiles con efectos, a 3,2 unidades y con invulnerabilidad
 ### Corrección del codo armado · 29 de diciembre de 2026
 
 El codo vuelve al lado inferior del eje hombro-venda del V3. El hombro impulsa el barrido, la siega, el golpe bajo y el ascendente. El puño guía la cadena al elevar el sello, proyectar la brasa y descargar la onda. Se conservan anilla, trayectoria y tiempos. Godot 4.6.3, dos perfiles especulares sin efectos de escena, 48 muestras por gesto. Las 336 mantuvieron el sentido de flexión, la unión de la venda y el anclaje del puño. Ritmo 60/10/30 orientativo, físicos medidos 500/50/280 ms y 484/50/271 ms. Magia 610 ms de carga y 391 ms de recuperación, sello 190 ms y vuelos 538/743 ms. Pendiente comprobar en partida con efectos, proximidad, daño, armas cortas y esquiva. Sin aprobación artística.
+
+### Visibilidad de hechizos · 29 de diciembre de 2026
+
+Las poses adicionales del jugador interceptaban las coordenadas de la magia en tinta.gdshader. Se trasladaron a U=136–143. En la Capilla, Godot 4.8 a 30 Hz, ambos perfiles con invulnerabilidad de prueba, se ven la brasa alta del incensario, la onda a ras de suelo y el sello sobre la marca. Se mantienen el impulso de cadera, hombro, puño y cadena y los tiempos anteriores (físicos 500/50/280 o 484/50/271 ms, magia 610/391 ms de carga y recogida, sello 190 ms y vuelos 538/743 ms).
+
+Contacto, esquiva, poses sin efectos y ritmo físico 60/10/30 del 29 sin fallos a 30/60/120 Hz. Prueba de armas específica del 29 sin fallos en 1098 inicios de contacto. La prueba global de ritmo señala al ID 6. Consola gráfica limpia. Persisten errores de la capilla sin pantalla y avisos de recursos al salir. No se midió daño mágico en las capturas ni se repitió la espera en guardia al límite. Pendiente de valoración artística.

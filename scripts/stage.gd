@@ -657,6 +657,9 @@ const AnimeResolve=preload("res://scripts/anime_resolve.gd")
 var anime_resolve:AnimeResolve
 
 func _prepare_resolve()->void:
+ # El modo viewport ya fija la resolución interna. Evitar el muestreo doble de la ventana Retina.
+ if get_window().content_scale_mode==Window.CONTENT_SCALE_MODE_VIEWPORT:
+  return
  if anime_resolve!=null or DisplayServer.get_name()=="headless": return
  anime_resolve=AnimeResolve.new()
  anime_resolve.name="AnimeResolve"
@@ -2280,10 +2283,10 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   rain_contact.figure(pose,index,cell,piece_transform*Transform2D(0.,-pivot),bend,lean,Vector2(skull.x,skull.y),hair_index>0,rest_motion if resting else null)
  # Etiquetar la celda para aplicar las mismas proporciones a todas sus capas.
  var tag:=Vector2(40+2*pose+(22 if world_actors else 0),2*index)
- if pose==MfuPose.WOUNDED: tag.x=126.
- if pose==MfuPose.BACKSTEP: tag.x=128.
- if pose==MfuPose.WOUNDED_BACKSTEP: tag.x=130.
- if pose==MfuPose.DROP: tag.x=132.
+ if pose==MfuPose.WOUNDED: tag.x=136.
+ if pose==MfuPose.BACKSTEP: tag.x=138.
+ if pose==MfuPose.WOUNDED_BACKSTEP: tag.x=140.
+ if pose==MfuPose.DROP: tag.x=142.
  var dye: Color = Color.WHITE
  if hair_index>0:
   dye=Color(CreatorPortrait.hair_color(Game.HAIR,data.look[5]),tint.a)
@@ -4851,8 +4854,8 @@ func phase_symbol(p:Vector2,phase:int,ink:Color)->void:
 const SKY_TONES: Array[Color] = [Color("604037bf"),Color("354553bf"),Color("655136bf"),Color("512c32bf"),Color("151d36bf")]
 
 func seconds_to_phase(upcoming:int)->int:
- # Un minuto del mundo equivale a un segundo de juego.
- return ceili(fposmod(Game.PHASE_STARTS[upcoming]-game.day_minutes(),Game.DAY_LENGTH))
+ var minutes:float=fposmod(Game.PHASE_STARTS[upcoming]-game.day_minutes(),Game.DAY_LENGTH)
+ return ceili(minutes*Game.SECONDS_PER_WORLD_MINUTE)
 
 func day_clock(center:Vector2)->void:
  var phase:int=game.day_phase()

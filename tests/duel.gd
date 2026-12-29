@@ -177,6 +177,8 @@ func parry_at(seconds:float)->void:
 
 func contact(big:bool)->void:
  var previous:int=g.hits
+ while g.combo_attack() and Game.Combo.link_at(g.duel.cut)-g.duel.duration+g.remaining("attack")>Game.Combo.BUFFER:
+  tick()
  g.request_attack(big)
  for i:int in range(180):
   tick()

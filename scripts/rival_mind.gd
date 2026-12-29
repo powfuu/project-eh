@@ -7,6 +7,7 @@ extends "res://scripts/homunculus_mind.gd"
 const Concept=preload("res://scripts/rival_concept.gd")
 const Stalk=Concept.Stalk
 const Blood=Concept.Blood
+const VEIL_SPELLS:=[Move.SIGIL,Move.BOLT,Move.WAVE]
 
 # Continuaciones por orden de preferencia, según lo que acaba de ver.
 const ANTI_AIR:Array[int]=[Move.RISE,Move.SWEEP]
@@ -65,6 +66,9 @@ func judge(e:Dictionary)->void:
  linking=e.move not in HEAVY and not Tactics.ranged(e.move) and chain<longest_chain(e) and rng.randf()<odds
  # Una caída o una cuchillada al vacío deja tiempo para el contragolpe.
  if id==Tactics.SENTINEL and (outcome==Outcome.MISS or e.move==Move.POUNCE): linking=false
+ if id==Tactics.GHOUL:
+  # Una caída fallida o la descarga dejan una abertura completa.
+  linking=chain<(3 if wounded(e) else 2) and e.move not in [Move.WAVE,Move.QUAKE] and (outcome!=Outcome.MISS or e.move==Move.FEINT)
  if id==Tactics.PORTER: linking=false
  if id==Tactics.THIEF and (outcome!=Outcome.HIT or e.move==Move.POUNCE): linking=false
  if id in [Tactics.RODENT,Tactics.WOLF,Tactics.ELDER_WOLF] and (outcome!=Outcome.HIT or e.move in [Move.POUNCE,Move.RUSH]): linking=false
@@ -106,6 +110,11 @@ func respond(e:Dictionary,far:float)->int:
  if concept.blood==Blood.DOOM and wounded(e):
   var last:int=pick(e,far,FINISHERS)
   if last!=NONE: return last
+ if id==Tactics.GHOUL:
+  if outcome==Outcome.JUMP: return pick(e,far,ANTI_AIR)
+  if (outcome==Outcome.ROLL or chain==2) and within(Move.QUAKE,far): return Move.QUAKE
+  if far>=2.65 and Tactics.can_cast(id,e,false) and within(Move.WAVE,far): return Move.WAVE
+  if e.move==Move.FEINT and fits(e,Move.LOW,far): return Move.LOW
  if id==27 and e.move==Move.POUNCE:
   # Tras aterrizar, aprovechar el espacio que dejó la presa.
   var reply:int=Move.THRUST if far>1.72 else (Move.SWEEP if far<1.42 else Move.CUT)
@@ -200,7 +209,16 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
    if rng.randf()<.5*skill*concept.eager.z: return Move.RISE
   if not provoked(e,far,cornered): return NONE
   patience=0.
+ if id==Tactics.GHOUL and not airborne and far>=2.65 and within(Move.WAVE,far):
+  if (healing or drift>.4 or wounded(e) or (e.step==0 and far>=3.65)) and Tactics.can_cast(id,e,healing): return Move.WAVE
  if Tactics.is_wolf(id) and far>Tactics.reach(Move.RUSH,id) and within(Move.POUNCE,far): return Move.POUNCE
+ # La campana alterna conjuros. A quemarropa sólo cabe el sello.
+ if id==Tactics.WIDOW and e.volley<VEIL_SPELLS.size():
+  var spell:int=NONE
+  for move:int in VEIL_SPELLS:
+   if far>Tactics.reach(move,id) or (Tactics.projectile(move) and far<2.25): continue
+   if spell==NONE or e.history.get(move,0)<e.history.get(spell,0): spell=move
+  if spell!=NONE: return spell
  var choice:=Tactics.choose(id,e,far,healing,airborne,drift,cornered)
  # Si ya tiene el tobillo al alcance, no iniciar una carrera sin recorrido.
  if id==Tactics.RODENT and far<POINT_BLANK and Tactics.closing(choice):
@@ -239,6 +257,8 @@ func hesitate(e:Dictionary)->void:
 # Los rivales de poco rango se lanzan a donde estabas, no a donde vas.
 func track(e:Dictionary,far:float,approach:float,dt:float)->void:
  if e.bait>0. or Tactics.ranged(e.move): return
+ # Al terminar el amago ya se midió el avance desde el apoyo retrasado.
+ if id==Tactics.GRAVEDIGGER and e.move==Move.FEINT: return
  if id in [Tactics.SENTINEL,Tactics.WOLF,Tactics.ELDER_WOLF]:
   if id==Tactics.ELDER_WOLF: approach=Tactics.axe_approach(e.move)
   var limit:=Tactics.strike_shape(id,e.move).w

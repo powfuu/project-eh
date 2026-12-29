@@ -150,7 +150,11 @@ const LOCK_RANGE := 10.0
 const FORMS:=[0,2,3,4,1]
 const Atlas=preload("res://scripts/world_map.gd")
 const PRACTICE_WEST:=Atlas.WEST_EDGE+1.6
-const PRACTICE_EAST:=-10.2
+# El rival aparece en el patio. La pelea abarca parte de los cerezos
+# y termina antes de entrar en la zona de conversación de la capilla.
+const PRACTICE_ENTRANCE:=-30.
+const PRACTICE_EXIT:=-6.
+const PRACTICE_EAST:=PRACTICE_EXIT-2.2
 const CAMERA_WEST:=Atlas.WEST_EDGE+6.5
 const PEOPLE:=Atlas.REFUGE.people
 const MERCHANT:=Atlas.REFUGE.merchant
@@ -470,6 +474,7 @@ var moving := 0
 var elapsed := 0.0
 const DAY_START := 360.0
 const DAY_LENGTH := 1440.0
+const SECONDS_PER_WORLD_MINUTE := 2.0
 const DAY_PHASES := ["Temprano","Día","Mediodía","Tarde","Noche"]
 const PHASE_HOURS := [6,9,12,18,22]
 var day_offset:float=0.0
@@ -522,7 +527,7 @@ func day_minutes()->float:
  return _world_minutes()
 
 func _world_minutes()->float:
- return fposmod(DAY_START+elapsed+day_offset,DAY_LENGTH)
+ return fposmod(DAY_START+elapsed/SECONDS_PER_WORLD_MINUTE+day_offset,DAY_LENGTH)
 
 const PHASE_STARTS := [300.0,480.0,720.0,900.0,1200.0]
 
@@ -1443,8 +1448,6 @@ func add_creature(id:int,loc:int,start:float,arena:Vector2=Vector2.ZERO)->void:
   assert(arena.x<arena.y and start>=arena.x and start<=arena.y)
   foe.arena=arena
 
-const PRACTICE_EXIT:=-8.
-
 # Dejar sitio para el cuerpo en la pared sin agotar el paso del ataque.
 static func pursuit_bounds(e:Dictionary)->Vector2:
  if e.has("arena"): return e.arena
@@ -1452,11 +1455,11 @@ static func pursuit_bounds(e:Dictionary)->Vector2:
   # La guardia del Carcelero ya reserva el espacio del primer apoyo.
   var inset:float=creature_gap(e)
   if creature_id(e)!=Tactics.JAILER: inset+=FOE_APPROACH_MARGIN
-  return Vector2(Atlas.WEST_EDGE+inset,PRACTICE_EXIT-inset)
- return Vector2(PRACTICE_WEST,PRACTICE_EAST)
+  return Vector2(PRACTICE_ENTRANCE+inset,PRACTICE_EXIT-inset)
+ return Vector2(PRACTICE_ENTRANCE+1.6,PRACTICE_EAST)
 
 func in_combat_area(e:Dictionary)->bool:
- if not e.has("arena"): return x>=Atlas.WEST_EDGE and x<PRACTICE_EXIT
+ if not e.has("arena"): return x>=PRACTICE_ENTRANCE and x<PRACTICE_EXIT
  var arena:Vector2=e.arena
  return x>=arena.x and x<=arena.y
 
@@ -2044,7 +2047,7 @@ func choose(n:int)->void:
    else: line=tr("No se pudieron guardar los ajustes.") if Settings.toggle_sound()!=OK else ""
    options[0]=Settings.sound_label()
   "day_phase":
-   day_offset=PHASE_HOURS[n]*60.0-DAY_START-elapsed
+   day_offset=PHASE_HOURS[n]*60.0-DAY_START-elapsed/SECONDS_PER_WORLD_MINUTE
    if seated: close_pause_panel()
    else: panel=""
 
@@ -2955,7 +2958,7 @@ func melee_impact(e:Dictionary)->void:
  if recoil_serial==serial: return
  recoil_serial=serial
  step_velocity=-side*120./100.
- if duel.aerial and not grounded and y>e.lift: vy=JUMP_SPEED*.62
+ if duel.aerial and not grounded: vy=minf(vy,0.0)
  timers.cut_hold=pause
 
 func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
@@ -3027,6 +3030,8 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
 static func creature_gap(e:Dictionary)->float:
  var id:=creature_id(e)
  if id==Tactics.JAILER: return Tactics.JAILER_GAP
+ if id==Tactics.GRAVEDIGGER: return 1.55
+ if id==Tactics.GHOUL: return 1.52
  if Tactics.is_wolf(id): return 1.58*Tactics.wolf_scale(id)
  return .78*Tactics.RAT_SCALE if id==Tactics.RODENT else body_gap(e.kind)
 
@@ -3396,7 +3401,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  var bounds:=pursuit_bounds(e)
  var west:float=bounds.x
  var east:float=bounds.y
- var ready:bool=e.stun<=0 and e.tile==tile and far<LOCK_RANGE and in_combat_area(e)
+ var ready:bool=e.stun<=0 and e.tile==tile and in_combat_area(e) and (not e.has("arena") or far<LOCK_RANGE)
  var read:Tactics.Read=e.read
  read.pivot_left=maxf(0.,read.pivot_left-dt)
  if ready:
@@ -3433,6 +3438,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     far=absf(dist)
  var released:=false
  var expired:=false
+ var melee_tail:float=-1.
  var approach:float=creature_gap(e)+FOE_APPROACH_MARGIN
  # El Carcelero frena a distancia de maza. El jugador puede seguir entrando.
  if id==Tactics.JAILER: approach=Tactics.JAILER_APPROACH
@@ -3644,6 +3650,9 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     e.veil_side=signf(landing-x)
   if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
    expired=not e.spent
+   # Guardar el sobrante antes de cambiar a la velocidad de recuperación.
+   if not Tactics.ranged(e.move) and e.move not in [Tactics.Move.QUAKE,Tactics.Move.FROST] and Tactics.can_deflect(id,e.move,warden):
+    melee_tail=clampf((e.clock-CLAW_END)*e.active/(CLAW_END-CLAW_START),0.,dt)
    # Una retirada frontal deja menos margen que esquivar o cruzar al rival.
    if expired and remaining("dash")<=0. and not read.jumped and not read.crossed and (x-read.target_x)*e.side>.24:
     e.recovery*=.68 if read.retreats>0. else .85
@@ -3731,7 +3740,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    resolve_cut(e,dist)
  if e.tile!=tile or e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or recovering or not in_combat_area(e): return
  # El último tramo del proyectil aún puede conectar al caducar.
- resolve_enemy_contact(e,id,dt,previous_x,queued_age,contact_lag,expired)
+ resolve_enemy_contact(e,id,dt,previous_x,queued_age,contact_lag,expired,melee_tail)
  if expired and ready and not e.spent: read.missed(x,e.side,e.move)
 
 func rival_mind(e:Dictionary,id:int)->HomunculusMind:
@@ -3750,7 +3759,7 @@ func watch_player(mind:HomunculusMind,e:Dictionary,far:float,dt:float)->void:
  var charging:bool=strong and charge_ratio>.18 and phase()<Duel.impact(true)
  mind.perceive(e,far,remaining("sip")>0.,charging,not grounded,serial,exposed,dt)
 
-func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_age:float,contact_lag:float,expired:bool)->void:
+func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_age:float,contact_lag:float,expired:bool,melee_tail:float=-1.)->void:
  var read:Tactics.Read=e.read
  var warden:bool=e.get("warden",false)
  var collision_x:=INF
@@ -3783,15 +3792,22 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
   # El desvío cancela el reloj. Guardar la coordenada barrida antes de resolverlo.
   collision_x=Tactics.shot_x(e,flight-contact_lag/e.active)
  else:
-  if e.clock>CLAW_END: return
+  if e.clock>CLAW_END and melee_tail<0.: return
+  var target_x:float=x
+  # El jugador puede cruzar el borde antes o después del último instante activo.
+  if melee_tail>=0.:
+   contact_lag=melee_tail
+   if is_finite(previous_x) and dt>0.:
+    target_x=lerpf(x,previous_x,melee_tail/dt)
   # Incluir la punta del primer instante del golpe aunque la física haya
   # avanzado ya una fracción de la recogida al presentar este fotograma.
   var active:=maxf(0.,(e.clock-CLAW_START)/(CLAW_END-CLAW_START)-dt/e.active)
   if id==Tactics.ELDER_WOLF and e.move==Tactics.Move.SIGIL:
    active=(e.clock-CLAW_START)/(CLAW_END-CLAW_START)
   var height:float=height_above_foe(e) if Tactics.direct_strike(id,e.move,warden) else y
-  if not Tactics.in_arc(e,x,height,active):
-   if y>0. and Tactics.in_arc(e,x,height-y,active): read.jumped=true
+  if melee_tail>=0.: active=1.
+  if not Tactics.in_arc(e,target_x,height,active):
+   if y>0. and Tactics.in_arc(e,target_x,height-y,active): read.jumped=true
    return
  var roll_age:float=roll_duration(remaining("eva_dash")>0.0)-remaining("dash")-contact_lag
  var rolling:bool=remaining("dash")>0. and remaining("eva_dash")==0.
@@ -3904,7 +3920,7 @@ func _physics_process(dt:float)->void:
   timers.freeze-=pause
   if not impact_source.is_empty():
    elapsed+=pause
-   if dev_minute>=0: day_offset-=pause
+   if dev_minute>=0: day_offset-=pause/SECONDS_PER_WORLD_MINUTE
    impacts.advance(pause)
    impact_source.pose_delay=impact_source.get("pose_delay",0.)+pause
    for other:Dictionary in foes:
@@ -3916,7 +3932,7 @@ func _physics_process(dt:float)->void:
   if dt<=.000001: return
  if remaining("slow")>0: dt*=0.5
  elapsed+=dt
- if dev_minute>=0: day_offset-=dt
+ if dev_minute>=0: day_offset-=dt/SECONDS_PER_WORLD_MINUTE
  impacts.advance(dt)
  if after_stand!=&"" and remaining("stand")<=0.0:
   var action: StringName = after_stand
@@ -4693,15 +4709,15 @@ func verify()->void:
  var original_time:float=elapsed
  var original_panel:String=panel
  for minute:int in [300,480,720,900,1200]:
-  elapsed=minute-DAY_START+DAY_LENGTH
+  elapsed=(minute-DAY_START+DAY_LENGTH)*SECONDS_PER_WORLD_MINUTE
   assert(is_zero_approx(phase_progress(day_phase())))
   assert(day_phase()==[300,480,720,900,1200].find(minute))
- elapsed=DAY_LENGTH-DAY_START
+ elapsed=(DAY_LENGTH-DAY_START)*SECONDS_PER_WORLD_MINUTE
  panel="map"
  assert(is_equal_approx(phase_progress(day_phase()),4.0/9.0))
  assert(day_minutes()==0.0 and day_phase()==4)
  _physics_process(1.0)
- assert(day_minutes()==1.0 and day_phase()==4)
+ assert(day_minutes()==1.0/SECONDS_PER_WORLD_MINUTE and day_phase()==4)
  panel=original_panel
  elapsed=original_time
  seated=true
@@ -5166,7 +5182,7 @@ func verify()->void:
   if seated: break
  assert(seated and panel=="camp" and world_running())
  await get_tree().process_frame
- day_offset=22.0*60.0-DAY_START-elapsed
+ day_offset=22.0*60.0-DAY_START-elapsed/SECONDS_PER_WORLD_MINUTE
  choose(0)
  choose(0)
  choose(3)

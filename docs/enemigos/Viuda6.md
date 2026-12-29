@@ -33,3 +33,9 @@ Godot 4.6.3. Visor a 30 Hz con el recurso integrado y el material del escenario.
 Godot 4.6.3. Marcha y siete acciones en perfiles especulares sin efectos y secuencia de IA con efectos a 30 Hz. Pasan widow y rival_contact a 30/60/120 Hz y combat_weapons. Pendientes revisión de tela y apoyos durante cruces en sala, espera al límite con arma corta y valoración del equilibrio contra un jugador móvil.
 
 Para la última revisión de cadera y nuca se comprobaron 48 muestras por gesto en ambos perfiles sin efectos. Falta repetirla con efectos en partida y medir el rendimiento en Steam Deck.
+
+## Prioridad de magia · 29 de diciembre de 2026
+
+La selección ordinaria prioriza tres conjuros antes de volver al repertorio físico. Elige el que lleva más tiempo sin usar entre los que alcanzan al jugador. Por debajo de 2,25 unidades sólo entra el sello. Conserva las respuestas de la IA y el impulso desde el apoyo trasero al hombro y al asa. El cristal dirige el sello, el disparo alto y la onda baja. Sin cambios de gesto, daño ni contacto.
+
+Godot 4.8, ambos perfiles a 60 Hz, objetivo invulnerable. Con salidas a 1,4 y 4 unidades, 120 de 160 ataques mágicos frente a 30 de 160 antes. Con desplazamiento del jugador, 117 de 155. Pasan widow, rival_contact y combat_poses. Ritmo 60/10/30 sin cambios (referencia física 500/50/280 ms y mágica 610 ms de carga y 335 ms de recogida). Los 48 casos físicos específicos pasan a 30/60/120 Hz. La prueba general rival_impact sigue excluyendo el rango B al comprobar la clasificación del ID 6. Pendientes revisión gráfica de la nueva secuencia y guardia al límite.

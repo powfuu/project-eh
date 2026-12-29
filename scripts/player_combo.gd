@@ -1,7 +1,8 @@
 extends AnimationPlayer
 
 # Segundos de preparación, corte y recogida. Coordenadas de combate en unidades.
-const TIMES: Array[Vector3] = [Vector3(.06,.04,.18),Vector3(.04,.04,.22),Vector3(.15,.06,.35)]
+const TIMES: Array[Vector3] = [Vector3(.16,.04,.26),Vector3(.20,.04,.28),Vector3(.15,.06,.45)]
+const LINK_RECOVERY: float = .19
 const BUFFER: float = .14
 const NAMES: Array[StringName] = [&"Cut",&"Reverse",&"Finish"]
 var is_attacking: bool = false
@@ -16,7 +17,7 @@ static func cancel_at(index:int)->float:
 
 static func link_at(index:int)->float:
  var t:Vector3=TIMES[index]
- return t.x+t.y+.08 if index<2 else t.x+t.y+t.z
+ return t.x+t.y+LINK_RECOVERY if index<2 else t.x+t.y+t.z
 
 func _init()->void:
  name="PlayerCombo"

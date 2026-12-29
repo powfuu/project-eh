@@ -686,7 +686,7 @@ func check_patrol(g:Game,stage:Stage,id:int)->void:
  var top:float=T.pursuit_speed(id)
  var phases:Dictionary={}
  for tick:int in range(156):
-  g.x=-7.94 if tick>=42 and tick<86 else -8.25
+  g.x=Game.PRACTICE_EXIT+(.06 if tick>=42 and tick<86 else -.25)
   var prev:float=e.x
   var before:float=e.velocity
   g.update_enemy(e,1./60.)

@@ -76,7 +76,7 @@ const EXTRA:Array[Array]=[
  [Move.CRUSH,Move.RUSH,Move.RISE,Move.LOW],
  [Move.BOLT,Move.LOW,Move.RISE,Move.WAVE,Move.REAP],
  [Move.LOW,Move.RISE,Move.THRUST,Move.FEINT],
- [Move.SWEEP,Move.FEINT,Move.RUSH,Move.QUAKE],
+ [Move.SWEEP,Move.FEINT,Move.RUSH,Move.QUAKE,Move.LOW,Move.WAVE],
  [Move.LOW,Move.RISE,Move.THRUST,Move.SLAM,Move.FEINT],
  [Move.CRUSH,Move.RISE,Move.SWEEP,Move.RUSH],
  [Move.RUSH,Move.CUT,Move.RISE,Move.FEINT,Move.SLAM],
@@ -110,6 +110,9 @@ const SHAPE:Array[Vector4]=[
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
 const WATCHMAN:=2
 const DEVOURER:=12
+const GRAVEDIGGER:=30
+const GHOUL:=31
+const GHOUL_WAVE:=1.32
 const CROSSBOW:=32
 # Alcance en unidades de mundo en la clave 23, medido desde el apoyo.
 # Componentes para ataque horizontal, ascendente y a plomo. No incluye
@@ -214,6 +217,8 @@ static func strike_shape(id:int,move:int)->Vector4:
  if EDGE_REACH.has(id) and not ranged(move) and move!=Move.QUAKE and move!=Move.FROST:
   var edge:Vector3=EDGE_REACH[id]
   contact.x=edge.y if move==Move.RISE else (edge.z if move==Move.SLAM else edge.x)
+  # El gancho del Fosero termina a la altura del torso.
+  if id==GRAVEDIGGER and move==Move.RISE: contact.y=1.24
   if id==JAILER:
    if move==Move.LOW: contact.x=2.28
    elif move==Move.CRUSH: contact.x=2.27
@@ -558,6 +563,7 @@ static func closing(move:int)->bool:
  return move in [Move.RUSH,Move.POUNCE,Move.DIVE]
 
 static func can_cast(id:int,e:Dictionary,healing:bool)->bool:
+ if id==GHOUL: return e.volley==0 and (e.last_cast==0 or e.step-e.last_cast>=2)
  if id==CROSSBOW: return true
  # Tras hostigar, un luchador debe volver a comprometerse en cuerpo a
  # cuerpo. Esperar, fallar o cambiar de proyectil no renueva el permiso.
@@ -604,6 +610,7 @@ static func can_deflect(id:int,move:int,warden:bool=false)->bool:
  if warden and (ranged(move) or move in [Move.QUAKE,Move.FROST]): return false
  if id==ELDER_WOLF: return move!=Move.SIGIL
  if id==HOMUNCULUS: return move in [Hunt.BITE,Hunt.PIN,Hunt.SCISSORS]
+ if id==GHOUL: return move not in [Move.WAVE,Move.QUAKE]
  if id==5 or id==6 or id==ACOLYTE: return not ranged(move)
  return true
 
@@ -756,7 +763,7 @@ const HOMUNCULUS_LUNGE:=.18
 const HUNTER_LUNGE:=.21
 # Rango F y C. El Patriarca comparte dibujo con el Lobo, pero no su ritmo.
 static func impact_rhythm(id:int,warden:bool=false)->bool:
- return warden or (id>=0 and id<=6) or (id>=SOLDIER and id<=ACOLYTE) or id==ELDER_WOLF
+ return warden or id==GRAVEDIGGER or id==GHOUL or (id>=0 and id<=6) or (id>=SOLDIER and id<=ACOLYTE) or id==ELDER_WOLF
 
 static func direct_strike(id:int,move:int,warden:bool=false)->bool:
  return impact_rhythm(id,warden) and can_deflect(id,move) and not ranged(move) and move not in [Move.QUAKE,Move.FROST]
@@ -845,6 +852,9 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
   if move==Move.LOW: e.wind=.36
   elif move in [Move.SWEEP,Move.RISE,Move.THRUST]: e.wind=.44
   elif move in [Move.SLAM,Move.POUNCE]: e.wind=.5
+ elif id==GHOUL and move==Move.WAVE:
+  e.wind=.72
+  e.recovery=.44
  elif id==CROSSBOW and move==Move.BOLT:
   e.wind=.84
   e.recovery=.87
@@ -939,6 +949,7 @@ static func shot_direction(e:Dictionary)->float:
  return e.read.shot_side if e.read.shot_side!=0. else e.side
 
 static func shot_start(e:Dictionary)->float:
+ if e.kind*3+e.form==GHOUL: return GHOUL_WAVE
  if e.kind*3+e.form==WIDOW: return WIDOW_WAVE if e.move==Move.WAVE else WIDOW_BOLT
  if e.kind*3+e.form==ACOLYTE: return CENSER_START
  return BOW_START if e.move==Move.BOLT and e.kind*3+e.form==CROSSBOW else SHOT_START
@@ -976,7 +987,7 @@ static func contact_margin(id:int,move:int)->float:
   HOMUNCULUS: return .17 if can_deflect(id,move) else 0.
   WATCHMAN,SENTINEL: return .18 if move in [Move.THRUST,Move.SWEEP,Move.CUT] else .17
   WOLF,ELDER_WOLF: return .18
-  6,ACOLYTE: return .08
+  6,ACOLYTE,GRAVEDIGGER: return .08
  # Los demás perfiles conservan la forma de sus áreas y hechizos.
  return .08 if move in [Move.CUT,Move.LOW,Move.THRUST,Move.SWEEP,Move.RUSH,Move.POUNCE,Move.DIVE,Move.RISE,Move.CRUSH,Move.FEINT,Move.SLAM] else 0.
 

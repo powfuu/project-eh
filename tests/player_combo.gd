@@ -57,12 +57,21 @@ func run()->void:
    reset(face)
    g.attack(false)
    for i:int in range(2):
-    for tick:int in range(ceili(.06*hz)): g._physics_process(dt)
-    g.request_attack(false)
-    for tick:int in range(ceili(.13*hz)):
+    var earliest:int=ceili((.39 if i==0 else .43)*hz)
+    var contact:int=ceili((.16 if i==0 else .20)*hz)
+    for tick:int in range(earliest):
+     g.request_attack(false)
      g._physics_process(dt)
-     if g.combo==i+2: break
+     if tick+1<=contact: check(g.cut_active()==(tick+1==contact),"Inicio del corte %d a %d Hz"%[i+1,hz])
+     if tick+1<earliest: check(g.combo==i+1,"Enlace anticipado a %d Hz"%hz)
     check(g.combo==i+2 and g.linked_phase>0.,"Enlace %d a %d Hz"%[i,hz])
+   g.energy=g.effect(4)
+   var restart:int=ceili(.66*hz)
+   for tick:int in range(restart):
+    g.request_attack(false)
+    g._physics_process(dt)
+    if tick+1<restart: check(g.combo==3,"Reinicio anticipado a %d Hz"%hz)
+   check(g.combo==1 and g.swing.is_attacking,"Reinicio tras el remate a %d Hz"%hz)
    reset(face)
    g.add_minion(7,0,g.x+face*1.5)
    var victim:Dictionary=g.foes[0]
@@ -73,7 +82,7 @@ func run()->void:
    other.arrival=0.
    other.stun=1.
    g.attack(false)
-   for tick:int in range(ceili(.07*hz)): g._physics_process(dt)
+   for tick:int in range(ceili(Game.Combo.TIMES[0].x*hz)): g._physics_process(dt)
    check(g.hits==1 and g.remaining("freeze")==0. and g.step_velocity*face<0.,"Rebote %d Hz"%hz)
    var other_time:float=other.stun
    var target_time:float=victim.stun

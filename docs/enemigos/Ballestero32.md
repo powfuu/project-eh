@@ -26,3 +26,13 @@ En corto empuja con el frente de la ballesta. El bajo flexiona las piernas, el a
 | Finta | 597 / 99 / 298 | 1,82 |
 
 Godot 4.6.3. Visor de 48 muestras por gesto en ambos perfiles sin efectos. La punta coincide con el alcance en la muestra 23. Pasó rival_contact en ambos sentidos a 30, 60 y 120 Hz con borde, altura y esquiva. Diseño oliva aprobado e integrado. Pendientes la revisión de la cuerda durante los golpes, los efectos en sala, la guardia al límite y las armas cortas.
+
+## Recarga rápida del virote · 29 de diciembre de 2026
+
+Tras el retroceso, el apoyo delantero sostiene la madera y la mano del gatillo sube al carcaj. El codo se abre al extraer el virote, la muñeca orienta la punta y los dedos acompañan el asta hasta la guía. Claves 31–35 de alcance, 35–42 de extracción y asiento, 42–45 de vuelta al gatillo. La recuperación de 870 ms y los seis ritmos físicos 60/10/30 de la tabla se conservan.
+
+Godot 4.8, secuencia ampliada en ambos perfiles sin efectos y capturas en la Capilla con efectos. Consola gráfica limpia. Pasaron 8064 poses de procession, daño y salida del virote y contacto físico de los seis golpes en ambos sentidos a 30/60/120 Hz. Media de piel del conjunto 177,5 μs. La ejecución sin pantalla sigue mostrando errores de shaders. La ampliación de combat_weapons al ID 32 señaló ocho fallos del arma 2, altura 200, corte 2, en la estela y primera pose de ambos lados. Pendientes esos casos, espera en guardia al límite y valoración artística.
+
+## Apoyo del tiro · 29 de diciembre de 2026
+
+El pie delantero ya no avanza durante la puntería ni rebota al pasar de la recarga a la pausa. El hombro y las manos siguen absorbiendo el retroceso. En Godot con el jugador quieto a cinco unidades, tres disparos por serie en ambos perfiles a 30/60/120 Hz. En 1826 muestras de los ataques encadenados y su pausa, el apoyo delantero se mantuvo a menos de 0,001 alturas de la guardia y el trasero a ras del suelo. Visor gráfico en espejo sin efectos, sin errores. Se conservan la aproximación inicial de la IA, la recarga de 870 ms, los seis ritmos físicos de la tabla y el daño del virote. Pruebas compartidas y pendientes en Combate_F_C_X.md.

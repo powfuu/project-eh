@@ -61,16 +61,17 @@ func facing()->void:
    g._physics_process(dt)
   check((target.x-g.x)*side<0.,"Cruce real durante la rodada")
   g.perform_action(&"parry" if defense else &"light_attack")
-  for i:int in ceili(.15*hz): g._physics_process(dt)
+  var wait_time:float=.15 if defense else .09+Game.Combo.TIMES[0].x
+  for i:int in ceili(wait_time*hz): g._physics_process(dt)
   check(g.side==-side and (g.guarding if defense else target.hp<target.max),"Acción reservada contra el blanco tras el cruce")
 
 func inputs()->void:
  reset()
  var serial:int=g.serial
  g.perform_action(&"light_attack")
- g._physics_process(.04)
+ g._physics_process(Game.Combo.link_at(0)-Game.Combo.BUFFER)
  g.perform_action(&"light_attack")
- for i:int in ceili(.16*hz): g._physics_process(dt)
+ for i:int in ceili(Game.Combo.BUFFER*hz): g._physics_process(dt)
  check(g.combo==2 and g.serial==serial+2,"Primer instante válido del enlace")
  reset()
  serial=g.serial
@@ -82,7 +83,7 @@ func inputs()->void:
  for action:StringName in [&"parry",&"jump",&"dodge_roll"]:
   reset()
   g.perform_action(&"light_attack")
-  g._physics_process(.061)
+  g._physics_process(Game.Combo.TIMES[0].x+.001)
   g.request_attack(false)
   g.perform_action(action)
   check(g.cut_active() and g.remaining("attack")>0. and g.grounded,"No cortar el contacto con "+action)
@@ -91,7 +92,7 @@ func inputs()->void:
   check(replied and g.remaining("buffer")==0. and not g.cut_active(),"Prioridad defensiva "+action)
   reset()
   g.perform_action(&"light_attack")
-  g._physics_process(.061)
+  g._physics_process(Game.Combo.TIMES[0].x+.001)
   g.perform_action(action)
   g.hurt(1)
   for i:int in ceili(.53*hz): g._physics_process(dt)
@@ -145,7 +146,7 @@ func priority()->void:
  for action:StringName in [&"dodge_roll",&"parry",&"jump"]:
   reset()
   g.attack(false)
-  g._physics_process(.061)
+  g._physics_process(Game.Combo.TIMES[0].x+.001)
   press(action)
   press(&"light_attack")
   for i:int in ceili(.15*hz): g._physics_process(dt)
@@ -160,7 +161,7 @@ func priority()->void:
  for action:StringName in [&"dodge_roll",&"parry",&"jump",&"light_attack"]:
   reset()
   g.attack(false)
-  g._physics_process(.061)
+  g._physics_process(Game.Combo.TIMES[0].x+.001)
   var before:int=g.serial
   press(action)
   g.panel="wheel"

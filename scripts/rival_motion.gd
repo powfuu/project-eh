@@ -294,6 +294,9 @@ func bake(id:int,action:State,move:int)->Clip:
  id=Tactics.model_id(id)
  var result:=Clip.new()
  var build:Vector4=BODY[id]
+ # El ataque ya devuelve los pies a guardia. Conservar la inercia del torso
+ # sin iniciar otro paso durante la pausa entre dos ataques.
+ var planted:bool=action==State.RECOVER and Game.rank_for(id) in ["F","C","B",Game.BOSS_RANK]
  for i:int in range(FRAMES):
   var t:float=float(i)/(FRAMES-1)
   var cycle:float=TAU*i/FRAMES
@@ -397,7 +400,8 @@ func bake(id:int,action:State,move:int)->Clip:
     b.x-=(.08 if heavy else .047)*shift
     b.w-=.022*shift
     b.z=lerpf(end.z,-.072,hand)-.059*sin(PI*hand)
-    d=Vector4(-.48*end.x*(1.-catch),.081*sin(TAU*hand),.044*shift,.036*shift)
+    var step:float=0. if planted else shift
+    d=Vector4(-.48*end.x*(1.-catch),.081*sin(TAU*hand),.044*step,.036*step)
    State.ATTACK:
     var load_up:float=smoothstep(.0,9.+id%3,i)
     var swing:float=smoothstep(14.,CONTACT+1.,i)
@@ -1435,7 +1439,8 @@ func present(e:Dictionary,id:int,time:float)->void:
    var reach:=Vector2(.136 if e.move==Move.THRUST else .114,.066)
    if e.move==Move.QUAKE: reach.y=.128
    elif e.move==Move.CRUSH: reach.y=.074
-   if id==7: reach.x=.075
+   if id==Tactics.CROSSBOW and e.move==Move.BOLT: reach=Vector2.ZERO
+   elif id==7: reach.x=.075
    elif id==Oracle.ID and articulation!=Vector4.ZERO: reach=Vector2(.028,.012)
    if id==Tactics.HOMUNCULUS and e.move in [Tactics.Hunt.HEART,Tactics.Hunt.GAZE]:
     reach=Vector2(.065,.032)

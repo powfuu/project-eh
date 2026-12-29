@@ -205,3 +205,17 @@ En un Mac con Apple M3, se midieron cinco series de 2.400 pasos por caso despué
 - `tests/rival_continuity.gd` pasó de 47 asertos fallidos a 30. Los 30 corresponden al Centinela, ID 54 de rango S, y ya estaban en la referencia inicial. Quedan 27 de avance en pausa, dos de salto entre poses y uno de apoyo. No se intervino en ese rival.
 - `tests/rain_contact.gd` se detiene al comparar la tabla de lluvia de la Errante con sus láminas. En las dos versiones difieren los mismos 589 de 12.960 valores. En una comprobación separada se utilizaron las máscaras y celdas que el escenario elige al dibujar, con 60 poses por cada lado de las 24 criaturas distintas. En las 2.880 lecturas hubo al menos doce puntos de superficie y ninguna coordenada fuera de la figura. La tabla de ambiente se mantuvo intacta.
 - La carga sin ventana termina con código cero y conserva los mensajes previos de `custom_samplers` al compilar el sombreador del escenario y de objetos pendientes al salir. Algunos scripts heredados informan de un recurso aún abierto al terminar. Las ejecuciones gráficas del visor y las grabaciones se revisaron sin errores de ejecución. Los resultados nuevos son material de revisión del equipo.
+
+## Persecución en el Refugio · 29 de diciembre de 2026
+
+El rival aparece en el mismo sitio. La práctica abarca desde −30 en los Cerezos del umbral hasta antes de −6, fuera de la zona de conversación de la capilla. El rival puede seguir avanzando al perder la fijación de cámara. Las patrullas con recinto propio conservan sus límites.
+
+Godot 4.8, ambos sentidos a 30, 60 y 120 Hz. En combat_terrain los 56 rivales redujeron la distancia de 14 a menos de 10 unidades en cinco segundos o menos. Pasaron las 1.476 comprobaciones de persecución, primer contacto, salida y desnivel. Pasaron widow, rival_contact y combat_weapons. Sin cambios de impulso, alcance ni ritmo 60/10/30. La Viuda mantiene 500/50/280 ms en los golpes físicos. Al incluir su ID en una ejecución aparte de rival_impact pasaron los 852 casos.
+
+La prueba original de impacto excluye a la Viuda por rango. Las aserciones de rival_ai también se reproducen con los límites anteriores. La prueba rival_motion se detuvo al comprobar el fotograma de ataque. Queda pendiente la revisión visual de la guardia y de las secuencias con y sin efectos en el tramo ampliado.
+
+## Apoyo al encadenar ataques · F, C, B y X · 29 de diciembre de 2026
+
+La recogida de cada gesto devuelve los pies a guardia. RECOVER conserva la inercia de pelvis, hombros, agarre y tela sin repetir la apertura ni la elevación del pie. No se modifican los impulsos, los focos de magia ni los tiempos 60/10/30 y contactos de Contacto_F_C_X.md. El Ballestero apoya el retroceso en ambos pies al tirar. El paso de los ataques físicos se conserva.
+
+Godot 4.8. Verificadas las dos componentes de apoyo en 20 880 muestras de recuperación de todo el bestiario, con la curva anterior fuera de los 19 ID de estos rangos. Pasaron 450 interrupciones, 282 cruces, contacto físico y 8064 poses de procession. Pendientes revisión gráfica individual de los demás rivales y guardia al límite. rival_impact señala la clasificación de la Viuda. rival_motion se detiene en 784 y su cálculo de reloj omite la variante de ataque. En el ID 0, movimiento 1, la clave 14 calculada así devuelve 15,92. Persisten errores de shaders sin pantalla.

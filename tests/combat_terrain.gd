@@ -15,9 +15,10 @@ func _init()->void:
  g.spawn()
  g.realm.prepare(g)
  for id:int in Game.CREATURES.size():
-  if not T.impact_rhythm(id): continue
   for hz:int in [30,60,120]:
    for side:int in [-1,1]:
+    pursuit(id,hz,side)
+    if not T.impact_rhythm(id): continue
     for offset:float in SITES: wall(id,hz,side,offset)
     outside(id,hz,side)
  for side:int in [-1,1]:
@@ -36,7 +37,7 @@ func check(ok:bool,what:String)->void:
 func setup(id:int,side:int,offset:float)->Dictionary:
  g.practice_id=id
  g.spawn()
- var edge:float=Game.PRACTICE_EXIT if side>0 else Game.Atlas.WEST_EDGE
+ var edge:float=Game.PRACTICE_EXIT if side>0 else Game.PRACTICE_ENTRANCE
  g.x=edge-side*offset
  g.realm.update_window(g)
  var e:Dictionary=g.foes[0]
@@ -51,9 +52,19 @@ func setup(id:int,side:int,offset:float)->Dictionary:
  g.rival_mind(e,id).rng.seed=927+id
  return e
 
+# Perder la fijación de cámara dentro del patio no debe cortar la persecución.
+func pursuit(id:int,hz:int,side:int)->void:
+ var e:=setup(id,side,5.)
+ e.x=g.x-side*(Game.LOCK_RANGE+4.)
+ e.base=e.x
+ for tick:int in hz*5:
+  g.update_enemy(e,1./hz)
+  if absf(g.x-e.x)<Game.LOCK_RANGE: break
+ check(absf(g.x-e.x)<Game.LOCK_RANGE,"Sin persecución larga, rival %d, %d Hz, lado %d"%[id,hz,side])
+
 func wall(id:int,hz:int,side:int,offset:float)->void:
  var e:=setup(id,side,offset)
- for tick:int in hz*12:
+ for tick:int in hz*30:
   g._physics_process(1./hz)
   if e.step>1 or g.life<g.max_life: break
  check(e.step==1 and g.life<g.max_life,"Sin contacto al primer intento, rival %d, %d Hz, lado %d, margen %.2f"%[id,hz,side,offset])

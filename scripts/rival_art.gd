@@ -236,7 +236,7 @@ static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,i
  var foot:Vector2=p+Vector2.UP*flow.altitude*unit
  var tip:Vector2=foot+flow.edge*Vector2(side,1.)*tall
  var radius:float=Tactics.strike_shape(id,move).x*unit
- if (move==Move.THRUST and id!=Tactics.PORTER) or (move==Move.RUSH and id!=Tactics.JAILER):
+ if (move==Move.THRUST and id!=Tactics.PORTER) or (move==Move.RUSH and id not in [Tactics.JAILER,Tactics.GHOUL]):
   # La estocada se prolonga desde la punta hasta el alcance real.
   var margin:float=.045 if Tactics.EDGE_REACH.has(id) else .25
   var length:float=maxf(margin*unit,radius-absf(tip.x-foot.x))
@@ -258,13 +258,22 @@ static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,i
   # De la carga al contacto el borde avanza .85 y baja .22.
   span=Vector2(side*.85,.22)*unit
   center=tip-Vector2(span.x,0.)
+ if id==Tactics.GHOUL:
+  # Tres surcos desde la garra alta hacia el punto real de contacto.
+  span=Vector2(side*.69,.74 if low else (.58 if move==Move.RUSH else .95))*unit
+  center=tip-Vector2(span.x,0.)
+ if id==Tactics.GRAVEDIGGER:
+  # El arco corto termina en la punta del pico, incluso en el gancho.
+  var trail_height:float=.72 if move==Move.SLAM else (.29 if low else .44)
+  span=Vector2(side*.60,rise*trail_height)*unit
+  center=tip-Vector2(span.x,0.)
  if id==Tactics.JAILER:
   # Una descarga corta deja la estela detrás de la cabeza de hierro.
   span=Vector2(side*.54,rise*(.76 if low else 1.18))*unit
   center=tip-Vector2(span.x,0.)
  var ray:Vector2=(tip-center)/span
  var head:float=clampf(ray.angle(),-1.5,1.35)
- var claws:int=3 if id==5 or (id!=27 and move in [Move.POUNCE,Move.DIVE]) else 1
+ var claws:int=3 if id in [5,Tactics.GHOUL] or (id!=27 and move in [Move.POUNCE,Move.DIVE]) else 1
  var width:float=unit*cut*(.075 if claws>1 else .15)
  for i:int in range(claws):
   var arc:Vector2=span*(1.-.085*i)
@@ -410,7 +419,7 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
    r.y*=1.71
   slash(canvas,from,r,progress,unit*.132,ink)
   return
- if move==Move.THRUST or (move==Move.RUSH and id!=Tactics.JAILER):
+ if move==Move.THRUST or (move==Move.RUSH and id not in [Tactics.JAILER,Tactics.GHOUL]):
   var drive:float=smoothstep(.7,1.,wind)
   var point:Vector2=from.lerp(tip,drive)
   var fade:float=drive*(1.-smoothstep(.34,1.,hit))

@@ -60,6 +60,8 @@ func jump_attack(arm:int,direction:int,heavy:bool,delay:float)->void:
      assert(g.phase()>=Game.Duel.impact(heavy)-.0001)
      contact=true
      endpoint=g.duel.endpoint
+    if not ranged and not g.grounded:
+     assert(g.vy<=0.0,"El impacto no debe prolongar el salto")
     assert(endpoint==g.duel.endpoint)
     if not g.grounded:
      g.dodge_roll()

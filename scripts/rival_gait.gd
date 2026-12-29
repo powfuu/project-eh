@@ -247,6 +247,9 @@ static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float
  if id==Tactics.JAILER:
   walk*=.72
   top*=.69
+ elif id==Tactics.GHOUL:
+  walk*=.48
+  top*=.52
  elif id==Tactics.LANCER:
   walk*=.62
   top*=.62
@@ -260,6 +263,7 @@ static func travel(e:Dictionary,id:int,space:float,walk:float,top:float,dt:float
  var speed:float=lerpf(minf(walk,top),top,approach)
  # De lejos corren; a pocos pasos bajan el ritmo y acechan.
  if STALK.has(id): speed=lerpf(STALK[id]*minf(walk,top),top,smoothstep(.6,4.2,space))
+ if id==Tactics.GRAVEDIGGER: speed*=.70
  var target:float=signf(space)*e.side*minf(speed,absf(space)*7.)
  # El primer apoyo carga el peso. En corto y al retirarse se vuelve
  # a la marcha normal. El impulso de los ataques se calcula aparte.
@@ -319,6 +323,11 @@ static func stride(id:int,run:float)->Vector4:
    # Dos apoyos bajos por ciclo, con solape al cambiar el peso.
    step.x=.57+.08*run
    step.y=.048
+   step.z=.56
+  elif id==Tactics.GHOUL:
+   # Paso bajo con doble apoyo. Mantener la extensión de la embestida.
+   step.x=lerpf(.76,.875,run)
+   step.y=lerpf(.052,step.y,run)
    step.z=.56
   elif id==Tactics.WIDOW:
    step.x=lerpf(.69,.8,run)

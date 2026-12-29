@@ -2,7 +2,7 @@ extends SceneTree
 
 const Game=preload("res://scripts/game.gd")
 const T=Game.Tactics
-const IDS:=[T.THIEF,T.RODENT,T.WATCHMAN,T.SOLDIER,T.PORTER,T.LANCER,T.HOMUNCULUS,T.WOLF,5,6,27,T.JAILER,T.ACOLYTE,T.SENTINEL,T.ELDER_WOLF]
+const IDS:=[T.THIEF,T.RODENT,T.WATCHMAN,T.SOLDIER,T.PORTER,T.LANCER,T.HOMUNCULUS,T.WOLF,5,6,27,T.JAILER,T.ACOLYTE,T.GRAVEDIGGER,T.SENTINEL,T.ELDER_WOLF]
 
 func _init()->void:
  var game:=Game.new()
@@ -10,6 +10,7 @@ func _init()->void:
   for side:float in [-1.,1.]: check_body(game,id,side)
  print("PASS Cabeza, disparo, altura y borde de 56 criaturas en ambos perfiles")
  for hz:int in [30,60,120]:
+  check_last_step(game,hz)
   var checked:=0
   for id:int in IDS:
    for move:int in [T.PRIMARY[id],T.SECONDARY[id]]+T.EXTRA[id]:
@@ -106,3 +107,25 @@ func check_body(g:Game,id:int,side:float)->void:
   e.side=-side
   g.x=e.x-side*(g.duel.reach+2.35*1.20)
   assert(not g.melee_connects(e))
+
+
+func check_last_step(g:Game,hz:int)->void:
+ # El fin del ataque cae justo a mitad del paso de física.
+ for id:int in [T.WOLF,T.GHOUL]:
+  var move:int=T.PRIMARY[id]
+  for side:float in [-1.,1.]:
+   for enters:bool in [true,false]:
+    g.foes.clear()
+    g.timers.clear()
+    g.life=g.max_life
+    g.add_creature(id,g.tile,-13.,Vector2(-24.,-2.))
+    var e:Dictionary=g.foes[0]
+    e.arrival=0.
+    e.side=side
+    e.read.side=side
+    var edge:float=e.x+side*T.melee_limit(id,move,1.)
+    g.x=edge-side*.02
+    T.begin(e,id,move,g.x,Game.creature_gap(e)+Game.FOE_APPROACH_MARGIN)
+    e.clock=Game.CLAW_END-(Game.CLAW_END-Game.CLAW_START)*.5/hz/e.active
+    g.update_enemy(e,1./hz,-1.,edge+side*(.01 if enters else .04))
+    assert((g.life<g.max_life)==enters,"Fin del golpe %d a %d Hz"%[id,hz])

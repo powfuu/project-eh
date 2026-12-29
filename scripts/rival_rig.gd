@@ -108,7 +108,7 @@ static func knee(hip:Vector2,ankle:Vector2)->Vector2:
 
 func _init(id:int,cel:int,tex:Texture2D,src:Rect2,pivot:Vector2,ref_height:float,sheet:int,index:int,mask:BitMap,limb:=Rect2())->void:
  source=tex
- soft_ink=id in [0,1,2,3,4,5,6,24,25,26,27,28,29,55]
+ soft_ink=id in [0,1,2,3,4,5,6,24,25,26,27,28,29,Motion.Tactics.GRAVEDIGGER,Motion.Tactics.GHOUL,55]
  if id==Motion.Tactics.WIDOW and cel==Cel.REST:
   turn_art=TurnArt.new(false,WIDOW_TURN)
  flying=id in Motion.Gait.GLIDE

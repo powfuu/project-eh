@@ -81,6 +81,7 @@ var elbow_seam:int
 var mace:=PackedVector2Array()
 var weapon_start:int
 var far_start:int
+const GHOUL_ARM:=[940,264,969,235,972,211,1006,207,1014,261,1030,294,1005,315,978,307]
 var shoulder_start:int
 var arm_start:int
 var jaw_start:int
@@ -88,8 +89,15 @@ var near_start:int
 var two_grips:bool
 var bow:Transform2D
 var drawstring:float
+const FLETCHING:=[280,58,289,58,301,84,299,108,294,109,286,84]
+var feather_start:int
+var trigger_start:int
+var carried_bolt:Transform2D
+var extracted:float
 var bolt_visible:bool
 var bolt_center:Vector2
+var heart_shard:Vector2
+var hunger:float
 var widow_arm_start:int
 var widow_arm_end:int
 
@@ -131,10 +139,19 @@ func _init(id:int)->void:
  rival=id
  super(false)
 
+const PLAGUE_ATLAS:=preload("res://art/conceptos/Fosero30_tinta.res")
+var collar_start:int
+var mantle_start:int
+var pick_glove:int
+var rear_glove:int
+
 func sentry()->void:
  var spec:Array=Atlas.POSES[rival]
  var cell:Rect2=spec[1]
- art=Atlas.texture(rival)
+ if rival==Motion.Tactics.GRAVEDIGGER:
+  art=PLAGUE_ATLAS
+ else:
+  art=Atlas.texture(rival)
  base=spec[2]
  unit=1./spec[3]
  origin=(cell.position-base)*unit
@@ -246,9 +263,21 @@ func sentry()->void:
     hems.append(Vector4.ZERO)
  if rival==35:
   cuts.append(polygon([363,598,383,598,439,434,455,425,443,402,423,408]))
+ if rival==Motion.Tactics.GHOUL:
+  # Faldón y muslo antes ocultos por la mano del atlas.
+  var tint:=Vector2(901,240)
+  piece(polygon([785,317,831,300,868,329,839,379,831,410,829,444,820,458,796,466,779,447,790,355]),Color(.13,.13,.16),tint)
+  piece(polygon([802,336,839,341,830,380,826,439,816,451,797,450,789,419]),Color(.43,.43,.5),tint)
+  piece(polygon([811,358,828,370,819,392,814,430,797,443,807,415]),Color(.68,.69,.78),tint)
+  piece(polygon([769,330,804,288,846,305,879,324,870,362,856,345,844,386,831,351,816,375,804,348,776,367]),Color(.17,.15,.16),tint)
+  piece(polygon([775,329,803,300,844,317,860,315,845,338,843,369,834,341,817,361,820,339,797,324]),Color(.39,.31,.26),tint)
+  piece(polygon([799,308,831,321,854,320,837,329]),Color(.58,.47,.38),tint)
+  cuts.append(polygon([756,238,835,193,852,211,825,256,839,297,863,339,818,375,741,291]))
+  cuts.append(polygon([940,264,969,235,972,211,1010,204,1017,258,1040,270,1056,346,978,326,937,281]))
  if Atlas.SLEEVES.has(rival):
   for outline:Array in Atlas.SLEEVES[rival]: cuts.append(polygon(outline))
  if rival==32:
+  cuts.append(polygon(FLETCHING))
   # Húmero oculto bajo la culata, con solape en las dos articulaciones.
   piece(polygon([398,239,412,235,425,258,423,273,405,276,398,266]),Color(.78,.76,.75))
   piece(polygon([274,184,282,191,254,222,238,230,232,218]),Color(.86,.84,.83))
@@ -287,11 +316,24 @@ func sentry()->void:
   hems.resize(acolyte.ends[-1])
  for i:int in range(weights.size(),body_end): bind_vertex(src[i])
  if Atlas.SLEEVES.has(rival):
+  var torso_faces:int=faces.size()
   sleeves.append(body_end)
   for outline:Array in Atlas.SLEEVES[rival]:
-   for arm:PackedVector2Array in Geometry2D.clip_polygons(polygon(outline),blade):
+   var sleeve_shape:=polygon(outline)
+   if rival==Motion.Tactics.GHOUL:
+    # Redondear el borde del codo que queda expuesto sobre la cresta.
+    sleeve_shape.insert(1,Vector2(986,291))
+    sleeve_shape.insert(2,Vector2(993,281))
+    sleeve_shape[3]=Vector2(1007,278)
+   for arm:PackedVector2Array in Geometry2D.clip_polygons(sleeve_shape,blade):
     piece(arm,Color.WHITE)
    sleeves.append(src.size())
+  if rival==Motion.Tactics.GHOUL:
+   # El brazo lejano rota detrás de la cara, sin arrastrar la mandíbula.
+   shoulder_start=src.size()
+   var sleeve_end:int=faces.size()
+   piece(polygon(GHOUL_ARM),Color.WHITE)
+   faces=faces.slice(sleeve_end)+faces.slice(torso_faces,sleeve_end)+faces.slice(0,torso_faces)
  if rival==27:
   # El brazo del cuchillo pasa detrás de la gorguera.
   var torso_end:int=faces.size()
@@ -317,6 +359,10 @@ func sentry()->void:
   faces=faces.slice(before_arm)+faces.slice(0,before_arm)
   shoulder_start=src.size()
   piece(polygon(JAILER_PAULDRON),Color.WHITE)
+ elif rival==Motion.Tactics.GRAVEDIGGER:
+  plague_gear()
+ elif rival==Motion.Tactics.GHOUL:
+  broken_arm()
  elif Atlas.CLAWS.has(rival): piece(polygon(Atlas.CLAWS[rival]),Color.WHITE)
  weapon_start=src.size()
  if rival==32:
@@ -326,7 +372,19 @@ func sentry()->void:
    var pieces:Array[PackedVector2Array]=[]
    for region:PackedVector2Array in parts: pieces.append_array(Geometry2D.clip_polygons(region,polygon(diagonal)))
    parts=pieces
-  for region:PackedVector2Array in parts: piece(region,Color.WHITE)
+  # Separar el guante de la culata, conservando el dibujo del atlas.
+  var glove:=polygon([332,207,351,197,378,197,385,201,383,207,376,208,393,221,389,228,378,222,358,240,331,233])
+  for region:PackedVector2Array in parts:
+   for stock:PackedVector2Array in Geometry2D.clip_polygons(region,glove): piece(stock,Color.WHITE)
+  var stock_start:=src.size()
+  piece(polygon([350,207,397,205,397,225,349,228]),Color(.83,.79,.74))
+  for i:int in range(stock_start,src.size()):
+   uv[i]=(src[i]+Vector2(85,0))/art.get_size()+Vector2(6,0)
+   shade[i]=uv[i]-Vector2(8,0)
+  feather_start=src.size()
+  piece(polygon(FLETCHING),Color.WHITE)
+  trigger_start=src.size()
+  for region:PackedVector2Array in Geometry2D.intersect_polygons(blade,glove): piece(region,Color.WHITE)
  elif rival==5:
   var torso_end:int=faces.size()
   bat_limb(Color(.81,.8,.86))
@@ -348,6 +406,8 @@ func sentry()->void:
    elif (mace[i]-grip).dot(crossbar.orthogonal())>0.:
     mace[i]=wrist+(mace[i]-wrist)*MACE_SCALE
   point=wrist+(point-wrist)*MACE_SCALE
+ elif rival==Motion.Tactics.GRAVEDIGGER:
+  plague_pick()
  elif porter!=null: porter.bell(self)
  else: piece(blade,Color.WHITE)
  far_start=src.size()
@@ -379,6 +439,94 @@ const JAILER_PLATES:=[
  [[313,922,384,955,427,987,475,1045,389,1068,326,1033],
   [389,1068,475,1045,445,1103,414,1149,425,1185,352,1196,370,1161,365,1090],
   [352,1196,425,1185,453,1206,506,1227,506,1241,351,1241]]]
+
+func plague_part(coords:Array,pivot:Vector2,anchor:Vector2,scale_factor:float,angle:float,tone:Color)->void:
+ var shape:=polygon(coords)
+ var start:=src.size()
+ piece(shape,tone)
+ for i:int in range(shape.size()):
+  var v:Vector2=shape[i]
+  src[start+i]=anchor+(v-pivot).rotated(angle)*scale_factor
+  var sample:Vector2=(v+Vector2(640,0))/art.get_size()
+  uv[start+i]=sample+Vector2(6,0)
+  shade[start+i]=sample-Vector2(2,0)
+
+
+func plague_pick()->void:
+ var glove:=polygon([193,384,222,359,244,369,256,389,256,400,249,423,214,437,204,426,199,409])
+ # Un asta continua bajo ambos guantes, solapada con el casquillo.
+ var angle:float=.81
+ var scale_factor:float=.411
+ var pivot:=Vector2(588,1070)
+ var joint:Vector2=point+(Vector2(308,961)-pivot).rotated(angle)*scale_factor
+ var end:=Vector2(158,445)
+ var normal:Vector2=(end-joint).orthogonal().normalized()*9.
+ var shaft_start:int=src.size()
+ plague_part([305,853,305,790,317,790,317,853],Vector2.ZERO,Vector2.ZERO,1.,0.,Color(.28,.32,.45))
+ src[shaft_start]=joint-normal
+ src[shaft_start+1]=joint+normal
+ src[shaft_start+2]=end+normal
+ src[shaft_start+3]=end-normal
+ var steel_start:int=src.size()
+ plague_part([16,1032,16,946,63,845,122,831,180,802,251,778,272,731,350,731,370,778,470,806,549,855,590,935,599,1010,599,1080,575,1080,524,967,463,905,399,878,364,923,364,976,255,976,255,905,227,877,146,904,66,982,42,1032],pivot,point,scale_factor,angle,Color(.39,.42,.57))
+ # Acero pavonado con reflejos fríos en los biseles y latón en el casquillo.
+ for edge:int in [0,2,9,10,13,14,25]:
+  masks[steel_start+edge]=Color(.79,.89,1.)
+ for fitting:int in [6,7,18,19,20,21]:
+  masks[steel_start+fitting]=Color(1.,.88,.71)
+ pick_glove=src.size()
+ piece(polygon([420,218,429,204,437,188,451,185,472,205,466,220,450,243,430,237,433,228]),Color(.52,.54,.59))
+ rear_glove=src.size()
+ piece(glove,Color(.52,.54,.59))
+
+
+func plague_gear()->void:
+ for i:int in range(claw_start):
+  var panel:Vector2=src[i]
+  var sash:bool=panel.y>330. and panel.x>210. and panel.x<340.
+  masks[i]*=Color(.24,.33,.40) if sash else Color(.43,.47,.56) if i<body_end else Color(.37,.40,.48)
+ var leather:=Color(.75,.83,.98)
+ plague_part([628,646,1249,646,1249,1245,628,1245],Vector2(1010,690),Vector2(265,307),.39,0.,leather)
+ mantle_start=src.size()
+ # La capucha comparte el tinte de la capa. El pico se separa bajo la lente.
+ var pivot:=Vector2(370,274)
+ var anchor:=Vector2(374,161)
+ var horn:=Color(.245,.24,.335)
+ plague_part([4,270,318,270,339,313,311,316,329,421,604,534,604,598,4,598],pivot,anchor,.305,0.,leather)
+ collar_start=src.size()
+ plague_part([631,65,1238,65,1238,558,631,558],Vector2(1072,161),Vector2(310,169),.345,0.,leather)
+ elbow_seam=src.size()
+ plague_part([4,32,604,32,604,270,427,270,402,313,339,313,318,270,4,270],pivot,anchor,.305,0.,leather)
+ var beak:int=src.size()
+ plague_part([339,313,402,313,427,270,604,270,604,534,329,421,311,316],pivot,anchor,.305,0.,horn)
+ masks[beak+1]=Color(.36,.35,.46)
+ masks[beak+2]=Color(.45,.44,.55)
+ masks[beak+4]=Color(.09,.075,.13)
+ masks[beak+5]=Color(.15,.13,.20)
+
+
+func broken_arm()->void:
+ # Marfil de las costillas. El cúbito sobresale de la fractura del radio.
+ var ivory:=Vector2(901,240)
+ var edge:=Color(.16,.15,.18)
+ var shadow:=Color(.46,.43,.43)
+ var bone:=Color(.83,.82,.8)
+ piece(polygon([846,196,858,211,817,252,818,264,808,275,791,268,786,255,797,246,812,241]),edge,ivory)
+ piece(polygon([846,201,853,211,812,252,815,262,808,271,794,266,790,256,801,248,814,244]),shadow,ivory)
+ piece(polygon([843,205,848,210,809,251,801,254,796,263,791,256,800,249,811,242]),bone,ivory)
+ piece(polygon([837,215,813,245,803,248,817,239]),Color.WHITE,ivory)
+ piece(polygon([799,265,806,255,813,257,813,263,807,269]),bone,ivory)
+ elbow_seam=src.size()
+ piece(polygon([790,260,802,259,807,270,806,287,818,345,804,333,800,349,796,303,786,272]),edge,ivory)
+ piece(polygon([792,262,800,261,804,272,803,288,814,338,805,327,801,337,799,302,789,272]),shadow,ivory)
+ piece(polygon([792,263,799,263,794,274,802,305,802,329,798,295,789,271]),bone,ivory)
+ piece(polygon([790,268,793,265,793,277,799,304]),Color.WHITE,ivory)
+ piece(polygon([798,301,804,310,801,315,808,324,800,316,802,311]),edge,ivory)
+ piece(polygon([809,262,819,264,819,278,827,324,818,316,815,327,810,291,803,272]),edge,ivory)
+ piece(polygon([810,265,817,266,816,278,824,318,818,312,816,318,813,290,806,272]),shadow,ivory)
+ piece(polygon([811,265,816,268,813,275,819,311,807,272]),bone,ivory)
+ piece(polygon([808,271,811,266,814,267,811,270,812,280]),Color.WHITE,ivory)
+
 
 func jailer_legs(cuts:Array[PackedVector2Array])->void:
  for side:int in range(2):
@@ -481,6 +629,7 @@ func bind_vertex(p:Vector2)->void:
    guard=1.-smoothstep(979.,1020.,p.y)
    finger=1.
  leg_weights.append(leg)
+ if rival==Motion.Tactics.GHOUL: lead=0.
  if rival==Motion.Tactics.JAILER:
   lead=0.
   guard=0.
@@ -563,12 +712,17 @@ func place_leg(side:int,boot:Stride.Boot,m:Motion,body:Transform2D)->void:
 
 # Los codos se resuelven desde el hombro hasta la mano. Cerca de la
 # extensión la flexión se agota suavemente antes de alcanzar el límite.
-func sleeve(index:int,body:Transform2D,weapon:Transform2D)->Vector2:
+func sleeve(index:int,body:Transform2D,weapon:Transform2D,reload_frame:float=0.)->Vector2:
  var socket:Vector2=Atlas.SHOULDERS[rival][index]
  var joint:Vector2=elbow if index==0 else back_elbow
  var grip:Vector2=Atlas.CUFFS[rival][index] if two_grips else wrist
+ # El corte de la garra está en el puño, antes del centro de la palma.
+ if rival==Motion.Tactics.GHOUL: grip=Vector2(1096,322)
  var a:Vector2=body*socket
  var b:Vector2=weapon*grip
+ if rival==Motion.Tactics.GRAVEDIGGER:
+  # El manguito acaba dentro del guante aunque cambie el ángulo de la muñeca.
+  b=weapon*(wrist if index==0 else free_wrist)
  var upper:float=socket.distance_to(joint)*unit
  var lower:float=joint.distance_to(grip)*unit
  var axis:Vector2=b-a
@@ -577,20 +731,73 @@ func sleeve(index:int,body:Transform2D,weapon:Transform2D)->Vector2:
  var flex:float=sqrt(.5*(reach+sqrt(reach*reach+.000006)))
  var branch:float=signf((joint-socket).dot((grip-socket).orthogonal()))
  var hinge:Vector2=a+t*axis+axis.orthogonal().normalized()*flex*branch
+ if rival==Motion.Tactics.GHOUL:
+  # Con la mano en alto, abrir el codo delante de las costillas.
+  # El antebrazo pasa por fuera de la mandíbula al lanzar el arañazo.
+  var raised:float=smoothstep(.55,.74,-b.y)
+  var overhead:float=smoothstep(.72,.99,-b.y)
+  var elbow_lift:=Vector2(.231,.109).lerp(Vector2(.305,-.052),overhead)
+  # Al recoger la mano sobre la nuca, el codo queda detrás del puño.
+  var fold:float=smoothstep(.86,1.04,-b.y)*(1.-smoothstep(.31,.60,b.x))
+  var cocked:=Vector2(maxf(.012,b.x-.204),-1.035)-a
+  elbow_lift=elbow_lift.lerp(cocked,fold)
+  elbow_lift.y-=.107*sin(PI*fold)
+  hinge=hinge.lerp(a+elbow_lift,raised)
  if rival==Motion.Tactics.CROSSBOW:
   var guide:Vector2=body*joint+.45*(b-body*grip)
   hinge=guide+(hinge-guide).limit_length(.028)
+  if reload_frame>31. and reload_frame<45.:
+   var extension:=smoothstep(31.,35.,reload_frame)
+   var lift:=smoothstep(35.,37.5,reload_frame)
+   var set_down:=smoothstep(37.,42.,reload_frame)
+   var raised:Vector2=body*Vector2(208,183).lerp(Vector2(214,124),lift)
+   var load_elbow:=b+Vector2(-.146,.035)
+   hinge=hinge.lerp(raised.lerp(load_elbow,set_down),extension*(1.-smoothstep(42.,45.,reload_frame)))
  var arm:Transform2D=Base.bone(joint,grip,hinge,b,unit)
  var offset:Vector2=hinge-body*joint
  for i:int in range(sleeves[index],sleeves[index+1]):
   var p:Vector2=src[i]
   var seam:float=1.-smoothstep(18.,42.,p.distance_to(grip))
   var socket_mix:float=1.-smoothstep(10.,34.,p.distance_to(joint))
-  vertices[i]=(arm*p).lerp(body*p+offset,socket_mix).lerp(weapon*p,seam)
+  var posed:Vector2=(arm*p).lerp(body*p+offset,socket_mix).lerp(weapon*p,seam)
+  if rival==Motion.Tactics.GRAVEDIGGER:
+   posed=arm*p
+  if rival==Motion.Tactics.GHOUL:
+   # Solapar los cortes sin afilar el antebrazo al rotar la muñeca.
+   var high:float=smoothstep(.55,.74,-b.y)
+   var end:Vector2=b+(weapon*wrist-b)*.68
+   var along:float=smoothstep(joint.x,grip.x,p.x)
+   var joined:Vector2=arm*p+(end-b)*along
+   joined+=Vector2(.005,-.011)*(1.-along)
+   posed=posed.lerp(joined,high)
+  if reload_frame>31. and reload_frame<45.:
+   var free:float=smoothstep(31.,33.,reload_frame)*(1.-smoothstep(43.,45.,reload_frame))
+   posed=posed.lerp(arm*p,free)
+  vertices[i]=posed
  return offset
 
 # Las manos siguen la guarda. En las armas largas el segundo brazo recoge
 # el extremo del mango y el filo nunca se escala con la extensión.
+func reload_hand(body:Transform2D,weapon:Transform2D,frame:float)->Transform2D:
+ var reach:=smoothstep(31.,35.,frame)
+ var lift:=smoothstep(35.,37.5,frame)
+ var place:=smoothstep(37.,42.,frame)
+ var release:=smoothstep(42.,45.,frame)
+ var grip:=Vector2(373,212)
+ var feathers:=body*Vector2(289,86)
+ var raised:=body*Vector2(283,30)
+ var seat:=weapon*Vector2(435,202)
+ var palm:Vector2=(weapon*grip).lerp(feathers,reach).lerp(raised,lift).lerp(seat,place)
+ palm+=Vector2(-.049*sin(PI*reach),-.072*sin(PI*place))
+ palm=palm.lerp(weapon*grip,release)
+ var angle:=lerp_angle(weapon.get_rotation(),body.get_rotation()-1.2,reach)
+ angle=lerp_angle(angle,weapon.get_rotation()-.38,place)
+ angle=lerp_angle(angle,weapon.get_rotation(),release)
+ extracted=smoothstep(35.,39.,frame)
+ carried_bolt=pin(Vector2(435,202),palm,lerp_angle(body.get_rotation()+1.24,weapon.get_rotation(),smoothstep(35.,41.,frame)))
+ if frame>=42.: carried_bolt=weapon
+ return pin(grip,palm,angle)
+
 func position_skin(s:Stride,m:Motion)->void:
  var move:int=m.hunt_move
  var attack:bool=m.state==Motion.State.ATTACK
@@ -686,7 +893,7 @@ func position_skin(s:Stride,m:Motion)->void:
   pitch+=.18+.036*lag
   launch=Vector2(-.014*lag,.008*swing)
   drawstring=smoothstep(23.,23.7,frame)*(1.-smoothstep(32.,40.,frame))
-  bolt_visible=frame<23. or frame>=40.
+  bolt_visible=frame<23. or frame>=42.
   if move==Move.BOLT:
    pitch+=-.18*aim+.32*reload-.065*recoil
    launch+=Vector2(.025*aim-.042*recoil-.035*reload,-.018*aim+.052*reload)
@@ -708,17 +915,41 @@ func position_skin(s:Stride,m:Motion)->void:
    marksman_nod=-.032*pull+(.046+.055*dip)*smoothstep(19.,25.,frame)*(1.-smoothstep(25.,38.,frame))
    drawstring=0.
    bolt_visible=true
+ elif rival==Motion.Tactics.GRAVEDIGGER:
+  frame=m.strike_pose()
+  var load:float=smoothstep(0.,13.,frame)*(1.-smoothstep(14.,22.,frame))
+  var drive:float=smoothstep(12.,21.,frame)*(1.-smoothstep(25.,43.,frame))
+  var settle:float=smoothstep(22.,28.,frame)*(1.-smoothstep(28.,45.,frame))
+  lean=.46*lean-.124*load+.158*drive+.043*settle
+  drift+=Vector2(-.071,.048 if raised else .018)*load+Vector2(.087,.052 if low else -.009)*drive
+  # El mango descansa entre cintura y pecho. Solo se eleva al cargar.
+  var wind_angle:float=.25
+  var lift:float=.063
+  match move:
+   Move.SLAM:
+    wind_angle=.045
+    lift=.028
+   Move.LOW:
+    wind_angle=.39
+    lift=.092
+   Move.RISE:
+    wind_angle=.57
+    lift=.135
+   Move.THRUST:
+    wind_angle=.49
+    lift=.081
+  launch=Vector2(-.294,.084).lerp(Vector2(-.181,lift),load)
+  pitch+=lerpf(.37,wind_angle,load)
+  if move==Move.FEINT: pitch+=.15*sin(PI*smoothstep(0.,14.,frame))
  elif two_grips:
   pitch+=style.x*(.45 if raised else -.77)*brace+(.24 if raised else .73)*action+.09*follow
   if rival==7: pitch-=.54*action
   if rival==10: pitch-=.34*action
-  if rival==30: pitch+=.041*action
-  if rival==7 or rival==30:
+  if rival==7:
    # El torso acompaña el golpe y la mano atrasada tira del asta.
    lean+=.067*action
    drift.x+=.064*action
    launch.x-=.056*action
-   if rival==30: launch.y+=.047*action
   launch.y-=.032*brace
  else:
   pitch+=style.x*(.43 if raised else (-.34 if thrust else -1.))*brace
@@ -771,9 +1002,23 @@ func position_skin(s:Stride,m:Motion)->void:
   lean+=.115*brace+.083*action
   drift.y+=.066*brace
   launch.y+=.098*action if move==Move.FROST else -.072*action
- if rival==31:
-  lean+=.07*action-.09*brace
-  launch.y-=.106*action if raised else .043*brace
+ if rival==Motion.Tactics.GHOUL:
+  frame=m.strike_pose()
+  var sink:bool=move in [Move.LOW,Move.WAVE,Move.QUAKE]
+  var stalk:float=m.weight*cos(m.gait-.72)
+  var coil:float=smoothstep(0.,13.,frame)*(1.-smoothstep(15.,22.,frame))
+  var drive:float=smoothstep(15.,23.,frame)*(1.-smoothstep(26.,43.,frame))
+  var feint:float=sin(PI*smoothstep(2.,14.,frame)) if move==Move.FEINT else 0.
+  lean+=.045*stalk-.095*coil+(.21 if sink else .12)*drive+.08*feint
+  drift+=Vector2(-.047,.082 if move==Move.POUNCE else .027)*coil
+  drift+=Vector2(.058,.073 if sink else (-.045 if raised else .015))*drive
+  drift.y+=.018*m.weight*cos(2.*m.gait-.91)
+  launch=Vector2(-.071,.11 if raised else -.074)*coil+Vector2(.065,-.028)*feint
+  # En guardia, doblar la muñeca bajo el hombro antes de extender los dedos.
+  launch+=Vector2(-.158+.024*stalk,.024*lag)*(1.-coil)
+  pitch=.44+.11*lag+(.04 if raised else (-1.36 if move==Move.QUAKE else -.93))*coil
+  if move==Move.QUAKE: launch.y-=.088*coil
+  hunger=smoothstep(2.,17.,frame)*(1.-smoothstep(23.,31.,frame))
  if rival==5:
   # Suspensión antes del picado, pecho arriba al frenar. La subida invierte el arco.
   var arc:float=-1. if raised else (1. if move==Move.DIVE else .55)
@@ -859,6 +1104,96 @@ func position_skin(s:Stride,m:Motion)->void:
  var lead:Vector2=launch+Vector2(-.019*swing,.011*lag+.008*m.vital.y)
  var handle:Vector2=wrist.lerp(free_wrist,.51) if two_grips else wrist
  var weapon:=pin(handle,body*handle+lead,pitch+.51*lean)
+ if rival==Motion.Tactics.GRAVEDIGGER and frame>0.:
+  # La mano trasera hace palanca. La delantera guía el hierro hasta el contacto.
+  var arc_start:float=16.5 if move==Move.FEINT else 13.
+  var sweep_time:float=clampf(inverse_lerp(arc_start,23.,frame),0.,1.)
+  var release:float=smoothstep(29.,46.,frame)
+  var turn:float=smoothstep(.15,1.10,sweep_time)/smoothstep(.15,1.10,1.)
+  var advance:float=smoothstep(arc_start,23.,frame)
+  var brake:float=smoothstep(23.,32.,frame)
+  var angle:float=.62
+  var depth:float=.36
+  match move:
+   Move.SLAM:
+    angle=.92
+    depth=.105
+   Move.LOW:
+    angle=.73
+    depth=.19
+   Move.RISE:
+    angle=.52
+    depth=.40
+   Move.THRUST:
+    angle=.54
+    depth=.395
+   Move.FEINT:
+    angle=.67
+    depth=.30
+  var height:float=Motion.Game.ENEMY_HEIGHT[rival/3]
+  var reach:float=Motion.Tactics.melee_limit(rival,move,brake)-Motion.Tactics.contact_margin(rival,move)
+  var carry:float=sin(PI*.5*smoothstep(23.,27.,frame))*(1.-smoothstep(27.,38.,frame))
+  angle+=(-.075 if raised else .035 if thrust else .16)*carry
+  depth+=.042*carry if raised else -.075*carry if not thrust else 0.
+  var aim:=Vector2(reach/height,-depth)
+  # El puño trasero hace de pivote. La pelvis avanza antes que la cabeza del pico.
+  var pivot_at:Vector2=aim-(point-free_wrist).rotated(angle)*unit
+  var rear:Vector2=(weapon*free_wrist).lerp(pivot_at,advance)
+  var pivot_drop:float=.145 if raised else .03 if thrust else .005
+  rear.y+=sin(PI*sweep_time)*pivot_drop
+  var swing_angle:float=lerp_angle(weapon.get_rotation(),angle,turn)
+  # Retirar las manos antes de volver a levantar el hierro.
+  rear.x-=.067*smoothstep(25.,33.,frame)
+  rear=rear.lerp(weapon*free_wrist,release)
+  weapon=pin(free_wrist,rear,lerp_angle(swing_angle,weapon.get_rotation(),smoothstep(31.,47.,frame)))
+ if rival==Motion.Tactics.GHOUL:
+  heart_shard=body*Vector2(961,237)
+  heart_shard.x*=1.-.39*m.pivot
+  var height:float=Motion.Game.ENEMY_HEIGHT[rival/3]
+  if move in [Move.QUAKE,Move.WAVE]:
+   var strike:float=smoothstep(17.,23.,frame)*(1.-smoothstep(25.,36.,frame))
+   var ground:=Vector2(Motion.Tactics.GHOUL_WAVE/height,-.022)
+   weapon=weapon.interpolate_with(pin(point,ground,.08),strike)
+  elif frame>0.:
+   # La escápula recoge el brazo arriba. El codo abre el arco y las
+   # uñas arrastran tras el contacto antes de volver junto a las costillas.
+   var ready:float=smoothstep(0.,13.,frame)
+   var cut:float=smoothstep(14.5,23.,frame)
+   var drag:float=smoothstep(23.,31.,frame)
+   var recover:float=smoothstep(30.,46.,frame)
+   var focus:=Vector2(Motion.Tactics.span(move,rival)/height,-.49)
+   var angle:float=-1.27
+   var lift:float=1.115
+   var fall:float=.16
+   match move:
+    Move.RISE:
+     focus.y=-.72
+     lift=1.145
+     angle=-1.48
+    Move.LOW,Move.FEINT:
+     focus.y=-.22 if move==Move.LOW else -.29
+     lift=1.085
+     fall=.07
+     angle=-1.14
+    Move.POUNCE:
+     focus.y=-.38
+     lift=1.13
+     fall=.2
+    Move.RUSH:
+     angle=-1.42
+     fall=.09
+   var loaded:=Vector2(.215,-lift-.046)
+   if move==Move.RUSH: loaded=Vector2(.265,-1.13)
+   elif move==Move.SWEEP: loaded.x=.19
+   if move==Move.FEINT: loaded.x+=.105*sin(PI*smoothstep(4.,15.,frame))
+   var contact:Vector2=pin(point,focus,angle)*wrist
+   var palm:Vector2=(weapon*wrist).lerp(loaded,ready).lerp(contact,cut)
+   # Sacar el puño delante del rostro antes de cerrar el arco.
+   palm+=Vector2(.244,-.065)*sin(PI*ready)
+   palm+=Vector2(.151,-.115 if raised else -.164)*sin(PI*cut)+Vector2(-.105,fall)*drag
+   var curl:float=lerp_angle(weapon.get_rotation(),-1.47-.43*sin(PI*ready),ready)
+   curl=lerp_angle(curl,angle,cut)+.32*drag
+   weapon=pin(wrist,palm.lerp(weapon*wrist,recover),lerp_angle(curl,weapon.get_rotation(),recover))
  if rival==WIDOW and frame>0. and cast:
   # El asa pivota dentro del guante. El cristal alcanza la salida al tañer.
   var ring:float=smoothstep(16.,23.,frame)*(1.-smoothstep(24.,34.,frame))
@@ -922,9 +1257,15 @@ func position_skin(s:Stride,m:Motion)->void:
  else:
   for i:int in range(weapon_start,far_start): bottom=maxf(bottom,(weapon*src[i]).y)
  weapon.origin.y-=maxf(0.,bottom-(0. if rival==Motion.Tactics.JAILER else .012))
- hand=weapon*wrist
+ var guide:Transform2D=weapon
+ if rival==Motion.Tactics.GRAVEDIGGER:
+  var slide:float=.31 if move==Move.SLAM else .12 if thrust else .22
+  var close:float=smoothstep(16.,24.,frame)*(1.-smoothstep(29.,44.,frame))
+  var spacing:float=lerpf(.07,slide,close)
+  guide.origin+=weapon.basis_xform((free_wrist-wrist)*spacing)
+ hand=guide*wrist
  tip=weapon*point
- var wrist_delta:Vector2=weapon*wrist-shoulder
+ var wrist_delta:Vector2=hand-shoulder
  var elbow_delta:=wrist_delta*.49+Vector2(-.017*brace,.024*action+.011*lag)
  var guard_angle:=style.z*(-.56*lag+.55*action-.41*brace)+.035*m.vital.y
  if rival==WIDOW:
@@ -935,10 +1276,19 @@ func position_skin(s:Stride,m:Motion)->void:
  var guard_delta:Vector2=free*back_elbow-body*back_elbow
  var palm_delta:Vector2=weapon*free_wrist-body*free_wrist if two_grips else free*free_wrist-body*free_wrist
  if rival==12: palm_delta+=Vector2(.085*action,-.108*brace+.061*action)
- if rival==31: palm_delta+=Vector2(-.081*action,.037*brace)
+ if rival==Motion.Tactics.GHOUL:
+  palm_delta=Vector2.ZERO
+  guard_delta=Vector2.ZERO
+ var trigger:Transform2D=weapon
+ if rival==Motion.Tactics.GRAVEDIGGER:
+  var hold:float=1.-smoothstep(3.,16.,frame)+smoothstep(32.,47.,frame)
+  trigger.origin+=weapon.basis_xform((wrist-free_wrist)*(.34*hold))
+  palm_delta=trigger*free_wrist-body*free_wrist
+ if rival==32 and move==Move.BOLT and frame>31. and frame<45.:
+  trigger=reload_hand(body,weapon,frame)
  if not sleeves.is_empty():
-  elbow_delta=sleeve(0,body,weapon)
-  if two_grips: guard_delta=sleeve(1,body,weapon)
+  elbow_delta=sleeve(0,body,guide)
+  if two_grips: guard_delta=sleeve(1,body,trigger,frame if rival==32 and move==Move.BOLT else 0.)
  var shin:=Transform2D.IDENTITY
  var foot:=Transform2D.IDENTITY
  var tucked:=Vector2(-.031*m.wing_lag-.092*action,.037*m.wing+.075*brace)
@@ -960,6 +1310,10 @@ func position_skin(s:Stride,m:Motion)->void:
   cloth-=m.weight*(.071+.018*sin(m.gait-1.22))
  if porter!=null: cloth=porter.sway
  var first:int=0
+ if rival==Motion.Tactics.GHOUL:
+  var socket:Vector2=Atlas.SHOULDERS[rival][0]
+  var upper:=Base.bone(socket,elbow,body*socket,body*elbow+elbow_delta,unit)
+  for i:int in range(shoulder_start,tail_start): vertices[i]=upper*src[i]
  if rival==Motion.Tactics.CROSSBOW:
   for i:int in range(4): vertices[i]=body*src[i]
   var upper_arm:=Base.bone(Vector2(405,240),elbow,body*Vector2(385,184),body*elbow+elbow_delta,unit)
@@ -1037,6 +1391,24 @@ func position_skin(s:Stride,m:Motion)->void:
   porter.free_arm(self,body,back_elbow,free_wrist,.15*brace-.17*action+.076*lag,weapon_start)
  elif rival==Motion.Tactics.JAILER:
   jailer_arms(body,weapon,brace,action)
+ elif rival==Motion.Tactics.GRAVEDIGGER:
+  var cape:int=mantle_start
+  for i:int in range(claw_start,cape):
+   var p:Vector2=src[i]
+   var side:int=0 if p.x<hip.x else 1
+   vertices[i]=(body*p).lerp(thighs[side]*p,.52*smoothstep(310.,510.,p.y))
+  # La nuca gira con la cabeza y la base queda cosida bajo el cuello.
+  for i:int in range(cape,collar_start):
+   var neck_pt:Vector2=src[i]
+   vertices[i]=(head*neck_pt).lerp(body*neck_pt,smoothstep(176.,235.,neck_pt.y))
+  for i:int in range(collar_start,elbow_seam): vertices[i]=body*src[i]
+  for i:int in range(elbow_seam,weapon_start): vertices[i]=head*src[i]
+ elif rival==Motion.Tactics.GHOUL:
+  var socket:=Vector2(846,207)
+  var upper_bone:=pin(socket,body*socket,lean+.08*action-.06*brace)
+  var broken_bones:=pin(back_elbow,upper_bone*back_elbow,lean+.21*action-.11*brace-.16*lag)
+  for i:int in range(claw_start,elbow_seam): vertices[i]=upper_bone*src[i]
+  for i:int in range(elbow_seam,weapon_start): vertices[i]=broken_bones*src[i]
  elif claw_start<weapon_start:
   var fold:float=(.19*brace-.17*action+.076*lag) if rival==12 else (-.18*brace+.24*action-.09*lag)
   if rival==27: fold*=.51
@@ -1050,7 +1422,11 @@ func position_skin(s:Stride,m:Motion)->void:
  if rival==Motion.Tactics.JAILER:
   for i:int in range(mace.size()): vertices[weapon_start+i]=weapon*mace[i]
  else:
-  for i:int in range(weapon_start,handle_end): vertices[i]=weapon*src[i]
+  var rigid_end:int=pick_glove if rival==Motion.Tactics.GRAVEDIGGER else handle_end
+  for i:int in range(weapon_start,rigid_end): vertices[i]=weapon*src[i]
+  if rival==Motion.Tactics.GRAVEDIGGER:
+   for i:int in range(pick_glove,rear_glove): vertices[i]=guide*src[i]
+   for i:int in range(rear_glove,handle_end): vertices[i]=trigger*src[i]
  if porter!=null:
   for i:int in range(porter.bell_start,far_start): vertices[i]=weapon*Porter.enlarged(src[i])
  if rival==5:
@@ -1060,6 +1436,18 @@ func position_skin(s:Stride,m:Motion)->void:
   for i:int in range(jaw_start,arm_start):
    var p:Vector2=src[i]
    vertices[i]=(head*p).lerp(jaw*p,smoothstep(307.,338.,p.y))
+ if rival==32:
+  # Las plumas giran con el asta hasta quedar bajo los dedos en la guía.
+  var feather:Transform2D=body
+  if move==Move.BOLT and frame>35. and frame<42.:
+   var angle:=carried_bolt.get_rotation()-1.24
+   feather=pin(Vector2(289,86),carried_bolt*Vector2(435,202),angle)
+   feather=feather.scaled_local(Vector2.ONE*(1.-smoothstep(41.,42.,frame)))
+   feather.origin=carried_bolt*Vector2(435,202)-feather.basis_xform(Vector2(289,86))
+  elif move==Move.BOLT and frame>=42.:
+   feather.origin+=body.basis_xform(Vector2(-12,2)*(1.-smoothstep(42.,46.,frame)))
+  for i:int in range(feather_start,trigger_start): vertices[i]=feather*src[i]
+  for i:int in range(trigger_start,far_start): vertices[i]=trigger*src[i]
  if m.pivot>0. and rival!=WIDOW:
   var turn:float=1.-.39*m.pivot
   for i:int in range(vertices.size()): vertices[i].x*=turn
@@ -1069,6 +1457,9 @@ func position_skin(s:Stride,m:Motion)->void:
   hand.x*=turn
  if rival==32:
   bow=weapon.scaled(Vector2(1.-.39*m.pivot,1.))
+  if bolt_visible or frame<=31.: carried_bolt=bow
+  else: carried_bolt=carried_bolt.scaled(Vector2(1.-.39*m.pivot,1.))
+  if frame<=31. or bolt_visible: extracted=0.
   bolt_center=bow*Vector2(410+137*drawstring,206)
  flare=0.
  var intensity:float=m.flare if rival!=32 else smoothstep(13.,19.,frame)*(1.-smoothstep(21.,23.,frame))
@@ -1392,15 +1783,30 @@ func palette(tint:Color,shadow:=false)->PackedColorArray:
 func draw(canvas:Node2D,tint:Color,shadow:=false)->void:
  super(canvas,tint,shadow)
  if shadow: return
+ if rival==Motion.Tactics.GRAVEDIGGER:
+  var power:float=tint.a*(.68+.32*sweep)
+  for layer:int in range(8,0,-1):
+   canvas.draw_circle(tip,.007*layer,Color(.27,.94,.78,.075*power))
+  canvas.draw_circle(tip,.009,Color(.78,1.,.94,power))
  if sweep>.01 and porter==null:
   canvas.draw_circle(tip,.012*sweep,Color(.94,.77,.57,tint.a*.77*sweep))
+ if rival==Motion.Tactics.GHOUL and hunger>.01:
+  var ruby:=Color(.93,.09,.13,tint.a*hunger)
+  canvas.draw_line(heart_shard+Vector2(-.011,.016),heart_shard+Vector2(.009,-.014),ruby,.009,true)
+  canvas.draw_circle(eye,.006,Color(1.,.72,.52,tint.a*hunger))
+  if hunger>.5:
+   canvas.draw_circle(heart_shard,.005,Color(1.,.77,.57,tint.a*(2.*hunger-1.)))
  if rival!=32: return
  var string:=Color(.67,.57,.45,tint.a)
  canvas.draw_line(bow*Vector2(520,143),bolt_center,string,.005)
  canvas.draw_line(bow*Vector2(516,286),bolt_center,string,.005)
- if bolt_visible:
-  canvas.draw_line(bow*Vector2(412,201),bow*Vector2(596,204),Color(.74,.67,.53,tint.a),.007)
-  canvas.draw_line(bow*Vector2(593,205),bow*Vector2(606,206),Color(.61,.49,.35,tint.a),.007)
-  canvas.draw_line(bow*Vector2(603,202),bow*point,Color(.78,.74,.66,tint.a),.005)
-  canvas.draw_line(bow*Vector2(603,211),bow*point,Color(.38,.34,.31,tint.a),.006)
-  canvas.draw_line(bow*Vector2(604,206),bow*point,Color(.53,.49,.44,tint.a),.007)
+ if bolt_visible or extracted>0.:
+  var shaft:Transform2D=carried_bolt
+  if not bolt_visible and extracted<1.:
+   canvas.draw_line(shaft*Vector2(412,201),shaft*Vector2(435+161*extracted,204),Color(.74,.67,.53,tint.a),.007)
+   return
+  canvas.draw_line(shaft*Vector2(412,201),shaft*Vector2(596,204),Color(.74,.67,.53,tint.a),.007)
+  canvas.draw_line(shaft*Vector2(593,205),shaft*Vector2(606,206),Color(.61,.49,.35,tint.a),.007)
+  canvas.draw_line(shaft*Vector2(603,202),shaft*point,Color(.78,.74,.66,tint.a),.005)
+  canvas.draw_line(shaft*Vector2(603,211),shaft*point,Color(.38,.34,.31,tint.a),.006)
+  canvas.draw_line(shaft*Vector2(604,206),shaft*point,Color(.53,.49,.44,tint.a),.007)

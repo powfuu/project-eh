@@ -129,7 +129,7 @@ Comparar [los 26 perfiles](docs/enemigos/Corte_Perfiles.png), [la marcha](docs/e
 
 - El Murciélago de sangre empuja con el brazo del ala y deja que la membrana termine la batida. El ala del fondo pasa detrás de la oreja. La cola del Salteador parte de la pelvis y queda libre cuando se cruzan los pies.
 - La Hiladora y el Fosero mantienen ambas manos en un mango rígido. Al girar la herramienta, resolver cada codo desde el hombro hasta el borde de la manga. El Ballestero encara la culata, suelta la cuerda y vuelve a tensarla al bajar el arma. Medir el origen del virote sobre el carril.
-- El Escribano de espinas conserva el ID 34 y la ficha 35. El Devorador de escarcha baja la cabeza entre los hombros al cargar. El Necrófago extiende primero una garra y deja la otra en contrapeso. El Ciervo del hambre y el Prior del musgo conservan sus ilustraciones originales.
+- El Escribano de espinas conserva el ID 34 y la ficha 35. El Devorador de escarcha baja la cabeza entre los hombros al cargar. El Necrófago ataca con la única garra sana y el brazo fracturado sigue el giro por inercia. El Ciervo del hambre y el Prior del musgo conservan sus ilustraciones originales.
 - Consultar [anclajes y recortes](scripts/procession_atlas.gd) y [articulaciones](scripts/procession_skin.gd). Si cambia un filo, medir la clave 23, revisar `EDGE_REACH` en [rival_tactics.gd](scripts/rival_tactics.gd) y ejecutar [la prueba de poses, contactos y disparo](tests/procession.gd).
 
 ## Arte y montaje
@@ -141,6 +141,8 @@ Comparar [los 26 perfiles](docs/enemigos/Corte_Perfiles.png), [la marcha](docs/e
 - Separar piezas por articulación. Cubrir las uniones también en las poses extremas. Mantener longitudes, volumen, agarre y sombra. Revisar la textura, el tinte y la luz en sala y libro.
 
 ## Movimiento con intención
+
+**Referencia aprobada para todo el bestiario · [Necrófago errante, B, ID 31](docs/enemigos/Necrofago31.md).** Observa en Godot el paso de marcha a guardia y dos ataques consecutivos. Los pies deben sostener el cambio de peso sin un paso extra entre acciones. En sus seis arañazos, compara la carga alta y recogida de la clave 13 con la extensión de la 23. En la onda y el temblor, comprueba qué apoyo y gesto producen la descarga. Aplica la misma claridad de intención a cada rival según su anatomía y su arma. Las claves y los alcances concretos pertenecen al Necrófago.
 
 1. **Reposo y alerta.** Definir dónde pesa el cuerpo y qué vigila. Combinar un ciclo visible con un gesto ocasional propio. Desfasar pelvis, pecho, mirada, boca, dedos y orejas. Evitar que todo oscile al mismo ritmo. Un esqueleto reajusta su apoyo.
 2. **Marcha y salto.** Plantar cada pie hasta el despegue. Coordinar zancada y velocidad, incluidas frenada y retirada. Flexionar antes de saltar, impulsar con piernas y brazos, recoger en vuelo y absorber el aterrizaje. Unir cada pata con vértices compartidos y fundir la nuca con el pecho. En una embestida, contar una sola vez la distancia recorrida.

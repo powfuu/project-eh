@@ -152,7 +152,7 @@ func pressure()->void:
   if Tactics.STYLE[id]==Tactics.Style.CAST: assert(casts>16)
   elif Tactics.STYLE[id]!=Tactics.Style.HYBRID: assert(casts<=11)
  reset(10,1)
- game.x=-7.99
+ game.x=Game.PRACTICE_EXIT+.01
  for tick:int in range(120): game.update_enemy(foe,dt)
  assert(foe.step==0 and foe.x==foe.base)
  print("PASS Prioridades de los ",Game.CREATURES.size()," rivales y límite del patio")

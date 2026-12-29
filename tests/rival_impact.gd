@@ -9,7 +9,7 @@ func _init()->void:
  var count:int=0
  var failed:int=0
  for id:int in range(Game.CREATURES.size()):
-  var included:bool=Game.rank_for(id) in ["F","C",Game.BOSS_RANK]
+  var included:bool=id in [T.GRAVEDIGGER,T.GHOUL] or Game.rank_for(id) in ["F","C",Game.BOSS_RANK]
   if included!=T.impact_rhythm(id):
    push_error("Revisar el ritmo de combate del rival %d"%id)
    failed+=1
