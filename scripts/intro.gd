@@ -242,6 +242,10 @@ func _queue_title_frame()->void:
  decode_job=WorkerThreadPool.add_task(image.load_jpg_from_buffer.bind(frames[ahead]))
 
 func _exit_tree()->void:
+ if ResourceLoader.load_threaded_get_status(GAME_SCENE)!=ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+  ResourceLoader.load_threaded_get(GAME_SCENE)
+ if ResourceLoader.load_threaded_get_status(TITLE)!=ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+  ResourceLoader.load_threaded_get(TITLE)
  if decode_job>=0:
   WorkerThreadPool.wait_for_task_completion(decode_job)
   decode_job=-1

@@ -1,0 +1,157 @@
+{
+  "cell_width": 1760,
+  "cell_height": 1472,
+  "anchor_x": 656,
+  "anchor_y": 1424,
+  "order": "row-major",
+  "source_anchor": [
+    384,
+    982
+  ],
+  "instructions": "En movimiento, cambia de Base a la acción en el fotograma 0 del ciclo correspondiente. Al terminar vuelve a Base en el fotograma 0. Para atacar en parado, reproduce Base hasta el penúltimo fotograma y pasa a Frenada. El primer fotograma de Frenada coincide con el último de Base. El último de Frenada coincide con el primero de las tres acciones en Guardia. Puedes omitir el fotograma repetido al enlazar. Índices desde 0.",
+  "sheets": [
+    {
+      "file": "MFU-Katana-Guardia-Parry.webp",
+      "columns": 5,
+      "rows": 4,
+      "frames": 20,
+      "fps": 30,
+      "loop": false,
+      "cycle_frames": 0,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Guardia-Ligero.webp",
+      "columns": 5,
+      "rows": 4,
+      "frames": 20,
+      "fps": 30,
+      "loop": false,
+      "cycle_frames": 0,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Guardia-Fuerte.webp",
+      "columns": 6,
+      "rows": 8,
+      "frames": 48,
+      "fps": 30,
+      "loop": false,
+      "cycle_frames": 0,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Trote-Parry.webp",
+      "columns": 6,
+      "rows": 4,
+      "frames": 24,
+      "fps": 30,
+      "loop": false,
+      "cycle_frames": 24,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Trote-Ligero.webp",
+      "columns": 6,
+      "rows": 4,
+      "frames": 24,
+      "fps": 30,
+      "loop": false,
+      "cycle_frames": 24,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Trote-Base.webp",
+      "columns": 6,
+      "rows": 4,
+      "frames": 24,
+      "fps": 30,
+      "loop": true,
+      "cycle_frames": 24,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Trote-Frenada.webp",
+      "columns": 7,
+      "rows": 2,
+      "frames": 14,
+      "fps": 30,
+      "loop": false,
+      "cycle_frames": 24,
+      "entry_phase": 23,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Trote-Fuerte.webp",
+      "columns": 6,
+      "rows": 8,
+      "frames": 48,
+      "fps": 30,
+      "loop": false,
+      "cycle_frames": 24,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Sprint-Parry.webp",
+      "columns": 4,
+      "rows": 4,
+      "frames": 16,
+      "fps": 26,
+      "loop": false,
+      "cycle_frames": 16,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Sprint-Ligero.webp",
+      "columns": 4,
+      "rows": 4,
+      "frames": 16,
+      "fps": 26,
+      "loop": false,
+      "cycle_frames": 16,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Sprint-Base.webp",
+      "columns": 4,
+      "rows": 4,
+      "frames": 16,
+      "fps": 26,
+      "loop": true,
+      "cycle_frames": 16,
+      "entry_phase": 0,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Sprint-Frenada.webp",
+      "columns": 6,
+      "rows": 3,
+      "frames": 18,
+      "fps": 26,
+      "loop": false,
+      "cycle_frames": 16,
+      "entry_phase": 15,
+      "next_phase": 0
+    },
+    {
+      "file": "MFU-Katana-Sprint-Fuerte.webp",
+      "columns": 6,
+      "rows": 8,
+      "frames": 48,
+      "fps": 26,
+      "loop": false,
+      "cycle_frames": 16,
+      "entry_phase": 0,
+      "next_phase": 0
+    }
+  ]
+}

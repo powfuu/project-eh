@@ -97,6 +97,11 @@ void vertex() {
  float homunculus=float(UV.x>=35.9 && UV.x<37.1);
  UV.x-=30.0*homunculus;
  mfu_cell=vec2(-1.);
+ // El dash de katana usa regiones recortadas y comparte el velo de MFU.
+ if (UV.x>=143.9 && UV.x<145.1) {
+  mfu_cell.x=-6.;
+  UV.x-=140.;
+ }
  // U=136–143 para poses adicionales. U=126–135 pertenece a la cripta y los hechizos.
  if (UV.x>=135.9 && UV.x<143.1) {
   float extra_pose=floor((UV.x-135.9)*.5);
@@ -2582,7 +2587,7 @@ void fragment() {
   COLOR.a *= smoothstep(-0.015,0.002,d);
  }
  // El cuerpo conserva el contorno incluso en el punto de máxima transparencia.
- if ((mfu_cell.x==6. || mfu_hair>1.5) && actor>.5 && paint_tint.a<.999) {
+ if ((mfu_cell.x==6. || mfu_cell.x==-6. || mfu_hair>1.5) && actor>.5 && paint_tint.a<.999) {
   vec2 d=TEXTURE_PIXEL_SIZE*4.;
   float inner=min(texture(TEXTURE,edge_uv+vec2(d.x,0.)).a,texture(TEXTURE,edge_uv-vec2(d.x,0.)).a);
   inner=min(inner,min(texture(TEXTURE,edge_uv+vec2(0.,d.y)).a,texture(TEXTURE,edge_uv-vec2(0.,d.y)).a));

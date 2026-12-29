@@ -64,6 +64,9 @@ func apply_step_impulse(speed:float)->void:
  impulse=speed
 
 func start(index:int,reach:float,facing:int)->void:
+ # El tercer y cuarto corte de katana comparten clip. play() por sí solo
+ # continuaría la recogida anterior sin volver a activar el filo.
+ if current_animation==NAMES[index]: stop()
  impulse=0.
  speed_scale=1.
  (shape.shape as RectangleShape2D).size=Vector2(reach+.36,3.3)

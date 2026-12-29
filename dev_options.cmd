@@ -1,7 +1,16 @@
 @echo off
 setlocal
 set "python=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
-if not exist "%python%" set "python=py.exe"
+if not exist "%python%" (
+    where py.exe >nul 2>nul
+    if not errorlevel 1 (
+        set "python=py.exe"
+    ) else if exist "%ProgramFiles%\GOG Galaxy\python\python.exe" (
+        set "python=%ProgramFiles%\GOG Galaxy\python\python.exe"
+    ) else (
+        set "python=python.exe"
+    )
+)
 "%python%" "%~dp0dev_options.command" --auto
 if errorlevel 1 (
     echo No se pudo iniciar el panel. Comprueba que Python 3 esta disponible.

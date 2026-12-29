@@ -10,6 +10,9 @@ var ash_dust:=AshDust.new()
 var soul_heart:Vector2
 var soul_turn:=preload("res://scripts/soul_turn.gd").new()
 const Duel=Game.Duel
+const KatanaSheets=preload("res://scripts/mfu_katana_sheets.gd")
+const KatanaMotion=preload("res://scripts/mfu_katana_motion.gd")
+static var drawn_motion:=KatanaMotion.new(KatanaSheets.MOTION[1],KatanaSheets.LIGHT_SLASH)
 const TravelClothes:=preload("res://scripts/travel_clothes.gd")
 
 const GOLD:=Color("cbb383")
@@ -533,7 +536,8 @@ func _ready()->void:
  for id:int in range(Game.CREATURES.size()): sheets.append(idle_sheet(id))
  var book_job:int=WorkerThreadPool.add_task(prepare_book.bind(sheets,rival_masks,book_rest,book_poses))
  var ink:=stage_ink
- ink.shader=preload("res://scripts/tinta.gdshader")
+ if DisplayServer.get_name()!="headless":
+  ink.shader=preload("res://scripts/tinta.gdshader")
  prepare_mfu_material(stage_ink)
  _prepare_ash_palette()
  ink.set_shader_parameter("air_noise",atmosphere.noise)
@@ -1055,7 +1059,8 @@ func actor_region(tex:Texture2D,dst:Rect2,src:Rect2,tint:Color,ash_rank:int=-1,b
  var a:Vector2=dst.position
  var b:Vector2=dst.end
  var tag:=Vector2(4,0) if tex==eva_actions or tex==EVA_DASH or tex==EVA_ROLL or tex==EVA_JUMP or tex==EVA_RUN or tex==EVA_WALK or tex==EVA_ICON or tex==EVA_REFUGE else Vector2(2,0)
- if tex==RIVALS or tex in ARMED or tex in BESTIARY: tag.x=6.0
+ if tex==KatanaSheets.MOTION[MfuPose.DASH] or tex==MFU_SHEETS[MfuPose.DASH]: tag.x=144.
+ elif tex==RIVALS or tex in ARMED or tex in BESTIARY: tag.x=6.0
  if ash_rank>=0: tag.y+=16.+2.*ash_rank
  if dialogue_portrait: tag=Vector2(0,2)
  elif not book_rival and not world_actors and ash_rank<0: tag=Vector2.ZERO
@@ -2179,7 +2184,8 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
   rows=Air.RainContact.GRID[pose].y
   if pose==MfuPose.DASH: rows=4
  var cell: Vector2 = sheet.get_size()/Vector2(cols,rows)
- var cursor:float=fposmod(clock*12.0,cols*rows) if idle else phase*cols*rows
+ var katana_motion:bool=projecting_hero and not statue_turn and pose!=MfuPose.FRONT and game.is_mfu() and game.combat_arm()==OriginWeapon.KATANA
+ var cursor:float=fposmod(clock*(24. if katana_motion else 12.),cols*rows) if idle else phase*cols*rows
  var preview_lift:float=0.
  if pose==MfuPose.FRONT and (dialogue_portrait or creator_view):
   # El fotograma 13 mantiene la cabeza centrada en la vista ampliada de BETA.
@@ -2215,6 +2221,11 @@ func draw_mfu(at: Vector2, height: float, face: int, tint: Color, pose: MfuPose,
    var neighbor:int=ceili(cursor) if cursor>index else floori(cursor)
    rest_motion.sample(pose,index,neighbor,absf(cursor-index),pivot)
   unit=height/469.0
+ if katana_motion and reach==0.:
+  if not game.soul_flights.is_empty():
+   soul_heart=at+(mfu_soul_hand(pose,index,lean)-pivot)*Vector2(face,1)*unit
+  KatanaSheets.draw(self,at,KatanaSheets.MOTION[pose],index,pose,pivot,face,tint,echo)
+  return
  var body:=Transform2D(0.0,Vector2(-1 if face<0 else 1,1)*unit,0.0,at)
  var backstep:bool=pose==MfuPose.BACKSTEP or pose==MfuPose.WOUNDED_BACKSTEP
  if backstep:
@@ -2565,6 +2576,21 @@ func draw_beta_player(at: Vector2)->void:
   phase=wounded_phase(wounded_time)
  var face:int=-g.side if pose==MfuPose.TURN else g.side
  var height: float = SIZE[0]*u*g.profile.look[13]/175.0
+ if g.combat_arm()==OriginWeapon.KATANA and g.axe_out:
+  if pose in [MfuPose.TROT,MfuPose.SPRINT]:
+   var run:Texture2D=KatanaSheets.GAIT[2 if pose==MfuPose.SPRINT else 1][KatanaSheets.Action.BASE]
+   KatanaSheets.draw(self,at,run,KatanaSheets.sample(run,fposmod(phase,1.)))
+   return
+  if pose==MfuPose.BRAKE:
+   var brake:Texture2D=KatanaSheets.GAIT[2 if g.mfu_brake_sprint else 1][KatanaSheets.Action.BRAKE]
+   KatanaSheets.draw(self,at,brake,KatanaSheets.sample(brake,phase))
+   return
+  if pose in [MfuPose.IDLE,MfuPose.WOUNDED] and g.soul_reach()==0.:
+   if g.free_distance(g.side)<.95:
+    KatanaSheets.draw(self,at,KatanaSheets.GAIT[0][KatanaSheets.Action.PARRY],6)
+   else:
+    KatanaSheets.draw(self,at,KatanaSheets.LIGHT_SLASH,0)
+   return
  if pose==MfuPose.DASH:
   draw_soul_dash(at,height,face,phase)
  else:
@@ -3530,6 +3556,8 @@ func draw_hero()->void:
  rain_contact.clear()
  if pickup!=null and (pickup.elapsed<soul_turn.RETURN_END if g.playing_beta() else (pickup.elapsed>=.075 and pickup.elapsed<1.925)):
   soul_heart=soul_turn.draw(self,root,pickup)
+ elif g.is_mfu() and g.combat_arm()==OriginWeapon.KATANA and g.remaining("flinch")==0. and not g.profile.is_empty() and (a<1. or g.remaining("guard_raise")+g.remaining("riposte")+g.remaining("draw")>0.):
+  KatanaSheets.draw_action(self,p,a)
  elif g.playing_beta() and ((strike_hit and g.combat_arm()!=OriginWeapon.KATANA) or sit_weight>0. or g.remaining("stand")>0.0 or (frame in [0,28] and a>=1.0 and not g.guarding and not g.charge_held and g.remaining("heal")+g.remaining("flinch")+g.remaining("draw")==0.0)):
   draw_beta_player(root)
  elif g.hero==1 and g.remaining("dash")>0.:

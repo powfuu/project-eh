@@ -602,6 +602,25 @@ func stride_length()->float:
   return lerpf(CYCLE/MFU_TROT_ANIMATION_RATE,sprint_cycle,run_blend)
  return lerpf(CYCLE,RUN_CYCLE,run_blend)
 var follow_attack:=false
+var katana_action_gait:int=0
+var katana_braked:bool=false
+var katana_fourth:bool=false
+var falling_slash:bool=false
+var planted_katana_heavy:bool=false
+const FALLING_RECOVERY:float=.53
+var katana_draw_time:float=DRAW_TIME
+
+func capture_katana_gait()->void:
+ katana_action_gait=0
+ katana_braked=remaining("mfu_brake")>0.
+ if not katana_braked and moving!=0 and (focus_enemy.is_empty() or moving*side>=0):
+  katana_action_gait=2 if run_blend>=.5 else 1
+
+func keep_katana_drawn()->void:
+ if is_mfu() and combat_arm()==KATANA_ARM:
+  axe_out=true
+  timers.erase("armed")
+
 var buffered_heavy:=false
 var jump_pending:bool=false
 const LAUNCH_TIME:=0.22
@@ -715,6 +734,8 @@ func cancel_delay()->float:
  return maxf(0.,Combo.cancel_at(duel.cut)-duel.duration+remaining("attack"))
 
 func cut_active()->bool:
+ if falling_slash and remaining("attack")>0.:
+  return phase()>=Duel.impact(true) and weapon_phase()<FALLING_RECOVERY
  if not combo_attack(): return phase()>=Duel.impact(strong) and phase()<.65
  if swing!=null: return swing.is_attacking and not swing.shape.disabled
  var age:float=duel.duration-remaining("attack")
@@ -728,6 +749,14 @@ func clear_combat_queue()->void:
  timers.buffer=0.
  timers.parry_buffer=0.
  duel.queued_beat=false
+
+const ATTACK_BUFFER:=.22
+const KATANA_LINK:=[.26,.34,.33]
+
+func attack_link_time()->float:
+ if is_mfu() and duel.weapon==KATANA_ARM and not katana_fourth:
+  return KATANA_LINK[duel.cut]
+ return Combo.link_at(duel.cut)
 
 func request_attack(big:bool)->void:
  if remaining("buffer")>0. or remaining("parry_buffer")>0.: return
@@ -747,25 +776,25 @@ func request_attack(big:bool)->void:
  var tail:float=remaining("attack")
  var recovery:float=remaining("attack_recovery")
  if combo_attack():
-  var until_link:float=Combo.link_at(duel.cut)-duel.duration+tail
-  if until_link<=Combo.BUFFER+.000001:
+  var until_link:float=attack_link_time()-duel.duration+tail
+  if until_link<=ATTACK_BUFFER+.000001:
    buffered_heavy=big
    duel.queued_beat=remaining("beat")>0.
-   timers.buffer=Combo.BUFFER
+   timers.buffer=ATTACK_BUFFER
   return
- var delay:float=maxf(remaining("dash"),remaining("land"))
- if tail<=0. and delay>0. and delay<=Combo.BUFFER and not action_ready(true) and remaining("flinch")+remaining("broken")+remaining("heal")==0.:
+ var delay:float=maxf(remaining("draw"),maxf(remaining("dash"),remaining("land")))
+ if tail<=0. and delay>0. and delay<=ATTACK_BUFFER and not action_ready(true) and remaining("flinch")+remaining("broken")+remaining("heal")==0.:
   buffered_heavy=big
   duel.queued_beat=false
-  timers.buffer=Combo.BUFFER
+  timers.buffer=ATTACK_BUFFER
   return
- if tail<=0. and recovery>0. and recovery<=.1 and action_ready(true):
+ if recovery>0. and recovery<=ATTACK_BUFFER and not charge_held:
   buffered_heavy=big
   duel.queued_beat=false
   timers.buffer=recovery+.06
  elif tail<=0.:
   attack(big)
- elif not strong and combo<3 and (duel.connected or tail<=.16):
+ elif not strong and combo<3 and (duel.connected or tail<=ATTACK_BUFFER):
   buffered_heavy=big
   duel.queued_beat=remaining("beat")>0.
   timers.buffer=tail+.05
@@ -792,6 +821,7 @@ func toggle_axe()->void:
  else:
   axe_out=not axe_out
   timers.draw=DRAW_TIME
+ katana_draw_time=timers.draw
  combat_sound.emit(&"equip_weapon",1. if axe_out else .77)
 
 func parry_progress()->float:
@@ -816,6 +846,8 @@ func start_parry(age:float=0.)->void:
  if remaining("riposte")>0.: timers.riposte=0.
  cancel_light()
  if not action_ready(): return
+ capture_katana_gait()
+ keep_katana_drawn()
  face_action()
  settle()
  moving=0
@@ -918,7 +950,7 @@ func stride_visible()->bool:
  return gait>=0.8
 
 func travel_step(dt:float)->float:
- if charge_held:
+ if charge_held or (planted_katana_heavy and grounded and remaining("attack")>0.):
   settle()
   return 0.
  if grounded:
@@ -960,6 +992,13 @@ func travel_step(dt:float)->float:
   var delta_x:float=travel_factor()*moving*dt*5.7*0.38
   if remaining("attack")>0.:
    if combo_attack(): return 0.
+   if falling_slash:
+    # Conservar el impulso de carrera al despegar y frenar al aterrizar.
+    var flight:float=duel.duration*Duel.impact(true)
+    var age:float=duel.duration-remaining("attack")
+    var t:float=clampf(age/flight,0.,1.)
+    var prev:float=clampf((age-dt)/flight,0.,1.)
+    return side*duel.drive*(t+t*t*(1.-t)-prev-prev*prev*(1.-prev))
    delta_x=delta_x*.46+side*duel.advance(phase(),dt-held_step,strong)
   return delta_x
  # A released direction cancels the grounded step before another tap.
@@ -2306,7 +2345,7 @@ func _unhandled_input(event:InputEvent)->void:
    if not combat_press(event,action): continue
    interrupt_rest()
    get_viewport().set_input_as_handled()
-   if not accept_combat_press() and not (action in [&"dodge_roll",&"parry"] and incoming_strike()): return
+   if action not in [&"light_attack",&"heavy_attack"] and not accept_combat_press() and not (action in [&"dodge_roll",&"parry"] and incoming_strike()): return
    # Una pulsación ofensiva no descarta la salida defensiva ya reservada.
    if action not in [&"light_attack",&"heavy_attack"]:
     timers.erase("roll_buffer")
@@ -2824,23 +2863,39 @@ func attack(big:bool)->void:
  var timed:bool=duel.queued_beat and remaining("chain")>0.
  var discount:int=12 if response else (5 if timed else 0)
  if not spend(attack_cost(big)-discount): return
+ capture_katana_gait()
  var chain:int=combo if remaining("chain")>0. and not response else 0
+ # El cuarto corte reutiliza el reloj y el coste del remate de su categoría.
+ katana_fourth=chain==3 and grounded and is_mfu() and combat_arm()==KATANA_ARM
+ if chain==3: chain=2 if katana_fourth else 0
  duel.begin(big,chain,response,remaining("precision")>0.,timed,combat_arm(),not grounded)
+ var katana_heavy:bool=is_mfu() and duel.weapon==KATANA_ARM and duel.cut==Duel.Cut.HEAVY and grounded
+ falling_slash=katana_heavy and katana_action_gait==2 and running and not exhausted
+ planted_katana_heavy=katana_heavy and katana_action_gait>0 and not falling_slash
+ if planted_katana_heavy:
+  settle()
+  katana_action_gait=0
+ if katana_heavy:
+  duel.duration=1.10 if falling_slash else .60
  if response: side=1 if duel.target.x>x else -1
  else: face_action()
  var distance:float=free_distance(side)
  var step:float=Duel.ADVANCE[duel.cut]
- if not duel.aerial and not duel.ranged and distance<step+duel.reach-1.:
+ if falling_slash:
+  # Impulso de la hoja original, frenado antes del cuerpo del rival.
+  duel.drive=clampf(distance-.12,0.,2.8*combat_scale())
+ elif not planted_katana_heavy and not duel.aerial and not duel.ranged and distance<step+duel.reach-1.:
   duel.drive=clampf(distance-.12,0.,step)
  if is_mfu() and not duel.aerial and not duel.ranged: duel.low_cut=low_cut_weight()
  timers.counter=0.
  timers.perfect=0.
  timers.beat=0.
  follow_attack=hero==0 and (remaining("armed")>0.31 or (axe_out and remaining("draw")<DRAW_TIME*0.62))
+ keep_katana_drawn()
  timers.draw=0
  strong=big
  charge_ratio=0.
- charge_held=big and grounded and not response and panel.is_empty() and InputMap.has_action(&"heavy_attack") and Input.is_action_pressed(&"heavy_attack")
+ charge_held=big and grounded and not response and not falling_slash and panel.is_empty() and InputMap.has_action(&"heavy_attack") and Input.is_action_pressed(&"heavy_attack")
  combo=0 if big else chain+1
  serial+=1
  linked_phase=0.
@@ -2856,6 +2911,8 @@ func attack(big:bool)->void:
  if duel.ranged: combat_sound.emit(&"prepare",.18/(duel.duration*Duel.impact(big)))
  var finisher:bool=big or combo==3
  timers.chain=0. if finisher else timers.attack+.38
+ if combo==3 and not katana_fourth and is_mfu() and duel.weapon==KATANA_ARM and not duel.aerial:
+  timers.chain=timers.attack+.38
  if finisher and not combo_attack(): timers.attack_recovery=timers.attack+(.085 if big else .1)
  if hero==0 and not axe_out: timers.armed=timers.attack+0.63
  timers.buffer=0
@@ -3000,6 +3057,15 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
   fx.back().cut_ms=Time.get_ticks_msec()
   kick=4. if heavy else 2.5
   if not duel.aerial: slope=1.25 if heavy else 0.
+  if is_mfu() and duel.weapon==KATANA_ARM and not duel.aerial:
+   if strong or katana_fourth:
+    kick=5.1+1.5*charge_ratio
+   elif combo==2:
+    slope=-.88
+    kick=3.
+   elif combo==3:
+    slope=0.
+    kick=3.6
  contact_feedback(Vector2(side,slope),heavy or decisive,kick)
  if final_hit and is_boss(e):
   fx.back().boss_fall=true
@@ -4055,7 +4121,8 @@ func _physics_process(dt:float)->void:
  # El enlace y el fin de la reserva pueden caer en el mismo paso.
  if attack_pending and not roll_pending and not jump_requested:
   var link:bool=not strong and combo<3 and phase()>=(.65 if duel.connected else .82)
-  if combo_attack(): link=swing.can_combo if swing!=null else combo<3 and duel.duration-remaining("attack")+.000001>=Combo.link_at(duel.cut)
+  if combo_attack():
+   link=duel.duration-remaining("attack")+.000001>=attack_link_time()
   var answering:bool=remaining("counter")>0. and not riposte_locked() and remaining("dash")<=0.
   if (remaining("attack")>0. and link) or answering or (action_ready(true) and remaining("attack_recovery")<=0.):
    var tail:=remaining("attack")
@@ -4251,7 +4318,7 @@ func _physics_process(dt:float)->void:
  atlas.update_arrival(x,dt)
  var idle_now:=grounded and not moving and gait==0 and not guarding and focus_enemy.is_empty()
  if playing_beta():
-  if mfu_wounded() or moving or x!=previous_x or not action_ready() or guarding or charge_held or remaining("stand")>0.0:
+  if (axe_out and combat_arm()==KATANA_ARM) or mfu_wounded() or moving or x!=previous_x or not action_ready() or guarding or charge_held or remaining("stand")>0.0:
    rest_time=0.0
   elif panel.is_empty():
    rest_time+=dt
@@ -6098,7 +6165,8 @@ func shop(s:int,inventory:bool=false)->void:
 
 # One appearance slot. Indices correspond to the selectors below.
 # Presentation order is independent of the IDs stored in look[32].
-const ARM_ORDER:=[9,2,5,7,4,10,3,1,11,8,6,0]
+const KATANA_ARM:=9
+const ARM_ORDER:=[KATANA_ARM,2,5,7,4,10,3,1,11,8,6,0]
 # Strength, dexterity, intelligence, endurance. Indexed by saved weapon ID.
 const ARM_POINTS:=[
  Vector4i(1,0,0,2),Vector4i(3,0,0,0),Vector4i(2,0,0,1),Vector4i(0,2,1,0),
