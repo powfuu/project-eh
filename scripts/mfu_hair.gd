@@ -148,22 +148,138 @@ const HEAD: Array = [
 
 var style: int = -1
 var sheet: Texture2D
+var profiles:Dictionary[int,Texture2D]={}
 var icons: Dictionary[int,Texture2D] = {}
+
+const Fringe=preload("res://scripts/mfu_fringe.gd")
+const MIX:=[Vector2i(11,12),Vector2i(14,4),Vector2i(6,12),Vector2i(9,12),Vector2i(5,11),Vector2i(12,2),Vector2i(7,12),Vector2i(8,14),Vector2i(6,3)]
+const COUNT:=24
+static var mixed:Dictionary[int,Texture2D]={}
+var fringe_index:int=-1
+var fringe:Texture2D
+
+static func texture(index:int)->Texture2D:
+ if index<15: return load(path(index))
+ if mixed.has(index): return mixed[index]
+ var pair:Vector2i=MIX[index-15]
+ var back:Texture2D=load(path(pair.x))
+ var front:Texture2D=load(path(pair.y))
+ var base:Image=back.get_image().get_region(Rect2i(0,0,384,256))
+ var bangs:Image=front.get_image().get_region(Rect2i(0,0,384,256))
+ base.convert(Image.FORMAT_RGBA8)
+ bangs.convert(Image.FORMAT_RGBA8)
+ for x:int in range(169,280):
+  for y:int in 200:
+   var rear:Color=base.get_pixel(x,y)
+   var fore:Color=bangs.get_pixel(x,y)
+   var edge:float=183.+11.*smoothstep(42.,80.,y)
+   var span:float=14. if minf(rear.a,fore.a)>.95 else .5
+   var weight:float=smoothstep(edge-span,edge+span,x)
+   base.set_pixel(x,y,rear.lerp(fore,weight))
+ mixed[index]=ImageTexture.create_from_image(base)
+ return mixed[index]
 
 static func path(index:int)->String:
  return "res://art/MFU_IDLE_CABELLOS_%02d.webp" % (index+1)
 
-func icon(index:int)->Texture2D:
+func draw_icon(canvas:Node2D,index:int,rect:Rect2,dye:Color)->void:
  if not icons.has(index):
-  var source: Texture2D = load(path(index))
-  var crop: Image = source.get_image().get_region(Rect2i(99,0,180,180))
-  icons[index]=ImageTexture.create_from_image(crop)
- return icons[index]
+  var image:Image=Fringe.image(index,1.)
+  image.generate_mipmaps()
+  icons[index]=ImageTexture.create_from_image(image)
+ var quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+ var dst:=Transform2D(0.,rect.size/180.,0.,rect.position+rect.size*Vector2(.5,.4))
+ var area:=Transform2D(0.,Fringe.AREA.size,0.,Fringe.AREA.position)
+ canvas.draw_colored_polygon(dst*area*quad,dye,Transform2D(0.,Vector2(8,0))*quad,icons[index])
+
+const Profile=preload("res://scripts/anime_profile.gd")
+
+# Compartir el corte del frontal. Separar las facciones del atlas antes de teñirlo.
+static func profile_texture(atlas:Image,cut:int)->Texture2D:
+ var row:int=cut/3
+ var start:=Vector2i(cut%3*362,Profile.ROWS[row])
+ var eye:Vector2i=Profile.EYES[cut]-start
+ var pic:Image=atlas.get_region(Rect2i(start,Vector2i(362,Profile.ROWS[row+1]-start.y)))
+ for x:int in pic.get_width():
+  var dx:int=x-eye.x
+  for y:int in pic.get_height():
+   var c:Color=pic.get_pixel(x,y)
+   if c.a==0.: continue
+   var dy:int=y-eye.y
+   var skin:float=maxf(smoothstep(.044,.109,c.r-c.b),smoothstep(.64,.81,c.g))
+   c.a*=1.-skin
+   if dx> -145 and dy>144: c.a=0.
+   if dx> -60 and dy>54.-dx*.85: c.a=0.
+   if dx> -21 and dy>18: c.a=0.
+   if dx<19 and dy> -12 and dy<43 and dx> -44.+maxi(0,dy-9)*.54: c.a=0.
+   if cut in [1,9]:
+    c.a*=1.-smoothstep(45.,74.,dy)
+   if cut in [2,3,5,6,7] and dx> -46 and dx< -21 and dy>5 and dy<41:
+    c.a*=1.-smoothstep(-46.,-43.,dx)
+   if cut==0 and dx> -28 and dy>24: c.a=0.
+   if cut==5 and x<107:
+    var tip:float=329.+21.*absf(sin((x-25)*.103))+8.*sin((x-25)*.247)
+    c.a*=1.-smoothstep(tip-3.,tip,y)
+   var ink:float=clampf(c.g*1.35-.015,0.,1.)
+   pic.set_pixel(x,y,Color(ink,ink,ink,c.a))
+ if cut==4:
+  # Conservar la trenza de MFU bajo el recogido, como en la vista frontal.
+  var braid:Image=texture(9).get_image().get_region(Rect2i(134,40,52,141))
+  braid.convert(Image.FORMAT_RGBA8)
+  braid.fix_alpha_edges()
+  braid.resize(94,235,Image.INTERPOLATE_CUBIC)
+  var rear:=Image.create_empty(pic.get_width(),pic.get_height(),false,Image.FORMAT_RGBA8)
+  for y:int in 235:
+   var edge:float=69.-.49*maxf(0.,y-50.)
+   for x:int in 94:
+    var strand:Color=braid.get_pixel(x,y)
+    if y<90: strand.a*=1.-smoothstep(edge,edge+2.,x)
+    rear.set_pixel(34+x,113+y,strand)
+  rear.blend_rect(pic,Rect2i(Vector2i.ZERO,pic.get_size()),Vector2i.ZERO)
+  pic=rear
+ pic.fix_alpha_edges()
+ pic.generate_mipmaps()
+ return ImageTexture.create_from_image(pic)
+
+var atlas:Image
+
+func draw_profile(canvas:Node2D,index:int,dye:Color,mount:Transform2D,tag:Vector2,behind:bool,roll:bool)->void:
+ var cut:int=4 if index in [9,18] else Fringe.CUTS[index]
+ if not profiles.has(cut): profiles[cut]=profile_texture(atlas,cut)
+ var tex:Texture2D=profiles[cut]
+ var eye:Vector2i=Profile.EYES[cut]-Vector2i(cut%3*362,Profile.ROWS[cut/3])
+ var unit:=Vector2(.247,.266)
+ var anchor:=Vector2(19.,11.)
+ var origin:Vector2=anchor-Vector2(eye)*unit
+ var split:float=eye.y+25.
+ var length:float=1.14 if index==8 else (1.42 if index in [12,15,20,21] else 1.)
+ var size:Vector2=tex.get_size()
+ var lower:float=(size.y-split)*unit.y*length
+ var quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+ var top:float=split*unit.y
+ var fraction:float=split/size.y
+ var dst:=Transform2D(0.,Vector2(size.x*unit.x,top),0.,origin)
+ var uv:=Transform2D(0.,Vector2(1,fraction),0.,tag)
+ if not behind:
+  canvas.draw_colored_polygon(mount*dst*quad,dye,uv*quad,tex)
+ dst.origin.y+=top
+ dst.y.y=lower
+ uv.origin.y+=fraction
+ uv.y.y=1.-fraction
+ if roll:
+  var portion:float=clampf((25.-dst.origin.y)/lower,0.,1.)
+  if behind:
+   dst.origin.y+=lower*portion
+   uv.origin.y+=uv.y.y*portion
+   portion=1.-portion
+  dst.y.y*=portion
+  uv.y.y*=portion
+ canvas.draw_colored_polygon(mount*dst*quad,dye,uv*quad,tex)
 
 func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool, behind:bool=false)->void:
- if index<=0 or index>=15: return
+ if index<=0 or index>=COUNT: return
  if style!=index:
-  sheet=load(path(index))
+  sheet=texture(index)
   style=index
  var anchors: Array = HEAD[pose]
  var head: Vector3 = anchors[frame%anchors.size()]
@@ -173,10 +289,12 @@ func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool
  var uv: Transform2D = Transform2D(0.0,Vector2.ONE/sheet.get_size(),0.0,tag+center/sheet.get_size())
  var at: Vector2 = Vector2(head.x,head.y)
  if pose==0 or (pose==9 and frame>=7 and frame<=15):
-  # En frontal, reflejar las sienes y despejar la cara.
+  if pose==0:
+   if not behind: draw_fringe(canvas,index,color,at,tag)
+   return
   for side:int in [-1,1]:
    var half:=PackedVector2Array([Vector2(0,-52),Vector2(0,-5),Vector2(-9,-7),Vector2(-18,-5),Vector2(-23,-2),Vector2(-27,5),Vector2(-30,19)])
-   var tied:bool=side<0 and index in [5,7,9]
+   var tied:bool=side<0 and index in [5,7,9,18,19,21]
    if behind:
     if tied: continue
     half=PackedVector2Array([Vector2(-30,19),Vector2(-10,19),Vector2(-10,136),Vector2(-31,136),Vector2(-31,34)])
@@ -194,6 +312,7 @@ func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool
     vertices[-1].x=at.x-100.0
     vertices[-2].x=at.x-100.0
    canvas.draw_colored_polygon(vertices,color,uv*half,sheet)
+  if pose==0 and not behind: draw_fringe(canvas,index,color,at,tag)
   return
  var angle:float=deg_to_rad(head.z)
  if pose in [2,6]:
@@ -202,6 +321,9 @@ func draw(canvas:Node2D, index:int, color:Color, pose:int, frame:int, world:bool
 
  var transform:=Transform2D(angle,at)
  if pose==9 and frame>=16: transform.x=-transform.x
+ if atlas:
+  draw_profile(canvas,index,color,transform,tag,behind,pose==5)
+  return
  var top: float = 25.0 if behind else -52.0
  var bottom: float = 25.0 if pose==5 and not behind else 140.0
  var bounds:=PackedVector2Array([Vector2(-100,top),Vector2(75,top),Vector2(75,bottom),Vector2(-100,bottom)])
@@ -219,3 +341,13 @@ func draw_roll_front(canvas: Node2D, body: Texture2D, src: Rect2, frame: int, ti
  var uv:=Transform2D(0.0,Vector2.ONE/body.get_size(),0.0,tag+src.position/body.get_size())
  var hand:PackedVector2Array=roll_hand[frame-28]
  canvas.draw_colored_polygon(hand,tint,uv*hand,body)
+
+func draw_fringe(canvas:Node2D,index:int,color:Color,at:Vector2,tag:Vector2)->void:
+ if fringe_index!=index:
+  var image:Image=Fringe.image(index,3.)
+  image.generate_mipmaps()
+  fringe=ImageTexture.create_from_image(image)
+  fringe_index=index
+ var quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+ var dst:=Transform2D(0.,fringe.get_size()*.46,0.,at+Fringe.AREA.position)
+ canvas.draw_colored_polygon(dst*quad,color,Transform2D(0.,tag)*quad,fringe)

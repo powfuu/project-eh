@@ -228,7 +228,7 @@ static func mouth(kind:int,cut:int,side:bool,jaw:float,skin:Color)->String:
   s+=path("M-24 -4 Q-12 -2 0 -2 Q12 -2 24 -4 Q14 -1 0 0 Q-14 -1 -24 -4Z",shade)
  return '<g transform="translate(1 %s) scale(%s 1)">'%[y,width]+s+'</g>'
 
-static func render(a:Array,side:bool,scale:float,hood:bool=false)->Image:
+static func render(a:Array,side:bool,scale:float,hood:bool=false,mfu:bool=false)->Image:
  var kind:int=a[26]
  var ears:int=a[30]
  var horns:int=a[31]
@@ -239,7 +239,12 @@ static func render(a:Array,side:bool,scale:float,hood:bool=false)->Image:
  var half:=detail(kind,side,skin)
  svg+=half
  if not side: svg+='<g transform="scale(-1 1)">'+half+'</g>'
- if not a[10] and kind in [GOBLIN,DEMON,ORC]: svg+=mouth(kind,a[4],side,jaw,skin)
+ if not a[10] and kind in [GOBLIN,DEMON,ORC]:
+  var lips:String=mouth(kind,a[4],side,jaw,skin)
+  if mfu:
+   var shift:=Vector2(25,37) if side else Vector2(0,69.-LIPS[a[4]])
+   lips='<g transform="translate(%s %s)">'%[shift.x,shift.y]+lips+'</g>'
+  svg+=lips
  if ears:
   svg+=ear(ears,skin,side,a[4],false)
   if not side: svg+=ear(ears,skin,false,a[4],true)

@@ -685,13 +685,17 @@ func mfu_wounded()->bool:
  return is_mfu() and life>0 and life*4<=max_life
 
 static func beta_model(data: Dictionary)->bool:
- if not data.has("mfu_base"): return false
- var base: Array = data.mfu_base
- var look: Array = data.look
- if base.size()!=look.size() or look[0]!=1: return false
- for i: int in range(look.size()):
-  if i!=INITIAL_WEAPON_INDEX and i!=5 and i not in MFU_BODY_FIELDS and base[i]!=look[i]: return false
- return true
+ return data.has("look") and not data.look.is_empty() and data.look[0]==1
+
+const MFU_STYLES:=[5,3,8,7,6,2]
+const MFU_LEGACY_HAIR:=[3,2,5,8,6,7,10,1,0,12,14]
+
+static func prepare_female(data:Dictionary)->void:
+ if not beta_model(data): return
+ var look:Array=data.look
+ var fallback:int=0 if data.has("mfu_base") else MFU_LEGACY_HAIR[clampi(look[4],0,10)]
+ data.mfu_hair=clampi(int(data.get("mfu_hair",fallback)),0,MFU_HAIR_COUNT-1)
+ look[10]=0
 
 func playing_beta()->bool:
  return is_mfu() and beta_model(profile)
@@ -1342,6 +1346,7 @@ func select_starting_hero()->void:
  hero=0
  if profile:
   female=upgrade(profile.look)[0]==1
+  prepare_female(profile)
  else:
   female=true
   var saved_arm:int=outfit.get("0/arm",BASE_LOOK[INITIAL_WEAPON_INDEX])
@@ -1924,6 +1929,10 @@ func pause_game()->void:
  menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Ajustes"),tr("Volver a la pantalla de título")])
 
 func _lemon_hot_reload()->void:
+ prepare_female(profile)
+ if panel=="creator":
+  prepare_female(draft)
+  restore_visible_page()
  _bind_combat_controls()
  realm.refresh_west(self)
  realm.refresh_encounters(self)
@@ -5587,27 +5596,10 @@ func verify()->void:
  assert(closeup and creator_fields()==[0,CLOTHING,4])
  assert(feature_rect(0,1).end.y<gallery(0,true).position.y)
  assert(gallery(0,true).end.y<NEXT_BUTTON.position.y)
- var saved_clothing:int=draft.look[CLOTHING]
- row=creator_fields().find(CLOTHING)
- draft.look[CLOTHING]=0
- var arrow_click:=InputEventMouseButton.new()
- arrow_click.button_index=MOUSE_BUTTON_LEFT
- arrow_click.pressed=true
- var original_history:int=previous_looks.size()
- for field_index:int in [0,1]:
-  var y:float=feature_rect(0,field_index).get_center().y
-  for x_pos:float in [750.,949.,981.,1210.,1429.,1461.]:
-   arrow_click.position=Vector2(x_pos,y)
-   creator_input(arrow_click)
-   assert(draft.look[0]==1 and draft.look[CLOTHING]==0 and previous_looks.size()==original_history)
- for x_pos:float in [ARROW_RIGHT_X,ARROW_LEFT_X]:
-  arrow_click.position=Vector2(x_pos,feature_rect(0,1).get_center().y)
-  creator_input(arrow_click)
-  assert(draft.look[CLOTHING]==(1 if x_pos==ARROW_RIGHT_X else 0))
- for next_style:int in [1,2,3,0]:
+ row=creator_fields().find(4)
+ for next_style:int in [0,1,2,3,4,5]:
   adjust_feature(1)
-  assert(draft.look[CLOTHING]==next_style and not closeup and not bare_preview)
- draft.look[CLOTHING]=saved_clothing
+  assert(selected_design()==next_style and draft.mfu_hair==MFU_STYLES[next_style])
  select_page(1)
  assert(not closeup and bare_preview and 13 in creator_fields() and 1 in creator_fields())
  var saved_height:int=draft.look[13]
@@ -5637,14 +5629,15 @@ func verify()->void:
  move_preview(1.,0.,-5000.)
  assert(preview_foot<=738.)
  move_preview(.01,400.,0.)
- assert(is_equal_approx(preview_scale,.9))
+ assert(preview_scale<=MIN_PREVIEW_SCALE)
+ move_preview(MIN_PREVIEW_SCALE/preview_scale,400.,0.)
  move_preview(1.14,400.,0.)
  for tick:int in range(3):
   move_preview(1.14,400.,0.)
   assert(ruler_visible())
  move_preview(1.14,400.,0.)
  assert(not ruler_visible())
- move_preview(.01,400.,0.)
+ move_preview(MIN_PREVIEW_SCALE/preview_scale,400.,0.)
  for factor:float in [1.,100.]:
   move_preview(factor,400.,0.)
   var scale_before:float=preview_scale
@@ -5666,39 +5659,25 @@ func verify()->void:
  var style_click:=InputEventMouseButton.new()
  style_click.button_index=MOUSE_BUTTON_LEFT
  style_click.pressed=true
- for button:Rect2 in [VIEW_BUTTON,OUTFIT_BUTTON]:
-  style_click.position=button.get_center()
-  creator_input(style_click)
-  assert(closeup==(button==VIEW_BUTTON) and bare_preview==(button==VIEW_BUTTON))
-  creator_input(style_click)
-  assert(not closeup and bare_preview)
  style_click.position=VIEW_BUTTON.get_center()
  creator_input(style_click)
- var outfit_action:=InputEventAction.new()
- outfit_action.action=&"creator_outfit"
- outfit_action.pressed=true
- for base_view:bool in [false,true]:
-  style_click.position=OUTFIT_BUTTON.get_center()
-  creator_input(style_click)
-  assert(closeup and bare_preview==base_view)
- for base_view:bool in [false,true]:
-  _unhandled_input(outfit_action)
-  assert(closeup and bare_preview==base_view)
- style_click.position=VIEW_BUTTON.get_center()
+ assert(closeup and bare_preview)
  creator_input(style_click)
+ assert(not closeup and bare_preview)
  select_page(0)
  assert(not bare_preview)
  assert(RANDOM_BUTTON.position.x>RESET_BUTTON.end.x)
  var before_beta: Dictionary = draft.duplicate(true)
  style_click.position=BETA_BUTTON.get_center()
  creator_input(style_click)
- assert(draft.label=="MFU" and draft.look[0]==1)
+ assert(draft.label==before_beta.label and draft.look[0]==1 and draft.mfu_hair==0)
  assert(beta_model(draft))
  draft.look[0]=0
  assert(not beta_model(draft))
  draft.look[0]=1
  assert(draft.look[INITIAL_WEAPON_INDEX]==before_beta.look[INITIAL_WEAPON_INDEX])
  draft.look[INITIAL_WEAPON_INDEX]=0
+ draft.label="MFU"
  await get_tree().process_frame
  await get_tree().process_frame
  assert(beta_model(draft) and can_save_profile() and not stage.front.visible)
@@ -5707,7 +5686,7 @@ func verify()->void:
  creator_input(style_click)
  assert(draft.mfu_hair==14 and beta_model(draft))
  adjust_feature(1)
- assert(draft.mfu_hair==0)
+ assert(draft.mfu_hair==15)
  draft=previous_looks.pop_back()
  draft.look[5]=-1-0x277b51
  select_page(1)
@@ -5769,12 +5748,11 @@ func verify()->void:
  closeup=true
  await get_tree().process_frame
  await get_tree().process_frame
- assert(stage.front.visible and stage.front.zoomed)
- assert(stage.front.texture==(preload("res://art/BaseSaten.png") if draft.look[CLOTHING]<4 else preload("res://art/TunicaFrontal.png")))
+ assert(beta_model(draft) and not stage.front.visible and closeup)
  closeup=false
  await get_tree().process_frame
  await get_tree().process_frame
- assert(stage.front.visible and not stage.front.zoomed)
+ assert(not stage.front.visible and not closeup)
  var previous_arm:int=draft.look[17]
  for view:int in [0,1,-1]:
   for amount:int in [0,50,100]:
@@ -5786,7 +5764,7 @@ func verify()->void:
  stage.front.present(draft.look,false,VALUES)
  assert(upgrade(draft.look.slice(0,35))[35]==0)
  var legacy_clothes:Array=upgrade(draft.look.slice(0,CLOTHING))
- assert(legacy_clothes[CLOTHING]==4 and choice_count(CLOTHING)==4)
+ assert(legacy_clothes[CLOTHING]==4 and choice_count(CLOTHING)==5)
  for style:int in range(4):
   legacy_clothes[CLOTHING]=style
   stage.front.present(legacy_clothes,false,VALUES)
@@ -5806,13 +5784,8 @@ func verify()->void:
   rotate_preview()
   stage._process(0.)
   assert(stage.preview_side==direction)
-  assert(stage.front.visible and stage.front.direction==direction)
-  assert(stage.front.profile.visible==(direction!=0))
-  var fixed_pose:Transform2D=stage.front.global_transform
-  stage._process(.5)
-  assert(stage.front.global_transform.is_equal_approx(fixed_pose))
+  assert(not stage.front.visible and beta_model(draft))
   assert(stage.preview_step==-1)
-  assert(stage.front.ink.get_shader_parameter("mark_right"))
   if direction!=0:
    var original_look:Array=draft.look.duplicate()
    Input.action_press(TOGGLE_GAIT)
@@ -5823,24 +5796,14 @@ func verify()->void:
     await get_tree().process_frame
    Input.action_release(TOGGLE_GAIT)
    stage._process(0.)
-   assert(stage.front.visible and stage.preview_step==-1 and draft.look==original_look)
-  bare_preview=true
-  await get_tree().process_frame
-  await get_tree().process_frame
-  assert(stage.front.texture==preload("res://art/BaseSaten.png"))
-  assert(stage.front.ink.get_shader_parameter("fitted"))
-  bare_preview=false
-  await get_tree().process_frame
-  await get_tree().process_frame
-  assert(not stage.front.fitted)
-  assert((stage.front.transform.x.x<0)==(direction<0))
+   assert(not stage.front.visible and stage.preview_step==-1 and draft.look==original_look)
  rotate_preview()
  rotate_preview()
  stage._process(0.)
- assert(stage.front.direction==-1)
+ assert(stage.preview_side==-1)
  rotate_preview()
  stage._process(0.)
- assert(stage.front.direction==0)
+ assert(stage.preview_side==0)
  draft.look=saved_look
  for i:int in range(PAGES.size()):
   select_page(i)
@@ -5968,8 +5931,7 @@ func verify()->void:
   shop(0,inventory)
   await get_tree().process_frame
   await get_tree().process_frame
-  assert(stage.fitting_front.visible and stage.fitting_front.direction==0)
-  assert(stage.fitting_front.last==profile.look and not stage.fitting_front.zoomed)
+  assert(playing_beta() and not stage.fitting_front.visible)
  panel=""
  await get_tree().process_frame
  stage._process(stage.CLOSE_SECONDS+.01)
@@ -5988,7 +5950,7 @@ func verify()->void:
  attack(false)
  await get_tree().process_frame
  assert(profile.look[0]==1)
- assert(stage.hud_face.visible and stage.hud_face.direction==0 and stage.hud_face.last==profile.look)
+ assert(not stage.hud_face.visible and stage.current_mfu_portrait()!=null)
  profile.look[4]=1
  await get_tree().process_frame
  print("PASS Pausa, clima, editor y selector de piel")
@@ -6185,13 +6147,16 @@ func attack_cost(big:bool)->int:
 const ARMS:=["Puños con guantes","Hacha a dos manos","Espadón gigante","Daga a una mano","Espada a una mano","Arco","Libro de hechicería","Espada y escudo","Revólver y daga","Katana","Magia oscura","Hechicería de sangre"]
 const PAGES:=["Estilo inicial","Cuerpo","Cabello","Rostro","Barba","Piel","Linaje","Arma principal"]
 const CLOTHING:=36
-const CLOTH_FIELDS:=[0,CLOTHING,4]
 const MFU_BODY_FIELDS: Array[int] = [1,13,14,15]
 
 func creator_fields()->Array:
- if page==1 and beta_model(draft): return MFU_BODY_FIELDS
- if page==2 and beta_model(draft): return [4,5]
- return CLOTH_FIELDS if page==0 and draft.look[0]==1 else FIELDS[page]
+ if beta_model(draft):
+  match page:
+   0: return [0,CLOTHING,4]
+   1: return MFU_BODY_FIELDS
+   2: return [4,5]
+   3: return [7]
+ return FIELDS[page]
 
 const FIELDS:=[[0,4],[1,13,14,15,16,17,18,19],[4,5,34,33,25,12],[6,7,8,20,21,22],[10,11],[3,9,23,24,35],[26,30,31],[32]]
 const LABELS:=["Sexo","Complexión","Estatura","Piel","Peinado","Color del pelo","Ojos","Iris","Cejas","Marcas","Estilo","Color","Color de cejas","Altura","Pecho","Cintura","Glúteos","Brazos","Muslos","Definición","Mandíbula","Nariz","Tamaño de ojos","Pigmento","Intensidad","Intensidad","Linaje","","","","Orejas","Cuernos","Arma principal","Color de mechas","Distribución","Lado","Ropa inicial"]
@@ -6240,7 +6205,7 @@ func rotate_preview()->void:
   preview_direction=-1 if preview_direction>=0 else 1
 
 func choice_count(k:int)->int:
- if k==CLOTHING: return VALUES[CLOTHING].size()-1
+ if k==CLOTHING: return VALUES[CLOTHING].size()
  if k==33: return AUTO_STREAK+1
  return VALUES[k].size()-int(k==7 and draft.look[0]==0)
 
@@ -6249,6 +6214,13 @@ const ICON_LOOK:=[1,1,0,0,3,1,0,7,0,0,0,1,1,171,61,37,58,24,52,37,50,50,50,4,80,
 func apply_design(i:int,record:bool=true)->void:
  if record: remember()
  draft.look=design_look(i,draft.look)
+ if beta_model(draft):
+  draft.mfu_hair=MFU_STYLES[i]
+  if i==0: draft.look[9]=0
+  if i==2: set_skin(draft.look,MFU_SKIN)
+ else:
+  draft.erase("mfu_hair")
+  draft.erase("mfu_base")
 
 static func design_look(i:int,base:Array)->Array:
  var look:=base.duplicate()
@@ -6298,6 +6270,7 @@ static func design_look(i:int,base:Array)->Array:
  return look
 
 const PREVIEW_HEIGHT:float=preload("res://scripts/creator_front.gd").PREVIEW_HEIGHT
+const MFU_HEIGHT:=2.45
 const MIN_PREVIEW_SCALE:=0.9
 const RULER_MAX_SCALE:=1.6
 const RULER:=Rect2(24,32,184,706)
@@ -6305,7 +6278,7 @@ var ruler_drag:=false
 
 func ruler_visible()->bool:
  if closeup and not custom_view(): return false
- return preview_scale<=RULER_MAX_SCALE
+ return preview_scale>=MIN_PREVIEW_SCALE-.001 and preview_scale<=RULER_MAX_SCALE
 
 func ruler_value(y_pos:float)->void:
  draft.look[13]=clampi(roundi((738-y_pos)*175/PREVIEW_HEIGHT),MIN_HEIGHT_CM,MAX_HEIGHT_CM)
@@ -6313,6 +6286,7 @@ func ruler_value(y_pos:float)->void:
 var dragging:=-1
 var bare_preview:=false
 var baseline:Array=[]
+var baseline_hair:int=0
 var previous_looks:Array=[]
 
 const MFU_SKIN:String="faebd4"
@@ -6355,11 +6329,10 @@ func apply_mfu_beta()->void:
  base[0]=1
  base[INITIAL_WEAPON_INDEX]=draft.look[INITIAL_WEAPON_INDEX]
  var look: Array = design_look(2,base)
- if draft.label=="MFU" and draft.look==look and beta_model(draft): return
+ set_skin(look,MFU_SKIN)
  remember()
  draft.look=look
- draft.mfu_base=look.duplicate()
- draft.label="MFU"
+ draft.mfu_hair=0
  dragging=-1
  ruler_drag=false
  restore_visible_page()
@@ -6369,10 +6342,10 @@ const ARROW_LEFT_X:=965.
 const ARROW_RIGHT_X:=1445.
 const ARROW_HALF_SIZE:=Vector2(12,15)
 
-static func feature_rect(tab:int,i:int)->Rect2:
+static func feature_rect(tab:int,i:int,mfu:bool=false)->Rect2:
  if tab==2:
   if i==0: return gallery(tab)
-  return Rect2(713,CREATOR_CONTENT_TOP+199+(i-1)*52,780,48)
+  return Rect2(713,CREATOR_CONTENT_TOP+(295 if mfu else 199)+(i-1)*52,780,48)
  var spacing:int=65 if tab==1 else 75
  return Rect2(713,CREATOR_CONTENT_TOP+i*spacing,780,spacing-5)
 
@@ -6384,14 +6357,30 @@ const INITIAL_WEAPON_INDEX:=32
 
 func roll_look()->void:
  remember()
+ if beta_model(draft):
+  var outfit_id:int=randi_range(0,4)
+  apply_design(randi_range(0,DESIGN_NAMES.size()-1),false)
+  draft.mfu_hair=randi_range(1,MFU_HAIR_COUNT-1)
+  draft.look[CLOTHING]=outfit_id
+  draft.look[5]=[0,1,2,3,4,5,6,7,8,BRUMA_ORANGE].pick_random()
+  draft.look[7]=randi_range(0,VALUES[7].size()-1)
+  draft.look[13]=clampi(draft.look[13]+randi_range(-6,6),MIN_HEIGHT_CM,MAX_HEIGHT_CM)
+  draft.look[9]=[0,0,0,2,6,7,9,11].pick_random()
+  draft.look[24]=randi_range(35,75)
+  if randi_range(0,5)==0:
+   draft.look[26]=2
+   lineage_changed()
+  bare_preview=false
+  restore_visible_page()
+  dragging=-1
+  return
  for k:int in range(VALUES.size()):
-  if k==INITIAL_WEAPON_INDEX: continue
+  if k==INITIAL_WEAPON_INDEX or k==0: continue
   if LIMITS.has(k):
    draft.look[k]=randi_range(LIMITS[k][0],LIMITS[k][1])
   else: draft.look[k]=randi_range(0,choice_count(k)-1)
  lineage_changed()
  draft.look[12]=draft.look[5]
- if draft.look[0]==1: draft.look[10]=0
  restore_visible_page()
  dragging=-1
 
@@ -6415,13 +6404,14 @@ func custom_view()->bool:
 
 func move_preview(factor:float,anchor:float,shift:float)->void:
  var height:float=PREVIEW_HEIGHT*draft.look[13]/175.
- var frontal:bool=draft.look[0]==1 and draft.look[10]==0
- var limit:float=(.77*3120. if frontal else 2250.)/height
+ var mfu:bool=beta_model(draft)
+ var limit:float=(2700. if mfu else 2250.)/height
+ var minimum:float=MFU_HEIGHT*unit/PREVIEW_HEIGHT if mfu else MIN_PREVIEW_SCALE
  if closeup and not custom_view():
-  preview_scale=limit
-  preview_foot=622.+2580.*.77 if frontal else 2250.+(129. if draft.look[31] else 100.)
+  preview_scale=2250./height
+  preview_foot=2250.+(129. if draft.look[31] else 100.)
  var previous:float=preview_scale
- preview_scale=clampf(previous*factor,MIN_PREVIEW_SCALE,limit)
+ preview_scale=clampf(previous*factor,minimum,limit)
  var span:float=height*preview_scale
  var target:float=anchor+(preview_foot-anchor)*preview_scale/previous+shift
  preview_foot=clampf(target,minf(738.,span+90.),maxf(738.,span+170.))
@@ -6457,11 +6447,13 @@ func edit_profile()->void:
  upgrade(draft.look)
  draft.look[13]=clampi(draft.look[13],MIN_HEIGHT_CM,MAX_HEIGHT_CM)
  if not profile:
-  draft.look[CLOTHING]=0
-  draft.look[0]=int(female)
+  draft.look[CLOTHING]=4
+  draft.look[0]=1
   draft.look[INITIAL_WEAPON_INDEX]=-1
   apply_design(2)
+ prepare_female(draft)
  baseline=draft.look.duplicate()
+ baseline_hair=int(draft.get("mfu_hair",0))
  previous_looks.clear()
  bare_preview=false
  preview_direction=0
@@ -6609,6 +6601,7 @@ func select_page(j:int)->void:
 func selected_design()->int:
  for i:int in range(DESIGN_NAMES.size()):
   var dye:int=FEMALE_DYES[i] if draft.look[0]==1 else DESIGNS[i][1]
+  if beta_model(draft) and draft.get("mfu_hair",0)!=MFU_STYLES[i]: continue
   if draft.look[4]==DESIGNS[i][0] and draft.look[5]==dye and draft.look[26]==STYLE_LINEAGE[i]:
    return i
  return -1
@@ -6633,10 +6626,7 @@ func adjust_feature(step:int)->void:
  if k in CUSTOM_DYES and draft.look[k]<0:
   draft.look[k]=0 if step>0 else choice_count(k)-1
   return
- if k==CLOTHING and draft.look[k]==4:
-  draft.look[k]=0 if step>0 else 3
- else:
-  draft.look[k]=posmod(draft.look[k]+step,choice_count(k))
+ draft.look[k]=posmod(draft.look[k]+step,choice_count(k))
  if k==CLOTHING:
   bare_preview=false
   closeup=false
@@ -6646,11 +6636,11 @@ func adjust_feature(step:int)->void:
  if k==3: set_skin(draft.look,SKIN_SWATCHES[draft.look[3]])
 
 static func gallery(tab:int,with_clothing:bool=false)->Rect2:
- if tab==2: return Rect2(713,CREATOR_CONTENT_TOP,780,194)
+ if tab==2: return Rect2(713,CREATOR_CONTENT_TOP,780,290 if with_clothing else 194)
  if tab==0: return Rect2(713,CREATOR_CONTENT_TOP+(158 if with_clothing else 92),780,364)
  return Rect2(713,CREATOR_CONTENT_TOP+186,780,266) if tab==4 else Rect2(713,572,780,150)
 
-const MFU_HAIR_COUNT:=15
+const MFU_HAIR_COUNT:=preload("res://scripts/mfu_hair.gd").COUNT
 
 static func gallery_count(tab:int,beta:bool=false)->int:
  if tab==2 and beta: return MFU_HAIR_COUNT
@@ -6660,7 +6650,7 @@ static func gallery_cell(tab:int,i:int,with_clothing:bool=false,beta:bool=false)
  var area:=gallery(tab,with_clothing)
  if tab==2 and beta:
   var span:float=area.size.x/8.0
-  return Rect2(area.position+Vector2(span*(i%8),97*(i>>3)),Vector2(span-4,92))
+  return Rect2(area.position+Vector2(span*(i%8),96*(i>>3)),Vector2(span-4,92))
  if tab==0: return Rect2(area.position+Vector2(260*(i%3),182*(i/3)),Vector2(256,177))
  var h:=area.size.y/2
  var w:=area.size.x/mini(6,gallery_count(tab)-6*(i/6))
@@ -6758,12 +6748,12 @@ func creator_input(event:InputEvent)->void:
   if RESET_BUTTON.has_point(p):
    remember()
    draft.look=baseline.duplicate()
-   if profile.has("mfu_hair"): draft.mfu_hair=profile.mfu_hair
+   if beta_model(draft): draft.mfu_hair=baseline_hair
    else: draft.erase("mfu_hair")
    restore_visible_page()
   for i:int in range(creator_fields().size()):
    if page==0 and creator_fields()[i]==4: continue
-   var field:=feature_rect(page,i)
+   var field:=feature_rect(page,i,beta_model(draft))
    if field.has_point(p):
     var k:int=creator_fields()[i]
     if k not in PALETTES and not LIMITS.has(k):
@@ -6777,7 +6767,7 @@ func creator_input(event:InputEvent)->void:
      return
     row=i
     if k in PALETTES:
-     if k in CUSTOM_DYES and dye_button(feature_rect(page,i).get_center().y).has_point(p):
+     if k in CUSTOM_DYES and dye_button(feature_rect(page,i,beta_model(draft)).get_center().y).has_point(p):
       stage.open_skin_dialog(k)
       get_viewport().set_input_as_handled()
       return

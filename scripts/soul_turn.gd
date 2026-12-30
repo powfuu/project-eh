@@ -246,9 +246,9 @@ func project_pickup(s:Node2D,body:Transform2D,points:PackedVector2Array,uv:Packe
 func draw_back_hair(s:Node2D,head:Transform2D,hair:int,dye:Color)->void:
  s.pose_transform(head)
  if s.mfu_hair.style!=hair:
-  s.mfu_hair.sheet=load(s.mfu_hair.path(hair))
+  s.mfu_hair.sheet=s.mfu_hair.texture(hair)
   s.mfu_hair.style=hair
- var tag:float=88. if hair==9 else 86.
+ var tag:float=88. if hair in [9,18] else 86.
  hair_uv[0]=Vector2(tag,0)
  hair_uv[1]=Vector2(tag+1.,0)
  hair_uv[2]=Vector2(tag+1.,1)

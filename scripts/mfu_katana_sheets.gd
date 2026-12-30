@@ -182,7 +182,7 @@ static func draw(stage,at:Vector2,sheet:Texture2D,index:int,pose:int=0,pivot:Vec
  var hair:int=g.profile.get("mfu_hair",0)
  var mount:Transform2D=body.scaled_local(Vector2.ONE*.5).translated_local(-pivot)
  var dye:Color
- if hair>0:
+ if pose==0 or hair>0:
   dye=Color(stage.CreatorPortrait.hair_color(g.HAIR,g.profile.look[5]),tint.a)
   if pose==0:
    var head:Vector2=sheet.get_meta("heads")[index]
@@ -191,10 +191,17 @@ static func draw(stage,at:Vector2,sheet:Texture2D,index:int,pose:int=0,pivot:Vec
    stage.canvas.draw_set_transform_matrix(mount)
    stage.mfu_hair.draw(stage.canvas,hair,dye,pose,index,stage.world_actors,true)
    stage.canvas.draw_set_transform_matrix(body)
- stage.actor_region(sheet,dst,src,tint)
+ if not echo and stage.world_actors:
+  # Las regiones de katana están recortadas y miden la mitad de la celda lógica.
+  var origin:Vector2=src.position-dst.position-pivot*.5
+  if pose==0: origin=src.position+Vector2(sheet.get_meta("heads")[index])-offset-Vector2(197,56)*.5
+  stage.stage_ink.set_shader_parameter(&"mfu_region",Vector4(origin.x,origin.y,pose,index if pose else 0))
+  stage.stage_ink.set_shader_parameter(&"mfu_bounds",Vector4(src.position.x,src.position.y,src.end.x,src.end.y))
+ stage.actor_region(sheet,dst,src,tint,-1,false,true)
  if armed_motion:
   stage.drawn_motion.draw(stage,pose,index,body.translated_local(-pivot*.5),tint,echo)
  if hair>0:
   stage.canvas.draw_set_transform_matrix(mount)
   stage.mfu_hair.draw(stage.canvas,hair,dye,pose if pose!=0 else 1,index if pose!=0 else 0,stage.world_actors)
+ stage.mfu_traits(g.profile,mount,pose if pose!=0 else 1,index if pose!=0 else 0,tint)
  stage.canvas.draw_set_transform(Vector2.ZERO)

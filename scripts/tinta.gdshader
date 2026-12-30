@@ -9,6 +9,16 @@ uniform sampler2D mfu_idle : source_color, filter_linear, repeat_disable;
 uniform sampler2D mfu_views : source_color, filter_linear, repeat_disable;
 uniform float mfu_foot_scale;
 uniform vec3 mfu_world_shape;
+uniform vec4 mfu_region;
+uniform vec4 mfu_bounds;
+uniform vec4 mfu_skin_world;
+uniform vec4 mfu_skin_menu;
+uniform bool mfu_dressed;
+uniform vec3 mfu_tailoring;
+uniform sampler2D mfu_garb : source_color,filter_linear_mipmap,repeat_disable;
+uniform vec3 mfu_rim;
+uniform vec4 mfu_iris_world;
+uniform vec4 mfu_iris_menu;
 uniform float mfu_damage;
 uniform bool strike_flash;
 uniform float soul_turn;
@@ -74,7 +84,8 @@ varying flat vec2 impact_pass;
 varying vec2 impact_point;
 
 void vertex() {
- float soft_ink=float(UV.y>=127.9 && UV.y<131.1);
+ // El perfil ampliado de MFU también comienza en V=128.
+ float soft_ink=float(UV.y>=127.9 && UV.y<131.1 && (UV.x<41.9 || UV.x>43.1));
  UV.y-=128.*soft_ink;
  // Las bandas U=122 y U=124 distinguen las tintas de Porteador y Prior.
  float crypt_ink=0.;
@@ -97,6 +108,10 @@ void vertex() {
  float homunculus=float(UV.x>=35.9 && UV.x<37.1);
  UV.x-=30.0*homunculus;
  mfu_cell=vec2(-1.);
+ if (UV.x>=145.9 && UV.x<147.1) {
+  mfu_cell.x=-7.;
+  UV.x-=144.;
+ }
  // El dash de katana usa regiones recortadas y comparte el velo de MFU.
  if (UV.x>=143.9 && UV.x<145.1) {
   mfu_cell.x=-6.;
@@ -1351,6 +1366,35 @@ vec4 woodland_sample(sampler2D sheet, vec2 at, vec2 dimensions) {
  return clamp(sum/(mid.x+mid.y-mid.x*mid.y),vec4(0.),vec4(1.));
 }
 
+vec2 mfu_idle_point(vec2 p,vec3 figure,bool dressed) {
+   float trunk=smoothstep(91.,126.,p.y)*(1.-smoothstep(259.,375.,p.y));
+   float waist=1.-smoothstep(6.,42.,abs(p.y-(dressed ? 196. : 201.)));
+   float fullness=figure.x*trunk*.62+figure.z*waist*1.35;
+   float x=p.x-192.;
+   p.x-=x*fullness/(1.+fullness);
+   float center=dressed ? 151. : 147.;
+   float chest=smoothstep(193.,219.,p.x)*(1.-smoothstep(18.,51.,abs(p.y-center)));
+   vec2 offset=p-vec2(193.,center);
+   p-=offset*vec2(.21,.17)*chest*figure.y;
+ return p;
+}
+
+vec2 mfu_shape_offset(vec2 q,vec3 figure,vec2 pose) {
+ float side=pose.x==0. ? 0. : 1.;
+ if (pose.x==9.) side=1.-2.*smoothstep(2.,8.,pose.y);
+ float front=1.-abs(side);
+ float width=q.x+side*25.;
+ float build=(1.-smoothstep(55.,126.,abs(width)))*smoothstep(-32.,35.,q.y)*(1.-smoothstep(130.,222.,q.y));
+ float waist=figure.z*(1.-smoothstep(8.,56.,abs(q.y-48.)));
+ float breadth=figure.x+waist;
+ vec2 shift=vec2(width*build*breadth/(1.+breadth),0.);
+ float bust=1.-smoothstep(.44,1.,length(q/vec2(80.,51.)));
+ float profile=smoothstep(-26.,12.,q.x*side);
+ float span=mix(profile,1.-smoothstep(28.,53.,abs(q.x)),front);
+ shift+=vec2(side*17.+q.x*(.15+.09*front),q.y*.27)*figure.y*bust*span;
+ return shift;
+}
+
 void fragment() {
  float soft_ink = pass_flags.x;
  float mfu_hair = pass_flags.y;
@@ -1484,15 +1528,28 @@ void fragment() {
   vec2 p=UV*size;
   COLOR.rgb=mfu_skin_marks(COLOR.rgb,(p-vec2(552.,315.))*.34,(p-vec2(467.,477.))*.27,(p-vec2(552.,745.))*.34,mfu_damage);
  }
+ float garment_mask=0.;
+ if ((mfu_cell.x==-7. || (mfu_cell.x==-6. && paint_tint.a>=.999)) && any(notEqual(mfu_world_shape,vec3(0.)))) {
+  ivec2 key=ivec2(int(mfu_region.w),textureSize(mfu_anchors,0).y*3/4+max(1,int(mfu_region.z)));
+  vec4 torso=texelFetch(mfu_anchors,key,0);
+  mat2 basis=mat2(vec2(torso.w,-torso.z),torso.zw);
+  vec2 local=2.*(UV*size-mfu_region.xy);
+  vec2 q=transpose(basis)*(local-torso.xy);
+  vec2 shift=basis*mfu_shape_offset(q,mfu_world_shape,vec2(max(1.,mfu_region.z),mfu_region.w))*.5;
+  if (mfu_region.z==1.) shift=.5*(local-mfu_idle_point(local,mfu_world_shape,false));
+  edge_uv=clamp(UV*size-shift,mfu_bounds.xy+.5,mfu_bounds.zw-.5)/size;
+  COLOR=paint_tint*texture(TEXTURE,edge_uv);
+ }
  if (mfu_cell.x>=0.) {
   bool portrait=mfu_cell.x==0. && mfu_cell.y>=24.;
-  ivec2 key=ivec2(int(mfu_cell.y)-(portrait ? 24 : 0),3*int(mfu_cell.x));
+  bool fitting=mfu_cell.x==1. && mfu_cell.y>=64.;
+  ivec2 key=ivec2(int(mfu_cell.y)-(portrait ? 24 : (fitting ? 64 : 0)),3*int(mfu_cell.x));
   vec4 head=texelFetch(mfu_anchors,key,0);
   vec4 feet=texelFetch(mfu_anchors,key+ivec2(0,1),0);
   vec4 cell=texelFetch(mfu_anchors,key+ivec2(0,2),0);
-  vec2 p=portrait ? UV*cell.zw : UV*size-cell.xy;
+  vec2 p=fitting ? vec2(130.,0.)+UV*vec2(150.,512.) : (portrait ? UV*cell.zw : UV*size-cell.xy);
   vec3 figure=actor>0.5 ? mfu_world_shape : mfu_preview_shape;
-  bool customized=mfu_cell.x==0. && any(notEqual(figure,vec3(0.)));
+  bool customized=mfu_cell.x!=1. && any(notEqual(figure,vec3(0.)));
   bool marked=actor>.5 && mfu_damage>0.;
   vec2 marks=vec2(0.);
   vec2 cheek=vec2(0.);
@@ -1503,25 +1560,20 @@ void fragment() {
    marks=q;
    cheek=transpose(basis)*(p-head.xy)/head.z;
    if (customized) {
-   float side=mfu_cell.x==0. ? 0. : 1.;
-   if (mfu_cell.x==9.) side=1.-2.*smoothstep(2.,8.,mfu_cell.y);
-   float front=1.-abs(side);
-   float width=q.x+side*25.;
-   float build=(1.-smoothstep(55.,126.,abs(width)))*smoothstep(-32.,35.,q.y)*(1.-smoothstep(130.,222.,q.y));
-   float waist=figure.z*(1.-smoothstep(8.,56.,abs(q.y-48.)));
-   float breadth=figure.x+waist;
-   vec2 shift=vec2(width*build*breadth/(1.+breadth),0.);
-   float bust=1.-smoothstep(.44,1.,length(q/vec2(80.,51.)));
-   float profile=smoothstep(-26.,12.,q.x*side);
-   float span=mix(profile,1.-smoothstep(28.,53.,abs(q.x)),front);
-   shift+=vec2(side*17.+q.x*(.15+.09*front),q.y*.27)*figure.y*bust*span;
-   p-=basis*shift*head.z;
+    p-=basis*mfu_shape_offset(q,figure,mfu_cell)*head.z;
    }
+  }
+  if (fitting) {
+   // Mantener cabeza, brazo y apoyos en su eje. La ropa usa la misma muestra.
+   p.x-=(head.x-197.)*(1.-smoothstep(95.,230.,p.y));
+   p=mfu_idle_point(p,figure,mfu_dressed);
+  } else if (mfu_cell.x==1.) {
+   p=mfu_idle_point(p,figure,false);
   }
   vec2 sample_pos=p;
   vec2 coord=cell.xy+clamp(p,vec2(.5),cell.zw-.5);
   rain_coord=p*(cell.w>700. ? .26 : .46);
-  edge_uv=coord*TEXTURE_PIXEL_SIZE;
+  edge_uv=fitting ? (p-vec2(130.,0.))/vec2(150.,512.) : coord/size;
   vec4 pixel=texture(TEXTURE,edge_uv);
   if (mfu_cell.x==11.) {
    // Integrar la cobertura de tinta sin arrastrar el color de los texeles transparentes.
@@ -1584,6 +1636,32 @@ void fragment() {
     }
    }
   }
+  if (mfu_dressed && actor<.5 && dialogue<.5 && mfu_cell.x<=1.) {
+   bool front=mfu_cell.x==0.;
+   vec2 neck=front ? vec2(160.,146.) : vec2(194.,92.);
+   float hem=front ? 867. : 492.;
+   vec2 local=(p-neck)*(mfu_tailoring.z-mfu_tailoring.y)/(hem-neck.y);
+   vec2 q=mfu_tailoring.xy+local;
+   vec4 suit=texture(mfu_garb,q/vec2(textureSize(mfu_garb,0)));
+   if ((front && q.x>680.) || (!front && q.x<680.)) suit=vec4(0.);
+   if (front) {
+    // Dejar la nuca del cuello detrás de la piel y la costura delantera encima.
+    float x=abs(local.x);
+    float radius=x/mfu_rim.x;
+    float lip=mfu_rim.y-mfu_rim.z*radius*radius;
+    float width=32.5+max(0.,local.y+3.)*.25;
+    float inside=(1.-smoothstep(width-1.,width+1.,x))*(1.-smoothstep(lip-1.,lip+1.,local.y));
+    float join=smoothstep(-7.,4.,local.y);
+    suit.a*=1.-inside*pixel.a;
+    pixel.a*=mix(1.,inside,join);
+   } else {
+    // La mandíbula se prolonga por delante del cuello en la vista lateral.
+    if (local.y>20.) pixel=vec4(0.);
+    else if (local.y>0. && abs(local.x)>38.) pixel.a*=1.-smoothstep(7.,15.,local.y);
+   }
+   garment_mask=suit.a;
+   if (suit.a>0.) pixel=vec4(mix(pixel.rgb,suit.rgb,suit.a),max(pixel.a,suit.a));
+  }
   COLOR=paint_tint*pixel;
   bool stride=mfu_cell.x==2. || mfu_cell.x==3. || mfu_cell.x==10.;
   // En locomoción los límites los marca cada articulación, incluso al levantar la pierna.
@@ -1591,6 +1669,18 @@ void fragment() {
    vec2 face=stride ? sample_pos-head.xy : cheek;
    COLOR.rgb=mfu_marks(COLOR.rgb,marks,face,mfu_damage,sample_pos);
   }
+ }
+ // Aislar la piel cálida y el iris turquesa de la ropa y la tinta.
+ if (mfu_cell.x>=0. || mfu_cell.x==-2. || mfu_cell.x<=-5. || (actor>.5 && size==vec2(1667.,943.))) {
+  vec4 skin=actor>.5 ? mfu_skin_world : mfu_skin_menu;
+  vec4 iris=actor>.5 ? mfu_iris_world : mfu_iris_menu;
+  vec3 c=COLOR.rgb/max(paint_tint.rgb,vec3(.001));
+  float warm=smoothstep(.008,.045,c.r-c.g)*smoothstep(.0,.04,c.g-c.b)*smoothstep(.32,.68,c.r);
+  vec3 dyed=c*skin.rgb/vec3(.9804,.9216,.8314);
+  vec3 result=mix(c,dyed,warm*skin.a);
+  float eye=smoothstep(.04,.18,min(c.b,c.g)-c.r);
+  result=mix(result,iris.rgb*c.g/.78,eye*iris.a);
+  COLOR.rgb=mix(result,c,garment_mask)*paint_tint.rgb;
  }
  vec2 art_uv=UV;
  int vista=landscape_pass>1.5 && landscape_pass<2.5 ? east_profile : west_profile;

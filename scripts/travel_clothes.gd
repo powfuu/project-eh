@@ -17,3 +17,15 @@ const SHEETS: Array[Texture2D]=[
 
 static func sheet(i:int)->Texture2D:
  return SHEETS[i]
+
+# Centro del cuello, borde superior y línea de las suelas en cada vista MFU.
+const FRONT:=[Vector3(399,77,1210),Vector3(388,68,1223),Vector3(415,101,1210),Vector3(410,64,1210)]
+const SIDE:=[Vector3(866,78,1207),Vector3(865,69,1221),Vector3(862,100,1208),Vector3(861,67,1206)]
+# Semiancho interior, profundidad central y caída del borde delantero.
+const RIMS:=[Vector3(43,24,12),Vector3(34,28,15),Vector3(40,28,18),Vector3(37,21,11)]
+const FITTED:Array[Texture2D]=[
+ preload("res://art/MFU/Viaje0.png"),
+ preload("res://art/MFU/Viaje1.png"),
+ preload("res://art/MFU/Viaje2.png"),
+ preload("res://art/MFU/Viaje3.png")
+]

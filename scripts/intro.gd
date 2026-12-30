@@ -392,7 +392,8 @@ func _scan_slots()->void:
   slots.append({"label":label,"zone":zone,"date":when,"stamp":stamp,"valid":true,"occupied":true,"look":look})
   if profile is Dictionary and profile.get("mfu_base") is Array and look.size()>5:
    slots.back()["mfu_base"]=profile.mfu_base
-   slots.back()["mfu_hair"]=int(profile.get("mfu_hair",0))
+  if profile is Dictionary and profile.has("mfu_hair"):
+   slots.back()["mfu_hair"]=int(profile.mfu_hair)
   if latest<0 or stamp>slots[latest].stamp: latest=i
  available=latest>=0
 
@@ -453,11 +454,13 @@ func _prepare_portraits()->void:
    look=game.design_look(2,look)
   else:
    look=game.upgrade(look)
-  var hair:int=int(slot.mfu_hair) if slot.has("mfu_hair") and game.beta_model(slot) else -1
+  slot.look=look
+  game.prepare_female(slot)
+  var hair:int=int(slot.mfu_hair) if game.beta_model(slot) else -1
   var key:String=str([look,hair])
   if not portraits.has(key):
    if hair>=0:
-    portraits[key]=ImageTexture.create_from_image(stage.mfu_portrait(hair,look[5]))
+    portraits[key]=ImageTexture.create_from_image(stage.mfu_portrait(hair,look[5],look))
    else:
     portraits[key]=_save_figure(stage,game,look)
   slot.portrait=portraits[key] if hair>=0 else portraits[key].get_texture()
