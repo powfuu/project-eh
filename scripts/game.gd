@@ -1151,7 +1151,9 @@ func bind_equipment_button(action:StringName,button:JoyButton,code:Key=KEY_NONE)
 
 func _init()->void:
  bind_equipment_button(TOGGLE_GAIT,JOY_BUTTON_LEFT_STICK,KEY_SHIFT)
- bind_equipment_button(&"creator_beta",JOY_BUTTON_RIGHT_STICK,KEY_B)
+ bind_equipment_button(&"creator_hair_view",JOY_BUTTON_RIGHT_STICK,KEY_H)
+ bind_equipment_button(&"creator_previous",JOY_BUTTON_B,KEY_Q)
+ bind_equipment_button(&"creator_next",JOY_BUTTON_A,KEY_E)
 
 func _bind_combat_controls()->void:
  if not InputMap.has_action(&"jump"):
@@ -5591,7 +5593,7 @@ func verify()->void:
   assert(boot.has_point(Vector2(219,1635)) and absf(boot.end.y-1790)<=5)
   var fist:Rect2=stage.skins[Vector3i(1,int(armored),14)][1]
   assert(fist.has_point(Vector2(356,918)))
- assert(creator_tabs()==[0,6,5,1,3,2,7])
+ assert(creator_tabs()==[0,6,5,1,3,2,8,7])
  select_page(0)
  assert(closeup and creator_fields()==[0,CLOTHING,4])
  assert(feature_rect(0,1).end.y<gallery(0,true).position.y)
@@ -5668,8 +5670,8 @@ func verify()->void:
  assert(not bare_preview)
  assert(RANDOM_BUTTON.position.x>RESET_BUTTON.end.x)
  var before_beta: Dictionary = draft.duplicate(true)
- style_click.position=BETA_BUTTON.get_center()
- creator_input(style_click)
+ remember()
+ draft.mfu_hair=0
  assert(draft.label==before_beta.label and draft.look[0]==1 and draft.mfu_hair==0)
  assert(beta_model(draft))
  draft.look[0]=0
@@ -5690,7 +5692,7 @@ func verify()->void:
  draft=previous_looks.pop_back()
  draft.look[5]=-1-0x277b51
  select_page(1)
- assert(creator_fields()==[1,13,14,15])
+ assert(creator_fields()==FIELDS[1])
  adjust_feature(1)
  slide_value(15,959.)
  slide_value(13,1373.)
@@ -5727,14 +5729,14 @@ func verify()->void:
  for tab:int in MALE_TABS:
   assert(feature_rect(tab,0).position.y==CREATOR_CONTENT_TOP)
   assert(feature_rect(tab,0).position.y>step_rect(0,MALE_TABS.size()).end.y)
- for step:int in [6,5,1,3,2,7]:
+ for step:int in [6,5,1,3,2,8,7]:
   creator_step(1)
   assert(page==step and not typing)
  creator_step(-1)
- assert(page==2)
+ assert(page==8)
  draft.look[0]=0
  select_page(4)
- assert(page==4 and creator_tabs().size()==8)
+ assert(page==4 and creator_tabs().size()==9)
  draft.look[0]=1
  restore_visible_page()
  assert(page==2)
@@ -6145,21 +6147,22 @@ func attack_cost(big:bool)->int:
  return 34-2*points.x if big else 16-points.y
 
 const ARMS:=["Puños con guantes","Hacha a dos manos","Espadón gigante","Daga a una mano","Espada a una mano","Arco","Libro de hechicería","Espada y escudo","Revólver y daga","Katana","Magia oscura","Hechicería de sangre"]
-const PAGES:=["Estilo inicial","Cuerpo","Cabello","Rostro","Barba","Piel","Linaje","Arma principal"]
+const PAGES:=["Estilo inicial","Cuerpo","Cabello","Rostro","Barba","Piel","Linaje","Arma principal","Color de cabello"]
 const CLOTHING:=36
-const MFU_BODY_FIELDS: Array[int] = [1,13,14,15]
+const MFU_FACE_FIELDS: Array[int] = [6,7,8,22,21,37,20,38]
 
 func creator_fields()->Array:
  if beta_model(draft):
   match page:
    0: return [0,CLOTHING,4]
-   1: return MFU_BODY_FIELDS
-   2: return [4,5]
-   3: return [7]
+   8: return [5,34,33,25,43,12] if draft.look[34] else FIELDS[8]
+   3: return MFU_FACE_FIELDS
+   5: return [3,9,23,24,35,39,40]
+   6: return [26,30,31,41,42] if draft.look[31]!=0 else [26,30,31,41]
  return FIELDS[page]
 
-const FIELDS:=[[0,4],[1,13,14,15,16,17,18,19],[4,5,34,33,25,12],[6,7,8,20,21,22],[10,11],[3,9,23,24,35],[26,30,31],[32]]
-const LABELS:=["Sexo","Complexión","Estatura","Piel","Peinado","Color del pelo","Ojos","Iris","Cejas","Marcas","Estilo","Color","Color de cejas","Altura","Pecho","Cintura","Glúteos","Brazos","Muslos","Definición","Mandíbula","Nariz","Tamaño de ojos","Pigmento","Intensidad","Intensidad","Linaje","","","","Orejas","Cuernos","Arma principal","Color de mechas","Distribución","Lado","Ropa inicial"]
+const FIELDS:=[[0,4],[1,13,14,15,16,17,18,19],[4],[6,7,8,20,21,22],[10,11],[3,9,23,24,35],[26,30,31],[32],[5,34,33,25,12]]
+const LABELS:=["Sexo","Complexión","Estatura","Piel","Peinado","Color del pelo","Ojos","Iris","Cejas","Marcas","Estilo","Color","Color de cejas","Altura","Pecho","Cintura","Glúteos","Brazos","Muslos","Definición","Mandíbula","Nariz","Tamaño de ojos","Pigmento","Intensidad","Intensidad","Linaje","","","","Orejas","Cuernos","Arma principal","Color de mechas","Distribución","Lado","Ropa inicial","Mejillas","Ancho de boca","Altura de marca","Tamaño de marca","Tamaño de orejas","Tamaño de cuernos","Extensión de raíz"]
 const HAIR:=["802222","201c24","51332b","99502b","dca65e","f3dfb2","b9bdcc","e0edfa","364877","683a74","32615b"]
 const AUTO_STREAK:=11
 const CUSTOM_DYES:=[5,33,12,7,23]
@@ -6179,10 +6182,10 @@ const VALUES:=[
  [],[],[],[],[],[],[],[],[],[],["752825","c3423d","282535","ebdab9","456a94","749688","87517f","e39845"],[],[],["Humano","Elfo","Goblin","Demonio","Elfo lunar","Orco"],[],[],[],["Humanas","Élficas","Goblin","Infernales","Largas","Orcas"],["Ninguno","Curvos","Estriados","Marfil"],ARMS,HAIR,["Mechas","Raíces"],["Izquierda","Derecha"],["Rastreadora","Curtidora","Caminante","Vigía","Original"]]
 const MIN_HEIGHT_CM:=148
 const MAX_HEIGHT_CM:=200
-const LIMITS:={13:[MIN_HEIGHT_CM,MAX_HEIGHT_CM],14:[0,100],15:[0,100],16:[0,100],17:[0,100],18:[0,100],19:[0,100],20:[0,100],21:[0,100],22:[0,100],24:[0,100],25:[0,100],27:[0,255],28:[0,255],29:[0,255]}
+const LIMITS:={43:[0,100],37:[0,100],38:[0,100],39:[0,100],40:[0,100],41:[0,100],42:[0,100],13:[MIN_HEIGHT_CM,MAX_HEIGHT_CM],14:[0,100],15:[0,100],16:[0,100],17:[0,100],18:[0,100],19:[0,100],20:[0,100],21:[0,100],22:[0,100],24:[0,100],25:[0,100],27:[0,255],28:[0,255],29:[0,255]}
 const PALETTES:=[3,5,7,11,12,23,33]
 var profile:Dictionary={}
-const BASE_LOOK:=[0,0,0,0,0,2,0,2,0,0,0,2,2,175,50,50,50,50,50,50,50,50,50,0,80,0,0,255,209,171,0,0,1,AUTO_STREAK,0,0,4]
+const BASE_LOOK:=[0,0,0,0,0,2,0,2,0,0,0,2,2,175,50,50,50,50,50,50,50,50,50,0,80,0,0,255,209,171,0,0,1,AUTO_STREAK,0,0,4,50,50,50,50,50,50,28]
 var draft:Dictionary={}
 const DESIGN_NAMES:=["Bruma","Ascua","Noche","Alba","Umbral","Acero"]
 # Hair, dye, iris, marking, height, chest, waist, hip, arms, thighs, definition.
@@ -6209,7 +6212,7 @@ func choice_count(k:int)->int:
  if k==33: return AUTO_STREAK+1
  return VALUES[k].size()-int(k==7 and draft.look[0]==0)
 
-const ICON_LOOK:=[1,1,0,0,3,1,0,7,0,0,0,1,1,171,61,37,58,24,52,37,50,50,50,4,80,15,0,255,209,171,0,0,1,AUTO_STREAK,0,0,4]
+const ICON_LOOK:=[1,1,0,0,3,1,0,7,0,0,0,1,1,171,61,37,58,24,52,37,50,50,50,4,80,15,0,255,209,171,0,0,1,AUTO_STREAK,0,0,4,50,50,50,50,50,50,28]
 
 func apply_design(i:int,record:bool=true)->void:
  if record: remember()
@@ -6224,6 +6227,7 @@ func apply_design(i:int,record:bool=true)->void:
 
 static func design_look(i:int,base:Array)->Array:
  var look:=base.duplicate()
+ for k:int in range(37,mini(BASE_LOOK.size(),look.size())): look[k]=BASE_LOOK[k]
  var ids:=[4,5,7,9,13,14,15,16,17,18,19]
  for j:int in range(ids.size()): look[ids[j]]=DESIGNS[i][j]
  look[1]=[0,0,1,2,2,3][i]
@@ -6324,29 +6328,24 @@ func remember()->void:
  previous_looks.append(draft.duplicate(true))
  if previous_looks.size()>64: previous_looks.pop_front()
 
-func apply_mfu_beta()->void:
- var base: Array = BASE_LOOK.duplicate()
- base[0]=1
- base[INITIAL_WEAPON_INDEX]=draft.look[INITIAL_WEAPON_INDEX]
- var look: Array = design_look(2,base)
- set_skin(look,MFU_SKIN)
- remember()
- draft.look=look
- draft.mfu_hair=0
- dragging=-1
- ruler_drag=false
- restore_visible_page()
-
 const CREATOR_CONTENT_TOP:=222
 const ARROW_LEFT_X:=965.
 const ARROW_RIGHT_X:=1445.
 const ARROW_HALF_SIZE:=Vector2(12,15)
 
+static func style_arrow(field:Rect2,direction:int)->Rect2:
+ return Rect2(field.get_center()+Vector2(102+direction*240,0)-Vector2(28,26),Vector2(56,52))
+
+func creator_rect(i:int)->Rect2:
+ return feature_rect(page,i,beta_model(draft))
+
 static func feature_rect(tab:int,i:int,mfu:bool=false)->Rect2:
- if tab==2:
-  if i==0: return gallery(tab)
-  return Rect2(713,CREATOR_CONTENT_TOP+(295 if mfu else 199)+(i-1)*52,780,48)
- var spacing:int=65 if tab==1 else 75
+ if tab==0 and i<2:
+  return Rect2(713,CREATOR_CONTENT_TOP+i*62,780,58)
+ if tab==6 and mfu and i>=3: return Rect2(713,570+(i-3)*75,780,70)
+ if tab==2: return gallery(tab,mfu)
+ if tab==8: return Rect2(713,249+i*88,780,80)
+ var spacing:int=65 if tab==1 or (mfu and tab==3) else 75
  return Rect2(713,CREATOR_CONTENT_TOP+i*spacing,780,spacing-5)
 
 func slide_value(k:int,x_pos:float)->void:
@@ -6367,6 +6366,12 @@ func roll_look()->void:
   draft.look[13]=clampi(draft.look[13]+randi_range(-6,6),MIN_HEIGHT_CM,MAX_HEIGHT_CM)
   draft.look[9]=[0,0,0,2,6,7,9,11].pick_random()
   draft.look[24]=randi_range(35,75)
+  for k:int in [16,17,18,19,20,21,22,37,38]: draft.look[k]=randi_range(22,78)
+  draft.look[6]=randi_range(0,2)
+  draft.look[8]=randi_range(0,3)
+  draft.look[12]=draft.look[5]
+  draft.look[34]=randi_range(0,1)
+  draft.look[25]=randi_range(0,65)
   if randi_range(0,5)==0:
    draft.look[26]=2
    lineage_changed()
@@ -6471,15 +6476,14 @@ const NAME_SAVE:=Rect2(1100,500,300,56)
 const NAME_CHARS:="ABCDEFGHIJKLMNOPQRSTUVWXYZÑÁÉÍÓÚabcdefghijklmnopqrstuvwxyzñáéíóú0123456789 "
 var name_index:int=-1
 
-const UNDO_BUTTON:=Rect2(1124,55,116,50)
-const RESET_BUTTON:=Rect2(1248,55,136,50)
-const RANDOM_BUTTON:=Rect2(1392,55,102,50)
-const BETA_BUTTON:=Rect2(1502,55,82,50)
+const UNDO_BUTTON:=Rect2(1080,48,125,56)
+const RESET_BUTTON:=Rect2(1217,48,154,56)
+const RANDOM_BUTTON:=Rect2(1383,48,120,56)
 const VIEW_BUTTON:=Rect2(85,780,150,56)
 const OUTFIT_BUTTON:=Rect2(245,780,170,56)
 const ROTATE_BUTTON:=Rect2(425,780,200,56)
-const PREVIOUS_BUTTON:=Rect2(713,756,180,56)
-const NEXT_BUTTON:=Rect2(1214,756,280,56)
+const PREVIOUS_BUTTON:=Rect2(704,815,208,60)
+const NEXT_BUTTON:=Rect2(1148,815,355,60)
 
 func arm_ready()->bool:
  var arm:int=draft.look[INITIAL_WEAPON_INDEX]
@@ -6548,8 +6552,8 @@ func commit_profile()->void:
  panel=""
  notify("Perfil guardado  ·  "+profile.label)
 
-const FEMALE_TABS:=[0,6,5,1,3,2,7]
-const MALE_TABS:=[0,6,5,1,3,2,4,7]
+const FEMALE_TABS:=[0,6,5,1,3,2,8,7]
+const MALE_TABS:=[0,6,5,1,3,2,8,4,7]
 
 func creator_tabs()->Array:
  return FEMALE_TABS if draft.look[0]==1 else MALE_TABS
@@ -6558,7 +6562,7 @@ func restore_visible_page()->void:
  if page not in creator_tabs(): select_page(2)
  row=mini(row,creator_fields().size()-1)
 
-const STEP_LABELS:=["Estilo","Cuerpo","Cabello","Rostro","Barba","Piel","Linaje","Arma"]
+const STEP_LABELS:=["Estilo","Cuerpo","Cabello","Rostro","Barba","Piel","Linaje","Arma","Color"]
 
 static func step_rect(index:int,count:int)->Rect2:
  var spacing:float=780./count
@@ -6636,8 +6640,8 @@ func adjust_feature(step:int)->void:
  if k==3: set_skin(draft.look,SKIN_SWATCHES[draft.look[3]])
 
 static func gallery(tab:int,with_clothing:bool=false)->Rect2:
- if tab==2: return Rect2(713,CREATOR_CONTENT_TOP,780,290 if with_clothing else 194)
- if tab==0: return Rect2(713,CREATOR_CONTENT_TOP+(158 if with_clothing else 92),780,364)
+ if tab==2: return Rect2(713,259,780,500) if with_clothing else Rect2(713,294,780,420)
+ if tab==0: return Rect2(713,354 if with_clothing else 300,780,450)
  return Rect2(713,CREATOR_CONTENT_TOP+186,780,266) if tab==4 else Rect2(713,572,780,150)
 
 const MFU_HAIR_COUNT:=preload("res://scripts/mfu_hair.gd").COUNT
@@ -6649,9 +6653,9 @@ static func gallery_count(tab:int,beta:bool=false)->int:
 static func gallery_cell(tab:int,i:int,with_clothing:bool=false,beta:bool=false)->Rect2:
  var area:=gallery(tab,with_clothing)
  if tab==2 and beta:
-  var span:float=area.size.x/8.0
-  return Rect2(area.position+Vector2(span*(i%8),96*(i>>3)),Vector2(span-4,92))
- if tab==0: return Rect2(area.position+Vector2(260*(i%3),182*(i/3)),Vector2(256,177))
+  var span:float=area.size.x/6.0
+  return Rect2(area.position+Vector2(span*(i%6),125*(i/6)),Vector2(span-4,120))
+ if tab==0: return Rect2(area.position+Vector2(260*(i%3),225*(i/3)),Vector2(256,218))
  var h:=area.size.y/2
  var w:=area.size.x/mini(6,gallery_count(tab)-6*(i/6))
  return Rect2(area.position+Vector2(w*(i%6),h*(i/6)),Vector2(w-4,h-5))
@@ -6682,9 +6686,22 @@ func creator_input(event:InputEvent)->void:
   elif stage.color_navigation(event):
    get_viewport().set_input_as_handled()
   return
- if event.is_action_pressed(&"creator_beta"):
-  apply_mfu_beta()
+ if page in [2,8] and event.is_action_pressed(&"creator_hair_view"):
+  select_page(8 if page==2 else 2)
+  dragging=-1
   get_viewport().set_input_as_handled()
+  return
+ if event.is_action_pressed(&"creator_previous") or event.is_action_pressed(&"creator_next"):
+  creator_step(-1 if event.is_action_pressed(&"creator_previous") else 1,event is InputEventJoypadButton)
+  get_viewport().set_input_as_handled()
+  return
+ if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  var steps:Array=creator_tabs()
+  if step_rect(0,steps.size()).merge(step_rect(steps.size(),steps.size())).has_point(event.position):
+   var direction:int=-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1
+   var target:int=clampi(steps.find(page)+direction,0,steps.size()-1)
+   if steps[target]!=page: select_page(steps[target])
+   get_viewport().set_input_as_handled()
   return
  if event.is_action_pressed(&"creator_color") and creator_fields()[row] in CUSTOM_DYES:
   stage.open_skin_dialog(creator_fields()[row])
@@ -6735,9 +6752,6 @@ func creator_input(event:InputEvent)->void:
   if PREVIOUS_BUTTON.has_point(p):
    creator_step(-1)
    return
-  if BETA_BUTTON.has_point(p):
-   apply_mfu_beta()
-   return
   if RANDOM_BUTTON.has_point(p): roll_look()
   if UNDO_BUTTON.has_point(p):
    if previous_looks: draft=previous_looks.pop_back()
@@ -6753,21 +6767,22 @@ func creator_input(event:InputEvent)->void:
    restore_visible_page()
   for i:int in range(creator_fields().size()):
    if page==0 and creator_fields()[i]==4: continue
-   var field:=feature_rect(page,i,beta_model(draft))
+   var field:=creator_rect(i)
    if field.has_point(p):
     var k:int=creator_fields()[i]
     if k not in PALETTES and not LIMITS.has(k):
      var center_y:float=field.get_center().y
      for direction:int in [-1,1]:
       var center:=Vector2(ARROW_LEFT_X if direction<0 else ARROW_RIGHT_X,center_y)
-      if Rect2(center-ARROW_HALF_SIZE,ARROW_HALF_SIZE*2.).has_point(p):
+      var arrow:=style_arrow(field,direction) if page==0 else Rect2(center-ARROW_HALF_SIZE,ARROW_HALF_SIZE*2.)
+      if arrow.has_point(p):
        row=i
        adjust_feature(direction)
        return
      return
     row=i
     if k in PALETTES:
-     if k in CUSTOM_DYES and dye_button(feature_rect(page,i,beta_model(draft)).get_center().y).has_point(p):
+     if k in CUSTOM_DYES and dye_button(creator_rect(i).get_center().y).has_point(p):
       stage.open_skin_dialog(k)
       get_viewport().set_input_as_handled()
       return
@@ -6787,8 +6802,7 @@ func creator_input(event:InputEvent)->void:
  if event.echo and key not in [KEY_BACKSPACE,KEY_LEFT,KEY_RIGHT]: return
  match key:
   KEY_ESCAPE: open_wheel(1)
-  KEY_Q: creator_step(-1)
-  KEY_E,KEY_TAB: creator_step(1)
+  KEY_TAB: creator_step(1)
   KEY_UP,KEY_DOWN: row=posmod(row+(1 if key==KEY_DOWN else -1),creator_fields().size())
   KEY_A,KEY_LEFT: adjust_feature(-1)
   KEY_D,KEY_RIGHT: adjust_feature(1)

@@ -63,7 +63,7 @@ const SIDE_LOCK:=[
  "M7 -40 C5 -11 12 6 17 12 L14 4 Q17 11 23 15 Q15 13 9 8 Q8 17 0 24 L2 17 Q0 25 -4 32 V80",
  "M-7 -40 Q-5 6 15 24 Q3 19 -4 5 V80",OPEN,OPEN,OPEN]
 
-static func ear(kind:int,skin:Color,side:bool,cut:int,left:bool)->String:
+static func ear(kind:int,skin:Color,side:bool,cut:int,left:bool,length:float=1.)->String:
  var lock:String=SIDE_LOCK[cut] if side else FRONT_LOCK[cut]
  if not side and left and cut==1: lock=WAVE
  var line:=color(skin.darkened(.68).lerp(Color(INK),.46))
@@ -152,7 +152,7 @@ static func ear(kind:int,skin:Color,side:bool,cut:int,left:bool)->String:
  var offset:=-91. if side else (-78. if left else 78.)
  var stretch:=-1.34 if side else (-1. if left else 1.)
  var lift:=1.12 if side else 1.
- return '<g transform="translate(%s 0) scale(%s %s)">'%[offset,stretch,lift]+clips+s+'</g>'
+ return '<g transform="translate(%s 0) scale(%s %s)">'%[offset,stretch*length,lift*length]+clips+s+'</g>'
 
 static func detail(kind:int,side:bool,skin:Color)->String:
  var shade:=color(skin.darkened(.48))
@@ -246,10 +246,12 @@ static func render(a:Array,side:bool,scale:float,hood:bool=false,mfu:bool=false)
    lips='<g transform="translate(%s %s)">'%[shift.x,shift.y]+lips+'</g>'
   svg+=lips
  if ears:
-  svg+=ear(ears,skin,side,a[4],false)
-  if not side: svg+=ear(ears,skin,false,a[4],true)
+  var length:float=.77+.0046*a[41] if mfu and a.size()>41 else 1.
+  svg+=ear(ears,skin,side,a[4],false,length)
+  if not side: svg+=ear(ears,skin,false,a[4],true,length)
  if horns:
-  var horn:=Horns.horn(horns-1,a[4],side,skin,hood)
+  var span:float=.8+.004*a[42] if mfu and a.size()>42 else 1.
+  var horn:=Horns.horn(horns-1,a[4],side,skin,hood,span)
   svg+=horn
   if not side: svg+='<g transform="scale(-1 1)">'+horn+'</g>'
  if not side:

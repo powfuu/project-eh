@@ -140,6 +140,11 @@ func _input(event:InputEvent)->void:
  if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
   ui.press(event.position,&"")
  elif event is InputEventKey or event is InputEventJoypadButton:
+  if game.panel=="creator" and not game.typing and not skin_dialog:
+   for binding:StringName in [&"creator_previous",&"creator_next",&"creator_outfit",&"rotate_creator"]:
+    if event.is_action_pressed(binding):
+     ui.press(Vector2.INF,binding)
+     return
   if game.panel=="shop":
    var direction:int=Game.store_direction(event)
    if direction:
@@ -734,7 +739,7 @@ func advance_female_preview(dt:float,walking:bool)->void:
  preview_step=int(preview_cycle*24)
  if preview_side==0: preview_side=1
 
-const TAB_SECONDS:=.32
+const TAB_SECONDS:=.23
 var tab_origin:float=0.
 var tab_target:float=-1.
 var tab_x:float=0.
@@ -757,7 +762,7 @@ func advance_tab(dt:float)->void:
 
 func reveal_tab()->void:
  if tab_progress<1.:
-  veil(Rect2(713,264,780,430),.65*(1.-smoothstep(0.,1.,tab_progress)),48.)
+  veil(Rect2(700,222,805,577),.38*(1.-smoothstep(0.,1.,tab_progress)),48.)
 
 const CAMP_HEIGHT=Game.Realm.CAMP_HEIGHT
 const CAMP_WOOD=Game.Realm.CAMP_WOOD
@@ -3136,6 +3141,7 @@ func hud_binding(action:StringName)->String:
     JOY_BUTTON_B: return "○" if sony else tr("B")
     JOY_BUTTON_X: return "□" if sony else tr("X")
     JOY_BUTTON_Y: return "△" if sony else tr("Y")
+    JOY_BUTTON_RIGHT_STICK: return tr("R3") if sony else tr("RS")
     JOY_BUTTON_LEFT_STICK: return tr("L3") if sony else tr("LS")
     JOY_BUTTON_LEFT_SHOULDER: return tr("L1") if sony else tr("LB")
     JOY_BUTTON_RIGHT_SHOULDER: return tr("R1") if sony else tr("RB")
@@ -4521,7 +4527,24 @@ var mfu_portrait_key:int=-1
 var mfu_layers:Dictionary={}
 var mfu_layer_keys:Dictionary={}
 
+static func mfu_accent(a:Array)->Color:
+ var base:=CreatorPortrait.hair_color(Game.HAIR,a[5])
+ var tone:=CreatorPortrait.hair_color(Game.HAIR,a[33])
+ if a[33]==Game.AUTO_STREAK:
+  tone=base.darkened(.68) if a[34] else base.lightened(.55)
+ return Color(tone,a[25]*(-.01 if a[34] else .01))
+
 func mfu_colors(a:Array,world:bool)->void:
+ var face:=Vector4(a[20],a[21],a[22],a[37] if a.size()>37 else 50)
+ var limbs:=Vector4(a[16],a[17],a[18],a[19])
+ var ear_size:float=(a[41]-50)*.02 if a.size()>41 and a[30]==0 else 0.
+ var features:=Vector4(a[6],a[8],(a[38]-50)*.02 if a.size()>38 else 0.,ear_size)
+ stage_ink.set_shader_parameter(&"face_world" if world else &"face_menu",face*.02-Vector4.ONE)
+ stage_ink.set_shader_parameter(&"limbs_world" if world else &"limbs_menu",limbs*.02-Vector4.ONE)
+ stage_ink.set_shader_parameter(&"features_world" if world else &"features_menu",features)
+ stage_ink.set_shader_parameter(&"brows_world" if world else &"brows_menu",CreatorPortrait.hair_color(Game.HAIR,a[12]))
+ stage_ink.set_shader_parameter(&"root_world" if world else &"root_menu",a[43]*.01 if a.size()>43 else .28)
+ stage_ink.set_shader_parameter(&"accent_world" if world else &"accent_menu",mfu_accent(a))
  var skin:Color=Game.complexion(a)
  stage_ink.set_shader_parameter(&"mfu_skin_world" if world else &"mfu_skin_menu",skin)
  stage_ink.set_shader_parameter(&"mfu_iris_world" if world else &"mfu_iris_menu",CreatorPortrait.hair_color(Game.VALUES[7],a[7]))
@@ -4553,12 +4576,32 @@ static func mfu_detail(a:Array,side:bool,hidden_mark:bool=false)->Image:
   var mask:Image=mark_texture(a[9],masks).get_image()
   if mask.get_width()!=144: mask.resize(144,160,Image.INTERPOLATE_LANCZOS)
   var color:Color=CreatorPortrait.hair_color(Game.VALUES[23],a[23])
-  for y:int in mask.get_height():
-   for x:int in mask.get_width():
-    var alpha:float=mask.get_pixel(x,y).a
-    mask.set_pixel(x,y,Color(color,alpha*a[24]*.01))
   if not side and a[35]: mask.flip_x()
   var offset:=Vector2i(-88,-70) if side else Vector2i(-132 if not a[35] else -12,-70)
+  if a.size()>40:
+   var target:=Vector2i((Vector2(mask.get_size())*(.65+.007*a[40])).round())
+   offset+=(mask.get_size()-target)/2
+   offset.y+=roundi((a[39]-50)*.45)
+   if target!=mask.get_size(): mask.resize(target.x,target.y,Image.INTERPOLATE_LANCZOS)
+  # Centrar el pigmento visible, sin contar el margen transparente del diseño.
+  var center:=mask.get_used_rect().get_center()
+  var pos:=offset+center
+  offset.y+=clampi(pos.y,-58,61)-pos.y
+  var span:int=clampi(68-maxi(0,pos.y)*2/3,25,68)
+  var target_x:int=clampi(absi(pos.x),mini(39,span),span)*(-1 if not a[35] else 1)
+  offset.x+=(clampi(pos.x,4,8) if side else target_x)-pos.x
+  # Recortar solo la marca después del filtrado, dejando libres orejas y cuernos.
+  for y:int in mask.get_height():
+   var height:int=y+offset.y
+   var width:int=mini(70,mini(83-height*2/3,97-height))
+   var left:int=-21 if side else -width
+   var right:int=mini(24,111-height) if side else width
+   for x:int in mask.get_width():
+    var alpha:float=mask.get_pixel(x,y).a
+    if alpha==0.: continue
+    var u:int=x+offset.x
+    if height < -76 or height>94 or u<left or u>right: alpha=0.
+    mask.set_pixel(x,y,Color(color,alpha*a[24]*.01))
   layer.blend_rect(mask,Rect2i(Vector2i.ZERO,mask.get_size()),Vector2i(Lineage.ORIGIN)+offset)
  return layer
 
@@ -4587,18 +4630,27 @@ static func mfu_portrait(style:int,dye_index:int,a:Array=[])->Image:
     face.set_pixel(x,y,Color(dyed.lerp(iris*(c.g/.78),smoothstep(.04,.18,minf(c.b,c.g)-c.r)),c.a))
  if style>0 and style<Game.MFU_HAIR_COUNT:
   var dye:Color=CreatorPortrait.hair_color(Game.HAIR,dye_index)
+  var accent:=mfu_accent(a) if not a.is_empty() else Color.TRANSPARENT
   var locks:=Image.create_empty(224,224,false,Image.FORMAT_RGBA8)
   const Fringe=preload("res://scripts/mfu_fringe.gd")
   var fringe:Image=Fringe.image(style,1.1)
+  var bounds:=fringe.get_used_rect()
+  var coverage:float=a[43]*.01 if a.size()>43 else .28
+  var blend:float=minf(.08,minf(coverage,1.-coverage))
   var origin:=Vector2i(112,88)+Vector2i(Fringe.AREA.position*1.1)
   for y:int in mini(224-origin.y,fringe.get_height()):
    for x:int in fringe.get_width():
     var strand:Color=fringe.get_pixel(x,y)
     if strand.a==0. or y+origin.y<0: continue
     var value:float=.299*strand.r+.587*strand.g+.114*strand.b
-    var shadow:=Color(.026,.019,.045).lerp(dye*.43,smoothstep(.03,.12,value))
-    var base:=shadow.lerp(dye,smoothstep(.12,.25,value))
-    var light:=dye.lerp(Color(.97,.96,1.),.62)
+    var weight:float=smoothstep(.16,.42,value)
+    if accent.a<0.:
+     var depth:float=(y+.5-bounds.position.y)/maxi(1,bounds.size.y)
+     weight=1.-smoothstep(coverage-blend,coverage+blend,depth) if blend>0. else coverage
+    var tone:=dye.lerp(Color(accent,1.),absf(accent.a)*weight)
+    var shadow:=Color(.026,.019,.045).lerp(tone*.43,smoothstep(.03,.12,value))
+    var base:=shadow.lerp(tone,smoothstep(.12,.25,value))
+    var light:=tone.lerp(Color(.97,.96,1.),.62)
     locks.set_pixel(x+origin.x,y+origin.y,Color(base.lerp(light,smoothstep(.27,.72,value)),strand.a))
   face.blend_rect(locks,Rect2i(0,0,224,224),Vector2i.ZERO)
  if not a.is_empty() and (a[26] or a[30] or a[31] or a[9]):
@@ -8416,6 +8468,26 @@ func draw_arm_guide(index:int)->void:
  rule(Vector2(1245,593),410,STROKE)
  canvas.draw_multiline_string(font,Vector2(1042,623),tr("Puedes cambiar tu arma principal al editar tu personaje en el Refugio. Los puntos cambian con el arma."),HORIZONTAL_ALIGNMENT_LEFT,446,17,-1,SILVER)
 
+func creator_button(rect:Rect2,caption:String,mouse:Vector2,active:bool=false,enabled:bool=true,action:StringName=&"")->void:
+ var hover:float=ui.weight(rect,enabled and rect.has_point(mouse))
+ var press:float=ui.pulse(rect,action) if enabled else 0.
+ var lift:float=2.*(press-hover)
+ var center:=rect.get_center()+Vector2.DOWN*lift
+ var tint:Color=UI_ACCENT if active and enabled else SILVER
+ var power:float=maxf(hover,float(active and enabled))
+ if power+press>0.:
+  canvas.draw_texture_rect(glow,rect,false,Color(tint,.13*power+.16*press))
+  rule(Vector2(center.x,rect.end.y-4),rect.size.x*(.52+.36*power),Color(tint,.8*power))
+ var width:float=rect.size.x-16.
+ if action!=&"":
+  var direction:float=1. if action==&"creator_next" else -1.
+  tab_key(Rect2(center+Vector2(direction*(rect.size.x*.5-24.),0)-Vector2(21,19),Vector2(42,38)),action,mouse,enabled)
+  center.x-=direction*24.
+  width-=54.
+ var size:int=18
+ while size>13 and font.get_string_size(caption,0,-1,size).x>width: size-=1
+ middle(caption,center+Vector2(0,6),size,WHITE.lerp(UI_ACCENT,hover) if enabled else Color(SILVER,.48))
+
 func draw_creator()->void:
  var g:=game
  menu_wash(350,.59)
@@ -8468,12 +8540,9 @@ func draw_creator()->void:
   diamond(Vector2(103,level_y),8 if ruler_hot else 6,ice)
   if ruler_hot: txt("Arrastra para ajustar",Vector2(49,765),14,WHITE)
   txt(str(g.draft.look[13])+" cm",Vector2(114,level_y-8),17,ice)
- ui_tile(Game.VIEW_BUTTON.grow(-2),zoom,Game.VIEW_BUTTON.has_point(m))
- middle(tr("Rostro") if zoom else tr("Cuerpo"),Game.VIEW_BUTTON.get_center()+Vector2(0,7),18,WHITE if zoom else grey)
- ui_tile(Game.OUTFIT_BUTTON.grow(-2),g.bare_preview,Game.OUTFIT_BUTTON.has_point(m))
- middle(tr("Ropa base") if g.bare_preview else tr("Con equipo"),Game.OUTFIT_BUTTON.get_center()+Vector2(0,7),18,WHITE if g.bare_preview else grey)
- ui_tile(Game.ROTATE_BUTTON.grow(-2),false,Game.ROTATE_BUTTON.has_point(m))
- middle(tr("R    Girar personaje"),Game.ROTATE_BUTTON.get_center()+Vector2(0,7),16,ice if Game.ROTATE_BUTTON.has_point(m) else grey)
+ creator_button(Game.VIEW_BUTTON,tr("Rostro") if zoom else tr("Cuerpo"),m,zoom)
+ creator_button(Game.OUTFIT_BUTTON,tr("Ropa base") if g.bare_preview else tr("Con equipo"),m,g.bare_preview,true,&"creator_outfit")
+ creator_button(Game.ROTATE_BUTTON,tr("Girar personaje"),m,false,true,&"rotate_creator")
  if skin_dialog:
   var bounds:=skin_dialog.get_rect()
   for edge:float in [bounds.position.y,bounds.end.y]:
@@ -8494,20 +8563,21 @@ func draw_creator()->void:
   var active:bool=i==current
   var hovered:bool=cell.has_point(m)
   var caption:String=tr("Nombre") if i==steps.size() else tr(Game.STEP_LABELS[steps[i]])
-  var size:int=17 if active else 15
+  var size:int=19 if active else 17
   while size>12 and font.get_string_size(caption,0,-1,size).x>cell.size.x-6: size-=1
   if i==steps.size() and not g.arm_ready():
    canvas.draw_arc(point+Vector2.UP,4.,PI,TAU,16,grey,1.5,true)
    canvas.draw_rect(Rect2(point-Vector2(6,1),Vector2(12,9)),grey)
    diamond(point+Vector2(0,3),2,INK)
    middle(caption,point+Vector2(0,34),size,Color(grey,.65))
-   if hovered: txt(tr("Primero elige tu arma principal"),Vector2(713,853),15,grey,2,780)
+   if hovered: txt(tr("Primero elige tu arma principal"),Vector2(938,850),14,grey,1,196)
    continue
   var hover:float=ui.weight(cell,hovered)
-  if hover>0. and not active: shine(point,21,Color(SILVER,.28*hover))
+  var press:float=ui.pulse(cell)
+  if hover+press>0.: shine(point,25,Color(SILVER,.32*hover+.32*press))
   var weight:=1.-smoothstep(0.,cell.size.x,absf(point.x-tab_x))
   diamond(point,2.+2.*hover,SILVER if point.x<tab_x or hovered else IRON)
-  middle(caption,point+Vector2(0,34),size,(WHITE if hovered else grey).lerp(UI_ACCENT,weight))
+  middle(caption,point+Vector2(0,34.-3.*hover+2.*press),size,SILVER.lerp(WHITE,hover).lerp(UI_ACCENT,weight))
  var marker:=Vector2(tab_x,160)
  shine(marker,31,Color(SILVER,.44))
  diamond(marker,6,UI_ACCENT)
@@ -8530,27 +8600,42 @@ func draw_creator()->void:
    var letter:String=Game.NAME_CHARS[g.name_index]
    middle(tr("Espacio") if letter==" " else letter,Vector2(1103,443),22,ice)
    middle(tr("Arriba y abajo para elegir · Derecha para añadir · Izquierda para borrar"),Vector2(1103,476),16,grey)
-  ui_tile(Game.NAME_BACK,false,Game.NAME_BACK.has_point(m))
-  middle(tr("Volver"),Game.NAME_BACK.get_center()+Vector2(0,6),18,grey)
-  if g.can_save_profile():
-   ui_tile(Game.NAME_SAVE,true,Game.NAME_SAVE.has_point(m))
-   middle(tr("Guardar") if g.profile else tr("Crear personaje"),Game.NAME_SAVE.get_center()+Vector2(0,6),18,WHITE)
+  creator_button(Game.NAME_BACK,tr("Volver"),m)
+  creator_button(Game.NAME_SAVE,tr("Guardar") if g.profile else tr("Crear personaje"),m,true,g.can_save_profile())
   reveal_tab()
   return
- rule(Vector2(1103,738),660,Color("ffffff30"))
- heading(tr(Game.PAGES[g.page]),Vector2(711+offset_x,110),29,Color(IVORY,.35+.65*smoothstep(0.,1.,tab_progress)),450)
- ui_tile(Game.RESET_BUTTON,false,Game.RESET_BUTTON.has_point(m))
- middle(tr("Restablecer"),Game.RESET_BUTTON.get_center()+Vector2(0,8),17,WHITE if Game.RESET_BUTTON.has_point(m) else grey)
+ heading(tr(Game.PAGES[g.page]),Vector2(711+offset_x,110),29,Color(IVORY,.35+.65*smoothstep(0.,1.,tab_progress)),355)
+ creator_button(Game.RESET_BUTTON,tr("Restablecer"),m)
+ creator_button(Game.RANDOM_BUTTON,tr("Al azar"),m)
+ creator_button(Game.UNDO_BUTTON,tr("Deshacer"),m,false,not g.previous_looks.is_empty())
+ var hair_page:bool=g.page==8
  var design:int=g.selected_design() if g.page==0 else -1
  for i:int in range(g.creator_fields().size()):
   var k:int=g.creator_fields()[i]
   var v:int=g.draft.look[k]
-  var r:=Game.feature_rect(g.page,i,Game.beta_model(g.draft))
-  var y:=r.get_center().y
+  var r:=g.creator_rect(i)
   if k==4: continue
+  var enter:float=1.-smoothstep(.035*i,.72+.035*i,tab_progress)
+  var y:=r.get_center().y+6.*enter
   var focused:bool=i==g.row and not g.typing
+  if g.page==0:
+   ui_tile(r,focused,r.has_point(m),&"creator_rows")
+   var x:float=r.get_center().x+102.
+   txt(tr(Game.LABELS[k]),Vector2(734,y+7),19,ice if focused else SILVER)
+   var change:float=ui.reveal(Vector2i(k,3),v,.18)
+   middle(tr(Game.VALUES[k][v]),Vector2(x,y+7+5.*(1.-change)),23,WHITE,true)
+   for direction:int in [-1,1]:
+    var arrow:=Game.style_arrow(r,direction)
+    var point:=arrow.get_center()
+    var motion:float=ui.weight(arrow,arrow.has_point(m))-ui.pulse(arrow)
+    middle("‹" if direction<0 else "›",point+Vector2(direction*4.*motion,8),29,ice,true)
+   continue
+  if not focused: rule(Vector2(1103,r.end.y-1),766,Color(SILVER,.15))
   ui_tile(Rect2(698,r.position.y,800,r.size.y),focused,r.has_point(m),&"creator_rows")
-  txt(tr(Game.LABELS[k]),Vector2(734,y+7),18,ice if focused else grey)
+  var caption:String=tr("Color de raíces") if k==33 and g.draft.look[34] else tr(Game.LABELS[k])
+  if hair_page and k==5: caption=tr("Color base")
+  if hair_page and k==34: caption=tr("Efecto")
+  txt(caption,Vector2(724,y+7),19,ice if focused else SILVER)
   if k in Game.PALETTES:
    var can_mix:bool=k in Game.CUSTOM_DYES
    if can_mix:
@@ -8585,7 +8670,7 @@ func draw_creator()->void:
    shine(at,20,Color("ffffff21"))
    diamond(at,10,ice)
    diamond(at,5,Color.BLACK)
-   txt(str(v)+(" cm" if k==13 else ""),Vector2(1384,y+6),17,WHITE,2,93)
+   txt(str(v)+(" cm" if k==13 else ("%" if k==43 else "")),Vector2(1384,y+6),17,WHITE,2,93)
   else:
    middle("‹",Vector2(Game.ARROW_LEFT_X,y+8),28,ice,true)
    var value_label:String=tr("Sin seleccionar") if k==Game.INITIAL_WEAPON_INDEX and not g.arm_ready() else tr(Game.VALUES[k][v])
@@ -8623,27 +8708,29 @@ func draw_creator()->void:
    if beta_hair: sel=i==int(g.draft.get("mfu_hair",0))
    var hot:=rect.has_point(m)
    ui_tile(rect,sel,hot,&"gallery")
-   if sel and g.row==(g.creator_fields().find(4) if g.page==0 else 0): diamond(rect.position+Vector2(11,11),4,ice)
+   if sel and g.page!=0 and g.row==0: diamond(rect.position+Vector2(11,11),4,ice)
    if beta_hair:
-    var thumb:=Rect2(rect.get_center()-Vector2(33,44),Vector2(66,66))
+    var lift:float=ui.weight(rect,hot)-ui.pulse(rect)
+    var thumb:=Rect2(rect.get_center()-Vector2(45,57+2.*lift),Vector2(90,90)).grow(3.*lift)
     canvas.draw_texture_rect_region(preload("res://scripts/soul_turn.gd").PICKUP,thumb,Rect2(67,-11,198,198))
     if i>0:
      mfu_hair.draw_icon(canvas,i,thumb,gallery_dye)
-    middle("%02d"%(i+1),Vector2(rect.get_center().x,rect.end.y-7),15,ice if sel else WHITE)
+    middle("%02d"%(i+1),Vector2(rect.get_center().x,rect.end.y-10),17,UI_ACCENT if sel else SILVER)
     continue
    var tile:=art[ART.find("choices")].get_height()/6
    var origin:=Vector2(i,3*g.draft.look[0]+int(g.page/2))*tile
    var center_tile:=rect.get_center()
    var span:=minf(rect.size.x,rect.size.y-18)
-   if g.page==0: span=144.
+   if g.page==0: span=166.+4.*(ui.weight(rect,hot)-ui.pulse(rect))
    var crop:=Vector2(tile,tile)
 
    var src:=Rect2(origin,crop)
    var size:=Vector2(span,span*crop.y/crop.x)
    var target:=Rect2(Vector2(center_tile.x-size.x/2,rect.end.y-24-size.y),size)
+   if g.page==0: target.position.y-=34.
    if g.page==4: target.position.y+=1
    if g.page==2:
-    target=Rect2(center_tile.x-32,rect.position.y+2,64,64)
+    target=Rect2(center_tile.x-56,center_tile.y-71,112,112)
    if g.draft.look[0]==1 and g.page==2:
     var crop_center:Vector2=front.EYES[i]-Vector2(0,39)
     var cut_rect:=Rect2(crop_center-Vector2(156,156),Vector2(312,312))
@@ -8656,28 +8743,29 @@ func draw_creator()->void:
     if not anime_icons.has(icon_key):
      var preset:Array=Game.design_look(i,Game.ICON_LOOK)
      preset[Game.CLOTHING]=g.draft.look[Game.CLOTHING]
-     anime_icons[icon_key]=ImageTexture.create_from_image(initial_portrait(preset,2))
+     if i==0: preset[9]=0
+     if i==2: Game.set_skin(preset,Game.MFU_SKIN)
+     var bust:=mfu_portrait(Game.MFU_STYLES[i],preset[5],preset) if preset[Game.CLOTHING]==4 else initial_portrait(preset,2)
+     anime_icons[icon_key]=ImageTexture.create_from_image(bust)
     canvas.draw_texture_rect(anime_icons[icon_key],target,false)
    else:
     canvas.draw_texture_rect_region(art[ART.find("choices")],target,src,Color.WHITE)
 
    var caption:String=Game.DESIGN_NAMES[i] if g.page==0 else Game.VALUES[4 if g.page==2 else 10][i]
-   middle(tr(caption),Vector2(center_tile.x,rect.end.y-10),15 if g.page==2 else 16,ice if sel else WHITE)
+   if g.page==0:
+    var title:=Vector2(center_tile.x,rect.end.y-35)
+    middle(tr(caption),title,23,UI_ACCENT if sel else WHITE,true)
+    middle(tr(Game.VALUES[26][Game.STYLE_LINEAGE[i]]),title+Vector2(0,23),16,SILVER)
+    if sel:
+     var gap:float=serif.get_string_size(tr(caption),0,-1,23).x*.5+16.
+     for sign_x:int in [-1,1]: diamond(title+Vector2(sign_x*gap,-7),4.,UI_ACCENT)
+   else:
+    middle(tr(caption),Vector2(center_tile.x,rect.end.y-10),15 if g.page==2 else 16,ice if sel else WHITE)
  reveal_tab()
- ui_tile(Game.RANDOM_BUTTON,false,Game.RANDOM_BUTTON.has_point(m))
- ui_tile(Game.BETA_BUTTON,false,Game.BETA_BUTTON.has_point(m))
- middle(tr("MFU"),Game.BETA_BUTTON.get_center()+Vector2(0,8),17,WHITE)
- ui_tile(Game.UNDO_BUTTON,false,not g.previous_looks.is_empty() and Game.UNDO_BUTTON.has_point(m))
  var locked:bool=g.page==7 and not g.arm_ready()
- if not locked: ui_tile(Game.NEXT_BUTTON,true,Game.NEXT_BUTTON.has_point(m))
- middle(tr("Al azar"),Game.RANDOM_BUTTON.get_center()+Vector2(0,8),17,WHITE)
- middle(tr("Deshacer"),Game.UNDO_BUTTON.get_center()+Vector2(0,8),17,WHITE if g.previous_looks else grey)
- ui_tile(Game.PREVIOUS_BUTTON,false,Game.PREVIOUS_BUTTON.has_point(m))
- middle(tr("Volver") if current==0 else tr("Anterior"),Game.PREVIOUS_BUTTON.get_center()+Vector2(0,6),18,grey)
+ creator_button(Game.PREVIOUS_BUTTON,tr("Volver") if current==0 else tr("Anterior"),m,false,true,&"creator_previous")
  var next_label:String=tr("Elegir nombre") if g.page==7 else tr("Siguiente") + "   ·   " + tr(Game.PAGES[steps[current+1]])
- var next_size:int=18
- while next_size>14 and font.get_string_size(next_label,0,-1,next_size).x>274: next_size-=1
- middle(next_label,Game.NEXT_BUTTON.get_center()+Vector2(0,6),next_size,Color(grey,.65) if locked else WHITE)
+ creator_button(Game.NEXT_BUTTON,next_label,m,true,not locked,&"creator_next")
 
 var skin_dialog:PanelContainer
 var skin_before:Color

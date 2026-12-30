@@ -19,6 +19,16 @@ uniform sampler2D mfu_garb : source_color,filter_linear_mipmap,repeat_disable;
 uniform vec3 mfu_rim;
 uniform vec4 mfu_iris_world;
 uniform vec4 mfu_iris_menu;
+uniform vec4 face_world;
+uniform vec4 face_menu;
+uniform vec4 features_world;
+uniform vec4 features_menu;
+uniform vec4 limbs_world;
+uniform vec4 limbs_menu;
+uniform vec4 brows_world;
+uniform vec4 brows_menu;
+uniform vec4 accent_world;
+uniform vec4 accent_menu;
 uniform float mfu_damage;
 uniform bool strike_flash;
 uniform float soul_turn;
@@ -83,7 +93,19 @@ uniform bool painted_chapel = false;
 varying flat vec2 impact_pass;
 varying vec2 impact_point;
 
+uniform float root_world;
+uniform float root_menu;
+varying float strand_depth;
+
 void vertex() {
+ strand_depth=-1.;
+ if (UV.x<=-510.9 && UV.x>=-712.1 && UV.y<0.) {
+  vec2 bounds=ceil(-UV/vec2(2.,8.));
+  UV+=bounds*vec2(2.,8.);
+  float top=bounds.x-256.;
+  strand_depth=2.+(mod(UV.y,2.)*100.-top)/max(1.,bounds.y-top);
+  UV.x+=8.;
+ }
  // El perfil ampliado de MFU también comienza en V=128.
  float soft_ink=float(UV.y>=127.9 && UV.y<131.1 && (UV.x<41.9 || UV.x>43.1));
  UV.y-=128.*soft_ink;
@@ -1367,21 +1389,48 @@ vec4 woodland_sample(sampler2D sheet, vec2 at, vec2 dimensions) {
 }
 
 vec2 mfu_idle_point(vec2 p,vec3 figure,bool dressed) {
-   float trunk=smoothstep(91.,126.,p.y)*(1.-smoothstep(259.,375.,p.y));
-   float waist=1.-smoothstep(6.,42.,abs(p.y-(dressed ? 196. : 201.)));
-   float fullness=figure.x*trunk*.62+figure.z*waist*1.35;
-   float x=p.x-192.;
-   p.x-=x*fullness/(1.+fullness);
-   float center=dressed ? 151. : 147.;
-   float chest=smoothstep(193.,219.,p.x)*(1.-smoothstep(18.,51.,abs(p.y-center)));
-   vec2 offset=p-vec2(193.,center);
-   p-=offset*vec2(.21,.17)*chest*figure.y;
+ // El brazo cruza la cintura en el perfil. Mantener su eje al variar el talle.
+ float trunk=smoothstep(96.,132.,p.y)*(1.-smoothstep(259.,375.,p.y));
+ p.x=192.+(p.x-192.)/(1.+figure.x*trunk*.62);
+ float waist_y=dressed ? 196. : 201.;
+ float waist=smoothstep(waist_y-32.,waist_y,p.y)*(1.-smoothstep(waist_y,waist_y+47.,p.y));
+ float belly=smoothstep(196.,217.,p.x);
+ p.x=195.+(p.x-195.)/(1.+figure.z*waist*belly*1.22);
+ // El volumen parte de la caja torácica y conserva la raíz del tirante.
+ float center=dressed ? 151. : 149.;
+ float volume=figure.y;
+ float cup=smoothstep(-45.,-1.,p.y-center)*(1.-smoothstep(22.,44.,p.y-center));
+ float projection=smoothstep(202.,246.+volume*9.,p.x);
+ float travel=volume<0. ? 18. : 12.;
+ float height=smoothstep(-36.,-4.,p.y-center)*(1.-smoothstep(29.,53.,p.y-center));
+ p.y-=volume*(p.y-center+8.)*.13*height*smoothstep(198.,219.,p.x);
+ p.x-=travel*volume*cup*projection;
  return p;
 }
 
 vec2 mfu_shape_offset(vec2 q,vec3 figure,vec2 pose) {
  float side=pose.x==0. ? 0. : 1.;
  if (pose.x==9.) side=1.-2.*smoothstep(2.,8.,pose.y);
+ // Trasladar el patrón de reposo al eje del torso de cada fotograma.
+ if (abs(side)==1.) {
+  vec2 local=q*vec2(side,1.)+vec2(218.,146.);
+  vec2 delta=local-mfu_idle_point(local,figure,false);
+  float mask=1.-smoothstep(54.,92.,abs(local.x-192.));
+  return delta*vec2(side,1.)*mask;
+ }
+ if (side==0.) {
+  float trunk=smoothstep(-54.,4.,q.y)*(1.-smoothstep(121.,212.,q.y));
+  float x=q.x/(1.+figure.x*.65*trunk);
+  float waist=smoothstep(26.,44.,q.y)*(1.-smoothstep(44.,81.,q.y));
+  float core=1.-smoothstep(34.,53.,abs(x));
+  x/=1.+figure.z*waist*core;
+  float cup=smoothstep(-43.,-15.,q.y)*(1.-smoothstep(16.,40.,q.y));
+  float extent=1.-smoothstep(40.,61.,abs(x));
+  float volume=figure.y*cup*extent;
+  float y=q.y-(q.y+12.)*volume*(figure.y<0. ? .24 : .18);
+  x-=x*figure.y*(figure.y<0. ? .155 : .10)*(1.-smoothstep(40.,89.,abs(x)))*smoothstep(-51.,-13.,q.y)*(1.-smoothstep(12.,44.,q.y));
+  return q-vec2(x,y);
+ }
  float front=1.-abs(side);
  float width=q.x+side*25.;
  float build=(1.-smoothstep(55.,126.,abs(width)))*smoothstep(-32.,35.,q.y)*(1.-smoothstep(130.,222.,q.y));
@@ -1393,6 +1442,89 @@ vec2 mfu_shape_offset(vec2 q,vec3 figure,vec2 pose) {
  float span=mix(profile,1.-smoothstep(28.,53.,abs(q.x)),front);
  shift+=vec2(side*17.+q.x*(.15+.09*front),q.y*.27)*figure.y*bust*span;
  return shift;
+}
+
+float mfu_zone(vec2 point,vec2 radius) {
+ return 1.-smoothstep(.15,1.,length(point/radius));
+}
+
+// Coordenadas locales de la cabeza, independientes del zoom y de la dirección.
+vec2 mfu_sculpt(vec2 p,bool front,vec4 shape,vec4 style,out float brow) {
+ vec2 d=vec2(0.);
+ float mirror=front ? sign(p.x) : 1.;
+ if (front) p.x=abs(p.x);
+ // La oreja humana forma parte de la piel. Mantener fija la unión con la cara.
+ if (style.w!=0.) {
+  vec2 ear=p-(front ? vec2(42.,-9.) : vec2(-4.,-8.));
+  vec2 radius=front ? vec2(15.,26.) : vec2(13.,16.);
+  float mask=1.-smoothstep(.48,1.,length(ear/radius));
+  d+=style.w*mask*(ear+vec2(front ? 5. : -3.,0.))*vec2(.21,.23);
+ }
+ vec2 eye=p-(front ? vec2(20.,-19.) : vec2(19.,-12.));
+ float scale=front ? 1. : .45;
+ eye/=scale;
+ vec2 arch=eye+vec2(0.,13.);
+ brow=mfu_zone(arch,vec2(21.,7.));
+ d.y+=brow*scale*(style.y==1. ? -1.6 : (style.y==2. ? .21*arch.x : (style.y==3. ? .34*arch.y : 0.)));
+ vec2 size=vec2(.13,.18)*shape.z;
+ size.y+=style.x==1. ? -.18 : (style.x==2. ? .22 : 0.);
+ d+=scale*mfu_zone(eye,vec2(24.,13.))*(eye*size+vec2(0.,style.x==1. ? -.11*eye.x : 0.));
+ vec2 nose=p-(front ? vec2(0.,1.) : vec2(29.,-5.));
+ d+=shape.y*mfu_zone(nose,vec2(15.,14.)*scale)*(front ? vec2(.23*nose.x,2.4) : vec2(1.65,0.));
+ vec2 lip=p-(front ? vec2(0.,16.) : vec2(25.,3.));
+ d.x+=style.z*mfu_zone(lip,vec2(19.,9.)*scale)*(front ? lip.x*.23 : -1.1);
+ d.x+=shape.w*mfu_zone(p-(front ? vec2(37.,-2.) : vec2(24.,-2.)),front ? vec2(21.,20.) : vec2(10.,7.))*(front ? 3.6 : .85);
+ d.x+=shape.x*mfu_zone(p-(front ? vec2(24.,18.) : vec2(21.,11.)),front ? vec2(22.,20.) : vec2(11.,8.))*(front ? 4. : 1.8);
+ return d*vec2(mirror,1.);
+}
+
+vec2 mfu_build(vec2 p,bool front,vec4 build) {
+ float x=front ? abs(p.x-160.) : p.x;
+ float hip=front ? x-58. : x-169.;
+ float arm=front ? x-90. : x-188.;
+ float thigh=front ? x-34. : x-192.;
+ float dx=build.x*(front ? 5. : -4.)*mfu_zone(vec2(hip,p.y-(front ? 394. : 244.)),front ? vec2(42.,82.) : vec2(28.,38.));
+ dx+=build.y*.28*arm*mfu_zone(vec2(arm,p.y-(front ? 269. : 179.)),front ? vec2(34.,115.) : vec2(21.,62.));
+ dx+=build.z*.21*thigh*mfu_zone(vec2(thigh,p.y-(front ? 473. : 285.)),front ? vec2(63.,126.) : vec2(49.,61.));
+ return vec2(front ? sign(p.x-160.)*dx : dx,0.);
+}
+
+// Sombras de volumen en coordenadas del dibujo, después de ajustar las proporciones.
+float muscle_plane(float distance_to_edge,float width,float along,float extent) {
+ float edge=smoothstep(-1.6,1.2,distance_to_edge)*(1.-smoothstep(0.,width,distance_to_edge));
+ return edge*(1.-smoothstep(.25,1.,abs(along)/extent));
+}
+
+float mfu_definition(vec2 p,bool front,bool stationary) {
+ float x=front ? abs(p.x-160.) : p.x;
+ float y=p.y;
+ float shade=0.;
+ if (front) {
+  if (y>284. && y<394. && x<54.) {
+   float t=y-335.;
+   float ridge=22.+.004*t*t;
+   shade=muscle_plane(x-ridge,12.,t,46.);
+   shade+=.48*muscle_plane(x-.3,4.,t+11.,30.);
+   float arch=.018*(x-9.)*(x-9.);
+   shade+=.78*muscle_plane(y-316.+arch,8.,x-12.,13.);
+   shade+=.66*muscle_plane(y-339.+arch,7.,x-12.,13.);
+   shade+=.86*muscle_plane(y-387.+.81*x,9.,x-31.,21.);
+  }
+  shade+=muscle_plane(y-233.+.8*(x-72.),11.,x-73.,14.);
+  shade+=.86*muscle_plane(74.+.13*(y-262.)-x,10.,y-264.,42.);
+  shade+=.8*muscle_plane(x-60.+.003*(y-461.)*(y-461.),14.,y-460.,80.);
+  shade+=.65*muscle_plane(39.-x+.12*(y-499.),10.,y-504.,53.);
+  shade+=.68*muscle_plane(x-61.+.002*(y-674.)*(y-674.),11.,y-675.,66.);
+ } else {
+  shade=muscle_plane(216.-x+.09*(y-196.)+.015*(y-196.)*(y-196.),7.,y-195.,21.);
+  if (stationary) {
+   shade+=muscle_plane(y-141.+.55*(x-188.),8.,x-188.,14.);
+   shade+=.82*muscle_plane(190.-x+.14*(y-155.)-.014*(y-161.)*(y-161.),7.,y-163.,20.);
+   shade+=.86*muscle_plane(x-206.+.003*(y-278.)*(y-278.),10.,y-286.,46.);
+   shade+=.75*muscle_plane(183.-x-.18*(y-388.),8.,y-387.,35.);
+  }
+ }
+ return min(1.,shade);
 }
 
 void fragment() {
@@ -1529,14 +1661,25 @@ void fragment() {
   COLOR.rgb=mfu_skin_marks(COLOR.rgb,(p-vec2(552.,315.))*.34,(p-vec2(467.,477.))*.27,(p-vec2(552.,745.))*.34,mfu_damage);
  }
  float garment_mask=0.;
- if ((mfu_cell.x==-7. || (mfu_cell.x==-6. && paint_tint.a>=.999)) && any(notEqual(mfu_world_shape,vec3(0.)))) {
-  ivec2 key=ivec2(int(mfu_region.w),textureSize(mfu_anchors,0).y*3/4+max(1,int(mfu_region.z)));
+ float definition=0.;
+ float brow=0.;
+ vec4 build=actor>.5 ? limbs_world : limbs_menu;
+ if ((mfu_cell.x==-7. || (mfu_cell.x==-6. && paint_tint.a>=.999))) {
+  ivec2 key=ivec2(mfu_region.z==0. ? 0 : int(mfu_region.w),textureSize(mfu_anchors,0).y*3/4+max(1,int(mfu_region.z)));
   vec4 torso=texelFetch(mfu_anchors,key,0);
   mat2 basis=mat2(vec2(torso.w,-torso.z),torso.zw);
+  if (mfu_region.z==0.) {
+   float a=mfu_region.w;
+   basis=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)));
+   torso.xy=vec2(197.,56.)+basis*vec2(21.,90.);
+  }
   vec2 local=2.*(UV*size-mfu_region.xy);
   vec2 q=transpose(basis)*(local-torso.xy);
   vec2 shift=basis*mfu_shape_offset(q,mfu_world_shape,vec2(max(1.,mfu_region.z),mfu_region.w))*.5;
   if (mfu_region.z==1.) shift=.5*(local-mfu_idle_point(local,mfu_world_shape,false));
+  vec4 skull=texelFetch(mfu_anchors,ivec2(key.x,max(1,int(mfu_region.z))*3),0);
+  shift+=.5*basis*(mfu_sculpt(transpose(basis)*(local-skull.xy),false,face_world,features_world,brow)+mfu_build(q+vec2(218.,146.),false,build));
+  definition=mfu_definition(transpose(basis)*(local-2.*shift-torso.xy)+vec2(218.,146.),false,mfu_region.z==1.);
   edge_uv=clamp(UV*size-shift,mfu_bounds.xy+.5,mfu_bounds.zw-.5)/size;
   COLOR=paint_tint*texture(TEXTURE,edge_uv);
  }
@@ -1553,10 +1696,11 @@ void fragment() {
   bool marked=actor>.5 && mfu_damage>0.;
   vec2 marks=vec2(0.);
   vec2 cheek=vec2(0.);
-  if (customized || marked) {
+  if (customized || marked || mfu_cell.x>1.) {
    vec4 torso=texelFetch(mfu_anchors,ivec2(key.x,textureSize(mfu_anchors,0).y*3/4+int(mfu_cell.x)),0);
    mat2 basis=mat2(vec2(torso.w,-torso.z),torso.zw);
    vec2 q=transpose(basis)*(p-torso.xy)/head.z;
+   if (mfu_cell.x>1.) p-=basis*mfu_build(q+vec2(218.,146.),false,build);
    marks=q;
    cheek=transpose(basis)*(p-head.xy)/head.z;
    if (customized) {
@@ -1570,6 +1714,13 @@ void fragment() {
   } else if (mfu_cell.x==1.) {
    p=mfu_idle_point(p,figure,false);
   }
+  bool frontal=mfu_cell.x==0.;
+  vec2 delta=p-head.xy;
+  mat2 axes=mat2(vec2(cos(head.w),sin(head.w)),vec2(-sin(head.w),cos(head.w)));
+  float unit=frontal ? 1. : max(.25,head.z);
+  p-=axes*mfu_sculpt(transpose(axes)*delta/unit,frontal,actor>.5 ? face_world : face_menu,actor>.5 ? features_world : features_menu,brow)*unit;
+  if (mfu_cell.x<=1.) p-=mfu_build(p,frontal,build);
+  if (!frontal) definition=mfu_definition(mfu_cell.x==1. ? p : marks+vec2(218.,146.),false,mfu_cell.x==1.);
   vec2 sample_pos=p;
   vec2 coord=cell.xy+clamp(p,vec2(.5),cell.zw-.5);
   rain_coord=p*(cell.w>700. ? .26 : .46);
@@ -1611,6 +1762,7 @@ void fragment() {
   if (mfu_cell.x==0.) {
    // Conservar la respiración de la vista frontal y anclar las plantas al suelo.
    vec2 drift=(head.xy-vec2(160.,113.1))*(1.-smoothstep(185.,850.,p.y));
+   definition=mfu_definition(p-drift,true,true);
    vec2 local=p-drift-vec2(160.,867.);
    if (portrait) {
     if (dialogue<.5) {
@@ -1676,10 +1828,14 @@ void fragment() {
   vec4 iris=actor>.5 ? mfu_iris_world : mfu_iris_menu;
   vec3 c=COLOR.rgb/max(paint_tint.rgb,vec3(.001));
   float warm=smoothstep(.008,.045,c.r-c.g)*smoothstep(.0,.04,c.g-c.b)*smoothstep(.32,.68,c.r);
+
   vec3 dyed=c*skin.rgb/vec3(.9804,.9216,.8314);
   vec3 result=mix(c,dyed,warm*skin.a);
+  result*=1.-vec3(.13,.23,.27)*definition*warm*(.5+.5*build.w);
   float eye=smoothstep(.04,.18,min(c.b,c.g)-c.r);
   result=mix(result,iris.rgb*c.g/.78,eye*iris.a);
+  vec3 brow_tone=actor>.5 ? brows_world.rgb : brows_menu.rgb;
+  result=mix(result,brow_tone*.69,brow*(1.-smoothstep(.16,.42,c.g)));
   COLOR.rgb=mix(result,c,garment_mask)*paint_tint.rgb;
  }
  vec2 art_uv=UV;
@@ -2027,6 +2183,15 @@ void fragment() {
   if (mfu_cell.x<=-3.) COLOR.a=paint_tint.a*strand.a;
   float value=dot(strand.rgb,vec3(.299,.587,.114));
   vec3 dye=paint_tint.rgb;
+  vec4 accent=actor>.5 ? accent_world : accent_menu;
+  float weight=smoothstep(.16,.42,value);
+  if (accent.a<0.) {
+   float coverage=actor>.5 ? root_world : root_menu;
+   float blend=min(.08,min(coverage,1.-coverage));
+   float depth=strand_depth==-1. ? hair_coord.y : strand_depth-2.;
+   weight=blend>0. ? 1.-smoothstep(coverage-blend,coverage+blend,depth) : coverage;
+  }
+  dye=mix(dye,accent.rgb,weight*abs(accent.a));
   vec3 shadow=mix(vec3(.026,.019,.045),dye*.43,smoothstep(.03,.12,value));
   vec3 base=mix(shadow,dye,smoothstep(.12,.25,value));
   vec3 shine=mix(dye,vec3(.97,.96,1.),.62);

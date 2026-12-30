@@ -72,7 +72,7 @@ static func shaft(style:int)->String:
    s+=stroke(flake,"#"+colors[3],"none",0.,.66)
  return s
 
-static func horn(style:int,cut:int,side:bool,skin:Color,hood:bool)->String:
+static func horn(style:int,cut:int,side:bool,skin:Color,hood:bool,span:float=1.)->String:
  var temple:Vector2=TEMPLES[cut]
  if side: temple=Vector2(-67 if cut<8 else -60,temple.y-4)
  if hood: temple=Vector2(-55,-74)
@@ -82,7 +82,7 @@ static func horn(style:int,cut:int,side:bool,skin:Color,hood:bool)->String:
  var shade:="#"+skin.darkened(.44).lerp(Color(colors[4]),.36).to_html(false)
  var warm:="#"+skin.lerp(Color(colors[0]),.24).to_html(false)
  var glint:="#"+skin.lightened(.23).to_html(false)
- var s:='<g transform="translate(%s %s) scale(%s 1)">'%[temple.x,temple.y,scale_x]
+ var s:='<g transform="translate(%s %s) scale(%s %s)">'%[temple.x,temple.y,scale_x*span,span]
  # Align the shadow and the raised skin at the root with the first cross section.
  var axis:Vector2=SPINES[style][0]
  var socket:='<g transform="rotate(%s) scale(%s)">'%[90.+rad_to_deg(axis.angle()),RADII[style]/22.]

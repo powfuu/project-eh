@@ -182,15 +182,25 @@ static func texture(index:int)->Texture2D:
 static func path(index:int)->String:
  return "res://art/MFU_IDLE_CABELLOS_%02d.webp" % (index+1)
 
+# Transportar los dos límites verticales junto con la banda UV de cada peinado.
+static func hair_band(image:Image)->Vector2:
+ var rect:=image.get_used_rect()
+ var unit:float=100./image.get_height()
+ return Vector2(-520.-2.*roundf(rect.position.y*unit),-8.*roundf(rect.end.y*unit))
+
+var icon_bands:Dictionary[int,Vector2]={}
+var fringe_band:Vector2
+
 func draw_icon(canvas:Node2D,index:int,rect:Rect2,dye:Color)->void:
  if not icons.has(index):
   var image:Image=Fringe.image(index,1.)
   image.generate_mipmaps()
+  icon_bands[index]=hair_band(image)
   icons[index]=ImageTexture.create_from_image(image)
  var quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
  var dst:=Transform2D(0.,rect.size/180.,0.,rect.position+rect.size*Vector2(.5,.4))
  var area:=Transform2D(0.,Fringe.AREA.size,0.,Fringe.AREA.position)
- canvas.draw_colored_polygon(dst*area*quad,dye,Transform2D(0.,Vector2(8,0))*quad,icons[index])
+ canvas.draw_colored_polygon(dst*area*quad,dye,Transform2D(0.,Vector2(8,0)+icon_bands[index])*quad,icons[index])
 
 const Profile=preload("res://scripts/anime_profile.gd")
 
@@ -208,14 +218,18 @@ static func profile_texture(atlas:Image,cut:int)->Texture2D:
    var dy:int=y-eye.y
    var skin:float=maxf(smoothstep(.044,.109,c.r-c.b),smoothstep(.64,.81,c.g))
    c.a*=1.-skin
+   # Dejar libres la ceja y el párpado de MFU bajo el flequillo.
+   if dx>=-27 and dx<=12 and dy>=-36 and dy<=16:
+    var border:float=-22.+absf(dx+8.)*.48
+    c.a*=1.-smoothstep(border-2.,border,dy)
    if dx> -145 and dy>144: c.a=0.
    if dx> -60 and dy>54.-dx*.85: c.a=0.
    if dx> -21 and dy>18: c.a=0.
-   if dx<19 and dy> -12 and dy<43 and dx> -44.+maxi(0,dy-9)*.54: c.a=0.
+   if dx<19 and dy> -12 and dy<24:
+    var temple:float=-42.+maxi(0,dy-2)*.94
+    c.a*=1.-smoothstep(temple-1.,temple+1.,dx)
    if cut in [1,9]:
     c.a*=1.-smoothstep(45.,74.,dy)
-   if cut in [2,3,5,6,7] and dx> -46 and dx< -21 and dy>5 and dy<41:
-    c.a*=1.-smoothstep(-46.,-43.,dx)
    if cut==0 and dx> -28 and dy>24: c.a=0.
    if cut==5 and x<107:
     var tip:float=329.+21.*absf(sin((x-25)*.103))+8.*sin((x-25)*.247)
@@ -239,7 +253,9 @@ static func profile_texture(atlas:Image,cut:int)->Texture2D:
   pic=rear
  pic.fix_alpha_edges()
  pic.generate_mipmaps()
- return ImageTexture.create_from_image(pic)
+ var texture_out:=ImageTexture.create_from_image(pic)
+ texture_out.set_meta(&"hair_band",hair_band(pic))
+ return texture_out
 
 var atlas:Image
 
@@ -247,6 +263,7 @@ func draw_profile(canvas:Node2D,index:int,dye:Color,mount:Transform2D,tag:Vector
  var cut:int=4 if index in [9,18] else Fringe.CUTS[index]
  if not profiles.has(cut): profiles[cut]=profile_texture(atlas,cut)
  var tex:Texture2D=profiles[cut]
+ tag+=Vector2(tex.get_meta(&"hair_band"))
  var eye:Vector2i=Profile.EYES[cut]-Vector2i(cut%3*362,Profile.ROWS[cut/3])
  var unit:=Vector2(.247,.266)
  var anchor:=Vector2(19.,11.)
@@ -346,8 +363,9 @@ func draw_fringe(canvas:Node2D,index:int,color:Color,at:Vector2,tag:Vector2)->vo
  if fringe_index!=index:
   var image:Image=Fringe.image(index,3.)
   image.generate_mipmaps()
+  fringe_band=hair_band(image)
   fringe=ImageTexture.create_from_image(image)
   fringe_index=index
  var quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
  var dst:=Transform2D(0.,fringe.get_size()*.46,0.,at+Fringe.AREA.position)
- canvas.draw_colored_polygon(dst*quad,color,Transform2D(0.,tag)*quad,fringe)
+ canvas.draw_colored_polygon(dst*quad,color,Transform2D(0.,tag+fringe_band)*quad,fringe)

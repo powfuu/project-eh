@@ -21,7 +21,25 @@ var hip_curve:=PackedVector2Array([Vector2(741,423),Vector2(770,389),Vector2(789
 var instep:=PackedVector2Array([Vector2(777,846),Vector2(798,838),Vector2(819,848),Vector2(827,877),Vector2(908,914),Vector2(908,942),Vector2(757,942),Vector2(757,881)])
 var hip_panel:=PackedVector2Array([Vector2(465,113),Vector2(507,120),Vector2(546,175),Vector2(611,220),Vector2(611,320),Vector2(555,319),Vector2(573,385),Vector2(560,427),Vector2(524,469),Vector2(452,452),Vector2(435,425),Vector2(451,368),Vector2(462,310),Vector2(445,284),Vector2(455,221),Vector2(458,174)])
 
-func piece(s:Node2D,pose:Transform2D,points:PackedVector2Array,tint:Color)->void:
+var fitted_torso:PackedVector2Array
+var fitted_shape:=Vector3.INF
+var fitted_panel:bool=false
+
+func fit_torso(points:PackedVector2Array,shape:Vector3,panel:bool)->void:
+ if shape==fitted_shape and panel==fitted_panel: return
+ fitted_shape=shape
+ fitted_panel=panel
+ fitted_torso=points.duplicate()
+ for i:int in points.size():
+  var p:Vector2=points[i]
+  var chest:float=smoothstep(510.,578.,p.x)*(1.-smoothstep(47.,101.,absf(p.y-264.)))
+  var waist:float=1.-smoothstep(20.,72.,absf(p.y-361.))
+  var build:float=smoothstep(145.,218.,p.y)*(1.-smoothstep(385.,442.,p.y))
+  fitted_torso[i].x+=(p.x-498.)*(shape.x*.62*build+shape.z*1.22*waist)
+  var depth:float=36. if shape.y<0. else 24.
+  fitted_torso[i]+=Vector2(depth,(p.y-248.)*.13)*chest*shape.y
+
+func piece(s:Node2D,pose:Transform2D,points:PackedVector2Array,tint:Color,fitted:bool=false)->void:
  var uv:=Transform2D(0.,Vector2.ONE/SHEET.get_size(),0.,Vector2.ZERO if s.motion.weapon.katana else Vector2(4,0))
  if s.projecting_hero:
   var rect:Rect2=Rect2(points[0],Vector2.ZERO)
@@ -34,7 +52,7 @@ func piece(s:Node2D,pose:Transform2D,points:PackedVector2Array,tint:Color)->void
   s.canvas.draw_set_transform_matrix(s.floor_projection*pose)
   s.canvas.draw_polygon(points,colors,Transform2D(0.,uv.get_scale(),0.,Vector2(-2,0))*points,SHEET)
  s.pose_transform(pose)
- s.canvas.draw_colored_polygon(points,tint,uv*points,SHEET)
+ s.canvas.draw_colored_polygon(fitted_torso if fitted else points,tint,uv*points,SHEET)
 
 func link(a:Vector2,b:Vector2,start:Vector2,end:Vector2)->Transform2D:
  var angle:float=(b-a).angle()
@@ -66,10 +84,12 @@ func draw(s:Node2D,base:Transform2D,body:Transform2D,tint:Color,far:Color,traits
   piece(s,base*shin,calf,shade)
   piece(s,base*Transform2D(rig.foot_angles[i],Vector2.ONE*UNIT,0.,ankle).translated_local(Vector2(-798,-873)),instep if rig.weapon.katana else foot,shade)
  var shape:Vector3=s.MfuProportions.shape(traits)
- var trunk:=Transform2D(0.,Vector2(1.+shape.x+.12*shape.y,1.)*UNIT,0.,Rig.PELVIS).translated_local(Vector2(-498,-441))
+ var trunk:=Transform2D(0.,Vector2.ONE*UNIT,0.,Rig.PELVIS).translated_local(Vector2(-498,-441))
  if rig.weapon.katana:
   piece(s,body*trunk.translated_local(Vector2(-331,0)),hip_curve,tint)
- piece(s,body*trunk,hip_panel if rig.weapon.katana else torso,tint)
+ var outline:PackedVector2Array=hip_panel if rig.weapon.katana else torso
+ fit_torso(outline,shape,rig.weapon.katana)
+ piece(s,body*trunk,outline,tint,true)
  var skull:Transform2D=body*Transform2D(rig.head,Vector2.ONE*UNIT,0.,trunk*Vector2(482,150)).translated_local(Vector2(-818,-150))
  if rig.weapon.katana:
   var age:float=1.-s.game.remaining("flinch")/.32

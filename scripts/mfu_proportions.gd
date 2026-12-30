@@ -227,7 +227,6 @@ static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
    var b:Vector2=Vector2(feet[i+2],feet[i+3])*cell/112.0
    var head:Vector2=pivot(pose,frame)
    var start:Vector2=Vector2(frame%cols,floori(float(frame)/cols))*cell
-   data.set_pixel(frame,pose*3,Color(head.x,head.y,unit,HEAD_SCALE))
    data.set_pixel(frame,pose*3+1,Color(a.x,a.y,b.x,b.y))
    data.set_pixel(frame,pose*3+2,Color(start.x,start.y,cell.x,cell.y))
    var chest:Array=CHEST[1 if pose in [11,12,13,14] else pose]
@@ -236,8 +235,8 @@ static func anchors_texture(sheets:Array[Texture2D])->ImageTexture:
    var anchors:Array=preload("res://scripts/mfu_hair.gd").HEAD[pose]
    var skull:Vector3=anchors[frame%anchors.size()]
    if pose in [11,13,14]: offset=offset.rotated(deg_to_rad(skull.z))
+   data.set_pixel(frame,pose*3,Color(head.x,head.y,unit,deg_to_rad(skull.z)))
    if pose==7 or pose==8:
-    data.set_pixel(frame,pose*3,Color(head.x,head.y,unit,deg_to_rad(skull.z)))
     if frame<16:
      var hip:Vector4=REST_HIPS[frame] if pose==7 else STAND_HIPS[frame]
      data.set_pixel(64+frame,pose*3,Color(hip.x,hip.y,hip.z,deg_to_rad(hip.w)))

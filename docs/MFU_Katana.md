@@ -48,3 +48,7 @@ La selección de katana del creador se lee del arma inicial del perfil. Las trec
 Los golpes simples y el desvío toman la marcha al iniciar la acción. El golpe sigue el reloj de combate y el desvío sigue el de levantar la guardia. El retroceso con objetivo fijado conserva su ciclo por distancia, tanto con salud normal como con heridas.
 
 En Godot 4.6.3 se verificaron la selección del perfil, los 336 fotogramas y las tres marchas en ambos sentidos. Pasaron las pruebas de armas, contacto y movimiento herido. Queda pendiente la inspección visual del filo durante la aproximación, el golpe y la recogida frente a un rival en ambos sentidos.
+
+### Proporciones en movimiento
+
+Se compararon dos complexiones con pecho y cintura en los extremos del selector, en ambos sentidos, en reposo, marcha, carrera, salto y dos momentos del ataque ligero. Las hojas de acción estiman la inclinación a partir del cráneo y del apoyo. Las pruebas mfu_creator, mfu_katana, combat_weapons y dev_roll pasaron en Godot 4.8. La comprobación de guardia y contacto fue automática. Sigue pendiente la inspección visual frente a un rival indicada arriba.

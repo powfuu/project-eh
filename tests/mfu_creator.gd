@@ -5,10 +5,23 @@ const Stage=preload("res://scripts/stage.gd")
 const Hair=preload("res://scripts/mfu_hair.gd")
 
 func _initialize()->void:
+ check_mark_bounds()
  var g:Game=Game.new()
  g.edit_profile()
  assert(g.beta_model(g.draft) and not g.arm_ready() and g.draft.label.is_empty())
  assert(g.creator_fields()==[0,Game.CLOTHING,4])
+ for i:int in g.creator_tabs().size():
+  assert(g.navigate_creator(Game.step_rect(i,g.creator_tabs().size()).get_center()))
+  assert(g.page==g.creator_tabs()[i])
+ g.select_page(0)
+ assert(not g.creator_rect(0).intersects(g.creator_rect(1)))
+ for row:int in 2:
+  for direction:int in [-1,1]:
+   assert(g.creator_rect(row).encloses(Game.style_arrow(g.creator_rect(row),direction)))
+ for i:int in Game.DESIGN_NAMES.size():
+  var tile:=Game.gallery_cell(0,i,true)
+  assert(Game.gallery(0,true).encloses(tile))
+  assert(not tile.intersects(Game.NEXT_BUTTON))
  g.row=1
  for outfit:int in 5:
   g.adjust_feature(1)
@@ -18,6 +31,7 @@ func _initialize()->void:
   assert(g.selected_design()==style)
   assert(g.draft.mfu_hair==Game.MFU_STYLES[style])
  g.select_page(2)
+ assert(g.creator_fields()==[4])
  for cut:int in Game.MFU_HAIR_COUNT:
   g.adjust_feature(1)
   assert(g.draft.mfu_hair==0 or Hair.texture(g.draft.mfu_hair)!=null)
@@ -25,7 +39,7 @@ func _initialize()->void:
  for cut:int in range(15,Game.MFU_HAIR_COUNT):
   var cell:Rect2=Game.gallery_cell(2,cut,true,true)
   assert(Game.gallery(2,true).encloses(cell))
-  assert(cell.end.y<Game.feature_rect(2,1,true).position.y)
+  assert(cell.position.y>Game.step_rect(0,g.creator_tabs().size()).end.y and cell.end.y<Game.NEXT_BUTTON.position.y)
   g.draft.mfu_hair=cut
   var snapshot:=ConfigFile.new()
   snapshot.set_value("test","profile",g.draft)
@@ -35,6 +49,39 @@ func _initialize()->void:
   Game.prepare_female(data)
   assert(data.mfu_hair==cut)
   assert(Stage.mfu_portrait(cut,0,data.look).get_used_rect().has_area())
+ g.select_page(6)
+ g.draft.look[31]=0
+ assert(41 in g.creator_fields() and 42 not in g.creator_fields())
+ g.row=g.creator_fields().find(31)
+ g.adjust_feature(1)
+ assert(42 in g.creator_fields())
+ g.slide_value(42,1373.)
+ g.adjust_feature(-1)
+ assert(42 not in g.creator_fields())
+ g.adjust_feature(1)
+ assert(g.draft.look[42]==100)
+ var legacy:Array=g.draft.look.slice(0,37)
+ assert(Game.upgrade(legacy).slice(37)==[50,50,50,50,50,50,28])
+ for tab:int in [1,2,3,5,6,8]:
+  g.select_page(tab)
+  for field:int in g.creator_fields():
+   if not Game.LIMITS.has(field): continue
+   g.row=g.creator_fields().find(field)
+   g.slide_value(field,959.)
+   assert(g.draft.look[field]==Game.LIMITS[field][0])
+   g.slide_value(field,1373.)
+   g.adjust_feature(-1)
+   assert(g.draft.look[field]==Game.LIMITS[field][1]-1)
+   assert(g.creator_rect(g.row).end.y<Game.NEXT_BUTTON.position.y)
+ g.draft.look[25]=80
+ g.draft.look[34]=1
+ assert(Stage.mfu_accent(g.draft.look).a<0.)
+ g.select_page(8)
+ assert(43 in g.creator_fields())
+ g.slide_value(43,959.+.7*414.)
+ assert(g.draft.look[43]==70 and g.creator_rect(5).end.y<Game.NEXT_BUTTON.position.y)
+ g.draft.look[34]=0
+ assert(Stage.mfu_accent(g.draft.look).a>0. and 43 not in g.creator_fields())
  var original:Dictionary=g.draft.duplicate(true)
  for cut:int in Game.MFU_HAIR_COUNT:
   g.draft.mfu_hair=cut
@@ -88,6 +135,11 @@ func _initialize()->void:
  g.select_page(0)
  g.adjust_feature(1)
  assert(not g.beta_model(g.draft))
+ g.select_page(2)
+ assert(g.creator_fields()==[4])
+ g.creator_step(1)
+ assert(g.page==8 and g.creator_fields()==[5,34,33,25,12])
+ g.select_page(0)
  g.adjust_feature(1)
  assert(g.beta_model(g.draft))
  var old:Dictionary={"look":Game.ICON_LOOK.duplicate()}
@@ -95,3 +147,28 @@ func _initialize()->void:
  assert(old.mfu_hair==8)
  g.free()
  quit()
+
+func check_mark_bounds()->void:
+ var look:Array=Game.BASE_LOOK.duplicate()
+ look[0]=1
+ look[24]=100
+ for mark:int in range(1,Game.VALUES[9].size()):
+  look[9]=mark
+  for side:bool in [false,true]:
+   for direction:int in 2:
+    look[35]=direction
+    for height:int in [0,100]:
+     look[39]=height
+     for size:int in [0,100]:
+      look[40]=size
+      var mask:Image=Stage.mfu_detail(look,side)
+      var bounds:=mask.get_used_rect()
+      assert(bounds.has_area())
+      for y:int in range(bounds.position.y,bounds.end.y):
+       var h:int=y-236
+       assert(h>=-76 and h<=94)
+       for x:int in range(bounds.position.x,bounds.end.x):
+        if mask.get_pixel(x,y).a==0.: continue
+        var u:int=x-312
+        if side: assert(u>=-21 and u<=24 and u+h<=111)
+        else: assert(absi(u)<=70 and absi(u)+h<=97)

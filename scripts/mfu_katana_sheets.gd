@@ -194,8 +194,13 @@ static func draw(stage,at:Vector2,sheet:Texture2D,index:int,pose:int=0,pivot:Vec
  if not echo and stage.world_actors:
   # Las regiones de katana están recortadas y miden la mitad de la celda lógica.
   var origin:Vector2=src.position-dst.position-pivot*.5
-  if pose==0: origin=src.position+Vector2(sheet.get_meta("heads")[index])-offset-Vector2(197,56)*.5
-  stage.stage_ink.set_shader_parameter(&"mfu_region",Vector4(origin.x,origin.y,pose,index if pose else 0))
+  var sample_axis:float=float(index)
+  if pose==0:
+   var skull:Vector2=sheet.get_meta("heads")[index]
+   origin=src.position+skull-offset-Vector2(197,56)*.5
+   # La hoja de acción mide el cráneo desde el apoyo entre ambos pies.
+   sample_axis=clampf(atan2(skull.x-8.,maxf(70.,-skull.y-78.)),-.5,.65)
+  stage.stage_ink.set_shader_parameter(&"mfu_region",Vector4(origin.x,origin.y,pose,sample_axis))
   stage.stage_ink.set_shader_parameter(&"mfu_bounds",Vector4(src.position.x,src.position.y,src.end.x,src.end.y))
  stage.actor_region(sheet,dst,src,tint,-1,false,true)
  if armed_motion:
