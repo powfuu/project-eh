@@ -23,6 +23,68 @@ const STALK_PACE:=.62
 const PLAN_SECONDS:=1.5
 const NONE:=-1
 
+# Por ficha, entrada y dos continuaciones. El apoyo después del contacto
+# permite distinguir una respuesta corta de otra que cubre la retirada.
+# Los índices 3 y 32 conservan, respectivamente, Hunt y la recarga del virote.
+const SERIES:Array[Vector3i]=[
+ Vector3i(Move.CUT,Move.LOW,Move.THRUST), # 0
+ Vector3i(Move.LOW,Move.CUT,Move.POUNCE), # 1
+ Vector3i(Move.THRUST,Move.CUT,Move.FEINT), # 2
+ Vector3i(Move.SWEEP,Move.LOW,Move.POUNCE), # 3
+ Vector3i(Move.POUNCE,Move.LOW,Move.RUSH), # 4
+ Vector3i(Move.DIVE,Move.CUT,Move.BOLT), # 5
+ Vector3i(Move.SIGIL,Move.SWEEP,Move.BOLT), # 6
+ Vector3i(Move.SWEEP,Move.REAP,Move.THRUST), # 7
+ Vector3i(Move.SIGIL,Move.QUAKE,Move.WAVE), # 8
+ Vector3i(Move.SWEEP,Move.LOW,Move.RUSH), # 9
+ Vector3i(Move.RUSH,Move.SWEEP,Move.WAVE), # 10
+ Vector3i(Move.SWEEP,Move.LOW,Move.THRUST), # 11
+ Vector3i(Move.POUNCE,Move.SWEEP,Move.WAVE), # 12
+ Vector3i(Move.FROST,Move.REAP,Move.BOLT), # 13
+ Vector3i(Move.RUSH,Move.REAP,Move.WAVE), # 14
+ Vector3i(Move.THRUST,Move.CUT,Move.RUSH), # 15
+ Vector3i(Move.DIVE,Move.CUT,Move.THRUST), # 16
+ Vector3i(Move.REAP,Move.SLAM,Move.THRUST), # 17
+ Vector3i(Move.DIVE,Move.SWEEP,Move.BOLT), # 18
+ Vector3i(Move.THRUST,Move.LOW,Move.DIVE), # 19
+ Vector3i(Move.SIGIL,Move.SWEEP,Move.WAVE), # 20
+ Vector3i(Move.SWEEP,Move.REAP,Move.RUSH), # 21
+ Vector3i(Move.ERUPTION,Move.SWEEP,Move.POUNCE), # 22
+ Vector3i(Move.THRUST,Move.CUT,Move.DIVE), # 23
+ Vector3i(Move.CUT,Move.LOW,Move.THRUST), # 24
+ Vector3i(Move.THRUST,Move.SWEEP,Move.SLAM), # 25
+ Vector3i(Move.THRUST,Move.CUT,Move.FEINT), # 26
+ Vector3i(Move.POUNCE,Move.CUT,Move.THRUST), # 27
+ Vector3i(Move.SWEEP,Move.LOW,Move.RUSH), # 28
+ Vector3i(Move.SIGIL,Move.LOW,Move.WAVE), # 29
+ Vector3i(Move.REAP,Move.CUT,Move.FEINT), # 30
+ Vector3i(Move.POUNCE,Move.SWEEP,Move.RUSH), # 31
+ Vector3i(Move.BOLT,Move.SLAM,Move.BOLT), # 32
+ Vector3i(Move.SWEEP,Move.LOW,Move.RUSH), # 33
+ Vector3i(Move.THRUST,Move.CUT,Move.RUSH), # 34
+ Vector3i(Move.SIGIL,Move.REAP,Move.WAVE), # 35
+ Vector3i(Move.SWEEP,Move.RISE,Move.RUSH), # 36
+ Vector3i(Move.RUSH,Move.REAP,Move.WAVE), # 37
+ Vector3i(Move.SWEEP,Move.SLAM,Move.THRUST), # 38
+ Vector3i(Move.SIGIL,Move.REAP,Move.BOLT), # 39
+ Vector3i(Move.POUNCE,Move.LOW,Move.THRUST), # 40
+ Vector3i(Move.THRUST,Move.REAP,Move.WAVE), # 41
+ Vector3i(Move.RUSH,Move.RISE,Move.POUNCE), # 42
+ Vector3i(Move.DIVE,Move.REAP,Move.THRUST), # 43
+ Vector3i(Move.SWEEP,Move.SLAM,Move.RUSH), # 44
+ Vector3i(Move.CUT,Move.FEINT,Move.THRUST), # 45
+ Vector3i(Move.REAP,Move.SWEEP,Move.THRUST), # 46
+ Vector3i(Move.REAP,Move.SLAM,Move.RUSH), # 47
+ Vector3i(Move.RUSH,Move.SWEEP,Move.THRUST), # 48
+ Vector3i(Move.THRUST,Move.SWEEP,Move.DIVE), # 49
+ Vector3i(Move.REAP,Move.LOW,Move.RUSH), # 50
+ Vector3i(Move.ERUPTION,Move.SWEEP,Move.BOLT), # 51
+ Vector3i(Move.THRUST,Move.CUT,Move.DIVE), # 52
+ Vector3i(Move.SWEEP,Move.RISE,Move.THRUST), # 53
+ Vector3i(Move.THRUST,Move.LOW,Move.RUSH), # 54
+ Vector3i(Move.POUNCE,Move.LOW,Move.RUSH), # 55
+]
+
 enum Outcome { HIT, ROLL, JUMP, MISS }
 
 static var births:int=0
@@ -33,6 +95,7 @@ var plan:int=NONE
 var plan_age:float=0.
 var chain:int=0
 var linking:bool=false
+var branching:bool=false
 var outcome:Outcome=Outcome.MISS
 var hesitated:bool=false
 
@@ -54,7 +117,10 @@ var answered_air:bool=false
 var swing:int=-1
 var open_swing:bool=false
 
+var standing_range:float=0.
+
 func _init()->void:
+ standing_range=maxf(Tactics.span(Hunt.BITE,Tactics.HOMUNCULUS),Tactics.span(Hunt.SCISSORS,Tactics.HOMUNCULUS))
  # Cada aparición pelea distinto y las pruebas siguen siendo reproducibles.
  births+=1
  rng.seed=births*7919
@@ -86,14 +152,64 @@ func perceive(e:Dictionary,far:float,healing:bool,charging:bool,airborne:bool,sw
  swing_seen=swing_seen+dt if exposed else 0.
  if e.clock<=0.:
   patience=maxf(0.,patience-dt)
+  # La pausa voluntaria termina al tener blanco. El recobro obligatorio sigue intacto.
+  if not airborne and (far<=standing_range or is_equal_approx(far,standing_range)) and e.cool<=0.:
+   patience=0.
   plan_age+=dt
 
 # Un desvío o una rotura de postura cortan la serie y lo vuelven cauto.
 func disrupt(e:Dictionary)->void:
  linking=false
+ branching=false
  chain=0
  plan=NONE
  if e.dazed>0.: patience=.42
+
+# Una sola bifurcación por serie. Una esquiva que cruza al otro lado,
+# una interrupción o salir del alcance permiten cortar la presión.
+func prepare_series(e:Dictionary,id:int)->bool:
+ branching=false
+ if chain!=1 or e.read.crossed or e.read.dodge_cross: return false
+ if id==Tactics.ELDER_WOLF and wounded(e) and e.move==Move.SIGIL:
+  branching=true
+  return true
+ if e.move!=SERIES[id].x: return false
+ if outcome==Outcome.MISS and not Tactics.ranged(e.move): return false
+ branching=true
+ return true
+
+func second_move(e:Dictionary,id:int,far:float,airborne:bool)->int:
+ branching=false
+ linking=false
+ if e.read.crossed or e.read.rear>0.: return NONE
+ var pair:Vector3i=SERIES[id]
+ if id==Tactics.HOMUNCULUS:
+  if airborne and far<=trigger(Hunt.SCISSORS): return Hunt.SCISSORS
+  if far<POINT_BLANK: return Hunt.RIFT
+  return Hunt.PIN if far<=trigger(Hunt.PIN) else NONE
+ if id==Tactics.CROSSBOW:
+  if far>=2.25: return Move.BOLT if far<=Tactics.reach(Move.BOLT,id) else NONE
+  return Move.SLAM if far<=Tactics.reach(Move.SLAM,id) else NONE
+ if id==Tactics.WIDOW:
+  if e.volley>=3: return Move.SWEEP if far<=Tactics.reach(Move.SWEEP,id)-.1 else NONE
+  if far<2.25: return NONE
+  return Move.BOLT if far<=Tactics.reach(Move.BOLT,id) else NONE
+ if airborne and (Move.RISE in Tactics.EXTRA[id] or Tactics.SECONDARY[id]==Move.RISE) and far<=Tactics.reach(Move.RISE,id)-.12:
+  return Move.RISE
+ if id==Tactics.ELDER_WOLF and e.move==Move.SIGIL:
+  # En furia, la trayectoria del conjuro anuncia el siguiente ataque.
+  # El remate siempre vuelve a preparar el hacha desde el apoyo en tierra.
+  var outer:bool=far>Tactics.span(Move.LOW,id)
+  var surge:bool=e.spell in [Tactics.Magic.Art.TIDE,Tactics.Magic.Art.FAULT]
+  var finish:int=Move.LOW if surge else Move.RISE
+  if outer: finish=Move.POUNCE if surge else Move.RUSH
+  return finish if far<=Tactics.reach(finish,id)-.1 else NONE
+ var split:float=minf(maxf(POINT_BLANK,Tactics.span(pair.y,id)),Tactics.reach(pair.y,id)-.1)
+ if Tactics.projectile(pair.z): split=maxf(2.65,split)
+ var move:int=pair.y if far<=split else pair.z
+ if far>Tactics.reach(move,id)-.1: return NONE
+ if Tactics.ranged(move) and id!=Tactics.ORACLE and not Tactics.can_cast(id,e,false): return NONE
+ return move
 
 # Se decide una sola vez, al soltar cada golpe. Una serie recoge pronto el
 # brazo. El último golpe deja la recuperación completa para castigarla.
@@ -106,6 +222,10 @@ func judge(e:Dictionary)->void:
  elif read.jumped: outcome=Outcome.JUMP
  else: outcome=Outcome.MISS
  chain+=1
+ if prepare_series(e,Tactics.HOMUNCULUS):
+  linking=true
+  patience=0.
+  return
  var odds:float=.55
  match outcome:
   Outcome.HIT: odds=.34
@@ -113,11 +233,13 @@ func judge(e:Dictionary)->void:
   Outcome.JUMP: odds=.72
  if wounded(e): odds+=.14
  linking=e.move not in [Hunt.HEART,Hunt.GAZE] and chain<(3 if wounded(e) else 2) and rng.randf()<odds
+ if read.crossed or read.dodge_cross: linking=false
  if linking: e.recovery=LINK_RECOVERY
  else: rest(e)
 
 func rest(e:Dictionary)->void:
  linking=false
+ branching=false
  chain=0
  plan=NONE
  patience=rng.randf_range(.45,.95)*(.6 if wounded(e) else 1.)
@@ -127,6 +249,10 @@ func pause(cooldown:float)->float:
 
 func decide(e:Dictionary,far:float,cornered:bool)->int:
  if e.cool>0.: return NONE
+ if branching:
+  var follow:int=second_move(e,Tactics.HOMUNCULUS,far,air_seen>=REACTION)
+  if follow==NONE: rest(e)
+  return follow
  if linking:
   linking=false
   var next:int=follow_up(e,far)
@@ -140,7 +266,9 @@ func decide(e:Dictionary,far:float,cornered:bool)->int:
  # El primer ataque nace a la vista, salvo que el jugador ya esté huyendo.
  var limit:float=trigger(plan)
  if e.step==0 and e.read.away<=.4: limit=minf(limit,Tactics.OPENING[Tactics.HOMUNCULUS])
- return plan if far<=limit else NONE
+ if far<=limit: return plan
+ if air_seen<=0. and far<=standing_range: return close_cut(e,far)
+ return NONE
 
 # Cada continuación responde a la defensa que acaba de ver.
 func follow_up(e:Dictionary,far:float)->int:
@@ -245,6 +373,7 @@ func choose_plan(e:Dictionary,far:float)->void:
 
 # Positivo hacia el jugador. Acecha en el borde de su alcance sin quedarse quieto.
 func spacing(e:Dictionary,far:float,approach:float,time:float,cornered:bool)->float:
+ if air_seen<=0. and far<=standing_range: return 0.
  if patience<=0.: return maxf(0.,far-approach)
  var hold:float=WARY_MEASURE if charge_seen>=REACTION or pain>=2 else MEASURE
  var sway:float=.21*sin(time*2.3+e.base)

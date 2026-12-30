@@ -109,6 +109,10 @@ void vertex() {
  // El perfil ampliado de MFU también comienza en V=128.
  float soft_ink=float(UV.y>=127.9 && UV.y<131.1 && (UV.x<41.9 || UV.x>43.1));
  UV.y-=128.*soft_ink;
+ if (soft_ink>.5 && UV.x>=134. && UV.x<135.) {
+  UV.x-=128.;
+  soft_ink=3.;
+ }
  if (soft_ink>.5 && UV.x>=132. && UV.x<133.) {
   UV.x-=126.;
   soft_ink=2.;
@@ -1531,6 +1535,25 @@ float mfu_definition(vec2 p,bool front,bool stationary) {
  return min(1.,shade);
 }
 
+// Pliegue dibujado en la celda del Oráculo. La arista se quiebra al
+// abrirse la tela y los dos planos se estrechan hasta la misma punta.
+vec3 oracle_fold(vec3 base, vec2 p, vec2 a, vec2 b, float width, float bend, vec3 cloth) {
+ vec2 axis=b-a;
+ float t=dot(p-a,axis)/dot(axis,axis);
+ if (t<=0. || t>=1.) return base;
+ float span=min(t/.32,(1.-t)/.68);
+ float x=dot(p-a,normalize(vec2(-axis.y,axis.x)))-bend*span;
+ float w=width*min(t/.22,(1.-t)/.54);
+ float aa=1.15;
+ float crease=width*(.36*span-.52*min(t/.58,(1.-t)/.42));
+ float face=smoothstep(-aa,aa,x-crease);
+ vec3 panel=cloth*mix(.25,.55,face);
+ float ridge=smoothstep(.0,aa,x-crease-w*(.15+.62*span));
+ panel=mix(panel,cloth*.94,ridge);
+ panel=mix(panel,base*.42,smoothstep(w-2.,w,abs(x)));
+ return mix(base,panel,1.-smoothstep(w-aa,w+aa,abs(x)));
+}
+
 void fragment() {
  float soft_ink = pass_flags.x;
  float mfu_hair = pass_flags.y;
@@ -2864,8 +2887,48 @@ void fragment() {
   float ivory=smoothstep(.015,.10,COLOR.r-COLOR.b);
   COLOR.rgb*=1.-shine*mix(.40,.16,ivory);
  }
- // Oráculo del fango. Coordenadas de la celda de Luto, independientes de la pose.
- if (soft_ink>1.5 && COLOR.a>.01 && floor_shadow<.5) {
+ // Hiladora. Marfil compartido entre el cabello y el cráneo.
+ if (soft_ink>2.5 && COLOR.a>.01 && floor_shadow<.5) {
+  vec2 q=UV*size-vec2(5.,621.);
+  vec3 base=texture(TEXTURE,UV).rgb;
+  float l=dot(base,vec3(.299,.587,.114));
+  float v=.12*l+.35*smoothstep(.13,.185,l)+.32*smoothstep(.26,.32,l)+.21*smoothstep(.53,.61,l);
+  vec3 satin=mix(vec3(.045,.033,.062),vec3(.42,.34,.49),v);
+  vec3 bone=mix(vec3(.09,.06,.092),vec3(.86,.78,.71),v);
+  vec3 dye=mix(satin,bone,smoothstep(.31,.5,l));
+  if (base.r-base.g>.055 && q.y>355. && q.y<551. && q.x>221. && q.x<359. && l<.42)
+   dye=mix(vec3(.087,.025,.054),vec3(.46,.13,.21),v);
+  // Mantener las sombras originales del cráneo y de cada mechón. La
+  // luminancia filtrada de la textura varía con la escala de la cámara.
+  float ivory=(1.-smoothstep(165.,208.,q.y))*(1.-smoothstep(360.,393.,q.x));
+  vec3 hair=base*vec3(1.,1.02,1.08)+vec3(.015,.012,.026);
+  dye=mix(dye,hair,ivory);
+  if ((q.x>445. && q.y<265.) || (q.x>328. && q.y<51.)) {
+   dye=mix(vec3(.054,.039,.08),vec3(.58,.54,.69),v);
+   dye+=vec3(.16,.11,.21)*smoothstep(.59,.65,l);
+  }
+  // Capelina de luto. Los pliegues convergen en el broche del cuello.
+  if (q.x<288. && q.y>157. && q.y<244. && q.x>121.) {
+   dye=oracle_fold(dye,q,vec2(262,174),vec2(133,232),24.,8.,vec3(.38,.29,.45));
+   dye=oracle_fold(dye,q,vec2(263,174),vec2(197,243),21.,6.,vec3(.42,.34,.49));
+   dye=oracle_fold(dye,q,vec2(262,174),vec2(251,233),13.,3.,vec3(.46,.35,.47));
+   float clasp=length(q-vec2(260,177));
+   if (clasp<10.) dye=clasp>7. ? vec3(.67,.51,.31) : vec3(.23,.05,.13);
+  }
+  if (q.y>357. && q.x<269.) {
+   dye=oracle_fold(dye,q,vec2(245,360),vec2(130,483),22.,-8.,vec3(.43,.34,.49));
+   dye=oracle_fold(dye,q,vec2(258,359),vec2(189,545),17.,8.,vec3(.37,.28,.44));
+  }
+  vec2 socket=q-vec2(342.,123.);
+  if (length(socket)<10.) {
+   float ember=abs(socket.x)*1.8+abs(socket.y)*.58;
+   dye=mix(dye,vec3(.029,.006,.046),1.-smoothstep(5.,10.,length(socket)));
+   dye=mix(dye,vec3(1.,.065,.31),1.-smoothstep(1.,5.,ember));
+   dye+=vec3(.55,.65,.56)*(1.-smoothstep(.4,2.,ember));
+  }
+  COLOR.rgb=dye*paint_tint.rgb;
+ }
+ else if (soft_ink>1.5 && COLOR.a>.01 && floor_shadow<.5) {
   vec2 q=UV*size-vec2(631.,630.);
   vec3 original=texture(TEXTURE,UV).rgb;
   // Recuperar el tono del material a ambos lados de los trazos finos.
@@ -2886,12 +2949,16 @@ void fragment() {
   }
   float local=sum/max(.001,coverage);
   float line=1.-smoothstep(.045,.24,source_luma);
-  float l=mix(source_luma,local,.29+.43*line);
-  l=max(l,light*.42*line);
-  // Tres planos de luz con transición corta y tinta de grafito en la sombra.
-  float v=.23*l+.31*smoothstep(.115,.19,l)+.29*smoothstep(.28,.36,l)+.17*smoothstep(.54,.65,l);
-  vec3 peat=mix(vec3(.077,.076,.087),vec3(.425,.419,.406),v);
-  vec3 reeds=mix(vec3(.093,.094,.084),vec3(.635,.605,.445),v);
+  float l=mix(source_luma,local,.40);
+  // Tres valores por material, con el color propio del Oráculo.
+  float mid=smoothstep(.14,.18,l);
+  float high=smoothstep(.31,.36,l);
+  float edge=smoothstep(.055,.15,source_luma-local)*smoothstep(.24,.42,light);
+  float v=.12*l+.35*mid+.32*high+.21*edge;
+  vec3 graphite=vec3(.425,.419,.406);
+  vec3 olive=vec3(.635,.605,.445);
+  vec3 peat=mix(vec3(.077,.076,.087),graphite,v);
+  vec3 reeds=mix(vec3(.093,.094,.084),olive,v);
   vec3 wine=mix(vec3(.12,.078,.073),vec3(.505,.305,.237),v);
   vec3 ivory=mix(vec3(.155,.134,.119),vec3(.948,.877,.763),v);
   vec3 dye=mix(reeds,peat,smoothstep(222.,280.,q.y+q.x*.10));
@@ -2904,10 +2971,34 @@ void fragment() {
   dye=mix(dye,brass,sash*(1.-smoothstep(1.,3.,abs(fold-218.))));
   if (q.y<184. && q.x>365. && q.x<434. && original.r>original.g*1.35) dye=wine;
   float bone=smoothstep(.34,.51,l);
-  if (q.x>435. || q.y>541. || (q.x>361. && q.y<135.) ||
+  if (q.x>435. || (q.x>361. && q.y<135.) ||
       (q.x>113. && q.x<182. && q.y>208. && q.y<421.) ||
       (q.x>325. && q.y>373.)) bone=max(bone,smoothstep(.16,.33,l));
+  float feet=smoothstep(514.,560.,q.y)*(1.-smoothstep(122.,178.,q.x));
+  bone=max(bone,feet*smoothstep(.16,.33,l));
   vec3 pigment=mix(dye,ivory,bone);
+  // Mantener la tinta del atlas en las juntas y las fibras a contraluz.
+  pigment*=1.-.55*line*smoothstep(.045,.19,local-source_luma);
+  float trim=(1.-smoothstep(5.,7.5,coverage))*smoothstep(.09,.26,light);
+  pigment=mix(pigment,dye*1.35,trim*.46*mid*(1.-bone));
+  if (q.y<260. && q.x<310.) {
+   pigment=oracle_fold(pigment,q,vec2(211,144),vec2(98,209),20.,-6.,olive);
+   pigment=oracle_fold(pigment,q,vec2(263,106),vec2(149,173),21.,7.,olive);
+   pigment=oracle_fold(pigment,q,vec2(264,107),vec2(195,232),17.,8.,olive);
+   pigment=oracle_fold(pigment,q,vec2(266,108),vec2(232,246),12.,3.,olive);
+   pigment=oracle_fold(pigment,q,vec2(265,108),vec2(302,187),9.,-3.,olive);
+   pigment=oracle_fold(pigment,q,vec2(184,151),vec2(62,222),13.,5.,olive);
+  } else if (q.y>260. && q.x<115.) {
+   pigment=oracle_fold(pigment,q,vec2(110,262),vec2(53,420),11.,5.,olive);
+   pigment=oracle_fold(pigment,q,vec2(110,293),vec2(89,438),9.,2.,olive);
+  } else if (q.y>310. && q.x<400.) {
+   pigment=oracle_fold(pigment,q,vec2(316,362),vec2(192,598),23.,-21.,graphite);
+   pigment=oracle_fold(pigment,q,vec2(332,369),vec2(244,574),14.,-10.,graphite);
+   pigment=oracle_fold(pigment,q,vec2(283,319),vec2(397,390),10.,-3.,graphite);
+   pigment=oracle_fold(pigment,q,vec2(197,400),vec2(158,567),14.,-6.,graphite);
+   pigment=oracle_fold(pigment,q,vec2(209,318),vec2(244,484),9.,-5.,olive);
+   pigment=oracle_fold(pigment,q,vec2(221,321),vec2(224,510),8.,2.,olive);
+  }
   // Antifaz votivo bajo la raíz de la corona, con un único ojo de ámbar verde.
   vec2 face=q-vec2(403.,95.);
   face.y+=.41*face.x;

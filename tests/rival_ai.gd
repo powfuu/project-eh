@@ -75,23 +75,42 @@ func pursuit(id:int,facing:int)->void:
  var scale:float={5:.75,Tactics.SOLDIER:.55,Tactics.LANCER:.62,Tactics.JAILER:.69}.get(id,1.)
  walk*=.72 if id==Tactics.JAILER else scale
  limit*=scale
+ if id==Tactics.GHOUL:
+  walk*=.48
+  limit*=.52
+ # La llegada del velo y la voltereta tienen su propio recorrido y reloj.
+ var special:bool=false
  var peak:=0.
  var lift:=0.
  var crossed:=false
  for tick:int in range(ceili(4./dt)):
   var at:float=foe.x
+  var roll:float=foe.get("tumble",0.)
   game.update_enemy(foe,dt)
   if foe.step>0: break
+  if id==Tactics.WIDOW and foe.get("veil_arrival",0.)>0.:
+   assert(foe.veil_origin!=foe.x and foe.velocity==0. and foe.veil_cd>0.)
+   special=true
+   continue
+  if id==Tactics.GRAVEDIGGER and (roll!=0. or foe.get("tumble",0.)!=0.):
+   assert(foe.tumble_cd>0. and (foe.x-at)*facing>=0. and absf(foe.x-at)<=4.5)
+   special=true
+   continue
   assert((foe.x-at)*facing>=0. and absf(foe.x-at)<=dt*limit+.0001)
   assert(foe.run<.15 or Game.Gait.PACE.has(Tactics.model_id(id)))
   crossed=crossed or absf(game.x-foe.x)<(Tactics.reach(Move.POUNCE,id)+.25 if id==Tactics.ELDER_WOLF else 5.2)
   peak=maxf(peak,absf(foe.velocity))
   lift=maxf(lift,foe.lift)
- assert(crossed and peak>walk and peak<=limit+.0001 and foe.step==1,"Persecución %d"%id)
+ assert(foe.step==1 and peak<=limit+.0001,"Persecución %d"%id)
+ if id in [Tactics.WIDOW,Tactics.GRAVEDIGGER]:
+  assert(special and absf(foe.origin-game.x)<=Tactics.reach(foe.move,id))
+ elif id in [Tactics.ORACLE,Tactics.CROSSBOW]:
+  assert(peak>walk and foe.move==Tactics.PRIMARY[id] and absf(foe.origin-game.x)<=Tactics.reach(foe.move,id))
+ else: assert(crossed and peak>walk,"Carrera %d"%id)
  assert((lift>.04)==(id in Game.Gait.GLIDE))
  if id in Game.Gait.GLIDE: assert(not foe.has("footfalls"))
- if Tactics.STYLE[id] not in [Tactics.Style.CAST,Tactics.Style.HYBRID]:
-  assert(not Tactics.ranged(foe.move))
+ if id==Tactics.GHOUL: assert(foe.move==Move.WAVE and foe.volley==1)
+ elif Tactics.STYLE[id] not in [Tactics.Style.CAST,Tactics.Style.HYBRID]: assert(not Tactics.ranged(foe.move))
  if id==10: assert(foe.move==Move.RUSH and foe.plant>0.)
  var launch:float=foe.flight
  for tick:int in range(ceili(1.7/dt)):
@@ -142,14 +161,22 @@ func pressure()->void:
     move=Tactics.choose(id,foe,1.52,false)
    assert(move>=0)
    if Tactics.ranged(move):
-    if Tactics.STYLE[id]!=Tactics.Style.CAST and casts>0:
+    if id==Tactics.GRAVEDIGGER:
+     assert(foe.volley<2 and move in [Move.SIGIL,Move.WAVE])
+    elif id==Tactics.GHOUL:
+     assert(move==Move.WAVE and (casts==0 or physical>=2))
+    elif Tactics.STYLE[id]!=Tactics.Style.CAST and casts>0:
      assert(physical>=Tactics.PROFILE[id].w,"Distancia repetida %d"%id)
     physical=0
     casts+=1
    else: physical+=1
    Tactics.begin(foe,id,move,game.x,Game.creature_gap(foe)+.22)
-   assert(foe.volley<=2)
-  if Tactics.STYLE[id]==Tactics.Style.CAST: assert(casts>16)
+   # A distancia el Oráculo alterna hechizos y el Ballestero recarga cada virote.
+   if id==Tactics.CROSSBOW: assert(move==Move.BOLT and foe.recovery>=.87)
+   elif id==Tactics.ORACLE: assert(move in [Move.SIGIL,Move.WAVE,Move.BOLT] and foe.wind>=.96)
+   else: assert(foe.volley<=2)
+  if id==Tactics.GRAVEDIGGER: assert(casts<=22)
+  elif Tactics.STYLE[id]==Tactics.Style.CAST: assert(casts>16)
   elif Tactics.STYLE[id]!=Tactics.Style.HYBRID: assert(casts<=11)
  reset(10,1)
  game.x=Game.PRACTICE_EXIT+.01
@@ -169,6 +196,8 @@ func repertoire(id:int,facing:int)->void:
    if foe.spent: break
    assert(game.life==game.max_life)
   var power:int=Game.ENEMY_POWER[foe.kind]
+  if id==Tactics.ORACLE: power+=4 if Tactics.marked(move) else 2
+  if id==Tactics.WIDOW and Tactics.ranged(move): power+=3
   if Tactics.charged(move): power+=ceili(power*.4)
   assert(foe.spent and warnings==1 and game.life==game.max_life-power)
   assert(foe.clock>=Game.CLAW_START and foe.clock<=Game.CLAW_END)
@@ -187,7 +216,7 @@ func decisions()->void:
   for turn:int in range(48):
    var distance:float=3.74 if turn%4==3 else (1.51 if turn%3 else 1.91)
    if id==Tactics.ELDER_WOLF: distance=distance*Tactics.AXE_SCALE+Tactics.AXE_EXTRA_REACH
-   var move:int=Tactics.choose(id,foe,distance,false)
+   var move:int=Tactics.choose(id,foe,distance,false,id==Tactics.ORACLE and turn%5==1)
    if move<0: continue
    choices[move]=true
    Tactics.begin(foe,id,move,foe.x+distance,Game.creature_gap(foe)+.22)
@@ -197,9 +226,13 @@ func decisions()->void:
    # A quemarropa el Patriarca reserva el salto y la carrera. Abrir espacio.
    if id==Tactics.ELDER_WOLF and frame==ceili(18./dt):
     game.x=Game.PRACTICE_WEST if foe.x>-14. else -8.1
+   if id==Tactics.CROSSBOW:
+    # Presionarlo durante la recarga y conceder distancia para el virote.
+    game.auto_move=int(signf(foe.x-game.x)) if frame*dt<30. and absf(game.x-foe.x)>1.5 else 0
    game._physics_process(dt)
    var bounds:=Game.pursuit_bounds(foe)
    assert(foe.x>=bounds.x and foe.x<=bounds.y)
+  game.auto_move=0
   assert(foe.history.size()>=5,"Poca variedad en el patio %d"%id)
   game.strike(foe,foe.hp)
   game.update_enemy(foe,foe.fade+.01)
@@ -212,15 +245,6 @@ func decisions()->void:
  assert(Tactics.choose(6,foe,4.9,true)==Move.BOLT)
  foe.guard=1.
  assert(not Tactics.can_fence(foe,1.52))
- reset(4,1)
- game.request_attack(true)
- game.charge_ratio=.25
- var at:float=foe.x
- game.update_enemy(foe,dt)
- assert(foe.x<at and foe.clock==0.)
- game.charge_ratio=0.
- game.update_enemy(foe,dt)
- assert(foe.clock>0.)
 
 func fencing(id:int,facing:int)->void:
  reset(id,facing)
@@ -273,7 +297,7 @@ func flight(move:int,facing:int)->void:
    1:
     game.x=foe.x-facing*1.52
     game.update_enemy(foe,dt)
-    assert(foe.side==-facing and Tactics.shot_direction(foe)==facing)
+    assert(foe.side==facing and Tactics.shot_direction(foe)==facing)
     assert((Tactics.shot_x(foe,.7)-foe.origin)*facing>0.)
    2:
     game.next_rival(true)
@@ -287,7 +311,8 @@ func flight(move:int,facing:int)->void:
      game._physics_process(dt)
     game.request_parry()
     for tick:int in range(ceili(.15/dt)): game._physics_process(dt)
-    assert(game.life==game.max_life and foe.opened>0.)
+    assert(not Tactics.can_deflect(8,move))
+    assert(game.life<game.max_life and foe.opened==0.)
     continue
   for tick:int in range(ceili(.96/dt)): game.update_enemy(foe,dt)
   assert(game.life==game.max_life and not foe.spent)
@@ -372,13 +397,14 @@ func rear_turn(id:int,facing:int)->void:
  var read:Tactics.Read=foe.read
  game.update_enemy(foe,dt)
  # Con el filo o las fauces ya lanzadas, la presa puede cruzar la espalda.
- var locked:bool=Tactics.TURN_SECONDS.has(id)
- assert(foe.side==(facing if locked else -facing) and read.crosses==1.)
- if locked or Tactics.marked(foe.move): assert(foe.mark==mark)
- else: assert(foe.mark==game.x)
- while foe.clock<Game.CLAW_END: game.update_enemy(foe,dt)
- if locked: assert(not foe.spent and game.life==game.max_life and foe.side==facing)
- elif not Tactics.marked(foe.move): assert(foe.spent and game.life<game.max_life)
+ assert(foe.side==facing and read.crosses==1. and foe.mark==mark)
+ for frame:int in ceili(4./dt):
+  if foe.clock>=Game.CLAW_END: break
+  game.update_enemy(foe,dt)
+ assert(foe.clock>=Game.CLAW_END)
+ var radial:bool=foe.move==Move.QUAKE or (foe.move==Move.REAP and not Tactics.EDGE_REACH.has(id))
+ assert(foe.spent==radial and (game.life<game.max_life)==radial,"Espalda %d"%id)
+ if id!=Tactics.WIDOW: assert(foe.side==facing)
  var duration:float=read.turn_time(id,foe.move)
  while foe.clock>0.: game.update_enemy(foe,dt)
  assert(read.settle>0. and read.crossed and foe.side==-facing)
@@ -410,10 +436,13 @@ func area_and_bait(facing:int)->void:
   assert(warnings==0 and game.life==game.max_life)
  assert((at-foe.x)*facing>.3)
  game.x=foe.x-facing*1.52
- for tick:int in range(ceili(1./dt)):
+ for tick:int in range(ceili(2./dt)):
+  if foe.clock>=Game.CLAW_END: break
   game.update_enemy(foe,dt)
-  assert(foe.side==-facing)
- assert(game.life<game.max_life and warnings==1)
+  assert(foe.side==facing)
+ assert(foe.clock>=Game.CLAW_END and game.life==game.max_life and warnings==1)
+ game.update_enemy(foe,dt)
+ assert(foe.side==-facing and foe.read.crossed)
 
 func intercept(facing:int)->void:
  reset(0,facing,3.2)

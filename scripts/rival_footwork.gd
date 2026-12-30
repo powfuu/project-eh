@@ -41,6 +41,7 @@ var advance:float=0.
 var pace:float=-1.
 var dash:float=0.
 var striking:bool=false
+var keep_support:bool=false
 var previous_strike:bool=false
 var from_step:bool=false
 var support_step:=Vector4.ZERO
@@ -64,7 +65,9 @@ func strike(clock:float,impact:float,launch:float,length:float,frame:float,reach
  # Reservar el primer apoyo para la pierna que estaba en vuelo.
  # Si ya venía adelantada, el talón de atrás puede salir antes.
  if not previous_strike and time>last_time:
-  var behind:float=1.-smoothstep(-.156,.0,soles[1].x)
+  # Conservar la planta que ya recibió el peso en la frenada.
+  # Si aún viene en el aire, completar el paso antes del impulso.
+  var behind:float=0. if keep_support else 1.-smoothstep(-.156,.0,soles[1].x)
   catching=maxf(behind,smoothstep(.0,.018,-soles[1].y))*smoothstep(-.012,0.,soles[0].y)
  var loading:float=inverse_lerp(.028,.267,clock)
  var leave:float=lerpf(launch,impact,phase(back,length))
@@ -238,6 +241,11 @@ func strike_step(i:int,home:float)->Vector2:
    var catch_step:float=clampf(home-start[i].x,.046,.136)*catching
    at.x+=(delta+catch_step*entry)*(1.-lead_phase)
    at.y=minf(at.y,-.038*catching*sin(PI*entry))
+   # Al cerrar la zancada para lanzar el sello, levantar el pie sólo
+   # si aún le queda recorrido hasta su apoyo de guardia.
+   if keep_support:
+    var gap:float=absf(delta+catch_step*entry)
+    at.y=minf(at.y,-.046*sin(PI*lead_phase)*smoothstep(.011,.15,gap))
  return at
 
 func place(i:int,nominal:Vector2,rest:Vector2,path:Vector3,target:Vector2,home:float,other:float,jump:Vector2)->Vector2:

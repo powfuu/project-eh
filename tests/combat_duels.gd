@@ -7,6 +7,9 @@ const Lands=preload("res://scripts/territories.gd")
 class Arena extends Game:
  func _ready()->void:
   test_mode=true
+  _bind_combat_controls()
+  for action:StringName in [&"pause_game",&"move_down"]:
+   if not InputMap.has_action(action): InputMap.add_action(action)
   set_physics_process(false)
   prepare_combo()
   select_starting_hero()
@@ -153,8 +156,7 @@ func run()->void:
   if not InputMap.has_action(action): InputMap.add_action(action)
  for hz:int in [30,60,120]:
   for side:int in [-1,1]:
-   for id:int in Game.CREATURES.size():
-    if Game.rank_for(id) in ["F","C",Game.BOSS_RANK]: duel(id,side,hz)
+   for id:int in Game.CREATURES.size(): duel(id,side,hz)
    for i:int in Lands.VAULTS.size(): duel(Lands.VAULTS[i][4],side,hz,Lands.FIRST_VAULT+i)
- print("Duelos F, C, X y bóvedas · %d/%d victorias, %d con ataque resuelto, %d impactos a favor, %d en contra, %d fallos"%[won,runs,fought,impacts,received,wrong])
+ print("Duelos del catálogo y bóvedas · %d/%d victorias, %d con ataque resuelto, %d impactos a favor, %d en contra, %d fallos"%[won,runs,fought,impacts,received,wrong])
  quit(int(wrong>0))

@@ -71,7 +71,8 @@ static func debris(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
  if fade<=0.: return
  var shade:=PackedColorArray([Color("211d2b",fade)])
  var uv:=PackedVector2Array()
- for i:int in range(14 if tr.fractures else 5):
+ var count:int=3 if tr.move==Field.STRIKE else (14 if tr.fractures else 5)
+ for i:int in range(count):
   var k:float=tr.variant*58.+i*7.93
   var side:float=cos(k*3.13)
   var time:float=age-absf(side)*.065
@@ -183,6 +184,9 @@ static func ground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color,tiles:Tex
       Flames.cel(c,Clip.CRESCENT,at,Vector2(r*1.45,h.y*1.82),age,light,-side)
 
 static func foreground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->void:
+ # El choque del jugador ya lleva esquirlas en el filo. Mantener el polvo
+ # a ras del suelo y reservar los trozos de losa para un golpe que la rompe.
+ if tr.move==Field.PARRY or (tr.move==Field.STRIKE and not tr.fractures): return
  if tr.source==Tactics.ELDER_WOLF and tr.move==Move.SIGIL: return
  if tr.source==Tactics.HOMUNCULUS and tr.move!=Tactics.Hunt.PIN: return
  var shot:bool=Tactics.projectile(tr.move)
@@ -204,6 +208,7 @@ static func foreground(c:Node2D,p:Vector2,u:float,tr:Field.Trace,ink:Color)->voi
   var half:=Vector2.DOWN*u*.44*tr.power
   var wide:=Vector2.RIGHT*tr.span*u*1.48
   sheet(c,Layer.GUST,p-half+Vector2.DOWN*u*.12,wide,half,ink,time/.51,tr.variant)
+ if tr.move==Field.STRIKE: return
  var count:=38 if tr.fractures else 13
  for i:int in range(count):
   var k:float=i*23.32+tr.variant*4.29

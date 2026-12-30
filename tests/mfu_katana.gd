@@ -132,41 +132,29 @@ func _initialize()->void:
      g.moving=side if gait else 0
      g.running=gait==2
      g.run_blend=1. if gait==2 else 0.
-     if gait==1 and heavy:
-      g.axe_out=true
+     if gait:
+      g.gait=1.
+      g.pace=side
       g.auto_move=side
-      for tick:int in ceili(hz*.3): g._physics_process(1./hz)
-      check(g.stride_visible(),"Trote antes del fuerte")
+      if gait==2: Input.action_press(Game.TOGGLE_GAIT)
+
      if gait==0: g.timers.mfu_brake=.1
      g.request_attack(heavy)
      var sheet:Texture2D=K.attack_sheet(g)
-     if heavy and gait==1:
-      check(sheet==K.HEAVY_SLASH and is_equal_approx(g.duel.duration,.60),"Fuerte en parado tras trotar")
+     if gait:
+      check(g.gait==0. and g.pace==0. and g.run_blend==0.,"Cancelar la carrera al atacar")
+      check(sheet==K.HEAVY_SLASH if heavy else sheet==K.LIGHT_SLASH or sheet==K.COMBO_1,"Ataque desde parado")
+      if heavy: check(is_equal_approx(g.duel.duration,.60),"Duración del fuerte")
       var stop_x:float=g.x
       for tick:int in hz:
        g._physics_process(1./hz)
        if g.remaining("attack")>0.:
-        check(g.x==stop_x and g.gait==0. and g.pace==0.,"Apoyo fijo con dirección mantenida")
+        check((g.x==stop_x if heavy else absf(g.x-stop_x)<=.126) and g.run_blend==0. and g.gait==0. and g.pace==0.,"Apoyo fijo con dirección mantenida")
       check((g.x-stop_x)*side>0.,"Reanudar el trote")
+      if gait==2: Input.action_release(Game.TOGGLE_GAIT)
       g.auto_move=0
       continue
-     if heavy and gait==2:
-      check(sheet==K.FALLING_SLASH and not g.charge_held,"Fuerte en carrera")
-      check(K.attack_frame(g,sheet,Game.Duel.impact(true))==23,"Impacto descendente")
-      var start_x:float=g.x
-      check(is_equal_approx(g.duel.duration,1.10),"Ritmo descendente")
-      var previous_frame:int=-1
-      for tick:int in hz*2:
-       if g.remaining("attack")>0.:
-        var cell:int=K.attack_frame(g,sheet,g.weapon_phase())
-        check(cell>=previous_frame and cell-previous_frame<=(2 if hz==30 else 1),"Continuidad descendente")
-        check(g.cut_active()==(cell in sheet.get_meta("impact")),"Ventana descendente")
-        previous_frame=cell
-       var last_x:float=g.x
-       g._physics_process(1./hz)
-       check((g.x-last_x)*side>=-.00001 and absf(g.x-last_x)*hz<8.1*g.combat_scale(),"Avance continuo")
-      check(is_equal_approx((g.x-start_x)*side,2.8*g.combat_scale()) and g.remaining("attack")==0.,"Impulso y salida")
-      continue
+
      check(sheet==K.GAIT[gait][K.Action.HEAVY if heavy else K.Action.LIGHT],"Variante de carrera")
      check(K.attack_frame(g,sheet,Game.Duel.impact(heavy))==(26 if heavy else [7,9,6][gait]),"Impacto en carrera")
    g.spawn()
@@ -188,7 +176,7 @@ func _initialize()->void:
    Input.action_press(&"heavy_attack")
    g.request_attack(true)
    Input.action_release(&"heavy_attack")
-   check(not g.charge_held and g.duel.drive<.01,"Frenada al límite sin carga")
+   check(g.charge_held and g.duel.drive<.01,"Frenada al límite con carga")
    var contacts:int=0
    for tick:int in hz*2:
     var before:int=target.hp
@@ -196,7 +184,7 @@ func _initialize()->void:
     if target.hp<before:
      contacts+=1
      var slash:Texture2D=K.attack_sheet(g)
-     check(slash==K.FALLING_SLASH and K.attack_frame(g,slash,g.weapon_phase()) in slash.get_meta("impact"),"Contacto descendente")
+     check(slash==K.HEAVY_SLASH and K.attack_frame(g,slash,g.weapon_phase()) in slash.get_meta("impact"),"Contacto del fuerte")
    check(contacts==1,"Un único golpe en carrera")
    for special:Texture2D in [K.FALLING_SLASH,K.IAI_SLASH,K.PERFECT_PARRY]:
     g.spawn()
@@ -207,6 +195,7 @@ func _initialize()->void:
      g.combo=1
      g.timers.chain=.3
     else:
+     g.x=-13.
      g.add_minion(7,0,g.x+side*1.5)
      g.duel.target=g.foes[0]
      g.timers.counter=.3

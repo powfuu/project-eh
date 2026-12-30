@@ -6,6 +6,8 @@ const T=Game.Tactics
 class Arena extends Game:
  func _ready()->void:
   test_mode=true
+  for action:StringName in [&"pause_game",&"move_down"]:
+   if not InputMap.has_action(action): InputMap.add_action(action)
   set_physics_process(false)
   prepare_combo()
   select_starting_hero()
@@ -65,7 +67,44 @@ func facing()->void:
   for i:int in ceili(wait_time*hz): g._physics_process(dt)
   check(g.side==-side and (g.guarding if defense else target.hp<target.max),"Acción reservada contra el blanco tras el cruce")
 
+func arena_boundary()->void:
+ reset()
+ var target:Dictionary=add(T.SOLDIER,1.8)
+ g.toggle_target()
+ check(is_same(g.focus_enemy,target),"Fijar un rival de la misma arena")
+ target.arena=Vector2(target.x-.5,target.x+.5)
+ g.target_lock(dt)
+ check(g.focus_enemy.is_empty(),"Soltar el blanco fuera de la arena")
+ g.toggle_target()
+ check(g.focus_enemy.is_empty(),"No fijar un rival de otra arena")
+ g.duel.target=target
+ g.timers.counter=.25
+ g.side=-side
+ g.request_attack(false)
+ check(g.side==-side and g.duel.cut!=Game.Duel.Cut.REPLY,"La respuesta no atraviesa el límite")
+
 func inputs()->void:
+ for heavy:bool in [false,true]:
+  reset()
+  var before:int=g.serial
+  g.start_parry()
+  g.request_attack(heavy)
+  check(g.remaining("buffer")==0.,"El desvío activo exige confirmar el choque")
+  for i:int in ceili((Game.PARRY_WINDOW+.02)*hz): g._physics_process(dt)
+  g.request_attack(heavy)
+  check(g.remaining("buffer")>0. and g.serial==before,"Reserva durante la recogida")
+  for i:int in ceili(.2*hz):
+   g._physics_process(dt)
+   if g.remaining("guard_raise")>0.: check(g.serial==before,"Respetar la pose de guardia")
+  check(g.serial==before+1 and g.strong==heavy and g.stamina==Game.STAMINA_MAX,"Una única salida de guardia")
+  reset()
+  before=g.serial
+  g.start_parry()
+  for i:int in ceili((Game.PARRY_WINDOW+.02)*hz): g._physics_process(dt)
+  g.request_attack(heavy)
+  g.hurt(1)
+  for i:int in ceili(.55*hz): g._physics_process(dt)
+  check(g.serial==before and g.remaining("buffer")==0.,"Una herida descarta la orden en reserva")
  reset()
  var serial:int=g.serial
  g.perform_action(&"light_attack")
@@ -251,6 +290,7 @@ func run()->void:
   for direction:int in [-1,1]:
    side=direction
    facing()
+   arena_boundary()
    inputs()
    priority()
    stop_at_contact()

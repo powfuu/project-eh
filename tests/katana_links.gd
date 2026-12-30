@@ -90,6 +90,9 @@ func run()->void:
      g._physics_process(dt)
      if foe.hp<hp:
       damage_events+=1
+      var pause:float=.05 if heavy or damage_events==4 else .025
+      check(is_equal_approx(g.remaining("cut_hold"),pause),"Pausa de impacto de katana")
+      check(is_equal_approx(foe.hit_hold,pause),"Pausa compartida con el rival")
       var sheet:Texture2D=Sheets.attack_sheet(g)
       check(Sheets.attack_frame(g,sheet,g.weapon_phase()) in sheet.get_meta("impact"),"Daño fuera del contacto")
     check(damage_events==(1 if heavy else 4),"Impactos %d a %d Hz, lado %d"%[damage_events,hz,side])

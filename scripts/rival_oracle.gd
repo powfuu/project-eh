@@ -13,8 +13,8 @@ const SPELLS:={
  Move.QUAKE:[Vector4(171,170,155,95),Vector4(7,5,-12,-16),Vector4(17,34,8,7)],
  Move.WAVE:[Vector4(-44,-12,-9,59),Vector4(6,-16,-24,-25),Vector4(88,77,66,34)]}
 
-static func gesture(move:int,frame:float)->Vector4:
- var keys:Array=SPELLS[move]
+static func gesture(move:int,frame:float,poses:Dictionary=SPELLS)->Vector4:
+ var keys:Array=poses[move]
  var lift:Vector4=keys[0]
  var release:Vector4=keys[1]
  var retreat:Vector4=keys[2]

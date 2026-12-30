@@ -9,11 +9,9 @@ func _init()->void:
  var count:int=0
  var failed:int=0
  for id:int in range(Game.CREATURES.size()):
-  var included:bool=id in [T.GRAVEDIGGER,T.GHOUL] or Game.rank_for(id) in ["F","C",Game.BOSS_RANK]
-  if included!=T.impact_rhythm(id):
+  if not T.impact_rhythm(id):
    push_error("Revisar el ritmo de combate del rival %d"%id)
    failed+=1
-  if not included: continue
   for move:int in [T.PRIMARY[id],T.SECONDARY[id]]+T.EXTRA[id]:
    if not T.direct_strike(id,move): continue
    for hz:int in [30,60,120]:
@@ -24,7 +22,7 @@ func _init()->void:
        failed+=1
        push_error("Rival %d, ataque %d, %d Hz, lado %d, fuera de alcance %s"%[id,move,hz,side,miss])
  game.free()
- print("Ritmo F, C y X · %d casos, %d fallos"%[count,failed])
+ print("Ritmo del bestiario · %d casos, %d fallos"%[count,failed])
  quit(1 if failed else 0)
 
 func check(g:Game,id:int,move:int,hz:int,side:int,miss:bool)->bool:
@@ -45,6 +43,15 @@ func check(g:Game,id:int,move:int,hz:int,side:int,miss:bool)->bool:
   if not is_equal_approx(e.wind,.72 if overhead else .65): return false
   if not is_equal_approx(e.recovery,.43 if overhead else .39): return false
   if not is_equal_approx(e.active,.06) or not T.heavy_contact(id,move): return false
+ elif id==T.SPINNER:
+  var wind:float=.42 if move in [T.Move.REAP,T.Move.RISE] else .36
+  if not is_equal_approx(e.wind,wind): return false
+  if not is_equal_approx(e.active*6.,wind) or not is_equal_approx(e.recovery*2.,wind): return false
+ elif id==T.CROSSBOW:
+  if not is_equal_approx(e.active*6.,e.wind) or not is_equal_approx(e.recovery*2.,e.wind): return false
+ elif id>6 and id<T.SENTINEL and (id<T.SOLDIER or id>T.GHOUL):
+  if e.wind<.359 or e.wind>.721 or e.active<.049 or e.active>.061: return false
+  if not is_equal_approx(e.recovery,e.wind*.56): return false
  elif e.active<.03 or e.active>.061 or e.recovery<.199 or e.recovery>.301: return false
  elif id==T.ELDER_WOLF:
   var expected:float=.57 if T.closing(move) else (.53 if move==T.Move.RISE else .43)

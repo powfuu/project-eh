@@ -13,7 +13,8 @@ const SHEETS:Array[Texture2D]=[
  preload("res://art/conceptos/Acolito29_v3.res"),
  preload("res://art/conceptos/Murcielago5_anime.res"),
  preload("res://art/conceptos/Viuda6_v2.res"),
- preload("res://art/conceptos/Ballestero32_oliva.res")]
+ preload("res://art/conceptos/Ballestero32_oliva.res"),
+ preload("res://art/conceptos/Oraculo8.res")]
 
 # Atlas, límites, centro de apoyo, altura de referencia, ojo, cadera,
 # codo libre, muñeca libre, codo de ataque, empuñadura y punto de contacto.
@@ -25,7 +26,7 @@ const POSES:={
  5:[8,Rect2(0,0,622,569),Vector2(318,556),582,Vector2(494,271),Vector2(256,364),Vector2(265,338),Vector2(343,415),Vector2(420,390),Vector2(521,392),Vector2(610,424)],
  6:[9,Rect2(1,1,607,644),Vector2(290,617),610,Vector2(418,97),Vector2(394,272),Vector2(340,260),Vector2(285,343),Vector2(455,227),Vector2(554,186),Vector2(555,318)],
  7:[1,Rect2(5,621,624,623),Vector2(222,1236),567,Vector2(345,745),Vector2(235,904),Vector2(156,876),Vector2(208,975),Vector2(306,874),Vector2(391,816),Vector2(615,865)],
- 8:[1,Rect2(631,630,623,617),Vector2(856,1239),581,Vector2(1035,726),Vector2(859,911),Vector2(767,894),Vector2(777,959),Vector2(1064,831),Vector2(1205,749),Vector2(1216,919)],
+ 8:[11,Rect2(0,0,1254,1254),Vector2(450,1218),1208,Vector2(856,195),Vector2(550,550),Vector2(310,572),Vector2(310,676),Vector2(884,416),Vector2(1158,263),Vector2(1158,531)],
  30:[2,Rect2(24,7,606,602),Vector2(242,600),503,Vector2(380,166),Vector2(265,318),Vector2(194,310),Vector2(229,395),Vector2(398,304),Vector2(444,212),Vector2(616,211)],
  31:[2,Rect2(645,42,588,562),Vector2(830,599),537,Vector2(1072,175),Vector2(855,312),Vector2(801,262),Vector2(847,377),Vector2(1011,303),Vector2(1116,334),Vector2(1196,460)],
  32:[10,Rect2(76,19,560,562),Vector2(278,575),548,Vector2(461,100),Vector2(317,292),Vector2(247,224),Vector2(364,218),Vector2(416,268),Vector2(510,232),Vector2(628,208)],

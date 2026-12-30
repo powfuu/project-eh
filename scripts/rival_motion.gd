@@ -140,6 +140,7 @@ var clips:Dictionary[int,Clip]={}
 var frame:=0.
 var knife:=Vector4.ZERO
 var hunt_move:int=-1
+var spinner_chain:int=0
 var bat_near:bool=false
 var spell_style:=0
 var bite_frame:float=0.
@@ -202,6 +203,20 @@ const SCYTHE_SNAP:=.29
 static func attack_frame(clock:float,wind:float=0.,id:int=-1,move:int=-1,warden:bool=false)->float:
  var timed:bool=Tactics.impact_rhythm(id,warden)
  id=Tactics.model_id(id)
+ if id==Tactics.SPINNER and Tactics.direct_strike(id,move,warden):
+  # El enlace ya recibe el arma en tensión. Usar toda la preparación
+  # para moverla, sin detenerla y volver a dispararla antes del contacto.
+  if clock<Game.CLAW_START:
+   var phase:float=clock/Game.CLAW_START
+   var chamber:float=.50 if wind>=.3 else .36
+   if phase<chamber: return 13.*phase/chamber
+   return lerpf(13.,float(CONTACT),inverse_lerp(chamber,1.,phase))
+  # El revés sigue subiendo durante la recogida y entrega el filo arriba.
+  if move==Move.SWEEP and wind<.3:
+   if clock<Game.CLAW_END: return lerpf(float(CONTACT),24.5,inverse_lerp(Game.CLAW_START,Game.CLAW_END,clock))
+   var follow:float=clampf((clock-Game.CLAW_END)/.26,0.,1.)
+   if follow<.8: return lerpf(24.5,30.,follow/.8)
+   return lerpf(30.,47.,inverse_lerp(.8,1.,follow))
  # La ventana de daño termina antes que la inercia del arma.
  if timed and id not in [Tactics.HOMUNCULUS,Tactics.PORTER] and Tactics.direct_strike(id,move,warden) and clock>=Game.CLAW_START:
   # En el ascendente del Vigía la punta sigue subiendo al acabar el daño.
@@ -547,6 +562,7 @@ func solve(e:Dictionary,id:int,time:float)->void:
  paw_weight=e.get("paw_weight",0.)
  paw_stride=e.get("paw_stride",0.)
  hunt_move=move
+ spinner_chain=e.mind.chain if id==Tactics.SPINNER and e.get("mind")!=null else 0
  bat_near=id==5 and e.get("bat_near",false) and not Tactics.ranged(move)
  var read:Tactics.Read=e.read
  cel=Cel.REST
@@ -919,6 +935,8 @@ func solve(e:Dictionary,id:int,time:float)->void:
 # último apoyo de cada criatura, incluso si hay dos ejemplares iguales.
 class Flow:
  var hunt_move:int=-1
+ var spinner_link:int=0
+ var spinner_return:float=0.
  var bat_near:bool=false
  var spell_style:int=0
  var bite_progress:float=0.
@@ -1192,6 +1210,14 @@ func present(e:Dictionary,id:int,time:float)->void:
   if flow.attack_step>=0 and flow.attack_step!=e.step: changed=true
   flow.attack_step=e.step
  var walking:bool=state in [State.WALK,State.IDLE]
+ if id==Tactics.SPINNER:
+  # Si el objetivo sale del alcance entre dos cortes, la mente cancela
+  # la serie de inmediato. El asta todavía tiene que volver a la guardia.
+  if spinner_chain>0 or (not walking and state!=State.RECOVER):
+   flow.spinner_link=spinner_chain
+   flow.spinner_return=1. if spinner_chain>0 else 0.
+  elif flow.spinner_return>0.:
+   flow.spinner_return=maxf(0.,flow.spinner_return-dt/.21)
  var hit:bool=state in [State.HIT,State.STUN,State.BREAK]
  var to_contact:float=0.
  if state==State.ATTACK and frame<CONTACT:
@@ -1443,10 +1469,14 @@ func present(e:Dictionary,id:int,time:float)->void:
    if e.move==Move.QUAKE: reach.y=.128
    elif e.move==Move.CRUSH: reach.y=.074
    if id==Tactics.CROSSBOW and e.move==Move.BOLT: reach=Vector2.ZERO
-   elif id==7: reach.x=.075
+   elif id==Tactics.SPINNER:
+    # Una sola zancada de entrada. A distancia corta el giro se apoya
+    # en ambas plantas, sin levantar el pie por cada corte de la serie.
+    reach=Vector2(.075,.066)*smoothstep(0.,.11,travel)
    elif id==Oracle.ID and articulation!=Vector4.ZERO: reach=Vector2(.028,.012)
    if id==Tactics.HOMUNCULUS and e.move in [Tactics.Hunt.HEART,Tactics.Hunt.GAZE]:
     reach=Vector2(.065,.032)
+   footwork.keep_support=id==Tactics.SPINNER
    footwork.strike(e.clock,Game.CLAW_START,launch,travel,frame,reach)
    if id==Tactics.PORTER: footwork.support_step=porter_support(smoothstep(launch,Game.CLAW_START,e.clock))
    if id==Tactics.HOMUNCULUS and e.move==Tactics.Hunt.PIN:

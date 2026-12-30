@@ -4,6 +4,12 @@ const T=Motion.Tactics
 const ROOT:=Vector2(504,476)
 const GRIP:=Vector2(858,526)
 const POINT:=Vector2(1495,520)
+const SHOULDER:=Vector2(646,303)
+const ELBOW:=Vector2(699,444)
+const WRIST:=Vector2(831,502)
+const REAR_SHOULDER:=Vector2(465,270)
+const REAR_ELBOW:=Vector2(345,351)
+const REAR_WRIST:=Vector2(284,481)
 
 func segment(coords:Array)->void:
  piece(polygon(coords),Color.WHITE)
@@ -37,25 +43,14 @@ func sentry()->void:
  segment([383,300,466,138,596,155,551,272,477,330])
  segment([185,508,244,509,266,475,318,483,337,515,808,513,833,487,899,478,921,510,1211,498,1310,469,1511,517,1304,571,1212,545,905,541,886,577,814,562,806,540,329,545,319,581,242,566,183,563])
 
-func limb(a:Vector2,b:Vector2,c:Vector2,start:Vector2,end:Vector2,bend:float)->void:
- var axis:Vector2=end-start
- var midpoint:Vector2=start.lerp(end,a.distance_to(b)/(a.distance_to(b)+b.distance_to(c)))
- var half:float=(a.distance_to(b)+b.distance_to(c))*unit*.5
- # Evitar que el codo se bloquee de golpe al llegar a la extensión máxima.
- var slack:float=half*half-axis.length_squared()*.25
- var radius:float=sqrt(.5*(slack+sqrt(slack*slack+.000003)))
- var joint:Vector2=midpoint+axis.orthogonal().normalized()*bend*radius
- put(Base.bone(a,b,start,joint,unit))
- put(Base.bone(b,c,joint,end,unit))
-
 func support(boot:Stride.Boot,hip:Vector2,front:bool,spin:Motion.Turn)->void:
  var sole:=Vector2(667,985) if front else Vector2(151,990)
  var ankle:=Vector2(667,921) if front else Vector2(151,918)
  var contact:=spin.plant(boot.contact,front,.165)
  var pitch:float=(boot.sole-boot.ankle).angle_to(contact-boot.hinge)
  var foot:=pin(sole,contact,clampf(pitch,-atan2(maxf(0.,-contact.y),.08),atan2(maxf(0.,-contact.y),.16)))
- if front: limb(Vector2(607,582),Vector2(727,683),ankle,hip+Vector2(.084,.093),foot*ankle,1.-spin.yaw*.7)
- else: limb(Vector2(423,614),Vector2(306,727),ankle,hip+Vector2(-.085,.129),foot*ankle,.32)
+ if front: rigid_pair(Vector2(607,582),Vector2(727,683),ankle,hip+Vector2(.084,.093),foot*ankle,1.)
+ else: rigid_pair(Vector2(423,614),Vector2(306,727),ankle,hip+Vector2(-.085,.129),foot*ankle,1.)
  put(foot)
 
 func position_skin(s:Stride,m:Motion)->void:
@@ -82,7 +77,8 @@ func position_skin(s:Stride,m:Motion)->void:
   hit=smoothstep(13.,Motion.CONTACT,key)*(1.-smoothstep(Motion.RELEASE,40.,key))*strength
  var slam:bool=m.hunt_move==T.Move.SLAM
  var feint:bool=m.hunt_move==T.Move.FEINT
- var advance:float=.22 if slam else (.165 if m.hunt_move==T.Move.THRUST else (.055 if low or feint else -.035))
+ # En el corte, el apoyo trasero absorbe la palanca del agarre ancho.
+ var advance:float=.22 if slam else (.165 if m.hunt_move==T.Move.THRUST else (.055 if low or feint else -.10))
  var shift:float=.014*beat+.009*step+.045*m.balance.y+.09*m.body.w+advance*hit-.04*pull
  var drop:float=.007*settle+.009*beat+.6*m.balance.z+.32*m.body.y+.036*m.landing+.04*m.intensity
  var hip:=spin.socket(Vector2(shift,-.527+drop+(.075 if low else .033)*hit),.012)
@@ -116,6 +112,7 @@ func position_skin(s:Stride,m:Motion)->void:
  angle=lerpf(angle,target,hit)
  hand=hip+Vector2(.35-.105*pull-.18*spin.yaw,.055+.016*beat-.045*check)
  hand+=Vector2(-.018*swing,.009*swing+.006*follow-.004*settle)
+ if slam: hand.y-=.088*pull
  if hit>0.:
   hand.x=lerpf(hand.x,T.span(m.hunt_move,T.LANCER)/1.86+.018-(POINT-GRIP).rotated(angle).x*unit,hit)
   hand.y=lerpf(hand.y,-.46 if low else (-.41 if cut else -.535),hit)
@@ -124,10 +121,26 @@ func position_skin(s:Stride,m:Motion)->void:
  angle=lerpf(angle,-PI*.5-(POINT-GRIP).angle(),cross)
  hand=hand.lerp(Vector2(0.,-.82),cross)
  var lance:=pin(GRIP,hand,angle)
+ var socket:Vector2=chest*SHOULDER
+ var forward:Vector2=(lance*WRIST)-socket
+ var length:float=(SHOULDER.distance_to(ELBOW)+ELBOW.distance_to(WRIST))*unit
+ var target_wrist:Vector2=socket+forward.limit_length(length-.004)
+ lance.origin+=(target_wrist-lance*WRIST)*(1.-cross)
+ # El regatón roza la losa al recoger la lanza sin hundirse en ella.
+ var heel:float=(lance*Vector2(183,563)).y+.006
+ lance.origin.y-=.5*(heel+sqrt(heel*heel+.00016))
+ # Los dos puños conservan sus puntos de apoyo en la misma asta.
+ var back:Vector2=chest*REAR_SHOULDER
+ var radius:float=(REAR_SHOULDER.distance_to(REAR_ELBOW)+REAR_ELBOW.distance_to(REAR_WRIST))*unit-.008
+ var delta:Vector2=lance*REAR_WRIST-back
+ lance.origin+=(delta.limit_length(radius)-delta)*(1.-cross)
+ hand=lance*GRIP
  tip=lance*POINT
- limb(Vector2(662,363),Vector2(699,444),Vector2(831,502),chest*Vector2(662,363),lance*Vector2(831,502),-1.)
- limb(Vector2(429,301),Vector2(345,351),Vector2(284,481),chest*Vector2(429,301),lance*Vector2(284,481),-1.)
+ rigid_pair(SHOULDER,ELBOW,WRIST,socket,lance*WRIST,-1.)
+ rigid_pair(REAR_SHOULDER,REAR_ELBOW,REAR_WRIST,back,lance*REAR_WRIST,1.)
  put(chest)
  put(lance)
+ # Las instancias previas a la recarga aún tienen el puño separado.
+ if cursor+1<ends.size(): put(lance)
  flare=m.flare
  assert(cursor+1==ends.size())

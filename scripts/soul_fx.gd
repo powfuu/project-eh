@@ -11,6 +11,8 @@ var indices:=PackedInt32Array()
 var vertices:=PackedVector2Array()
 var colors:=PackedColorArray()
 var uv:=PackedVector2Array()
+var ember_uv:=PackedVector2Array()
+var boss_uv:=PackedVector2Array()
 
 var grade:int=-1
 var palette:=PackedColorArray([Color.WHITE])
@@ -23,6 +25,7 @@ func setup(noise:Texture2D,rank_colors:Dictionary)->void:
  for rank:String in Game.RANKS:
   palette.append(rank_colors[rank])
  ink.set_shader_parameter("palette",palette)
+ ink.set_shader_parameter("boss_tint",rank_colors[Game.BOSS_RANK])
  material=ink
  vertices.resize(TIP+4)
  colors.resize(vertices.size())
@@ -36,6 +39,10 @@ func setup(noise:Texture2D,rank_colors:Dictionary)->void:
  # Una sola malla para la estela y el núcleo, que conserva su tamaño en curvas cerradas.
  uv.append_array(PackedVector2Array([Vector2(4.,-1.),Vector2(4.,1.),Vector2(6.,-1.),Vector2(6.,1.)]))
  indices.append_array(PackedInt32Array([TIP,TIP+1,TIP+2,TIP+2,TIP+1,TIP+3]))
+ # Bandas de UV distintas para las almas de enemigos y guardianes.
+ for point:Vector2 in uv:
+  ember_uv.append(point+Vector2(8.,0.))
+  boss_uv.append(point+Vector2(16.,0.))
 
 func light(glow:Texture2D,p:Vector2,r:float,energy:float)->void:
  if r<.6 or energy<.005: return
@@ -52,6 +59,8 @@ func draw_flight(glow:Texture2D,flight:Game.SoulFlight,source:Vector2,heart:Vect
   draw_texture_rect(glow,Rect2(source-Vector2.ONE*radius,Vector2.ONE*radius*2.),false,Color("ffe5a7",.54*fade))
   light(glow,source,u*.22*fade,fade)
  var count:int=mote_count(flight.reward)
+ var released:bool=flight.drop_tile>=0
+ if released: count=10 if flight.boss else 6+flight.grade/2
  var axis:=Vector2(flight.direction,1.)*u*(1.38 if flight.boss else 1.)
  # En combate cuerpo a cuerpo hay más solapamiento de velos aditivos.
  var crowding:float=(1.-smoothstep(1.3*u,3.8*u,source.distance_to(heart)))*count/16.
@@ -71,17 +80,24 @@ func draw_flight(glow:Texture2D,flight:Game.SoulFlight,source:Vector2,heart:Vect
   var fade:float=smoothstep(0.,.21,t)*(1.-smoothstep(finish,finish+.13,age))*(1.-.29*crowding)
   var size:float=u*(.31+.078*cos(angle*1.6))*(1.-.12*crowding)*(1.32 if flight.boss else 1.)
   var head:float=t*(.54+.46*t)
+  if released:
+   origin=source
+   left=source+axis*Vector2(1.05*drift.x,-1.05+.95*drift.y)
+   right=heart+axis*Vector2(-.64+.62*sin(3.*angle),.06+.99*sin(angle+.78))
+   size*=1.24*(1.-.64*smoothstep(.72,1.,t))
+   fade*=1.-smoothstep(.91,1.,t)
   if flight.recovery:
    origin=source
    left=source.lerp(heart,.32)+axis*Vector2(.32*drift.x,-.34+.23*drift.y)
    right=source.lerp(heart,.73)+axis*Vector2(.21*drift.x,-.24+.24*drift.y)
    head=smoothstep(0.,1.,t)
   var tail:float=lerpf(maxf(0.,head-.46-.08*drift.x),head,smoothstep(finish,finish+.13,age))
-  mist_trail(origin,left,right,heart,tail,head,size,fade,i)
+  mist_trail(origin,left,right,heart,tail,head,size,fade,i,flight.boss if released else false,released)
+  if released: continue
   dust(glow,origin,left,right,heart,tail,head,size,fade,i)
- if age>FIRST_ARRIVAL: absorb(glow,heart,age,u)
+ if not released and age>FIRST_ARRIVAL: absorb(glow,heart,age,u)
 
-func mist_trail(start:Vector2,a:Vector2,b:Vector2,end:Vector2,tail:float,head:float,size:float,alpha:float,lane:int)->void:
+func mist_trail(start:Vector2,a:Vector2,b:Vector2,end:Vector2,tail:float,head:float,size:float,alpha:float,lane:int,boss:bool=false,released:bool=false)->void:
  # Mantener los dos bordes dentro del radio de curvatura en giros cerrados.
  var bend_start:Vector2=(start-2.*a+b)*6.
  var bend_end:Vector2=(a-2.*b+end)*6.
@@ -105,7 +121,7 @@ func mist_trail(start:Vector2,a:Vector2,b:Vector2,end:Vector2,tail:float,head:fl
  vertices[TIP+2]=tip+along-across
  vertices[TIP+3]=tip+along+across
  colors.fill(Color(head,fposmod(lane*.61803,1.),float(grade+1)/Game.RANKS.size(),alpha))
- RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,vertices,colors,uv)
+ RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,vertices,colors,boss_uv if boss else (ember_uv if released else uv))
 
 func dust(glow:Texture2D,start:Vector2,a:Vector2,b:Vector2,end:Vector2,tail:float,head:float,size:float,alpha:float,lane:int)->void:
  # Las motas próximas al núcleo avanzan juntas. Las otras se rezagan y flotan.

@@ -85,7 +85,7 @@ func boundaries(id:int,move:int,facing:int)->void:
   g.request_parry()
   advance(lead+dt)
   assert(e.spent)
-  var spell:bool=id in [5,Tactics.ACOLYTE] and Tactics.ranged(move)
+  var spell:bool=(Tactics.ranged(move) or move in [Move.QUAKE,Move.FROST]) and not (id==Tactics.CROSSBOW and move==Move.BOLT)
   if lead>.170 or spell:
    assert(g.life<g.max_life and not g.guarding and g.remaining("counter")==0.)
    assert(cues.count(&"hurt")==1 and e.stun==0.)

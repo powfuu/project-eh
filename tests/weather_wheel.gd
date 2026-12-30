@@ -74,11 +74,15 @@ func run()->void:
  await process_frame
  await process_frame
  assert(not g.world_running() and Engine.time_scale==0.0)
- assert(stage.clock==clock and stage.menu_layer.modulate.a==1.0)
+ assert(stage.clock==clock and stage.menu_layer.modulate.a<1.0)
+ await create_timer(.36,true,false,true).timeout
+ assert(stage.clock==clock and stage.menu_layer.modulate.a>0.)
  assert(music.stream_paused and g.boxes.size()==3)
  assert(g.options==[g.tr("Continuar"),g.tr("Ajustes"),g.tr("Volver a la pantalla de título")])
  g.choose(1)
  await process_frame
+ await process_frame
+ assert(stage.menu_layer.modulate.a<1. and stage.menu_layer.transform==Transform2D.IDENTITY)
  assert(not g.world_running() and stage.clock==clock)
  g.close_pause_panel()
  assert(g.panel=="pause" and g.focus==1)

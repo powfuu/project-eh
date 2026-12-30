@@ -181,6 +181,30 @@ func fabric(matrix:Transform2D,anchor:Vector2,drop:float,drag:float,wave:float,p
 func pin(anchor:Vector2,to:Vector2,angle:float)->Transform2D:
  return Base.pin(anchor,to,angle,unit)
 
+# Articulaciones del Soldado y el Lancero. La mano se coloca dentro del
+# alcance antes de resolver el codo. Solo gira la ilustración de cada hueso.
+func wrist_target(start:Vector2,target:Vector2,reach:float)->Vector2:
+ var v:Vector2=target-start
+ # Al plegar el brazo, pasar por debajo del hombro sin invertir el codo.
+ var fold:float=.11*(1.-smoothstep(.085,.20,absf(v.x)))
+ v.y=maxf(v.y,fold)
+ var length:float=v.length()
+ var slack:float=reach-length
+ var extension:float=reach-.5*(slack+sqrt(slack*slack+.00016))
+ return start+v*(extension/length)
+
+func rigid_pair(a:Vector2,b:Vector2,c:Vector2,start:Vector2,end:Vector2,bend:float)->void:
+ var upper:float=a.distance_to(b)*unit
+ var lower:float=b.distance_to(c)*unit
+ var axis:Vector2=start.direction_to(end)
+ var length:float=clampf(start.distance_to(end),absf(upper-lower)+.001,upper+lower-.0005)
+ var along:float=.5*(length+(upper*upper-lower*lower)/length)
+ var height:float=sqrt(maxf(0.,upper*upper-along*along))
+ var origin_joint:Vector2=end-axis*length
+ var joint:Vector2=origin_joint+axis*along+axis.orthogonal()*height*bend
+ put(pin(a,origin_joint,(b-a).angle_to(joint-origin_joint)))
+ put(pin(b,joint,(c-b).angle_to(end-joint)))
+
 func leg(boot:Stride.Boot,hip:Vector2,front:bool,swivel:Motion.Turn)->void:
  var root:=Vector2(523,771) if front else Vector2(429,788)
  var knee:=Vector2(763,1015) if front else Vector2(321,1057)

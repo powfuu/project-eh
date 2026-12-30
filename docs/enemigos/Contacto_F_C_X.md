@@ -61,6 +61,10 @@ Vida máxima 7 · 180 situaciones en ambos sentidos · 0 fallos.
 
 Vida máxima 8 · 180 situaciones en ambos sentidos · 0 fallos.
 
+**Revisión del brazo armado.** Del Fosero se toma el apoyo que precede a la herramienta y del Necrófago la continuidad de hombro, codo y muñeca. El Soldado lleva una espada corta. La cadera inicia el corte, baja para el tajo bajo y acompaña la extensión de la estocada. El ascendente sale de las piernas y el mazazo se arma delante de la visera. El pie delantero recibe el peso y la pierna trasera se recoge. El puño y el acero siguen el mismo arco aunque el jugador se acerque. Se conserva el ritmo 60/10/30 con las excepciones de la tabla.
+
+En Godot 4.6.3 se revisaron las cinco acciones en ambos sentidos, con y sin estela. La prueba de articulaciones y contacto en `tests/guard_steel.gd` pasó 120 casos del Soldado a 30, 60 y 120 Hz. Se comparó la trayectoria local de la mano y la punta a cuatro distancias por ataque desde un segundo de guardia hasta la recogida. Se comprobaron el primer daño y la rigidez de brazos, piernas y arma. A 1,03 u, la hoja puede quedar detrás de la silueta del jugador en guardia. Se recuperó esta postura a petición del equipo. El roce no causa daño.
+
 | Gesto | A / G / R (ms) | Contacto ↔ (ms) | Límite × altura | Paso | Daño / pausa |
 |---|---:|---:|---:|---:|---:|
 | D · Corte | 500 / 50 / 280 | 500 / 500 / 500 | 1,68 × 1,04 | 0,36 | 14 / 45 |
@@ -86,6 +90,10 @@ El empuje usa la clave interna `THRUST`. El borde de la campana pasa de una carg
 ### F · Lancero de ronda · ID 26
 
 Vida máxima 8 · 180 situaciones en ambos sentidos · 0 fallos.
+
+**Revisión del agarre.** Como en el pico del Fosero, la mano de atrás impulsa y la de delante orienta la punta. La estocada avanza por el eje, el corte lo hace girar y el bajo nace de la flexión de las piernas. En la finta se recoge la punta antes del impulso real. En el mazazo se levanta el asta y se frena con ambas manos. Se aplica la recuperación del apoyo del Necrófago. Los puños recuperan la separación de la ilustración original. En el corte, el apoyo trasero compensa la palanca más larga. Se mantienen la guardia horizontal y el gesto completo de cada ataque a cualquier distancia. Se conserva el ritmo 60/10/30 de la tabla y se mide aparte el amago.
+
+En Godot 4.6.3 se revisaron los cinco ataques hacia ambos lados, con y sin estela. `tests/guard_steel.gd` pasó 120 casos del Lancero con las mismas distancias de prueba y frecuencias que el Soldado. Se compararon el recorrido de la mano y la punta y el desplazamiento del codo. El paso atrás de la finta conserva el balanceo de la marcha. A 1,03 u, el asta en guardia puede cruzar la silueta del jugador y asomar por el lado opuesto sin causar daño. En ambos rivales se comprobó la pausa a 720p, 1080p y 4K. Pasaron el contacto al borde, el cruce en esquiva, la respuesta con armas cortas y el desvío. `rival_impact.gd` pasó los 4044 casos.
 
 | Gesto | A / G / R (ms) | Contacto ↔ (ms) | Límite × altura | Paso | Daño / pausa |
 |---|---:|---:|---:|---:|---:|

@@ -18,37 +18,36 @@ func run() -> void:
   game.panel = "map"
   stage.advance_menu(dt)
   motion._process(dt)
-  assert(layer.visible and layer.material is ShaderMaterial)
+  assert(layer.visible and layer.material == null and layer.modulate.a>0. and layer.modulate.a<1.)
   assert(not layer.use_parent_material and layer.position == Vector2.ZERO)
   stage.advance_menu(Stage.OPEN_SECONDS)
   motion._process(Stage.OPEN_SECONDS)
-  assert(stage.opening_progress<1.0 and layer.material!=null)
+  assert(stage.opening_progress<1.0 and layer.modulate.a<1.)
   stage.advance_menu(Stage.ATLAS_OPEN_SECONDS)
   motion._process(Stage.ATLAS_OPEN_SECONDS)
   assert(layer.visible and layer.material == null)
   game.panel = ""
   stage.advance_menu(dt)
   motion._process(dt)
-  # Con el cierre más lento, un solo paso se revierte por completo al reabrir.
   stage.advance_menu(dt)
   motion._process(dt)
-  assert(layer.material.get_shader_parameter(&"closing_blend") > 0.0)
-  var closing: float = layer.material.get_shader_parameter(&"reveal")
+  assert(layer.transform == Transform2D.IDENTITY)
+  var closing: float = layer.modulate.a
   assert(closing > 0.0 and closing < 1.0 and layer.position == Vector2.ZERO)
   game.panel = "map"
   stage.advance_menu(dt)
   motion._process(dt)
-  var reopened: float = layer.material.get_shader_parameter(&"reveal")
-  assert(is_equal_approx(reopened, closing + dt / Stage.ATLAS_OPEN_SECONDS))
+  var reopened: float = layer.modulate.a
+  assert(reopened > closing and reopened < 1.)
   game.panel = ""
   for tick:int in range(ceili(Stage.ATLAS_CLOSE_SECONDS*hz)):
    stage.advance_menu(dt)
    motion._process(dt)
    if tick<floori(Stage.ATLAS_CLOSE_SECONDS*hz)-1:
-    assert(layer.visible and layer.material!=null and layer.modulate.a==1.)
-    assert(layer.material.get_shader_parameter(&"reveal")<reopened)
-    reopened=layer.material.get_shader_parameter(&"reveal")
-  assert(not layer.visible and layer.material == null)
+    assert(layer.visible and layer.transform==Transform2D.IDENTITY and layer.material==null)
+    assert(layer.modulate.a<reopened)
+    reopened=layer.modulate.a
+  assert(not layer.visible and layer.material == stage.book_ink)
   assert(layer.use_parent_material and layer.z_index == 0)
  game.panel="map"
  stage.advance_menu(Stage.ATLAS_OPEN_SECONDS)
@@ -56,7 +55,7 @@ func run() -> void:
  game.open_wheel(7)
  stage.advance_menu(.2)
  motion._process(.2)
- assert(stage.atlas_retained and layer.visible and layer.material!=null)
+ assert(stage.atlas_retained and layer.visible and layer.modulate.a<1.)
  stage.advance_menu(.3)
  motion._process(.3)
  stage.advance_menu(Stage.OPEN_SECONDS)

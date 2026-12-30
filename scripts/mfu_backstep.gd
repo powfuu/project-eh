@@ -10,7 +10,7 @@ const EDGE: Array[Vector2] = [
 const OUTER:Array[int]=[138,138,141,153,162,171,180,185,184,179,168,161,156,153,151,149,140,132,126,126,126]
 const HIP:=Vector2(177,260)
 const KNEE:=Vector2(209,349)
-const LIFT:=16.
+const LIFT:=20.
 const THIGH_LENGTH:=96.
 const SHIN_LENGTH:=124.
 const ANKLE:=Vector2(152,458)
@@ -47,9 +47,9 @@ func _init()->void:
  uv.resize(grid.size())
 static func foot(phase:float,distance:float)->Vector2:
  # El pie plantado compensa exactamente el desplazamiento del cuerpo.
- var swing:float=clampf((phase-.4)/.6,0.,1.)
+ var swing:float=clampf((phase-.46)/.54,0.,1.)
  var lift:float=sin(PI*swing)
- return Vector2(178.+distance*(phase-.2-smoothstep(0.,1.,swing)),461.-LIFT*lift*lift)
+ return Vector2(178.+distance*(phase-.23-smoothstep(0.,1.,swing)),461.-LIFT*lift*lift)
 
 func sample(phase:float,distance:float,index:int,wounded:bool)->void:
  # Mantener las manos en la celda original por delante de las piernas.
@@ -117,7 +117,7 @@ func sample(phase:float,distance:float,index:int,wounded:bool)->void:
 func draw(canvas:Node2D,legs:Texture2D,sheet:Texture2D,src:Rect2,tag:Vector2,tint:Color,shadow:bool=false)->void:
  var scale:Vector2=Vector2.ONE/sheet.get_size()
  for i:int in grid.size():
-  uv[i]=Vector2(-2. if shadow else 130.,0.)+grid[i]*scale
+  uv[i]=Vector2(-2. if shadow else 140.,0.)+grid[i]*scale
   if not shadow:
    colors[i]=tint*Color(.88,.77,.71) if i<EDGE.size()*2 else tint
  RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),triangles,points,colors,uv,PackedInt32Array(),PackedFloat32Array(),legs.get_rid())

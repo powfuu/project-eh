@@ -124,14 +124,13 @@ var hud_face:=CreatorPortrait.new()
 var front:=CreatorPortrait.new()
 var preview_mount:=Node2D.new()
 const OPEN_SECONDS:=.24
-const ATLAS_OPEN_SECONDS:float=.30
-const ATLAS_CLOSE_SECONDS:float=.36
-const ATLAS_WHEEL_SECONDS:float=.46
+const ATLAS_OPEN_SECONDS:float=.288
+const ATLAS_CLOSE_SECONDS:float=.23
 const UIAnimation=preload("res://scripts/ui_motion.gd")
 var ui:=UIAnimation.new()
 var pause_motion:=UIAnimation.new()
 var item_style:=preload("res://scripts/menu_item.gd").new()
-const CLOSE_SECONDS:=.13
+const CLOSE_SECONDS:=.23
 var closing_alpha:float=0.
 var page_direction:float=1.
 
@@ -167,6 +166,9 @@ var bag_marker_from:float=0.
 var bag_marker_x:float=0.
 var canvas:Node2D=self
 var opening_panel:String=""
+var wheel_destination:String=""
+var wheel_exit:float=0.
+var menu_tick_usec:int=0
 var atlas_blend:float=0.
 signal atlas_closed()
 var atlas_retained:bool=false
@@ -217,11 +219,28 @@ func advance_bag(dt:float)->void:
 func advance_menu(dt:float)->void:
  ui.time=clock
  var panel:String=game.panel
+ # El fundido sigue el reloj real cuando se detiene el mundo.
+ var fade_dt:float=dt
+ if ui.instant:
+  var now_usec:int=Time.get_ticks_usec()
+  fade_dt=0. if menu_tick_usec==0 or panel!=opening_panel else minf(.05,(now_usec-menu_tick_usec)*.000001)
+  menu_tick_usec=now_usec
+ else:
+  menu_tick_usec=0
  if panel in ["pause","settings"]:
   # El reloj del mundo permanece detenido durante la pausa.
   pause_motion.time=Time.get_ticks_usec()*0.000001
   if opening_panel!=panel: pause_motion.reset()
  if panel=="reply" or panel=="answer": panel="chat"
+ if wheel_destination!="" and opening_panel==wheel_destination and panel=="wheel":
+  # Conservar los comandos del panel saliente sin volver a dibujarlo con datos de la rueda.
+  wheel_exit=minf(1.,wheel_exit+dt/.16)
+  var retreat:float=smoothstep(0.,1.,wheel_exit)
+  menu_layer.modulate.a=minf(menu_layer.modulate.a,1.-retreat)
+  if wheel_exit<1.: return
+ if wheel_exit>0.:
+  if opening_panel==panel: opening_progress=1.-wheel_exit
+  wheel_exit=0.
  if opening_panel!=panel:
   if opening_panel=="map":
    menu_layer.transform=Transform2D.IDENTITY
@@ -230,6 +249,11 @@ func advance_menu(dt:float)->void:
    if atlas_retained and panel in ["","wheel"]:
     opening_progress=0.
     return
+  if opening_panel=="wheel" and panel in ["inventory","creator","bestiary","day_phase","shortcuts"]:
+   wheel_destination=panel
+  elif panel!=wheel_destination:
+   wheel_destination=""
+  if not panel.is_empty(): menu_layer.transform=Transform2D.IDENTITY
   if panel=="map": atlas_blend=float(game.realm.global_view)
   practice_last_usec=0
   ui.reset()
@@ -238,7 +262,7 @@ func advance_menu(dt:float)->void:
    page_progress=1.
   if panel.is_empty():
    hud_keys_dirty=true
-   closing_alpha=menu_layer.modulate.a
+   closing_alpha=1.
   else:
    menu_layer.use_parent_material=panel!="bestiary"
    book_binding.visible=panel=="bestiary"
@@ -252,16 +276,18 @@ func advance_menu(dt:float)->void:
     camp_slide=-1. if panel=="camp" else 1.
    else:
     camp_slide=0.
-    opening_progress=0.
+    if not (opening_panel in ["pause","settings"] and panel in ["pause","settings"]):
+     opening_progress=0.
    menu_layer.show()
   opening_panel=panel
  if panel.is_empty():
   # Fade the retained draw commands. Gameplay resumes immediately.
   if menu_layer.visible:
    closing_alpha=move_toward(closing_alpha,0.,dt/CLOSE_SECONDS)
-   menu_layer.modulate.a=closing_alpha
-   menu_layer.position.y=6.*(1.-closing_alpha)
-   if closing_alpha<=0.: menu_layer.hide()
+   menu_layer.modulate.a=minf(menu_layer.modulate.a,smoothstep(0.,1.,closing_alpha))
+   if closing_alpha<=0.:
+    menu_layer.hide()
+    menu_layer.transform=Transform2D.IDENTITY
   return
  if panel=="practice":
   # En pausa, dt es la duración completa de apertura del menú.
@@ -307,11 +333,9 @@ func advance_menu(dt:float)->void:
  if panel=="inventory": advance_bag(dt)
  if camp_slide!=0.: camp_slide=move_toward(camp_slide,0.,dt/OPEN_SECONDS)
  if opening_progress<1.:
-  var duration:float=ATLAS_OPEN_SECONDS if panel=="map" else OPEN_SECONDS
-  opening_progress=move_toward(opening_progress,1.,dt/duration)
-  var rest:float=pow(1.-opening_progress,3)
-  menu_layer.modulate.a=1.-rest
-  menu_layer.position.y=0. if panel in ["map","creator"] else 9.*rest
+  var duration:float=ATLAS_OPEN_SECONDS if panel=="map" else .32
+  opening_progress=move_toward(opening_progress,1.,fade_dt/duration)
+  menu_layer.modulate.a=smoothstep(0.,.9,opening_progress)
  if panel=="map" and atlas_blend!=float(game.realm.global_view):
   var world:bool=game.realm.global_view
   atlas_blend=move_toward(atlas_blend,float(world),dt/.34)
@@ -460,7 +484,7 @@ func _bind_book_rigs(refresh:bool)->void:
   if refresh:
    if not Procession.Atlas.POSES.has(pose.id): continue
    if pose.rig.guard_skin!=null: rain_contact.skins.erase(pose.rig.guard_skin)
-   pose.rig.guard_skin=Procession.new(pose.id)
+   pose.rig.guard_skin=procession_skin(pose.id)
    pose.rig.pose(pose.motion)
   var parts:Array[RivalRig]=[pose.rig]
   rigs[pose.id*8+Cel.REST]=parts
@@ -497,7 +521,18 @@ func _bind_valley_cherry(refresh:bool=false)->void:
   sheet=load(FLOWERS)
  stage_ink.set_shader_parameter("valley_cherry",sheet)
 
+var level_glow_start:float=-2.
+
+func _bind_level_glow()->void:
+ if not game.combat_sound.is_connected(_on_level_glow):
+  game.combat_sound.connect(_on_level_glow)
+
+func _on_level_glow(cue:StringName,_pitch:float)->void:
+ if cue==&"level": level_glow_start=clock
+
 func _lemon_hot_reload()->void:
+ _bind_target_soul()
+ _bind_level_glow()
  _bind_valley_cherry(true)
  _isolate_wax()
  if not charts.windows:
@@ -531,6 +566,7 @@ func _lemon_hot_reload()->void:
  queue_redraw()
 
 func _ready()->void:
+ _bind_level_glow()
  mfu_hair.atlas=anime_atlas
  preload("res://scripts/menu_item.gd").configure_text(get_window())
  _prepare_death_title()
@@ -574,6 +610,7 @@ func _ready()->void:
  soul_fx.setup(atmosphere.noise,RANK_COLORS)
  soul_fx.draw.connect(draw_soul_flights)
  add_child(soul_fx)
+ _bind_target_soul()
  menu_layer.name="MenuLayer"
  menu_layer.use_parent_material=game.panel!="bestiary"
  menu_layer.hide()
@@ -892,33 +929,136 @@ func _process(dt:float)->void:
  queue_redraw()
  soul_fx.visible=not game.soul_flights.is_empty() and game.panel not in ["map","creator"]
  if soul_fx.visible: soul_fx.queue_redraw()
+ while released_souls.size()<game.soul_flights.size():
+  var soul:=ColorRect.new()
+  soul.name="AscuaLibre%d"%released_souls.size()
+  soul.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  soul.size=target_soul.size
+  soul.material=target_material.duplicate()
+  soul.hide()
+  add_child(soul)
+  released_souls.append(soul)
 
-func draw_boss_soul(flight:Game.SoulFlight)->void:
- var seconds:float=flight.elapsed
- if seconds<=-.85: return
- var ground:Vector2=pos(flight.origin.x,0.)
- var ember:Color=RANK_COLORS[Game.BOSS_RANK]
- # Las brasas se reúnen en el pecho antes de que la llama se desprenda.
- var lift:float=smoothstep(-.55,.04,seconds)
- var settle:float=smoothstep(.04,Game.SoulFlight.BOSS_WAIT,seconds)
- var rest_height:float=Game.STATUE_SOUL_HEIGHT*Game.SoulFlight.BOSS_SCALE
- var height:float=lerpf(flight.origin.y+.28*lift,rest_height,settle)
- var offset:Vector2=Vector2(.16*flight.direction*lift*(1.-settle),-height)*u
- if seconds<.32:
-  var center_at:Vector2=ground+offset
-  for i:int in 9:
-   var phase:float=smoothstep(-.85+i*.045,-.04+i*.045,seconds)
-   if phase<=0. or phase>=1.: continue
-   var glow_strength:float=sin(PI*phase)
-   var ray:Vector2=Vector2.from_angle(i*2.4+phase*1.65)
-   var mote:Vector2=center_at+ray*Vector2(.72,.49)*u*(1.-phase)
-   shine(mote,u*.095,Color(ember,.48*glow_strength))
-   diamond(mote,u*.025*glow_strength,Color(boss_display.LIGHT,glow_strength))
- var reveal:float=smoothstep(-.53,.54,seconds)*(1.-smoothstep(.04,.45,flight.age))
- if reveal<=.001: return
- var size:float=Game.SoulFlight.BOSS_SCALE*reveal
- offset.y+=Game.STATUE_SOUL_HEIGHT*size*u
- landscape.lost_soul(self,ground,flight.origin.x,INF,Color("d0192b"),size,ember,offset)
+var released_souls:Array[ColorRect]=[]
+var visible_souls:int=0
+
+func soul_path(start:Vector2,finish:Vector2,direction:float,t:float)->Vector2:
+ # Se despega del torso sin rebotar por encima del punto de salida.
+ var drift:float=smoothstep(.03,1.,t)
+ var point:Vector2=start.lerp(finish,drift)
+ point.x+=direction*.14*u*sin(PI*drift)
+ return point
+
+const SOUL_SIZES:=[2.1,2.2,2.32,2.46,2.62,2.8,3.,3.22]
+
+func draw_soul_release(flight:Game.SoulFlight)->void:
+ var boss:bool=flight.boss
+ var elapsed:float=flight.elapsed+(Game.BOSS_ASH_SECONDS*.5 if boss else 0.)
+ var duration:float=Game.BOSS_ASH_SECONDS*.5+Game.SoulFlight.BOSS_WAIT if boss else Game.SoulFlight.WAIT
+ var t:float=clampf(elapsed/duration,0.,1.)
+ var height:float=Game.STATUE_SOUL_HEIGHT*Game.SoulFlight.BOSS_SCALE if boss else Game.LOST_SOUL_HEIGHT
+ var finish:=pos(flight.origin.x,height)
+ var core:=finish
+ var wake:=Vector2.ZERO
+ if t<1.:
+  var start:=pos(flight.origin.x,flight.release_height)+Vector2.RIGHT*flight.release_offset*u
+  var progress:float=t
+  if boss:
+   progress=.24*smoothstep(0.,1.2,elapsed)+.76*smoothstep(-1.35,Game.SoulFlight.BOSS_WAIT,flight.elapsed)
+  core=soul_path(start,finish,flight.direction,progress)
+  if boss:
+   var hover:float=smoothstep(.15,1.4,elapsed)*(1.-smoothstep(-1.35,.8,flight.elapsed))
+   core+=Vector2(.065*sin(elapsed*2.),-.12+.065*cos(elapsed*2.7))*u*hover
+  wake=(soul_path(start,finish,flight.direction,maxf(0.,progress-.1))-core).limit_length(28.)
+
+ var fade:float=1.-smoothstep(.02,.36,flight.age)
+ core.y-=u*.045*sin(elapsed*3.)*smoothstep(.35,.8,t)
+ var tint:Color=RANK_COLORS[Game.BOSS_RANK] if boss else soul_fx.palette[flight.grade+1]
+ var soul:ColorRect=released_souls[visible_souls]
+ visible_souls+=1
+ var ink:ShaderMaterial=soul.material
+ var size:float=lerpf(soul_scale(flight.source_id),SOUL_SIZES[flight.grade]-.88,smoothstep(0.,.4,elapsed))
+ size+=.88*smoothstep(0.,.16,elapsed)
+ if boss:
+  size=lerpf(soul_scale(flight.source_id),2.85,smoothstep(0.,.32,elapsed))
+  size+=1.25*smoothstep(.35,1.45,elapsed)
+ if flight.was_targeted:
+  size+=TARGET_GROWTH*soul_scale(flight.source_id)*(1.-smoothstep(0.,.16,elapsed))
+ size*=1.-.55*smoothstep(.02,.36,flight.age)
+ soul.scale=Vector2.ONE*size
+ soul.position=core-soul.size*.5*size
+ soul.color=Color(tint,fade)
+ ink.set_shader_parameter(&"released",elapsed)
+
+ ink.set_shader_parameter(&"power",1. if boss else flight.grade*.1)
+ ink.set_shader_parameter(&"pulse_time",clock)
+ ink.set_shader_parameter(&"targeted",flight.was_targeted)
+ ink.set_shader_parameter(&"wake_offset",wake/size)
+ soul.show()
+
+func draw_soul_reflection(flight:Game.SoulFlight)->void:
+ var land:float=Game.SoulFlight.BOSS_WAIT if flight.boss else Game.SoulFlight.WAIT
+ var fade:float=smoothstep(land*.38,land,flight.elapsed)*(1.-smoothstep(0.,.32,flight.age))
+ if fade<=0.: return
+ var tint:Color=RANK_COLORS[Game.BOSS_RANK] if flight.boss else soul_fx.palette[flight.grade+1]
+ var floor_at:Vector2=pos(flight.origin.x,0.)
+ var pulse:float=.5+.5*sin(clock*TAU/3.)
+ var extent:=Vector2(.74+.16*pulse,.15+.04*pulse)*u*(1.75 if flight.boss else 1.+.055*flight.grade)
+ soul_fx.draw_texture_rect(glow,Rect2(floor_at-extent,extent*2.),false,Color(tint,fade*(.35+.24*pulse)))
+ extent*=Vector2(.52,.38)
+ soul_fx.draw_texture_rect(glow,Rect2(floor_at-extent,extent*2.),false,Color(tint.lerp(PEARL,.38),fade*(.32+.25*pulse)))
+
+func soul_chest()->Vector2:
+ return pos(game.x,game.y+SIZE[game.hero]*.65)
+
+func draw_soul_entry(flight:Game.SoulFlight)->void:
+ var age:float=flight.age
+ var heart:=soul_chest()
+ var tint:Color=RANK_COLORS[Game.BOSS_RANK] if flight.boss else soul_fx.palette[flight.grade+1]
+ var delta:float=age-SoulFX.ARRIVAL
+ var gather:float=smoothstep(-.51,0.,delta)
+ var energy:float=gather*(1.-smoothstep(.04,.44,delta))
+ var span:float=u*(1.26 if flight.boss else 1.+.018*flight.grade)
+ var pearl:Color=tint.lerp(PEARL,.36)
+ var count:int=10 if flight.boss else 6+flight.grade/2
+ # Cada llegada deja una hebra que se pliega hacia el corazón.
+ var beat:float=0.
+ for i:int in count:
+  var arrival:float=lerpf(SoulFX.FIRST_ARRIVAL,SoulFX.ARRIVAL,float(i)/(count-1))
+  var phase:float=age-arrival
+  if phase<-.06 or phase>.25: continue
+  beat=maxf(beat,1.-smoothstep(0.,.065,absf(phase)))
+  var t:float=(phase+.06)/.31
+  var last:=heart
+  for j:int in 12:
+   var s:float=clampf(t+.24-j*.023,0.,1.)
+   var axis:=Vector2.from_angle(i*2.4+s*3.6)
+   var tip:Vector2=heart+axis*Vector2(.59,.43)*span*(1.-s)
+   if j>0:
+    canvas.draw_line(last,tip,Color(tint,sin(PI*t)*(1.-j/12.)*.82),1.6,true)
+   elif s<1.:
+    shine(tip,span*.08,Color(pearl,sin(PI*t)))
+   last=tip
+ var flash:float=smoothstep(-.07,0.,delta)*(1.-smoothstep(.015,.19,delta))
+ shine(heart,span*(.46+.28*flash),Color(tint,.6*energy))
+ shine(heart,span*(.14+.09*beat),Color(tint,.94*energy))
+ if flash>0.:
+  var extent:=Vector2(.88,.065)*span*flash
+  canvas.draw_texture_rect(glow,Rect2(heart-extent,extent*2.),false,Color(pearl,flash))
+  extent=Vector2(.07,.38)*span*flash
+  canvas.draw_texture_rect(glow,Rect2(heart-extent,extent*2.),false,Color(pearl,flash))
+  shine(heart,span*.105,Color(pearl,flash))
+ # Tras el último pulso, las brasas ascienden y se apagan alrededor del torso.
+ if delta<=0.: return
+ for i:int in count+4:
+  var t:float=clampf((delta-.09*fposmod(i*.618,1.))/.48,0.,1.)
+  if t<=0. or t>=1.: continue
+  var angle:float=i*2.4
+  var drift:=Vector2(cos(angle)*(.72-.22*t),sin(angle)*.49)*(.72+.28*sin(i*4.1))
+  var tip:Vector2=heart+span*(drift*(1.-pow(1.-t,4.))+Vector2.UP*.69*t*t)
+  var alpha:float=sin(PI*sqrt(t))
+  shine(tip,span*.09,Color(tint,.72*alpha))
+  diamond(tip,span*.036*alpha,Color(pearl,alpha))
 
 func draw_soul_flights()->void:
  var pulse:float=0.
@@ -927,9 +1067,12 @@ func draw_soul_flights()->void:
   soul_fx.grade=flight.grade
   if flight.drop_tile!=-1:
    if flight.resting and flight.drop_tile!=game.tile: continue
+   if flight.drop_tile==game.tile and flight.age<.32 and absf(flight.origin.x-game.cam.x)<14.:
+    draw_soul_reflection(flight)
    if not flight.resting:
-    var source:Vector2=pos(flight.origin.x,Game.STATUE_SOUL_HEIGHT*Game.SoulFlight.BOSS_SCALE if flight.boss else Game.LOST_SOUL_HEIGHT)
-    soul_fx.draw_flight(glow,flight,source,pos(game.x,game.y+SIZE[game.hero]*.65),u)
+    var height:float=Game.STATUE_SOUL_HEIGHT*Game.SoulFlight.BOSS_SCALE if flight.boss else Game.LOST_SOUL_HEIGHT
+    var source:=pos(flight.origin.x,height+.045*sin(flight.elapsed*3.))
+    soul_fx.draw_flight(glow,flight,source,soul_chest(),u)
    continue
   var source:Vector2=pos(flight.origin.x,flight.origin.y)
   if flight.statue and flight.elapsed<Game.SoulFlight.TURN+.15:
@@ -1153,6 +1296,7 @@ func shadow(p:Vector2,opacity:float=1.,lift:float=0.,body_scale:float=1.)->void:
  draw_set_transform(Vector2.ZERO)
 
 func impact_color(tr:Game.ImpactField.Trace)->Color:
+ if tr.move==Game.ImpactField.PARRY: return CombatFX.SILVER
  return ImpactArt.tint(tr.move,RivalArt.MARK[tr.source] if tr.source>=0 else CombatFX.SUN)
 
 func draw_impacts(front:bool)->void:
@@ -1207,6 +1351,10 @@ static func impact_focus(events:Array[Dictionary])->float:
 
 func _draw()->void:
  if not is_node_ready(): return
+ for i:int in visible_souls: released_souls[i].hide()
+ visible_souls=0
+ target_soul.hide()
+ if game.focus_enemy.is_empty(): target_foe=game.focus_enemy
  u=game.unit*(1.+impact_focus(game.fx))
  var shake:=game.remaining("shake")*21 if game.life>0 else 0.
  center=Vector2(800-game.cam.x*u,450+game.cam.y*u)+shake*Vector2(sin(clock*110),cos(clock*140))
@@ -1285,13 +1433,10 @@ func _draw()->void:
    vault_point=pos(o.p.x,o.p.y)
    continue
   if o.age>.31: continue
-  var parried:bool=o.kind==Game.Feedback.PARRY
-  if not parried and not o.get("critical",false): continue
+  if o.kind==Game.Feedback.PARRY or not o.get("critical",false): continue
   var shade:float=(1.-smoothstep(.0,.31,o.age))*.28
-  if parried:
-   shade=(.53 if o.value==1 else .32)*(1.-smoothstep(.035,.24,o.age))
   box(FULL,Color("080622",shade))
-  shine(pos(o.p.x,o.p.y),u*3.1,Color(CombatFX.ICE if parried else GOLD,shade*.68))
+  shine(pos(o.p.x,o.p.y),u*3.1,Color(GOLD,shade*.68))
  # Los colmillos del Roedor y el Lobo pasan por delante. El Patriarca
  # taparía al personaje entero. Sus marcas ya se dibujan sobre ambos.
  var foreground_beasts:=PackedInt32Array()
@@ -1302,17 +1447,6 @@ func _draw()->void:
    foreground_beasts.append(foe_index)
    continue
   monster(e,0.,foe_index)
- for flight:Game.SoulFlight in game.soul_flights:
-  if flight.drop_tile!=game.tile or flight.age>=.45 or absf(flight.origin.x-game.cam.x)>14.: continue
-  if flight.boss:
-   draw_boss_soul(flight)
-   continue
-  if flight.elapsed<0.: continue
-  var fall:float=minf(1.,flight.elapsed/Game.SoulFlight.LAND)
-  var fade:float=1.-smoothstep(.08,.45,flight.age)
-  var h:float=lerpf(flight.origin.y,Game.LOST_SOUL_HEIGHT,fall*fall)
-  var ground:Vector2=pos(flight.origin.x,h-Game.LOST_SOUL_HEIGHT*fade)
-  landscape.lost_soul(self,ground,flight.origin.x,INF,soul_fx.palette[flight.grade+1],fade)
  for e:Dictionary in game.foes:
   if e.hp>0 and e.tile==game.tile and Game.creature_id(e)==Game.Tactics.ELDER_WOLF and e.move==Game.Tactics.Move.SIGIL:
    boss_display.sigil(self,e,true)
@@ -1322,6 +1456,8 @@ func _draw()->void:
    draw_warp(pos(game.x,game.y),SIZE[game.hero]*u,game.warp_light)
   else:
    draw_hero()
+   if clock-level_glow_start<1.25 and game.seated:
+    draw_level_glow(pos(game.x,game.y),SIZE[game.hero]*u,(clock-level_glow_start)/1.25)
  else:
   draw_death()
  for index:int in foreground_beasts:
@@ -1336,10 +1472,17 @@ func _draw()->void:
   landscape.soul_entry(self,pos(game.x,game.y),SIZE[game.hero]*u,game.realm.soul_clock-game.realm.hero_entry)
  draw_impacts(true)
  effects()
+ for flight:Game.SoulFlight in game.soul_flights:
+  if flight.drop_tile<0: continue
+  if flight.age>=SoulFX.FIRST_ARRIVAL-.06:
+   draw_soul_entry(flight)
+  if flight.age>=.36: continue
+  if flight.resting and (flight.drop_tile!=game.tile or absf(flight.origin.x-game.cam.x)>14.): continue
+  if visible_souls<released_souls.size(): draw_soul_release(flight)
  if game.panel.is_empty():
   for e:Dictionary in game.foes:
    if e.hp<=0 or e.arrival>0.: continue
-   if is_same(game.focus_enemy,e): rival_status(e,rival_marker_anchor(e))
+   if game.life>0 and is_same(game.focus_enemy,e): rival_status(e,rival_marker_anchor(e))
  if game.tile or game.cam.x>1.: landscape.foreground(self)
  atmosphere.layer(self,true)
  draw_texture_rect(vignette,FULL,false)
@@ -1699,7 +1842,7 @@ func draw_bestiary(snapshot:int=-1)->void:
  var entry:Array=Game.CREATURES[id]
  var rank:String=Game.rank_for(id)
  var text_ink:Color=RANK_COLORS[rank] if rank in ["A","S",Game.BOSS_RANK] else SILVER
- menu_embers(.55,false,true)
+ menu_embers(false,true)
  rule(Vector2(512,119),886,STROKE)
  canvas.draw_texture_rect_region(Game.WeatherWheel.ICONS,Rect2(88,43,42,42),Rect2(256,0,128,128),IVORY)
  heading(game.title,Vector2(150,74),26,IVORY,662)
@@ -1866,22 +2009,21 @@ func world_light(origin:Vector2)->void:
  var light:=Vector3.ZERO
  var tint:Color=CombatFX.SUN
  for o:Dictionary in game.fx:
-  if o.age>.26 or o.kind not in [Game.Feedback.PARRY,Game.Feedback.HIT,Game.Feedback.SHATTER]: continue
-  var parry:bool=o.kind==Game.Feedback.PARRY
+  if o.age>.26 or o.kind not in [Game.Feedback.HIT,Game.Feedback.SHATTER]: continue
   var power:float=(1.-o.age/.26)**2
-  if not parry and not o.get("critical",false): power*=.52
+  if not o.get("critical",false): power*=.52
   if power<=light.z: continue
   var point:Vector2=pos(o.p.x,o.p.y)
   light=Vector3(point.x,point.y,power)
-  tint=CombatFX.ICE if parry or o.get("timed",false) else CombatFX.SUN
+  tint=CombatFX.ICE if o.get("timed",false) else CombatFX.SUN
  for flight:Game.SoulFlight in game.soul_flights:
   if flight.statue and game.is_mfu(): continue
   var delta:float=flight.age-Game.SoulFlight.ARRIVAL
   var power:float=.33*smoothstep(-.4,0.,delta)*(1.-smoothstep(0.,.42,delta))
   if power>light.z:
-   var chest:Vector2=pos(game.x,game.y+1.57)
+   var chest:Vector2=soul_chest() if flight.drop_tile>=0 else pos(game.x,game.y+1.57)
    light=Vector3(chest.x,chest.y,power)
-   tint=soul_fx.palette[flight.grade+1]
+   tint=RANK_COLORS[Game.BOSS_RANK] if flight.drop_tile>=0 and flight.boss else soul_fx.palette[flight.grade+1]
  for tr:Game.ImpactField.Trace in game.impacts.traces:
   if tr.age>=.46 or not tr.fractures: continue
   var power:float=.91*tr.power*(1.-tr.age/.46)**2
@@ -2604,8 +2746,11 @@ func draw_beta_player(at: Vector2)->void:
    KatanaSheets.draw(self,at,brake,KatanaSheets.sample(brake,phase))
    return
   if pose in [MfuPose.IDLE,MfuPose.WOUNDED] and g.soul_reach()==0.:
+   if g.remaining("katana_return")>0. and g.moving==0 and g.grounded:
+    KatanaSheets.draw_parry(self,at)
+    return
    if g.free_distance(g.side)<.95:
-    KatanaSheets.draw(self,at,KatanaSheets.GAIT[0][KatanaSheets.Action.PARRY],6)
+    KatanaSheets.draw(self,at,KatanaSheets.GAIT[0][KatanaSheets.Action.PARRY],4)
    else:
     KatanaSheets.draw(self,at,KatanaSheets.LIGHT_SLASH,0)
    return
@@ -3527,6 +3672,21 @@ func draw_warp(foot:Vector2,height:float,phase:float)->void:
   shine(at,height*.108,Color(landscape.SUN,.8*power))
   CombatFX.star(self,at,PI*.5,height*.046*power,height*.01*power,Color(landscape.SOUL_PEARL,power))
 
+func draw_level_glow(foot:Vector2,height:float,t:float)->void:
+ var pulse:float=smoothstep(0.,.16,t)*(1.-smoothstep(.24,.86,t))
+ var radius:float=height*(.18+.23*(1.-pow(1.-t,3.)))
+ canvas.draw_set_transform(foot,0.,Vector2(1.,.22))
+ shine(Vector2.ZERO,radius*1.35,Color(UI_ACCENT,.5*pulse))
+ canvas.draw_arc(Vector2.ZERO,radius,0.,TAU,64,Color(UI_ACCENT,.68*pulse),1.5,true)
+ canvas.draw_set_transform(Vector2.ZERO)
+ for i:int in range(12):
+  var phase:float=clampf((t-.023*i)/.74,0.,1.)
+  var alpha:float=sin(PI*phase)
+  var angle:float=i*2.4+phase*.75
+  var at:Vector2=foot+height*Vector2(.32*cos(angle),.055*sin(angle)-phase*(.48+.24*fposmod(i*.61,1.)))
+  shine(at,height*.063,Color(UI_ACCENT,.64*alpha))
+  diamond(at,height*.012*alpha,Color(PEARL.lerp(UI_ACCENT,.55),alpha))
+
 func draw_hero()->void:
  var g:=game
  if g.playing_beta():
@@ -3616,21 +3776,20 @@ func draw_hero()->void:
     shine(mote,u*.095,Color(GOLD,.46*glow_strength))
     diamond(mote,u*.029*glow_strength,Color(tint,glow_strength))
   if g.hero!=0: drink_fx(p)
- if g.remaining("parry")+g.remaining("riposte")>0:
-  var ok:=g.remaining("riposte")>0
-  var fade:=g.remaining("riposte")/0.245 if ok else g.remaining("parry")/Game.PARRY_WINDOW
+ # Al desviar, el arco de contacto sustituye al aviso de guardia.
+ if g.remaining("parry")>0. and not (g.is_mfu() and g.combat_arm()==OriginWeapon.KATANA):
+  var fade:float=g.remaining("parry")/Game.PARRY_WINDOW
   var c:=p+Vector2(g.side*0.78,-1.23)*u
-  shine(c,u*(1.18 if ok else 0.66),Color(AQUA if ok else accent,fade*0.75))
+  shine(c,u*.66,Color(accent,fade*.75))
   var radius:=u*(0.30+0.35*(1-fade))
   var angle:=PI if g.side<0 else 0.0
   draw_arc(c,radius,angle-1.08,angle+1.08,32,Color(WHITE,fade),2.5,true)
-  if not ok:
-   var age:float=Game.PARRY_WINDOW-g.remaining("parry")
-   var focus:float=1.-smoothstep(0.,Duel.PRECISION,age)
-   for direction:int in [-1,1]:
-    var tip:Vector2=c+Vector2.from_angle(angle+direction*(.18+.9*focus))*radius
-    shine(tip,u*.22*fade,Color(CombatFX.ICE,.7*fade))
-    diamond(tip,fade*(1.8+2.2*focus),Color(WHITE,fade))
+  var age:float=Game.PARRY_WINDOW-g.remaining("parry")
+  var focus:float=1.-smoothstep(0.,Duel.PRECISION,age)
+  for direction:int in [-1,1]:
+   var tip:Vector2=c+Vector2.from_angle(angle+direction*(.18+.9*focus))*radius
+   shine(tip,u*.22*fade,Color(CombatFX.ICE,.7*fade))
+   diamond(tip,fade*(1.8+2.2*focus),Color(WHITE,fade))
  if a<1.:
   if g.duel.ranged:
    var source:Vector2=shot_origin if g.is_mfu() else p+Vector2(g.side*.76,-1.36)*u
@@ -3833,6 +3992,11 @@ func rival_parts(id:int,cel:int)->Array:
  rigs[key]=parts
  return parts
 
+static func procession_skin(id:int)->RivalRig.GuardSkin:
+ if id==Game.Tactics.SPINNER: return preload("res://scripts/spinner_skin.gd").new()
+ if id==Game.Tactics.ORACLE: return preload("res://scripts/oracle_skin.gd").new()
+ return Procession.new(id)
+
 static func build_rival_parts(id:int,cel:int,texture:Texture2D,mask:BitMap)->Array[RivalRig]:
  if id==Game.Tactics.ELDER_WOLF:
   var elder:=build_rival_parts(Game.Tactics.WOLF,Cel.REST,texture,mask)
@@ -3888,7 +4052,7 @@ static func build_rival_parts(id:int,cel:int,texture:Texture2D,mask:BitMap)->Arr
   elif sheet>=0: limb=ARMED_CELLS[sheet*ARMED_POSES+step]
   else: limb=DEMON_CELLS[step]
  var parts:Array[RivalRig]=[RivalRig.new(id,cel,texture,src,pivot,reference,sheet,guide_index,mask,limb)]
- if cel==Cel.REST and Procession.Atlas.POSES.has(id): parts[0].guard_skin=Procession.new(id)
+ if cel==Cel.REST and Procession.Atlas.POSES.has(id): parts[0].guard_skin=procession_skin(id)
  if id==Game.Tactics.WATCHMAN and cel==Cel.REST: parts[0].guard_skin=RivalRig.GuardSkin.new(false)
  if extra.has_area():
   parts.append(RivalRig.new(id,cel,texture,extra,pivot+src.position-extra.position,reference,sheet,guide_index,mask))
@@ -3924,7 +4088,7 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color,veil:fl
  main.shadow(canvas,mount,floor_projection,shadow_opacity)
  if veil<1.: (main.guard_skin as Procession).veil_phase=veil
  if id==Game.Tactics.ORACLE:
-  var crown:Vector2=mount*(main.head_pose*(main.neck+Vector2(.0,-.074)))
+  var crown:Vector2=mount*(main.guard_skin.eye+Vector2(-.076,.016))
   RivalArt.oracle_crown(canvas,crown,height*u,e.clock,tone)
  main.draw(canvas,mount,tone)
  if veil<1.: (main.guard_skin as Procession).veil_phase=1.
@@ -4071,6 +4235,9 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
  tone=tone.lerp(Color(1.9,.94,.87),choreography.shock*.83)
  if e.get("white_time",0.)>0.: tone=Color(8.,8.,8.)
  var rig:RivalRig=draw_rival(e,id,p-Vector2(0,lift*u),height,tone,veil)
+ if shift==0.:
+  var center_local:Vector2=(soul_center(rig)+SOUL_ADJUST[id])*Vector2(choreography.facing,1.)*height
+  e.soul_center=center_local+Vector2.UP*(lift-e.lift)
  if atmosphere.mode==Air.RAIN or atmosphere.mode==Air.SNOW:
   var skull:Vector2=rig.head_pose*Vector2(rig.upper.x,rig.upper.y-.085)
   if rig.guard_skin!=null: skull=rig.guard_skin.crown
@@ -4109,32 +4276,80 @@ func monster(e:Dictionary,shift:float=0.,foe_index:int=0)->void:
   RivalArt.settling_ground(canvas,e,p,u)
 
 func rival_marker_anchor(e:Dictionary)->Vector2:
+ return pos(e.x+marker_offset(Game.creature_id(e),e.side),e.lift)
+
+func marker_offset(id:int,side:int)->float:
  # Keep the center stable when attacks extend the weapon beyond the body.
- var id:int=Game.creature_id(e)
+ if id>=Crypt.FIRST or id in [Game.Tactics.RODENT,Game.Tactics.WOLF,Game.Tactics.ELDER_WOLF]: return 0.
+ var kind:int=id/3
  var cell:Rect2=idle_cell(id)
  var extra:int=extra_index(id)
- if id>=Crypt.FIRST or id in [Game.Tactics.RODENT,Game.Tactics.WOLF,Game.Tactics.ELDER_WOLF]: return pos(e.x,e.lift)
- var row:int=ARMED_ROW[e.kind]*ARMED_POSES
+ var row:int=ARMED_ROW[kind]*ARMED_POSES
  var pivot:float=DEMON_PIVOTS[0].x
  if extra>=0: pivot=FORM_PIVOTS[extra]
  elif row>=0: pivot=ARMED_FEET[row]
  var height:float=cell.size.y if extra>=0 or row>=0 else 396.
- var offset:float=(cell.size.x*.5-pivot)*Game.ENEMY_HEIGHT[e.kind]/height
- return pos(e.x+e.side*offset,e.lift)
+ return side*(cell.size.x*.5-pivot)*Game.ENEMY_HEIGHT[kind]/height
+
+var target_soul:ColorRect
+var target_material:ShaderMaterial
+var target_foe:Dictionary={}
+var target_start:float=0.
+
+func _bind_target_soul()->void:
+ if is_instance_valid(target_soul): return
+ target_material=ShaderMaterial.new()
+ target_material.shader=preload("res://scripts/target_soul.gdshader")
+ target_soul=ColorRect.new()
+ target_soul.name="Ascua"
+ target_soul.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ target_soul.material=target_material
+ target_soul.size=Vector2(72,72)
+ target_soul.hide()
+ add_child(target_soul)
+
+# Corrección desde la referencia móvil hasta el centro del torso, en fracciones
+# de la altura del modelo. Una fila por cada ocho entradas del bestiario.
+const SOUL_ADJUST:Array[Vector2]=[
+ Vector2(0,-.04),Vector2.ZERO,Vector2(-.07,-.04),Vector2(0,.04),Vector2(-.1,.03),Vector2(-.11,-.04),Vector2(-.02,0),Vector2(-.08,-.04),
+ Vector2(-.08,-.08),Vector2(-.09,-.03),Vector2(-.09,-.03),Vector2(-.09,0),Vector2(-.14,-.07),Vector2(-.11,-.04),Vector2(-.04,.02),Vector2(-.04,-.03),
+ Vector2(-.04,-.04),Vector2(-.01,-.02),Vector2(-.03,-.05),Vector2(-.02,-.01),Vector2(-.02,0),Vector2(-.04,0),Vector2(-.05,-.03),Vector2(-.01,-.01),
+ Vector2(-.08,-.06),Vector2(-.09,-.06),Vector2(-.06,-.05),Vector2(-.13,-.04),Vector2(-.07,-.04),Vector2(-.07,-.02),Vector2(-.09,-.03),Vector2(-.14,-.06),
+ Vector2(-.06,-.03),Vector2(-.05,-.03),Vector2(-.08,-.02),Vector2(-.04,-.01),Vector2(-.08,.02),Vector2(-.09,-.04),Vector2(-.05,-.03),Vector2(-.09,-.04),
+ Vector2(-.15,-.04),Vector2(-.03,-.01),Vector2(-.06,-.01),Vector2(-.06,0),Vector2(-.06,-.02),Vector2(-.05,-.02),Vector2(-.07,-.02),Vector2(-.06,-.01),
+ Vector2(-.07,-.03),Vector2(-.04,-.01),Vector2(-.06,-.02),Vector2(-.04,-.01),Vector2(-.05,-.01),Vector2(-.07,-.02),Vector2(-.07,-.04),Vector2(-.1,.03)
+]
+
+func soul_center(rig:RivalRig)->Vector2:
+ if rig.wolf_skin!=null: return rig.wolf_skin.crown*Vector2(.6,.62)
+ if rig.roedor_skin!=null: return rig.roedor_skin.crown*Vector2(.65,.55)
+ if rig.homunculus_skin!=null: return rig.homunculus_skin.chest+Vector2.DOWN*.07
+ if rig.guard_skin!=null: return rig.guard_skin.eye*Vector2(.55,.72)
+ return rig.torso*Vector2(rig.upper.x*.45,-.59)
+
+const TARGET_GROWTH:=.32
+
+func soul_scale(id:int)->float:
+ if id==Game.Tactics.RODENT: return 1.04
+ if Game.Tactics.is_wolf(id): return 1.12*Game.Tactics.wolf_scale(id)
+ return clampf(1.16+(.1*(Game.ENEMY_HEIGHT[id/3]-2.2)),1.1,1.24)
 
 func rival_status(e:Dictionary,anchor:Vector2)->void:
+ if not is_same(target_foe,e):
+  target_foe=e
+  target_start=clock
+ var rank:String=Game.BOSS_RANK if Game.is_boss(e) else Game.rank_for(Game.creature_id(e))
+ target_soul.color=RANK_COLORS[rank]
+ target_soul.scale=Vector2.ONE*soul_scale(Game.creature_id(e))*(1.+TARGET_GROWTH)
+ var offset:Vector2=e.get("soul_center",Vector2(0.,-Game.creature_height(e)*.5))
+ target_soul.position=pos(e.x,e.lift)+offset*u-target_soul.size*target_soul.scale*.5
+ target_material.set_shader_parameter(&"age",clock-target_start)
+ target_material.set_shader_parameter(&"pulse_time",clock)
+ target_soul.show()
+ if Game.is_boss(e): return
  var opacity:float=game.lock_blend
- var tint:Color=RANK_COLORS[Game.rank_for(Game.creature_id(e))]
  var at:Vector2=anchor-Vector2(0,u*(Game.creature_height(e)+.28))
- var pulse:float=.5+.5*sin(clock*4.2)
- at.y=maxf(12.,at.y-27.+4.*pulse)
- var radius:float=10.*(1.+.18*(1.-opacity))
- if Game.is_boss(e):
-  boss_display.lock(self,at,radius,opacity)
-  return
- diamond(at,radius,Color(tint,opacity))
- diamond(at,radius*.7,Color(OBSIDIAN,opacity))
- diamond(at,radius*.35,Color(IVORY,opacity))
+ at.y=maxf(12.,at.y-27.+2.*(1.+sin(clock*4.2)))
  var label:String=tr(Game.CREATURES[Game.creature_id(e)][0]).to_upper()
  const NAME_SIZE:int=16
  var width:float=capitals.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,NAME_SIZE).x
@@ -4167,7 +4382,10 @@ func vault_flash(p: Vector2, t: float)->void:
   offset.y-=u*spread*(0.12+0.13*(i%3))
   diamond(p+offset,u*0.045*fade,pearl)
 
+var combat_feedback:=CombatFX.new()
+
 func effects()->void:
+ if game.fx.is_empty(): return
  for o:Dictionary in game.fx:
   if o.age<0 or absf(o.p.x-game.cam.x)>17.: continue
   var q:float=clampf(o.age/o.duration,0,1)
@@ -4187,26 +4405,22 @@ func effects()->void:
    continue
   if o.kind in [Game.Feedback.PARRY,Game.Feedback.SHATTER,Game.Feedback.BLOCK,Game.Feedback.EVADE]:
    var ink:Color=o.color
-   var parry:bool=o.kind==Game.Feedback.PARRY
    var shattered:bool=o.kind==Game.Feedback.SHATTER
-   var t:float=minf(1.,q*1.52)
-   if t<1.:
-    shine(p,u*1.5,Color(ink,.78*(1.-t)**2))
-    if shattered:
-     CombatFX.clash(self,p,u,t,o.side,CombatFX.SUN,false)
-     CombatFX.splinters(self,p,u,t,-o.side,GOLD,14)
-    elif o.get("fenced",false):
-     CombatFX.clash(self,p,u,t,-o.side,Color.LIGHT_BLUE,false)
-    else:
-     CombatFX.burst(self,p,u,t,o.side,ink,parry and o.value==1)
-    if parry:
-     var source:int=o.get("deflected",-1)
-     var glint:Color=RivalArt.MARK[source] if source>=0 else CombatFX.ICE
-     CombatFX.deflection(self,p,u,t,o.value==1)
-     CombatFX.clash(self,p,u,t,o.side,glint,o.value==1)
+   if o.age<.14 and o.kind!=Game.Feedback.PARRY:
+    shine(p,u*.9,Color(ink,.64*(1.-smoothstep(.0,.14,o.age))))
+   if shattered:
+    combat_feedback.rupture(self,p,u,o.age,o.side)
+   elif o.kind==Game.Feedback.PARRY:
+    var source:int=o.get("deflected",-1)
+    var glint:Color=RivalArt.MARK[source] if source>=0 else CombatFX.SILVER
+    combat_feedback.deflection(self,p,u,o.age,o.side,o.value==1,glint)
+   elif o.kind==Game.Feedback.BLOCK or o.get("fenced",false):
+    combat_feedback.block(self,p,u,o.age,o.side,o.get("fenced",false))
+   elif o.age<CombatFX.ROLL_TIME:
+    combat_feedback.perfect_roll(self,p,pos(game.x,game.y+1.),u,o.age,o.side)
    if shattered or o.kind==Game.Feedback.BLOCK:
     var pos_text:Vector2=p-Vector2(0.,u*(.87+.39*q))
-    middle("Ruptura" if shattered else "Bloqueo",pos_text,22,Color(ink,1.-q*q),true)
+    middle(tr("Ruptura") if shattered else tr("Bloqueo"),pos_text,22,Color(ink,1.-q*q),true)
    continue
   if o.kind==Game.Feedback.PULSE:
    var color:=Color(o.color,1-q)
@@ -4229,7 +4443,7 @@ func effects()->void:
    p=pos(game.x,game.y+1.)
    healing_light(p,q)
   elif o.get("echo",false):
-   if q<.53: CombatFX.echo(self,p,u,q/.53,direction)
+   combat_feedback.echo(self,p,u,o.age,direction)
   else:
    var duration:float=.245 if heavy else .155
    if o.age<duration:
@@ -4290,7 +4504,7 @@ func impact_light(p:Vector2,t:float,axis:Vector2,tint:Color,heavy:bool)->void:
   var edge:Vector2=axis.orthogonal()*(7. if heavy else 3.5)*fade
   draw_colored_polygon(PackedVector2Array([mid-span,mid-edge,mid+span,mid+edge]),Color(tint,fade))
   draw_line(mid-span*.7,mid+span,Color(PEARL,fade),1.6,true)
- for i:int in range(12 if heavy else 6):
+ for i:int in range(4 if heavy else 2):
   var ray:Vector2=axis.rotated(1.24*sin(i*4.3))
   if i%4==0: ray=-ray
   var distance_px:float=reach*(.95+.56*cos(i*2.8))
@@ -4406,7 +4620,7 @@ func world_plan()->void:
   wash(Rect2(frame.position,edge),Color.BLACK,Color("00000000"),false)
   wash(Rect2(Vector2(1536,frame.position.y),edge),Color("00000000"),Color.BLACK,false)
  wash(Rect2(frame.position,Vector2(frame.size.x,268.+offset.y)),Color("08080be8"),Color("08080b00"))
- menu_embers(.65,false,true)
+ menu_embers(false,true)
  charts.header(self,mouse)
  wash(Rect2(frame.position.x,270,frame.size.x,200),Color("07080d00"),Color("07080dc8"))
  wash(Rect2(frame.position.x,470,frame.size.x,frame.end.y-470.),Color("07080dc8"),Color("07080d99"))
@@ -4900,8 +5114,9 @@ func draw_vitals(beat:float)->void:
  if hero_label!=hud_name: fit_hud_name(hero_label)
  draw_string_outline(serif,Vector2(44,17),hud_label,0,HUD_NAME_WIDTH,hud_name_size,3,Color("000000a8"))
  txt(hud_label,Vector2(44,17),hud_name_size,WHITE,0,HUD_NAME_WIDTH,true)
- var flask_count:int=maxi(3,game.drinks)
- var first_x:float=hp.x+hud_label_width+FLASK_MARGIN+8.
+ var flask_count:int=maxi(game.drink_capacity,game.drinks)
+ var row_width:float=HUD_ROW_WIDTH*minf(game.max_life,VITAL_ROW_POINTS)/VITAL_ROW_POINTS
+ var first_x:float=hp.x+maxf(hud_label_width+FLASK_MARGIN+8.,row_width-8.-(flask_count-1)*18.)
  for i:int in range(flask_count):
   var loc:=Vector2(first_x+i*18,10)
   var full:=i<game.drinks
@@ -5296,17 +5511,16 @@ func talk()->void:
  for i:int in range(g.options.size()):
   choice(i,Rect2(548,830-(g.options.size()-i)*54,956,47))
 
-func menu_embers(strength:float,on_right:bool=false,both_edges:bool=false)->void:
+func menu_embers(on_right:bool=false,both_edges:bool=false)->void:
  var radial:bool=game.panel=="wheel" or game.panel=="weather"
- var paused:bool=game.panel=="pause"
+ var paused:bool=game.panel in ["pause","settings"]
  var ember_time:float=Time.get_ticks_usec()*0.000001 if game.pause_active else clock
- var title_palette:bool=paused or radial
- var dusk:Color=Color("351b06") if title_palette else Color("641e2c")
- var fire:Color=Color("542909") if title_palette else Color("a13e20")
+ const EMBER_DUSK:=Color("491509")
+ const EMBER_FIRE:=Color("80290b")
  for side:int in range(2 if both_edges else 1):
   var right:bool=on_right or side==1
-  canvas.draw_texture_rect(glow,Rect2(620 if right else -520,158,1500,1400),false,Color(dusk,.36*strength))
-  canvas.draw_texture_rect(glow,Rect2(870 if right else -390,635,1120,620),false,Color(fire,.24*strength))
+  canvas.draw_texture_rect(glow,Rect2(620 if right else -520,158,1500,1400),false,Color(EMBER_DUSK,.36))
+  canvas.draw_texture_rect(glow,Rect2(870 if right else -390,635,1120,620),false,Color(EMBER_FIRE,.24))
  for i:int in range(112):
   var seed:float=i*2.399963
   var depth:float=.5+.5*sin(seed*3.71)
@@ -5319,7 +5533,7 @@ func menu_embers(strength:float,on_right:bool=false,both_edges:bool=false)->void
    var column:float=1.-smoothstep(145.,218.,absf(x-316.))
    fade*=1.-column*(1.-smoothstep(310.,391.,y)+smoothstep(704.,764.,y))
   else:
-   fade*=strength*(1.-.86*smoothstep(740.,810.,y))
+   fade*=1.-.86*smoothstep(740.,810.,y)
    if on_right or (both_edges and i%2==1): x=1600.-x
    if radial:
     fade*=smoothstep(Game.WeatherWheel.OUTER,Game.WeatherWheel.OUTER+55.,Vector2(x,y).distance_to(Game.WeatherWheel.CENTER))
@@ -5331,9 +5545,9 @@ func menu_embers(strength:float,on_right:bool=false,both_edges:bool=false)->void
   var light:float=fade*(.52+.22*sin(seed+ember_time*2.3)+.26*depth)
   var p:=Vector2(x,y)
   var tail:=Vector2(-.22-.61*cos(drift),1.)*(1.3+4.*depth*depth)
-  shine(p,5.+8.*depth,Color(1.,.29,.08,.42*light))
-  canvas.draw_line(p,p+tail,Color(1.,.43,.16,.68*light),.65+.74*depth,true)
-  shine(p,1.3+1.6*depth,Color(1.,.81,.49,light))
+  shine(p,5.+8.*depth,Color(1.,.16,.045,.42*light))
+  canvas.draw_line(p,p+tail,Color(1.,.32,.09,.68*light),.65+.74*depth,true)
+  shine(p,1.3+1.6*depth,Color(1.,.69,.34,light))
 
 func popup()->void:
  var g:=game
@@ -5345,7 +5559,7 @@ func popup()->void:
  else:
   menu_wash(1060,.31)
   wash(Rect2(0,0,936,900),Color("020203e6"),Color("02020300"),false)
-  menu_embers(1. if g.panel=="pause" else .62)
+  menu_embers()
  var origin:=Vector2(axis,0)
  inscription(g.title,origin+Vector2(-193,138),386,30)
  middle(tr("V I G I L I A"),origin+Vector2(0,188),15,SILVER,true)
@@ -6864,7 +7078,7 @@ func inventory_backdrop()->void:
  menu_wash(510,.14)
  wash(Rect2(685,0,450,900),Color("02020300"),Color("020203dc"),false)
  box(Rect2(1135,0,465,900),Color("020203dc"))
- menu_embers(.58,true)
+ menu_embers(true)
  # Recuperar la emisión del ojo tras el velo de descanso, antes de mover el texto.
  if game.seated and active_camp_rect.has_area():
   var relief:Rect2=active_camp_rect
@@ -6946,7 +7160,7 @@ func bag_header(mouse:Vector2)->void:
   currency(g.balance(),Vector2(1558,42),19,PEARL)
   return
  menu_wash(BAG_FOOT.x,.89)
- menu_embers(.55,false,true)
+ menu_embers(false,true)
  rule(Vector2(800,78),1560,STROKE)
  tab_key(Game.bag_key(-1),&"bag_prev",mouse)
  tab_key(Game.bag_key(1),&"bag_next",mouse)
@@ -6984,6 +7198,10 @@ static func make_blessing_rim()->PackedVector2Array:
  return rim
 
 func blessing_seal(at:Vector2,radius:float,id:int)->void:
+ if id==Game.Blessing.EXTRA_FLASKS:
+  var flask_size:=Vector2(1.54,2.)*radius
+  draw_flask(Rect2(at-flask_size*.5,flask_size),0.,WHITE)
+  return
  if id==Game.Blessing.SOUL_CALL:
   var size:int=roundi(radius*1.5)
   draw_soul_flame(at+Vector2(.86,.43)*size,size,0.)
@@ -7004,13 +7222,35 @@ func blessing_lock(at:Vector2,size:float,ink:Color)->void:
  canvas.draw_rect(Rect2(at+Vector2(-.68,-.18)*size,Vector2(1.36,.98)*size),ink)
  diamond(at+Vector2.DOWN*size*.28,size*.21,OBSIDIAN)
 
+func blessing_gear(at:Vector2,zoom:float,ink:Color,id:int)->void:
+ canvas.draw_set_transform(at,0.,Vector2.ONE*zoom)
+ shine(Vector2.ZERO,94.,Color(ink,.29))
+ canvas.draw_colored_polygon(blessing_rim,Color(ink,.19))
+ canvas.draw_polyline(blessing_rim,ink,1.35,true)
+ canvas.draw_circle(Vector2.ZERO,51.,OBSIDIAN)
+ canvas.draw_arc(Vector2.ZERO,51.,0.,TAU,96,ink,1.5,true)
+ canvas.draw_arc(Vector2.ZERO,47.,0.,TAU,96,Color(ink,.45),.9,true)
+ for i:int in 12:
+  var spoke:Vector2=Vector2.UP.rotated(i*TAU/12.)
+  canvas.draw_line(spoke*56.,spoke*62.,Color(ink,.66),1.6,true)
+  diamond(spoke*47.,3.4 if i%3==0 else 1.5,ink)
+ shine(Vector2.ZERO,46.,Color(ink,.23))
+ if id>=0: blessing_seal(Vector2.ZERO,21.,id)
+ canvas.draw_set_transform(Vector2.ZERO)
+
+func blessing_caption(label:String,at:Vector2,ink:Color)->void:
+ var size:int=16
+ while size>10 and serif.get_string_size(label,0,-1,size).x>128.: size-=1
+ draw_text_face(serif,label,at-Vector2(65,0),size,ink,HORIZONTAL_ALIGNMENT_CENTER,130.)
+
 func blessing_slots(mouse:Vector2)->void:
  var slot:int=game.blessing_cursor
  var selected:int=game.selected_blessing
  var jump:bool=selected==Game.Blessing.DOUBLE_JUMP
  var equipped:int=game.equipped_blessings.find(selected)
  var soul_call:bool=selected==Game.Blessing.SOUL_CALL
- var names:Array[String]=[tr("Paso de sombra"),tr("Doble salto"),tr("Llamada de almas")]
+ var extra_flasks:bool=selected==Game.Blessing.EXTRA_FLASKS
+ var names:Array[String]=[tr("Paso de sombra"),tr("Doble salto"),tr("Llamada de almas"),tr("Reserva del alba")]
  var unavailable:String=tr("No disponible")
  equipment_figure(game.hero)
  bag_section(tr("Engranajes"),146,"%d / %d"%[Game.BLESSING_SLOTS.size()-game.equipped_blessings.count(-1),Game.BLESSING_SLOTS.size()])
@@ -7019,18 +7259,11 @@ func blessing_slots(mouse:Vector2)->void:
   var lift:float=selection_cell(cell,i==slot,cell.has_point(mouse))
   var ink:Color=IRON.lerp(UI_ACCENT,lift)
   var worn:int=game.equipped_blessings[i]
-  canvas.draw_set_transform(cell.get_center()+Vector2.UP*10.,0.,Vector2.ONE*(.79+.04*lift))
-  shine(Vector2.ZERO,80.,Color(ink,.12+.2*lift))
-  canvas.draw_polyline(blessing_rim,ink,1.6,true)
-  canvas.draw_circle(Vector2.ZERO,50.,OBSIDIAN,true,-1.,true)
-  canvas.draw_arc(Vector2.ZERO,50.,0.,TAU,80,ink,1.3,true)
-  canvas.draw_arc(Vector2.ZERO,43.,0.,TAU,80,Color(ink,.4),1.,true)
-  for side:int in range(4): diamond(Vector2.UP.rotated(side*PI*.5)*50.,4.,ink)
-  if worn>=0: blessing_seal(Vector2.ZERO,15.,worn)
-  else: heading(Game.BLESSING_SLOTS[i],Vector2(-40,10),28,ink,80.,HORIZONTAL_ALIGNMENT_CENTER)
-  canvas.draw_set_transform(Vector2.ZERO)
+  var hub:Vector2=cell.get_center()+Vector2.UP*12.
+  blessing_gear(hub,.77+.04*lift,ink,worn)
+  middle(Game.BLESSING_SLOTS[i],cell.position+Vector2(17,21) if worn>=0 else hub+Vector2.DOWN*8.,14 if worn>=0 else 24,ink,true)
   var caption:String=tr("Vacío") if worn<0 else names[worn]
-  heading(caption,cell.position+Vector2(4,138),13,SILVER if worn<0 else UI_ACCENT,130.,HORIZONTAL_ALIGNMENT_CENTER)
+  blessing_caption(caption,cell.position+Vector2(69,138),SILVER if worn<0 else UI_ACCENT)
  focus_frame(Game.blessing_slot(slot),&"blessing_frame")
  bag_section(tr("Bendiciones"),365,"%d / %d"%[Game.UNLOCKED_BLESSINGS.size(),Game.BLESSING_COUNT])
  for id:int in Game.BLESSING_COUNT:
@@ -7041,18 +7274,24 @@ func blessing_slots(mouse:Vector2)->void:
   var label:String=unavailable
   if unlocked:
    label=names[id]
+   canvas.draw_arc(center,19.,0.,TAU,48,Color(UI_ACCENT,.5 if id==selected else .22),1.,true)
    blessing_seal(center,12.,id)
    var gear:int=game.equipped_blessings.find(id)
    if gear>=0: middle(Game.BLESSING_SLOTS[gear],card.position+Vector2(119,22),14,UI_ACCENT,true)
   else:
-   blessing_lock(center,14.,SILVER if id==selected else IRON)
-  heading(label,card.position+Vector2(4,65),13,PEARL if unlocked else SILVER,130.,HORIZONTAL_ALIGNMENT_CENTER)
+   blessing_lock(card.get_center(),13.,SILVER if id==selected else Color(IRON,.58))
+  if unlocked: blessing_caption(label,card.position+Vector2(69,65),UI_ACCENT if id==selected else PEARL)
  focus_frame(Game.blessing_card(selected),&"blessing_card")
+ var detail:=Rect2(1072,118,480,692)
+ wash(detail,Color("151518db"),Color("050507de"))
+ canvas.draw_rect(detail,Color(UI_ACCENT,.26),false,1.)
+ for corner:Vector2 in [detail.position,detail.end,Vector2(1072,810),Vector2(1552,118)]:
+  diamond(corner,4.,UI_ACCENT)
  if selected not in Game.UNLOCKED_BLESSINGS:
   heading(tr("Bloqueada"),Vector2(1089,151),15,SILVER,446.,HORIZONTAL_ALIGNMENT_CENTER)
   inscription(unavailable,Vector2(1089,199),446,25)
-  canvas.draw_arc(Vector2(1312,354),96.,0.,TAU,100,STROKE,1.,true)
-  blessing_lock(Vector2(1312,354),44.,SILVER)
+  blessing_gear(Vector2(1312,326),1.38,IRON,-1)
+  blessing_lock(Vector2(1312,326),36.,SILVER)
   middle(tr("Esta bendición aún no está disponible."),Vector2(1312,518),18,SILVER,true)
   return
  var state:String=tr("Desbloqueada")
@@ -7066,13 +7305,14 @@ func blessing_slots(mouse:Vector2)->void:
  tab_key(Game.blessing_key(-1),&"filter_prev",mouse)
  tab_key(Game.blessing_key(1),&"filter_next",mouse)
  inscription(names[selected],Vector2(1134,199),356,25)
- var axis:=Vector2(1312,354)
- canvas.draw_arc(axis,96.,0.,TAU,100,STROKE,1.,true)
- for i:int in 4: diamond(axis+Vector2.UP.rotated(i*PI*.5)*96.,4.,UI_ACCENT)
- blessing_seal(axis,36.,selected)
- inscription(tr("Engranaje %s")%Game.BLESSING_SLOTS[slot],Vector2(1134,466),356,25)
+ blessing_gear(Vector2(1312,326),1.38,UI_ACCENT,selected)
+ var occupant:int=game.equipped_blessings[slot]
+ var target:String=tr("Engranaje %s")%Game.BLESSING_SLOTS[slot]
+ inscription(target+" · "+(names[occupant] if occupant>=0 else tr("Vacío")),Vector2(1134,466),356,18)
  var description:String=tr("Cruza al enemigo con un impulso fugaz. El filo de su ataque seguirá de frente. Los golpes de área aún pueden alcanzarte.")
- if soul_call:
+ if extra_flasks:
+  description=tr("Aumenta de 3 a 5 el límite de pociones. Descansa para llenarlas. Al retirar la bendición, perderás las que superen el límite de 3.")
+ elif soul_call:
   description=tr("Las almas de los enemigos caídos vuelan hacia ti desde cualquier punto de la zona. Las de las estatuas permanecen en su lugar.")
  elif jump:
   description=tr("El aire sostiene tus pasos un instante. Vuelve a saltar durante el ascenso para ganar altura. Solo podrás repetirlo al tocar tierra.")
@@ -7080,12 +7320,12 @@ func blessing_slots(mouse:Vector2)->void:
  rule(Vector2(1312,608),445,STROKE)
  var binding:String=hud_binding(&"jump" if jump else Game.TOGGLE_GAIT)
  if jump and binding.is_empty() and hud_device>=0: binding=tr("LS ↑")
- if soul_call:
+ if soul_call or extra_flasks:
   middle(tr("Efecto pasivo"),Vector2(1312,648),18,SILVER,true)
  else:
   key_hint(Vector2(1312,648),binding,tr("Pulsar dos veces"),18,true)
  var cost:String=tr("Resistencia · %d en tierra")%roundi(Game.EVA_DASH_COST)
- if jump or soul_call:
+ if jump or soul_call or extra_flasks:
   cost=tr("Sin coste de resistencia")
  elif game.playing_beta():
   middle(tr("Al trote, junto a un rival o en el aire"),Vector2(1312,710),15,SILVER,true)
@@ -7188,6 +7428,27 @@ func inventory_stats()->void:
  txt("+%d%%"%g.guard_bonus(),Vector2(1385,625),17,PEARL,2,138)
  load_summary(g.hero,0.)
 
+func stat_gain_age(key:Variant,value:int)->float:
+ if not ui.values.has(key) or value<ui.values[key]:
+  ui.values[key]=value
+  ui.starts[key]=ui.time-2.
+  return 2.
+ return 2. if ui.instant else ui.age(key,value)
+
+func stat_glimmer(center:Vector2,t:float,width:float,rise:float)->float:
+ if t>=1.: return 0.
+ var light:float=smoothstep(0.,.1,t)*(1.-smoothstep(.15,1.,t))
+ var spread:float=1.-pow(1.-t,3.)
+ shine(center,width*.82,Color(UI_ACCENT,.36*light))
+ rule(center+Vector2(0,16),width*2.*spread,Color(UI_ACCENT,.85*light))
+ for j:int in range(10):
+  var side:float=-1. if j%2==0 else 1.
+  var pos:Vector2=center+Vector2(side*width*(.22+.077*j)*spread,14.-rise*t*(.55+.45*sin(j*4.+1.)))
+  var spark:float=light*(.65+.35*cos(j*3.+t*12.))
+  shine(pos,9.,Color(UI_ACCENT,.65*spark))
+  diamond(pos,2.4*spark,Color(UI_ACCENT,spark))
+ return light
+
 func bag_details(mouse:Vector2)->void:
  var g:=game
  if g.bag_page==Game.BagPage.BLESSINGS:
@@ -7207,7 +7468,9 @@ func bag_details(mouse:Vector2)->void:
  txt(g.hero_name(g.hero),Vector2(988,111),26,PEARL,0,330,true)
  var level_label:String=tr("Nivel %d")%g.level()
  if steps: level_label+="   >   "+str(g.level()+steps)
- txt(level_label,Vector2(1320,111),21,PEARL,2,246,true)
+ var level_age:float=stat_gain_age(&"confirmed_level",g.level())
+ var level_light:float=stat_glimmer(Vector2(1526,103),level_age/1.15,61.,52.)
+ txt(level_label,Vector2(1320,111),21,PEARL.lerp(UI_ACCENT,level_light),2,246,true)
  rule(Vector2(1277,133),578,Color(IRON,.4))
  for i:int in range(Game.ATTRIBUTES.size()):
   var row:Rect2=Game.stat_row(i)
@@ -7221,22 +7484,26 @@ func bag_details(mouse:Vector2)->void:
    var button:Rect2=Game.stat_step(i,sign_value)
    var enabled:bool=extra>0 if sign_value<0 else g.ranks[i]+extra<Game.STAT_CAP and affordable
    var hover:float=ui.weight(button,enabled and button.has_point(mouse))
-   if hover>0.: shine(button.get_center(),30,Color(AQUA,.35*hover+.25*ui.pulse(button)))
+   if hover>0.: shine(button.get_center(),30,Color(UI_ACCENT,.35*hover+.25*ui.pulse(button)))
    middle("+" if sign_value>0 else "−",button.get_center()+Vector2(0,7),23,PEARL if enabled else IRON)
   var rank_label:String=str(g.ranks[i])
   if extra: rank_label+="  >  "+str(g.ranks[i]+extra)
-  var rank_flash:float=1.-ui.reveal(i,extra)
-  middle(rank_label,at+Vector2(475,42-3.*rank_flash),18,AQUA if extra else PEARL,true)
+  var point_age:float=stat_gain_age(Vector2i(i,0),extra)
+  var rank_age:float=stat_gain_age(Vector2i(i,1),g.ranks[i])
+  var phase:float=minf(point_age/.55,rank_age/.85)
+  var glint:float=stat_glimmer(at+Vector2(475,36),phase,57.,32.)
+  var lift:float=4.*sin(PI*minf(phase*1.65,1.))
+  middle(rank_label,at+Vector2(475,42-lift),18,UI_ACCENT if extra else PEARL.lerp(UI_ACCENT,glint),true)
  rule(Vector2(1277,557),578,Color(IRON,.35))
  var delta:int=g.pending_ranks[index] if steps else int(not capped)
  txt(tr("Subir de nivel"),Vector2(988,594),22,PEARL,0,290,true)
  if capped: txt(tr("Límite alcanzado"),Vector2(1280,594),18,SILVER,2,286)
  else: currency(str(price),Vector2(1566,594),18,SILVER if g.souls>=price else Color("ee9d8b"))
  txt(tr(Game.EFFECTS[index]),Vector2(988,632),17,SILVER)
- txt("%d   >   %d"%[g.effect(index),g.effect(index,delta)],Vector2(1350,632),18,AQUA,2,216)
+ txt("%d   >   %d"%[g.effect(index),g.effect(index,delta)],Vector2(1350,632),18,UI_ACCENT,2,216)
  if index==1:
   txt(tr("Ruptura de guardia"),Vector2(988,663),16,SILVER)
-  txt("+%d%%   >   +%d%%"%[g.guard_bonus(),g.guard_bonus(delta)],Vector2(1350,663),17,AQUA,2,216)
+  txt("+%d%%   >   +%d%%"%[g.guard_bonus(),g.guard_bonus(delta)],Vector2(1350,663),17,UI_ACCENT,2,216)
  elif not capped:
   txt(tr("Nivel previsto"),Vector2(988,663),16,SILVER)
   txt(str(g.level()+maxi(steps,delta)),Vector2(1350,663),17,PEARL,2,216)
@@ -7475,7 +7742,7 @@ func store_equipped(entry:int)->bool:
 func store_catalog(id:int,mouse:Vector2)->void:
  var g:=game
  menu_wash(BAG_FOOT.x,.89)
- menu_embers(.55,false,true)
+ menu_embers(false,true)
  equipment_figure(id)
  rule(Vector2(800,78),1560,STROKE)
  tab_key(Game.bag_key(-1),&"store_prev",mouse)
@@ -8549,7 +8816,7 @@ func creator_button(rect:Rect2,caption:String,mouse:Vector2,active:bool=false,en
 func draw_creator()->void:
  var g:=game
  menu_wash(350,.59)
- menu_embers(.42,true)
+ menu_embers(true)
  var prior:=g.female
  creator_view=true
  previewing=true

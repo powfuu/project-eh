@@ -26,7 +26,7 @@ class Practice extends Node2D:
  func _ready()->void:
   process_physics_priority=-1
   stage=game.pause_stage
-  for rank:String in ["F","C",Game.BOSS_RANK]:
+  for rank:String in Game.RANKS+[Game.BOSS_RANK]:
    for id:int in Game.CREATURES.size():
     if Game.rank_for(id)==rank: roster.append(id)
   first_warden=roster.size()

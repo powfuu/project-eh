@@ -221,6 +221,26 @@ static func talon_slash(canvas:Node2D,e:Dictionary,origin:Vector2,unit:float)->v
  var side:float=-1. if flow.heading<0. else 1.
  flow.smear.present(canvas,Transform2D(0.,Vector2.ONE*unit,0.,origin),flow.time,side,MARK[Tactics.HOMUNCULUS].lerp(FX.RED,.62))
 
+static func steel_trail(canvas:Node2D,e:Dictionary,p:Vector2,unit:float,ink:Color)->void:
+ var flow:Motion.Flow=e._flow
+ var side:float=-1. if flow.heading<0. else 1.
+ var edge:Vector2=flow.edge*Vector2(side,1.)*Motion.Game.ENEMY_HEIGHT[e.kind]-Vector2.DOWN*flow.altitude
+ if e.bait>0.:
+  # El amago conserva el reflejo, sin núcleo marfil ni rastro de golpe.
+  var show:float=sin(PI*clampf(e.bait/Tactics.bait_time(flow.id),0.,1.))
+  FX.star(canvas,p+edge*unit,-.62*side,unit*.16*show,unit*.026*show,Color(ink,show))
+  return
+ glint(canvas,p+edge*unit,side,.51*Motion.warning(e),unit,ink)
+ if flow.frame<12.: return
+ if flow.smear==null: flow.smear=Smear.new()
+ # Conservar las posiciones del filo en el mundo, incluso durante la zancada.
+ var power:float=smoothstep(13.,18.,flow.frame)
+ flow.smear.record_edge(flow.time,power,edge+Vector2.RIGHT*e.x,e.step,side)
+ var view:=Transform2D(0.,Vector2.ONE*unit,0.,p-Vector2.RIGHT*e.x*unit)
+ var width:float=.071 if e.move==Move.THRUST else (.136 if e.move==Move.SLAM else .105)
+ var fade:float=1.-smoothstep(23.,27.,flow.frame)
+ flow.smear.ribbon(canvas,view,flow.time,Vector3(Smear.NEAR,0.,width),ink,FX.PEARL,fade,Smear.STEEL_LIFE)
+
 # El tajo sale del arma. El borde exterior conserva el alcance del golpe y la
 # cabeza del arco sigue a la punta en cada pose, sin adelantarse ni flotar.
 static func blade_slash(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,ink:Color)->void:
@@ -342,6 +362,27 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
  var wind:float=Motion.phase_at(e.clock/impact).z if e.clock<impact else 1.
  var travel:float=clampf((e.clock-impact)/(finish-impact),0.,1.)
  var hit:float=Motion.phase_at(travel).z
+ if id==Tactics.SPINNER and move!=Move.SIGIL: return
+ if id==Tactics.SPINNER and move==Move.SIGIL:
+  var knot:=p+Vector2(e.mark-e.x,-e.get("effect_floor",0.))*unit
+  var radius_dark:float=shape.x*unit
+  var charge:float=clampf(e.clock/impact,0.,1.)
+  var fade:float=1.-travel
+  var violet:=Color("c19adf")
+  var shade:=Color(.047,.018,.078,.91*fade)
+  if charge<1.: Impact.magic_warning(canvas,knot,radius_dark,unit,violet,charge,charge*e.wind)
+  for i:int in range(-3,4):
+   var root:=knot+Vector2.RIGHT*radius_dark*(i/3.5)
+   var surge:float=sin(PI*travel)
+   var length:float=unit*(charge*(.12+.05*sin(PI*charge+float(i)))+surge*(1.72-.19*absf(i)-.23*(i%2)**2))
+   if length<1. or fade<=0.: continue
+   var apex:=root+Vector2(-i*.038*unit*surge,-length)
+   var base:=Vector2.RIGHT*unit*(.045+.063*surge)
+   var ridge:=root.lerp(apex,.35)+base*.43
+   canvas.draw_colored_polygon(PackedVector2Array([root-base,apex,root+base]),shade)
+   canvas.draw_colored_polygon(PackedVector2Array([ridge,apex,root+base]),Color(.38,.21,.51,fade*.9))
+   canvas.draw_line(root+base,apex,Color(violet,.88*charge*fade),unit*.009,true)
+  return
  if id==Tactics.ORACLE and move==Move.SIGIL:
   var target:=p+Vector2(e.mark-e.x,-e.get("effect_floor",0.))*unit
   var charge:float=minf(1.,e.clock/impact)
@@ -379,6 +420,12 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
      var ground:=p+Vector2(e.origin-e.x+Tactics.shot_direction(e)*Tactics.WIDOW_WAVE,-Tactics.shot_height(e)-e.get("effect_floor",0.))*unit
      FX.spike(canvas,bell,ground-bell,unit*.08*(1.-pulse),Color(ink,1.-pulse))
  if id in [Tactics.SENTINEL,Tactics.WATCHMAN,Tactics.WOLF,Tactics.ELDER_WOLF]: return
+ if id in [Tactics.SOLDIER,Tactics.LANCER] and e.has("_flow"):
+  if move==Move.SLAM:
+   var half:float=shape.x*unit*.5
+   Impact.warning(canvas,p+Vector2.RIGHT*e.side*half,half,unit,ink,wind,id)
+  steel_trail(canvas,e,p,unit,ink)
+  return
  if e.bait>0.:
   if id==Tactics.HOMUNCULUS:
    # El amago brilla en la uña que promete el golpe, sin el núcleo claro
@@ -507,21 +554,17 @@ static func stagger(c:Node2D,foot:Vector2,brow:Vector2,u:float,m:Motion,ink:Colo
    FX.spike(c,at,Vector2(side*.32,-.033)*u*dust,u*.033*dust,Color(ink,.52*dust))
  if m.intensity<=0.: return
  var t:float=m.frame/(Motion.FRAMES-1)
- var color:Color=FX.SUN if m.state==Motion.State.BREAK else FX.ICE
  var fade:float=m.intensity*smoothstep(.04,.18,t)
- var r:float=u*(.32+.17*(1.-fade))
  if open:
-  for i:int in range(3):
-   var angle:float=t*TAU*1.38+TAU*i/3.
-   var radius:=Vector2(r,r*.28)
-   var tip:Vector2=brow+Vector2.from_angle(angle)*radius
-   FX.crescent(c,brow,radius,angle-1.42,angle,u*.028*fade,Color(color,fade*.9))
-   FX.star(c,tip,angle*.39,u*fade*(.085+.04*sin(angle)),u*.017*fade,Color(FX.PEARL,fade))
- for i:int in range(13):
-  var age:float=fposmod(i*.618+t*1.62,1.)
-  var p:Vector2=foot.lerp(brow,.32+.77*age)+Vector2(cos(i*3.1+t*5.)*(.44-.23*age),.074*sin(i*7.))*u
+  # Dos trazos cortos a ambos lados de la cabeza dejan visible el rostro.
+  for side:int in [-1,1]:
+   var p:Vector2=brow+Vector2(side*.24,-.08-.06*t)*u
+   FX.spike(c,p,Vector2(.095*side,-.16)*u*fade,u*.019*fade,Color(FX.SILVER,.88*fade))
+ for i:int in 6:
+  var age:float=fposmod(i*.618+t*1.12,1.)
+  var p:Vector2=foot.lerp(brow,.45+.6*age)+Vector2(cos(i*3.1+t*5.)*(.44-.23*age),.074*sin(i*7.))*u
   var size:float=u*sin(age*PI)*fade
-  FX.spike(c,p,Vector2(.016,-.095)*size,.018*size,Color(color,fade))
+  FX.spike(c,p,Vector2(.016,-.075)*size,.014*size,Color(FX.SILVER,.72*fade))
 
 static func settling_ground(canvas:Node2D,e:Dictionary,p:Vector2,u:float)->void:
  if e.move not in [Tactics.Hunt.RIFT,Tactics.Hunt.HEART]: return

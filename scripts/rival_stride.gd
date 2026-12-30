@@ -271,6 +271,9 @@ func _init(id:int,src:Rect2,pivot:Vector2,height:float,tex:Texture2D,cols:int,ro
   # Compensarlo en reposo, antes de fijar la planta en el mundo.
   if rival==Motion.Tactics.PORTER: boot.rest.x=.0726 if side==1 else -.05865
   if rival==Motion.Tactics.ACOLYTE: boot.rest.x=.116 if side==1 else -.158
+  # La Hiladora abre la guardia al frenar. En carrera los pies se relevan
+  # a ambos lados de la cadera sin arrastrar esa separación fija.
+  if rival==Motion.Tactics.SPINNER: boot.rest.x=.25 if side==1 else -.19
   boot.root=Vector2(stance[2]*(2*side-1),-h)
   if kind==4: boot.root.x-=.034
   if kind==13: boot.root.x+=.016

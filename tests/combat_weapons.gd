@@ -13,6 +13,7 @@ var failures:int=0
 var melee:int=0
 var shots:int=0
 var onsets:int=0
+var short_hits:int=0
 
 func _init()->void:
  game.test_mode=true
@@ -30,9 +31,36 @@ func _init()->void:
        check_attack(id,chain,heavy,side)
        if not game.duel.ranged:
         for hz:int in [30,60,120]: first_contact(id,chain,heavy,side,hz)
+ game.profile.look[13]=167
+ for id:int in Game.CREATURES.size():
+  for arm:int in [0,3]:
+   game.profile.look[Game.INITIAL_WEAPON_INDEX]=arm
+   for side:int in [-1,1]:
+    for hz:int in [30,60,120]: short_weapon(id,side,hz)
  game.free()
- print("Armas · %d trayectorias físicas, %d disparos, %d inicios de contacto, %d fallos"%[melee,shots,onsets,failures])
+ print("Armas · %d trayectorias físicas, %d disparos, %d inicios de contacto, %d golpes cortos, %d fallos"%[melee,shots,onsets,short_hits,failures])
  quit(int(failures>0))
+
+# Puños y daga deben alcanzar el cuerpo desde la separación mínima de guardia.
+func short_weapon(id:int,side:int,hz:int)->void:
+ game.spawn()
+ game.foes.clear()
+ game.x=-13.
+ game.side=side
+ game.add_creature(id,0,game.x+side*1.6)
+ var e:Dictionary=game.foes[0]
+ e.arrival=0.
+ e.cool=3.
+ e.side=-side
+ e.read.side=-side
+ e.x=game.x+Game.creature_gap(e)*side
+ e.base=e.x
+ game.attack(false)
+ for frame:int in hz:
+  game._physics_process(1./hz)
+  if e.hp<e.max or game.remaining("attack")<=0.: break
+ if e.hp>=e.max: fail("Arma corta a %d Hz"%hz,id)
+ else: short_hits+=1
 
 func prepare(id:int,chain:int,heavy:bool,side:int)->Dictionary:
  game.spawn()

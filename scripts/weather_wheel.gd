@@ -103,6 +103,16 @@ const CLIMATE_COLORS:Array[Color]=[
  Color("83c2d1"), # Hielo
  Color("ac91bc"), # Galaxia
 ]
+const ACTION_COLORS:Array[Color]=[
+ CLIMATE_COLORS[0], # Inventario
+ CLIMATE_COLORS[1], # Personaje
+ CLIMATE_COLORS[5], # Criaturas
+ CLIMATE_COLORS[7], # Sonido
+ CLIMATE_COLORS[6], # Clima
+ CLIMATE_COLORS[4], # Hora
+ CLIMATE_COLORS[2], # Accesos
+ CLIMATE_COLORS[3], # Mapa
+]
 
 # La capa reinicia su animación al cambiar de panel. Ambas vistas comparten aro.
 class WheelMotion extends UIAnimation:
@@ -125,7 +135,6 @@ class WheelMotion extends UIAnimation:
     s.opening_progress=minf(1.0,opening+s.opening_progress)
     var rest:float=pow(1.0-s.opening_progress,3)
     s.menu_layer.modulate.a=1.0-rest
-    s.menu_layer.position.y=9.0*rest
   frame=now
   time=s.ui.time
   opening=s.opening_progress
@@ -182,26 +191,30 @@ static func draw(s: Node2D)->void:
  s.inscription(s.tr("Acciones") if show_actions else s.tr("Clima"),Vector2(971,62),438,32,Color(s.IVORY,opacity))
  s.middle(g.title,Vector2(1190,112),21,s.SILVER,true)
  c.draw_circle(CENTER,OUTER,Color(s.OBSIDIAN,0.70),true,-1,true)
- c.draw_arc(CENTER,INNER,0,TAU,128,edge,1.2,true)
+ var contour:Color=Color(s.SILVER,.24)
+ c.draw_arc(CENTER,INNER,0,TAU,128,contour,.65,true)
  var angle:float=selection_angle(motion,focus)
  var leading:float=angle-PI/2-SECTOR*.5
  var direction:Vector2=Vector2.UP.rotated(angle)
  var lift:float=selection_lift(motion,focus)
  var extra:float=EXTENSION*lift
  var rim:float=OUTER+extra
- c.draw_arc(CENTER,OUTER,leading+SECTOR,leading+TAU,169,edge,1.2,true)
+ c.draw_arc(CENTER,OUTER,leading+SECTOR,leading+TAU,169,contour,.65,true)
  if extra>0.01:
   c.draw_arc(CENTER,OUTER+extra*.5,leading,leading+SECTOR,32,Color(s.OBSIDIAN,.70),extra,true)
   for side:int in 2:
    var ray:Vector2=Vector2.from_angle(leading+side*SECTOR)
-   c.draw_line(CENTER+ray*OUTER,CENTER+ray*rim,edge,1.2,true)
+   c.draw_line(CENTER+ray*OUTER,CENTER+ray*rim,contour,.65,true)
  c.draw_arc(CENTER,(INNER+rim)*.5,leading,leading+SECTOR,32,Color(accent,.09),rim-INNER,true)
- c.draw_arc(CENTER,rim,leading,leading+SECTOR,32,accent,2.5,true)
- s.diamond(CENTER+direction*rim,6.,accent)
+ c.draw_arc(CENTER,INNER,leading,leading+SECTOR,32,Color(accent,.55),.7,true)
+ c.draw_arc(CENTER,rim-5.,leading+.04,leading+SECTOR-.04,32,Color(accent,.34),.6,true)
+ c.draw_arc(CENTER,rim,leading,leading+SECTOR,32,accent,1.,true)
+ s.diamond(CENTER+direction*rim,8.,s.OBSIDIAN)
+ s.diamond(CENTER+direction*rim,5.,accent)
  for i: int in range(8):
   var start: float = (i-0.5)*SECTOR-PI/2
   var axis: Vector2 = Vector2.from_angle(start)
-  c.draw_line(CENTER+axis*INNER,CENTER+axis*OUTER,Color(s.SILVER,0.20),1.0,true)
+  c.draw_line(CENTER+axis*(INNER+7.),CENTER+axis*(OUTER-7.),Color(s.SILVER,.16),.6,true)
   var weight:float=motion.slide(800+i,Rect2(float(i==focus),0,0,0),.32 if i==focus else .16,true).position.x
   var amount:float=smoothstep(0.,1.,weight)
   var p:Vector2=CENTER+Vector2.UP.rotated(i*SECTOR)*(RADIUS+EXTENSION*.5*amount)
@@ -210,7 +223,12 @@ static func draw(s: Node2D)->void:
   var rect:Rect2=Rect2(p-Vector2(0,12+3*amount)-size*0.5,size)
   if blend<1.0:
    var column:int=8 if i==3 and AudioServer.is_bus_mute(0) else i
-   var tint:Color=s.SILVER.lerp(accent,amount)
+   if i==3:
+    var changed:bool=motion.values.has(&"sound_icon")
+    var elapsed:float=motion.age(&"sound_icon",column)
+    if not changed: motion.starts[&"sound_icon"]-=1.
+    elif elapsed<.22: rect=rect.grow(4.*sin(PI*elapsed/.22))
+   var tint:Color=ACTION_COLORS[i].lightened(.20*amount)
    c.draw_texture_rect_region(ICONS,rect,Rect2(column*128,0,128,128),Color(tint,1.0-blend))
   if blend>0.0:
    var hue:Color=CLIMATE_COLORS[i].lightened(.20*amount)

@@ -203,6 +203,9 @@ class SoulFlight:
  var boss:bool=false
  var drop_tile:int=-1
  var source_id:int=-1
+ var release_height:float=0.
+ var release_offset:float=0.
+ var was_targeted:bool=false
  var grade:int=-1
  var resting:bool=false
  var elapsed:float=0.
@@ -222,8 +225,8 @@ var ranks:=PackedInt32Array([0,0,0,0,0])
 var bag_page:int=0
 const BLESSING_ACTION := Rect2(1089,731,446,58)
 var blessing_cursor:int=0
-enum Blessing { DASH, DOUBLE_JUMP, SOUL_CALL }
-const UNLOCKED_BLESSINGS: Array[int] = [Blessing.DASH, Blessing.DOUBLE_JUMP, Blessing.SOUL_CALL]
+enum Blessing { DASH, DOUBLE_JUMP, SOUL_CALL, EXTRA_FLASKS }
+const UNLOCKED_BLESSINGS: Array[int] = [Blessing.DASH, Blessing.DOUBLE_JUMP, Blessing.SOUL_CALL, Blessing.EXTRA_FLASKS]
 var selected_blessing:int=Blessing.DASH
 var equipped_blessings:=PackedInt32Array([-1,-1,-1])
 var dash_slot:int:
@@ -301,6 +304,7 @@ func toggle_blessing()->void:
  else:
   if origin>=0: equipped_blessings[origin]=equipped_blessings[blessing_cursor]
   equipped_blessings[blessing_cursor]=selected_blessing
+ _drinks=mini(_drinks,drink_capacity)
  timers.erase("run_tap")
  timers.erase("run_released")
  if jump_slot<0:
@@ -459,10 +463,13 @@ var _life:int=BASE_LIFE
 var life:int:
  get: return max_life if dev_max_life and _life>0 else _life
  set(value): _life=value
-var _drinks:int=3
+const BASE_DRINKS:int=3
+var drink_capacity:int:
+ get: return BASE_DRINKS+2 if equipped_blessings.has(Blessing.EXTRA_FLASKS) else BASE_DRINKS
+var _drinks:int=BASE_DRINKS
 var drinks:int:
- get: return 5 if dev_max_potions else _drinks
- set(value): _drinks=value
+ get: return drink_capacity if dev_max_potions else _drinks
+ set(value): _drinks=clampi(value,0,drink_capacity)
 var energy: float = BASE_ENERGY
 var x := -1.53
 var y := 0.0
@@ -547,7 +554,7 @@ const WALK_SPEED:=5.0
 const MFU_TROT_ANIMATION_RATE: float = 0.60
 const MFU_BACKSTEP_PIXELS: float = 360.0
 const MFU_BACKSTEP_CYCLE: float = MFU_BACKSTEP_PIXELS*2.45/469.0
-const MFU_BACKSTEP_SECONDS: float = 0.89
+const MFU_BACKSTEP_SECONDS: float = 0.80
 const SPRINT_SPEED:=8.6
 const MFU_SPRINT_SPEED_RATE: float = 0.85
 const MFU_SPRINT_ANIMATION_RATE: float = 0.60
@@ -605,9 +612,9 @@ var follow_attack:=false
 var katana_action_gait:int=0
 var katana_braked:bool=false
 var katana_fourth:bool=false
-var falling_slash:bool=false
+
 var planted_katana_heavy:bool=false
-const FALLING_RECOVERY:float=.53
+
 var katana_draw_time:float=DRAW_TIME
 
 func capture_katana_gait()->void:
@@ -738,8 +745,6 @@ func cancel_delay()->float:
  return maxf(0.,Combo.cancel_at(duel.cut)-duel.duration+remaining("attack"))
 
 func cut_active()->bool:
- if falling_slash and remaining("attack")>0.:
-  return phase()>=Duel.impact(true) and weapon_phase()<FALLING_RECOVERY
  if not combo_attack(): return phase()>=Duel.impact(strong) and phase()<.65
  if swing!=null: return swing.is_attacking and not swing.shape.disabled
  var age:float=duel.duration-remaining("attack")
@@ -787,6 +792,10 @@ func request_attack(big:bool)->void:
    timers.buffer=ATTACK_BUFFER
   return
  var delay:float=maxf(remaining("draw"),maxf(remaining("dash"),remaining("land")))
+ # Una pulsación durante la recogida de un desvío fallido espera a que
+ # termine la postura. Durante el desvío activo se exige confirmar el choque.
+ if is_mfu() and remaining("parry")<=0. and remaining("riposte")<=0.:
+  delay=maxf(delay,remaining("guard_raise"))
  if tail<=0. and delay>0. and delay<=ATTACK_BUFFER and not action_ready(true) and remaining("flinch")+remaining("broken")+remaining("heal")==0.:
   buffered_heavy=big
   duel.queued_beat=false
@@ -861,6 +870,8 @@ func start_parry(age:float=0.)->void:
  timers.parry_meter=timers.parry_cd+PARRY_FADE
  timers.parry=PARRY_WINDOW-age
  timers.guard_raise=PARRY_MOTION-age
+ if is_mfu() and combat_arm()==KATANA_ARM:
+  timers.katana_return=timers.guard_raise+KATANA_RETURN
  timers.parry_buffer=0.
  timers.counter=0.
  timers.precision=0.
@@ -910,6 +921,8 @@ func deflect(e:Dictionary,precise:bool)->void:
  timers.parry_meter=PARRY_REARM+PARRY_FADE
  timers.guard_raise=0
  timers.riposte=RIPOSTE_MOTION
+ if is_mfu() and combat_arm()==KATANA_ARM:
+  timers.katana_return=RIPOSTE_MOTION+KATANA_RETURN
  timers.freeze=.075 if precise else .05
  timers.slow=.12 if precise else .075
  energy=minf(effect(4),energy+item(hero,2))
@@ -958,7 +971,7 @@ func travel_step(dt:float)->float:
   settle()
   return 0.
  if grounded:
-  if not focus_enemy.is_empty() and moving*side<0:
+  if remaining("attack")>0. or (not focus_enemy.is_empty() and moving*side<0):
    run_blend=0.0
   else:
    run_blend=move_toward(run_blend,1.0 if running and not exhausted else 0.0,dt*6.0)
@@ -991,19 +1004,12 @@ func travel_step(dt:float)->float:
   return travel_factor()*pace*dt*air_speed
  if busy:
   push_time=0
-  pace=moving*1.0
+  pace=0.0 if remaining("attack")>0. else moving*1.0
   gait=0.0
   var delta_x:float=travel_factor()*moving*dt*5.7*0.38
   if remaining("attack")>0.:
    if combo_attack(): return 0.
-   if falling_slash:
-    # Conservar el impulso de carrera al despegar y frenar al aterrizar.
-    var flight:float=duel.duration*Duel.impact(true)
-    var age:float=duel.duration-remaining("attack")
-    var t:float=clampf(age/flight,0.,1.)
-    var prev:float=clampf((age-dt)/flight,0.,1.)
-    return side*duel.drive*(t+t*t*(1.-t)-prev-prev*prev*(1.-prev))
-   delta_x=delta_x*.46+side*duel.advance(phase(),dt-held_step,strong)
+   delta_x=side*duel.advance(phase(),dt-held_step,strong)
   return delta_x
  # A released direction cancels the grounded step before another tap.
  if moving==0:
@@ -1059,6 +1065,7 @@ var held_step:float=0.
 const CUT_HOLD_RATE:=.05
 const PARRY_WINDOW:=0.17
 const PARRY_MOTION:=PARRY_WINDOW+0.16
+const KATANA_RETURN:=.25
 const PARRY_COOLDOWN:=0.60
 const PARRY_REARM:=0.15
 const PARRY_CLASH:=0.10
@@ -1283,7 +1290,7 @@ func _resume_position()->bool:
    if region==0: realm.refuge_map(self)
    side=-1 if resume_state.get("side",1)==-1 else 1
    life=clampi(int(resume_state.get("life",max_life)),1,max_life)
-   drinks=clampi(int(resume_state.get("drinks",3)),0,5)
+   drinks=int(resume_state.get("drinks",drink_capacity))
    energy=clampf(float(resume_state.get("energy",energy)),0.0,effect(4))
    day_offset=fposmod(float(resume_state.get("minute",DAY_START)),DAY_LENGTH)-DAY_START
    cam=Vector2(x+side*0.9,camera_height()+camera_ground(x))
@@ -1383,7 +1390,7 @@ func select_target(cycle:bool=false)->void:
    after=true
    continue
   var distance:float=absf(e.x-x)
-  if e.hp<=0 or e.tile!=tile or distance>=LOCK_RANGE: continue
+  if e.hp<=0 or e.tile!=tile or distance>=LOCK_RANGE or (e.has("arena") and not in_combat_area(e)): continue
   if cycle:
    if chosen.is_empty() or after: chosen=e
    if after: break
@@ -1406,17 +1413,20 @@ func toggle_target(cycle:bool=false)->void:
 
 func target_lock(dt:float)->void:
  if focus_enemy.is_empty(): return
- if focus_enemy.hp<=0 or focus_enemy.tile!=tile or absf(focus_enemy.x-x)>LOCK_RANGE+.5:
+ if focus_enemy.hp<=0 or focus_enemy.tile!=tile or absf(focus_enemy.x-x)>LOCK_RANGE+.5 or (focus_enemy.has("arena") and not in_combat_area(focus_enemy)):
   focus_enemy={}
   return
  lock_blend=minf(1.,lock_blend+dt*5.)
- if not parrying() and remaining("attack")+remaining("dash")==0 and absf(focus_enemy.x-x)>.05:
-  side=1 if focus_enemy.x>x else -1
+ if not parrying() and remaining("attack")+remaining("dash")==0:
+  if not in_combat_area(focus_enemy):
+   if moving: side=moving
+  elif absf(focus_enemy.x-x)>.05:
+   side=1 if focus_enemy.x>x else -1
 
 # La orden puede llegar antes de actualizar la orientación o justo al salir
 # de una rodada. Elegir el perfil al arrancar, nunca en mitad del golpe.
 func face_action()->void:
- if not focus_enemy.is_empty() and focus_enemy.hp>0 and focus_enemy.tile==tile:
+ if not focus_enemy.is_empty() and focus_enemy.hp>0 and focus_enemy.tile==tile and in_combat_area(focus_enemy):
   var delta_x:float=focus_enemy.x-x
   if absf(delta_x)>.05 and absf(delta_x)<=LOCK_RANGE+.5:
    side=1 if delta_x>0. else -1
@@ -1425,7 +1435,7 @@ func face_action()->void:
  if axis!=0: side=axis
 
 func refill_drinks()->void:
- _drinks=maxi(3,_drinks)
+ _drinks=drink_capacity
 
 func recover_souls(amount:int,at:float)->void:
  # El depósito se acredita al interactuar. El vuelo no debe sumarlo de nuevo al guardar.
@@ -1486,8 +1496,8 @@ func add_creature(id:int,loc:int,start:float,arena:Vector2=Vector2.ZERO)->void:
  var foe:Dictionary=foes.back()
  foe.form=id%3
  # Sólo el Devorador recibe la reserva de vida de la forma principal.
- if id in [Tactics.ELDER_WOLF,13,14]:
-  foe.max=96 if id==Tactics.ELDER_WOLF else 28
+ if id in [Tactics.ELDER_WOLF,Tactics.SPINNER,13,14]:
+  foe.max=96 if id==Tactics.ELDER_WOLF else (21 if id==Tactics.SPINNER else 28)
   foe.hp=foe.max
   foe.lag=float(foe.max)
  foe.move=Tactics.PRIMARY[id]
@@ -1589,7 +1599,7 @@ func spawn()->void:
  energy=effect(4)
  refill_stamina()
  life=max_life
- drinks=3
+ refill_drinks()
  guarding=false
  hits=0
  timers.clear()
@@ -2872,7 +2882,7 @@ func low_cut_weight()->float:
 
 func attack(big:bool)->void:
  if not action_ready(true) or remaining("attack_recovery")>0.: return
- var response:bool=remaining("counter")>0. and not duel.target.is_empty() and duel.target.hp>0
+ var response:bool=remaining("counter")>0. and not duel.target.is_empty() and duel.target.hp>0 and duel.target.tile==tile and in_combat_area(duel.target)
  var timed:bool=duel.queued_beat and remaining("chain")>0.
  var discount:int=12 if response else (5 if timed else 0)
  if not spend(attack_cost(big)-discount): return
@@ -2883,21 +2893,22 @@ func attack(big:bool)->void:
  if chain==3: chain=2 if katana_fourth else 0
  duel.begin(big,chain,response,remaining("precision")>0.,timed,combat_arm(),not grounded)
  var katana_heavy:bool=is_mfu() and duel.weapon==KATANA_ARM and duel.cut==Duel.Cut.HEAVY and grounded
- falling_slash=katana_heavy and katana_action_gait==2 and running and not exhausted
- planted_katana_heavy=katana_heavy and katana_action_gait>0 and not falling_slash
- if planted_katana_heavy:
+
+ planted_katana_heavy=katana_heavy and katana_action_gait>0
+ if grounded:
+  timers.erase("mfu_brake")
+  timers.erase("mfu_turn")
+  run_blend=0.
   settle()
   katana_action_gait=0
  if katana_heavy:
-  duel.duration=1.10 if falling_slash else .60
+  duel.duration=.60
  if response: side=1 if duel.target.x>x else -1
  else: face_action()
  var distance:float=free_distance(side)
  var step:float=Duel.ADVANCE[duel.cut]
- if falling_slash:
-  # Impulso de la hoja original, frenado antes del cuerpo del rival.
-  duel.drive=clampf(distance-.12,0.,2.8*combat_scale())
- elif not planted_katana_heavy and not duel.aerial and not duel.ranged and distance<step+duel.reach-1.:
+
+ if not planted_katana_heavy and not duel.aerial and not duel.ranged and distance<step+duel.reach-1.:
   duel.drive=clampf(distance-.12,0.,step)
  if is_mfu() and not duel.aerial and not duel.ranged: duel.low_cut=low_cut_weight()
  timers.counter=0.
@@ -2908,7 +2919,7 @@ func attack(big:bool)->void:
  timers.draw=0
  strong=big
  charge_ratio=0.
- charge_held=big and grounded and not response and not falling_slash and panel.is_empty() and InputMap.has_action(&"heavy_attack") and Input.is_action_pressed(&"heavy_attack")
+ charge_held=big and grounded and not response and panel.is_empty() and InputMap.has_action(&"heavy_attack") and Input.is_action_pressed(&"heavy_attack")
  combo=0 if big else chain+1
  serial+=1
  linked_phase=0.
@@ -3003,7 +3014,8 @@ func hurt(amount:int,axis:Vector2=Vector2.ZERO,heavy:bool=false)->void:
  timers.parry=0
  timers.guard_raise=0
  timers.riposte=0
- timers.inv=0.92+item(hero,5)*0.045
+ # Cada ataque ya se consume al conectar. Solo el equipo protege del siguiente.
+ timers.inv=item(hero,5)*0.045
  timers.flinch=0.32
  timers.armed=0
  timers.counter=0.
@@ -3024,6 +3036,8 @@ func hurt(amount:int,axis:Vector2=Vector2.ZERO,heavy:bool=false)->void:
 
 func melee_impact(e:Dictionary)->void:
  var pause:float=.08 if combo==3 or strong else .045
+ if is_mfu() and duel.weapon==KATANA_ARM and not duel.aerial:
+  pause=.05 if strong or katana_fourth else .025
  e.hit_hold=pause
  if recoil_serial==serial: return
  recoil_serial=serial
@@ -3097,6 +3111,11 @@ func strike(e:Dictionary,damage:int,critical:bool=false,echo:bool=false)->void:
   var drop:=SoulFlight.new(source,1. if x>=e.x else -1.,SOUL_REWARDS[e.kind])
   drop.drop_tile=e.tile
   drop.source_id=creature_id(e)
+  drop.original_side=e.side
+  var soul_center:Vector2=e.get("soul_center",Vector2(0.,-height*.5))
+  drop.release_height=e.lift-soul_center.y
+  drop.release_offset=soul_center.x
+  drop.was_targeted=is_same(focus_enemy,e)
   drop.grade=GRADE[e.kind]
   drop.boss=is_boss(e)
   # earned_souls garantiza la recompensa de los jefes que no reaparecen.
@@ -3110,6 +3129,7 @@ static func creature_gap(e:Dictionary)->float:
  var id:=creature_id(e)
  if id==Tactics.JAILER: return Tactics.JAILER_GAP
  if id==Tactics.GRAVEDIGGER: return 1.55
+ if id==Tactics.SPINNER: return 1.55
  if id==Tactics.GHOUL: return 1.52
  if Tactics.is_wolf(id): return 1.58*Tactics.wolf_scale(id)
  return .78*Tactics.RAT_SCALE if id==Tactics.RODENT else body_gap(e.kind)
@@ -3431,6 +3451,16 @@ func fosero_roll(e:Dictionary,brain:RivalMind,ready:bool,far:float,bounds:Vector
  e.cool=maxf(e.cool,.16)
  return true
 
+# Dos rivales cercanos pueden cubrirse sin arrancar el mismo aviso al unísono.
+# Sólo al iniciar una acción. Nunca desplazar un contacto ya anunciado.
+func stagger_openings(e:Dictionary)->void:
+ if foes.size()<2: return
+ for other:Dictionary in foes:
+  if is_same(e,other) or other.tile!=tile or other.hp<=0 or other.arrival>0.: continue
+  if other.clock>0. or other.stun>0. or other.retort: continue
+  if absf(other.x-x)>5.3 or not in_combat_area(other): continue
+  other.cool=maxf(other.cool,.24 if (other.x-x)*e.side<0. else .34)
+
 func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=INF)->void:
  if e.hp<=0:
   if e.has("tag") and e.fade<=RESPAWN_DELAY:
@@ -3581,12 +3611,13 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    var move:int=mind.decide(e,far,cornered)
    if move>=0:
     Tactics.begin(e,id,move,x,approach)
+    stagger_openings(e)
     mind.hesitate(e)
    else:
     travel=mind.spacing(e,far,approach,elapsed,cornered)
     stalk=mind.pace(travel)
-  elif ready and charging and far<2.72 and e.x!=retreat_limit and GRADE[e.kind]>0 and Tactics.skirmisher(id) and not e.retort:
-   # Reaccionan al arma ya alzada. El paso atrás no concede invulnerabilidad.
+  elif ready and charging and far<2.72 and e.x!=retreat_limit and GRADE[e.kind]>0 and Tactics.skirmisher(id) and not e.retort and brain.charge_seen>=brain.reaction and brain.charge_seen<brain.reaction+.24:
+   # Un paso tras reconocer la carga. Sostener el arma no bloquea la IA.
    travel=far-2.72
   elif ready and e.cool<=0. and remaining("sip")<=0. and Tactics.can_fence(e,far) and (
    id!=Tactics.SENTINEL or (grounded and not charging and not brain.linking)):
@@ -3609,6 +3640,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     if needed>minf(runway,Tactics.strike_shape(id,move).w)+.00001: move=-1
    if move>=0 and far<=Tactics.reach(move,id):
     Tactics.begin(e,id,move,x,approach)
+    stagger_openings(e)
     if e.retort:
      if id!=Tactics.ORACLE: e.wind=clampf(e.wind*.7,.42,.55)
      e.retort=false
@@ -3665,7 +3697,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  # El golpe conserva el perfil anunciado hasta salir del contacto.
  # El despegue sigue usando lock_at, independientemente de la orientación.
  var warden:bool=e.get("warden",false)
- var committed:bool=(warden or Tactics.TURN_SECONDS.has(id)) and e.clock>0. and e.clock<CLAW_END
+ var committed:bool=e.clock>0. and e.clock<CLAW_END
  var widow_cast:bool=id==Tactics.WIDOW and ready and e.clock>0. and Tactics.ranged(e.move)
  if widow_cast:
   # El sello conserva su marca. La campana termina de oscilar hacia
@@ -3674,8 +3706,8 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    if Tactics.marked(e.move):
     if absf(e.mark-e.x)>.001: read.face(e,id,signf(e.mark-e.x))
     committed=true
-   elif e.wind*(1.-e.clock/CLAW_START)<=.12 or read.dodge_cross:
-    committed=true
+   else:
+    committed=e.wind*(1.-e.clock/CLAW_START)<=.12 or read.dodge_cross
   else:
    var since_cast:float=(e.clock-CLAW_START)*e.active/(CLAW_END-CLAW_START)
    committed=since_cast<.08
@@ -3741,8 +3773,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     read.shot_side=e.side
    # Después del contacto, la fracción de paso que queda ya pertenece
    # al reloj activo. Evita repetir o saltar una pose en el cambio.
-   if Tactics.impact_rhythm(id,warden) or Tactics.TURN_SECONDS.has(id) or Tactics.projectile(e.move):
-    e.clock=CLAW_START+contact_lag*(CLAW_END-CLAW_START)/e.active
+   e.clock=CLAW_START+contact_lag*(CLAW_END-CLAW_START)/e.active
    var sound:StringName=&"enemy_blade"
    match e.move:
     Tactics.Move.POUNCE,Tactics.Move.DIVE,Tactics.Move.RUSH: sound=&"claw"
@@ -3765,22 +3796,11 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    if landing!=e.x:
     e.veil_target=landing
     e.veil_side=signf(landing-x)
-  if old<CLAW_END and e.clock>=CLAW_END and (not e.spent or e.evaded):
+  if old<CLAW_END and e.clock>=CLAW_END:
    expired=not e.spent
-   # Guardar el sobrante antes de cambiar a la velocidad de recuperación.
-   if not Tactics.ranged(e.move) and e.move not in [Tactics.Move.QUAKE,Tactics.Move.FROST] and Tactics.can_deflect(id,e.move,warden):
+   if Tactics.direct_strike(id,e.move,warden):
     melee_tail=clampf((e.clock-CLAW_END)*e.active/(CLAW_END-CLAW_START),0.,dt)
-   # Una retirada frontal deja menos margen que esquivar o cruzar al rival.
-   if expired and remaining("dash")<=0. and not read.jumped and not read.crossed and (x-read.target_x)*e.side>.24:
-    e.recovery*=.68 if read.retreats>0. else .85
-   else:
-    e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w*.8)+.12
-  if old<CLAW_END and e.clock>=CLAW_END and Tactics.direct_strike(id,e.move,warden):
-   # Al salir del contacto sólo sobra una fracción de paso, medida en
-   # segundos. Avanzarla al ritmo del filo recortaría la ventana de réplica.
-   var carry:float=(e.clock-CLAW_END)*e.active/(CLAW_END-CLAW_START)
-   mind.judge(e)
-   e.clock=CLAW_END+carry*.26/Tactics.recovery_time(id,e)
+    e.clock=CLAW_END
   var launch:float=.16 if e.move==Tactics.Move.RUSH else .4
   if Tactics.charged(e.move): launch=.54
   if pin_jump or knife_jump or biting or (vault and Tactics.is_wolf(id)): launch=lock_at
@@ -3855,10 +3875,21 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
  if not duel.ranged and e.last!=serial and cut_active():
   if melee_connects(e):
    resolve_cut(e,dist)
- if e.tile!=tile or e.hp==0 or e.stun>0 or e.spent or e.clock<CLAW_START or recovering or not in_combat_area(e): return
- # El último tramo del proyectil aún puede conectar al caducar.
- resolve_enemy_contact(e,id,dt,previous_x,queued_age,contact_lag,expired,melee_tail)
- if expired and ready and not e.spent: read.missed(x,e.side,e.move)
+ if e.hp==0 or e.stun>0 or e.clock<CLAW_START or recovering: return
+ if not e.spent and e.tile==tile and in_combat_area(e):
+  resolve_enemy_contact(e,id,dt,previous_x,queued_age,contact_lag,expired,melee_tail)
+ # Resolver primero el último tramo. Un desvío puede haber cancelado la acción.
+ if e.clock<CLAW_END: return
+ if not e.spent or e.evaded:
+  if not e.spent and remaining("dash")<=0. and not read.jumped and not read.crossed and (x-read.target_x)*e.side>.24:
+   e.recovery*=.68 if read.retreats>0. else .85
+  else:
+   if id!=Tactics.SPINNER or e.move not in [Tactics.Move.THRUST,Tactics.Move.LOW,Tactics.Move.SWEEP] or read.crossed or read.dodge_cross:
+    e.recovery=maxf(e.recovery,Tactics.TEMPO[id].w*.8)+.12
+  if ready and not e.spent: read.missed(x,e.side,e.move)
+ if melee_tail>=0.:
+  mind.judge(e)
+  e.clock=CLAW_END+melee_tail*.26/Tactics.recovery_time(id,e)
 
 func rival_mind(e:Dictionary,id:int)->HomunculusMind:
  var mind:HomunculusMind=e.get("mind")
@@ -3950,6 +3981,7 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
   consume_attack(e,id,collision_x)
   read.learn(Tactics.Outcome.HIT,e.move)
   var power:int=ENEMY_POWER[e.kind]
+  if id==Tactics.SPINNER: power=25
   if id==Tactics.ORACLE: power+=4 if Tactics.marked(e.move) else 2
   if id==Tactics.WIDOW and Tactics.ranged(e.move): power+=3
   if Tactics.charged(e.move): power+=ceili(power*.4)

@@ -24,11 +24,11 @@ func _init()->void:
  g.dev_max_life=false
  g.dev_infinite_roll=false
  for rival:int in Game.CREATURES.size():
-  if Game.rank_for(rival) in ["F","C",Game.BOSS_RANK]: repertoire(rival)
+  repertoire(rival)
  warden=true
  for room:Array in Lands.VAULTS: repertoire(room[4])
  g.free()
- print("Técnicas F, C y X · %d situaciones, %d de magia, %d fallos"%[checks,spells,failures])
+ print("Técnicas del bestiario y bóvedas · %d situaciones, %d a distancia o de área, %d fallos"%[checks,spells,failures])
  quit(int(failures>0))
 
 func repertoire(rival:int)->void:
@@ -86,7 +86,8 @@ func trial(mode:Trial)->bool:
   e.next_spell=style
   if fury: e.hp=e.max/2
  T.begin(e,id,move,g.x,Game.creature_gap(e)+Game.FOE_APPROACH_MARGIN)
- if T.direct_strike(id,move,warden)!=physical() or T.can_deflect(id,move,warden)!=physical(): return false
+ var deflectable:bool=physical() or (id==T.CROSSBOW and move==T.Move.BOLT)
+ if T.direct_strike(id,move,warden)!=physical() or T.can_deflect(id,move,warden)!=deflectable: return false
  if warden and id!=T.ELDER_WOLF and physical():
   if e.wind<.429 or e.wind>.721 or e.active<.049 or e.active>.061: return false
   if not is_equal_approx(e.recovery,e.wind*.56): return false
@@ -113,7 +114,7 @@ func trial(mode:Trial)->bool:
   var life:int=g.life
   g.update_enemy(e,dt)
   if e.side!=side and e.clock>0. and e.clock<Game.CLAW_END: return false
-  if mode==Trial.PARRY and e.spent and physical():
+  if mode==Trial.PARRY and e.spent and deflectable:
    return g.life==g.max_life and e.opened>0. and is_same(g.duel.target,e)
   if mode==Trial.ROLL and e.spent: return g.life==g.max_life and e.evaded and g.remaining("freeze")==0.
   if g.life<life:
@@ -132,6 +133,6 @@ func trial(mode:Trial)->bool:
      # La siega con dos estelas cubre también la espalda.
      if mode==Trial.CROSS and move==T.Move.REAP and not T.EDGE_REACH.has(id): return changed and hits==1 and e.spent
      return changed and hits==0 and not e.spent and g.fx.is_empty() and g.remaining("freeze")==0.
-    Trial.PARRY: return not physical() and hits==1 and g.remaining("counter")==0.
+    Trial.PARRY: return not deflectable and hits==1 and g.remaining("counter")==0.
     _: return false
  return false

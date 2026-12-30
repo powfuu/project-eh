@@ -49,7 +49,7 @@ func _initialize() -> void:
  for hz:int in [30,60,120]:
   var step:float=1./(hz*Game.MFU_BACKSTEP_SECONDS)
   var planted:Vector2=Backstep.foot(0.,Game.MFU_BACKSTEP_PIXELS)
-  for i:int in range(1,floori(.4/step)+1):
+  for i:int in range(1,floori(.46/step)+1):
    var phase:float=i*step
    var foot:Vector2=Backstep.foot(phase,Game.MFU_BACKSTEP_PIXELS)
    assert((foot-Vector2.RIGHT*phase*Game.MFU_BACKSTEP_PIXELS).is_equal_approx(planted))
@@ -152,7 +152,7 @@ func check_backstep_mesh()->void:
     assert((b-a).cross(c-a)>0.)
    for leg:int in 2:
     var t:float=fposmod(phase+.5*leg,1.)
-    if t>.4: continue
+    if t>.46: continue
     var toe:int=(leg+1)*Backstep.EDGE.size()*2-1
     var expected:Vector2=Backstep.foot(t,Game.MFU_BACKSTEP_PIXELS)+(motion.grid[toe]-Backstep.ANKLE).rotated(-.17)
     assert((motion.torso*motion.points[toe]+Backstep.PIVOT).distance_to(expected)<.001)
@@ -180,7 +180,7 @@ func check_backstep(game:Game)->void:
    game.pace=float(direction)
    var forward:float=game.travel_step(1./60.)
    assert(is_equal_approx(forward,direction*Game.WALK_SPEED*game.travel_factor()/60.))
-   assert(is_equal_approx(absf(dx/forward),360.*Stage.SIZE[0]/(469.*.89*Game.WALK_SPEED)))
+   assert(is_equal_approx(absf(dx/forward),360.*Stage.SIZE[0]/(469.*.80*Game.WALK_SPEED)))
 
 func check_contacts(pose:int,frames:int)->void:
  var contact:=Contact.new()

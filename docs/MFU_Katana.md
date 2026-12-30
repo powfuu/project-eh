@@ -23,9 +23,9 @@ El arma inicial del perfil selecciona la katana. El movimiento de MFU BETA usa l
 - Un ligero con el arma guardada inicia Light Slash. Con el arma fuera inicia Combo 1. El segundo y el tercer ligero enlazan Combo 2 y 3. Tras el tercero hay 0,38 s para ejecutar Combo 4 con ligero o fuerte. Cada pulsación conserva el coste, la ventana y el daño de su categoría. Cuatro ligeros cuestan 56 puntos con el perfil inicial de prueba.
 - Un fuerte en parado usa Heavy Slash. Un fuerte después del primer ligero o una respuesta fuerte usa Iai Slash. Tras el segundo ligero, el fuerte usa el remate de Combo 4. En salto, el fuerte usa Falling Slash con la altura del salto físico.
 - Al trote, el fuerte que abre cadena detiene a MFU y ejecuta Heavy Slash en parado. Se puede mantener la carga. En Godot 4.6.3, `tests/mfu_katana.gd` confirmó en ambos sentidos a 30, 60 y 120 Hz que mantener la dirección deja los pies fijos durante el golpe y reanuda el trote al terminar.
-- En tierra, solo el esprint hacia delante con resistencia permite abrir cadena con MFU-Falling-Slash sin carga. El impulso avanza hasta 2,8 unidades a escala base y frena ante el rival. El arco vertical interpola las alturas de la hoja original, sin alterar la colisión ni conceder invulnerabilidad. Dura 1100 ms, con primer contacto a los 473 ms. Durante la recogida los pies quedan plantados. En Godot 4.6.3, `tests/mfu_katana.gd` comprueba en ambos sentidos a 30, 60 y 120 Hz el avance libre, la guardia sin daño al límite, la frenada y un solo impacto en las celdas 23–25.
+- En tierra, al aceptar un ataque se cancela el trote o esprint. El ligero conserva el impulso del combo y el fuerte planta los pies y admite carga. Falling Slash queda para el salto. En Godot 4.6.3, tests/mfu_katana.gd verificó ambos sentidos a 30, 60 y 120 Hz con dirección mantenida, un segundo de guardia sin daño al límite y un único impacto del fuerte en su ventana. Pasaron combat_weapons, dev_roll y katana_links. Pendiente la revisión visual.
 - El desvío en parado usa las celdas 4–6 de Perfect Parry. La respuesta ligera continúa hacia el contacto 11–12. La transición de frenada y la carrera tienen sus propias variantes. Sin orden de atacar, un desvío no causa daño de réplica.
-- El reloj de combate recorre los intervalos de impacto de los JSON. Se tomaron del dibujo los comienzos del ligero en las celdas 7, 9 y 6 para guardia, trote y sprint, y del fuerte de frenada en la 26. Los tiempos de reproducción en partida dependen de la acción y de los apoyos.
+- El reloj de combate recorre los intervalos de impacto de los JSON. En frenada, el ligero empieza el contacto en la celda 7 y el fuerte en la 26. Los tiempos de reproducción en partida dependen de la acción y de los apoyos.
 
 Los 42 WebP originales siguen en `art/MFU/KATANA/`. El archivo `.gdignore` evita que Godot importe los atlas gigantes. Para reconstruir `art/MFU/KatanaV13/`, ejecutar `tools/pack_mfu_katana.gd` con Godot sin ventana. Cada textura contiene las regiones, anclajes y fotogramas de contacto a un cuarto por eje. Las piezas de Recursos y los seis vídeos son referencias. La vaina está integrada en cada pose.
 
@@ -52,3 +52,15 @@ En Godot 4.6.3 se verificaron la selección del perfil, los 336 fotogramas y las
 ### Proporciones en movimiento
 
 Se compararon dos complexiones con pecho y cintura en los extremos del selector, en ambos sentidos, en reposo, marcha, carrera, salto y dos momentos del ataque ligero. Las hojas de acción estiman la inclinación a partir del cráneo y del apoyo. Las pruebas mfu_creator, mfu_katana, combat_weapons y dev_roll pasaron en Godot 4.8. La comprobación de guardia y contacto fue automática. Sigue pendiente la inspección visual frente a un rival indicada arriba.
+
+## Ritmo de katana en tierra · revisión de fluidez
+
+En MFU, los tres primeros contactos comparten 25 ms de pausa con el rival. El fuerte y el cuarto usan 50 ms. Se mantienen los enlaces en tiempo de ataque y las celdas de daño. El revés arranca desde abajo, la estocada vuelve por la guardia alta si no se encadena y el Iai conserva la retirada hasta la cintura.
+
+Godot 4.6.3. Pasaron katana_links y mfu_katana en ambos sentidos a 30, 60 y 120 Hz, con guardia un segundo al límite sin daño y contacto en las celdas de impacto. Pasaron combat_weapons, rival_contact y dev_roll. Captura lateral del combo en vacío. Pendiente comprobar visualmente en duelo la separación en guardia y el contacto en ambos sentidos.
+
+## Desvío de katana
+
+La guardia en vacío dura visualmente 580 ms. Los 250 ms finales de recogida solo se dibujan en reposo. El desvío conserva 170 ms activos y tras el choque muestra 245 ms de respuesta más la recogida. Cerca del rival, la punta se inclina hacia delante. El contacto usa un destello de acero sin arco ni velo de pantalla. El aturdimiento se indica con trazos plateados.
+
+Godot 4.6.3. Captura hacia la derecha en vacío y contra la embestida del rival 10 con respuesta y contraataque habilitado. Se sigue viendo el mango del martillo sobre MFU a corta distancia. Sin cambios en el rival. parry pasó en ambos sentidos a 30, 60, 120 y 144 Hz. mfu_katana comprobó guardia al límite sin daño y contacto en las celdas de ataque. Pasaron katana_links, rival_contact, combat_weapons y dev_roll. En espejo se revisó el gesto en vacío. El martillo quedó fuera de alcance en esa toma. En headless persiste el error del compilador de la capilla.

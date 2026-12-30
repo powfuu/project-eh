@@ -10,6 +10,7 @@ const INK:=Color("221926")
 enum { NEAR, NEAR_BACK, NEAR_FRONT, FAR, EYE, TRACKS }
 const FIRST_FRAME:=9.
 const LIFE:=.17
+const STEEL_LIFE:=.11
 const SAMPLES:=20
 const DETAIL:=3
 # Un salto mayor que éste entre dos fotogramas no es un tajo (alturas de juego).
@@ -33,6 +34,8 @@ var count:int=0
 # Número de muestra más reciente. Las mellas del filo quedan fijas en el
 # trazo en vez de resbalar con la garra.
 var serial:int=0
+var edge_step:int=-1
+var edge_side:float=0.
 const Hunt=FX.Game.Tactics.Hunt
 var move:int=-1
 var both:bool=false
@@ -71,6 +74,25 @@ func _init()->void:
 
 static func noise(value:float)->float:
  return fposmod(sin(value*12.9898)*43758.5453,1.)
+
+func record_edge(time:float,power:float,tip:Vector2,step:int,side:float)->void:
+ # El acero usa un único surco. Nunca unir dos golpes ni los lados de un giro.
+ var path:PackedVector2Array=paths[NEAR]
+ if edge_step!=step or edge_side!=side: count=0
+ if count>0:
+  if time==times[0]: return
+  if time<times[0] or time-times[0]>STEEL_LIFE or tip.distance_to(path[0])>BREAK: count=0
+ edge_step=step
+ edge_side=side
+ count=mini(count+1,SAMPLES)
+ serial+=1
+ for i:int in range(count-1,0,-1):
+  times[i]=times[i-1]
+  powers[i]=powers[i-1]
+  path[i]=path[i-1]
+ times[0]=time
+ powers[0]=power
+ path[0]=tip
 
 func record(time:float,power:float,mount:Transform2D,stride:Stride,brow:Transform2D)->void:
  if count>0:
@@ -156,10 +178,10 @@ static func glint(canvas:Node2D,at:Vector2,side:float,radius:float,ink:Color,opa
 # Cada frontera se funde en poco más de un píxel, así el filo sale limpio sin
 # depender del suavizado de la ventana. Nace fino en la uña, se separa de sus
 # vecinos al alejarse, y el lado interior se deshilacha antes de apagarse.
-func ribbon(canvas:Node2D,view:Transform2D,time:float,claw:Vector3,ink:Color,core:Color,opacity:float)->void:
+func ribbon(canvas:Node2D,view:Transform2D,time:float,claw:Vector3,ink:Color,core:Color,opacity:float,life:float=LIFE)->void:
  var path:PackedVector2Array=paths[int(claw.x)]
  var alive:int=0
- while alive<count and time-times[alive]<LIFE: alive+=1
+ while alive<count and time-times[alive]<life: alive+=1
  if alive<3: return
  var u:float=view.get_scale().x
  var steps:int=(alive-1)*DETAIL+1
@@ -185,7 +207,7 @@ func ribbon(canvas:Node2D,view:Transform2D,time:float,claw:Vector3,ink:Color,cor
   var spot:Vector2=b.cubic_interpolate_in_time(c,a,d,t,gap,before,after)
   var ahead:Vector2=b.cubic_interpolate_in_time(c,a,d,minf(1.,t+.1),gap,before,after)-b.cubic_interpolate_in_time(c,a,d,maxf(0.,t-.1),gap,before,after)
   var normal:Vector2=ahead.normalized().orthogonal()
-  var age:float=clampf((time-lerpf(times[k],times[k+1],t))/LIFE,0.,1.)
+  var age:float=clampf((time-lerpf(times[k],times[k+1],t))/life,0.,1.)
   # Donde la uña casi no se mueve no hay surco que dibujar.
   var pace:float=smoothstep(.02,.09,b.distance_to(c)*.0166/maxf(.004,times[k]-times[k+1]))
   var power:float=pace*lerpf(powers[k],powers[k+1],t)

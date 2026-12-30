@@ -4,7 +4,8 @@ const T=Motion.Tactics
 const ROOT:=Vector2(589,569)
 const FIST:=Vector2(987,549)
 const POINT:=Vector2(1229,345)
-const SHOULDER:=Vector2(785,399)
+const SHOULDER:=Vector2(768,369)
+const ELBOW:=Vector2(786,514)
 const WRIST:=Vector2(948,548)
 
 func segment(coords:Array)->void:
@@ -42,24 +43,23 @@ func sentry()->void:
  segment([746,511,775,411,817,462,808,485,832,500,784,556])
  segment([767,534,793,479,963,509,947,581,839,565])
  segment([903,604,939,521,997,475,989,453,1239,330,1247,356,1066,508,1088,543,982,617])
-func limb(a:Vector2,b:Vector2,c:Vector2,start:Vector2,end:Vector2,bend:float)->void:
- var axis:Vector2=end-start
- var midpoint:Vector2=start.lerp(end,a.distance_to(b)/(a.distance_to(b)+b.distance_to(c)))
- var half:float=(a.distance_to(b)+b.distance_to(c))*unit*.5
- # Evitar que el codo se bloquee de golpe al llegar a la extensión máxima.
- var slack:float=half*half-axis.length_squared()*.25
- var radius:float=sqrt(.5*(slack+sqrt(slack*slack+.000003)))
- var joint:Vector2=midpoint+axis.orthogonal().normalized()*bend*radius
- put(Base.bone(a,b,start,joint,unit))
- put(Base.bone(b,c,joint,end,unit))
-func support(boot:Stride.Boot,hip:Vector2,front:bool,spin:Motion.Turn)->void:
+
+func support(boot:Stride.Boot,hip:Vector2,front:bool,spin:Motion.Turn,step:float)->void:
  var sole:=Vector2(824,1118) if front else Vector2(247,1135)
  var ankle:=Vector2(826,947) if front else Vector2(291,958)
  var contact:=spin.plant(boot.contact,front,.16)
+ # En la zancada larga el pie delantero recibe el peso y el trasero
+ # despega al agotarse la extensión. Se mantiene la inclinación del zapato.
  var pitch:float=(boot.sole-boot.ankle).angle_to(contact-boot.hinge)
+ if front:
+  contact.x+=step
+ else:
+  var draw_in:float=maxf(0.,hip.x-.295-contact.x)
+  contact.x+=draw_in
+  contact.y-=.042*sin(PI*clampf(draw_in/.42,0.,1.))
  var foot:=pin(sole,contact,clampf(pitch,-atan2(maxf(0.,-contact.y),.08),atan2(maxf(0.,-contact.y),.16)))
- if front: limb(Vector2(753,660),Vector2(879,759),ankle,hip+Vector2(.134,.084),foot*ankle,1.-spin.yaw*.7)
- else: limb(Vector2(491,718),Vector2(428,833),ankle,hip+Vector2(-.084,.126),foot*ankle,.5)
+ if front: rigid_pair(Vector2(753,660),Vector2(879,759),ankle,hip+Vector2(.134,.084),foot*ankle,1.)
+ else: rigid_pair(Vector2(491,718),Vector2(428,833),ankle,hip+Vector2(-.084,.126),foot*ankle,1.)
  put(foot)
 
 func position_skin(s:Stride,m:Motion)->void:
@@ -106,15 +106,20 @@ func position_skin(s:Stride,m:Motion)->void:
  elif m.hunt_move!=T.Move.THRUST: strike+=.16*follow
  angle=lerp_angle(angle,strike,hit)+load*wind*(1.-smoothstep(.65,1.,hit))
  var blade:float=POINT.distance_to(FIST)*unit
- var reach:float=T.span(m.hunt_move,T.SOLDIER)/1.86+.012 if hit>0. else 0.
- var push:float=clampf(reach-blade*cos(strike)-.56,.075,.32)
+ var reach:float=T.span(m.hunt_move,T.SOLDIER)/1.86+.012 if key>0. else 0.
+ # Mantener la hoja por delante de la visera durante la carga.
+ angle=maxf(angle,-1.48)
+ # La cadera y el paso aportan la distancia que falta al brazo armado.
+ var push:float=clampf(reach-blade*cos(strike)-.48,.05,.55)
  var drop:float=clampf(level+.51,-.04,.094)
- var hip:=spin.socket(Vector2(.013*pulse+.012*sway-.055*wind+push*hit,-.53+.01*pulse+.009*walk*cos(2.*m.gait)+drop*hit+.04*m.intensity+.03*m.landing),.01)
+ var transfer:float=smoothstep(5.,Motion.CONTACT,key)*(1.-smoothstep(30.,45.,key))*strength
+ var hip:=spin.socket(Vector2(.013*pulse+.012*sway-.055*wind+push*transfer,-.53+.01*pulse+.009*walk*cos(2.*m.gait)+drop*hit+.04*m.intensity+.03*m.landing),.01)
  var lean:float=.031*pulse+.028*sway-.12*wind+(.22+1.65*drop)*hit+.19*m.body.x
  lean=lerpf(lean,-.746,spin.yaw)
  var chest:=pin(ROOT,hip,lean)
- support(s.boots[1],hip,true,spin)
- support(s.boots[0],hip,false,spin)
+ var step:float=maxf(0.,push-.12)*transfer*(1.-spin.yaw)
+ support(s.boots[1],hip,true,spin,step)
+ support(s.boots[0],hip,false,spin,0.)
  var drag:float=.13*walk+.08*walk*sin(m.gait-1.)+.18*spin.transfer+.19*hit-.11*wind
  fabric(chest,Vector2(686,256),550.,drag-.56*lean,.09+.035*walk,t*4.)
  put(chest)
@@ -161,7 +166,7 @@ func position_skin(s:Stride,m:Motion)->void:
   put(pin(knuckle,palm*knuckle,palm_angle+.72*grip))
  hand=hip+Vector2(.37-.052*sway-.105*wind,.008+.028*sin(t*2.15-.65)*rest-.068*halt+.02*sway+.074*load*wind)
  hand=hand.lerp(Vector2(reach,level)-Vector2.from_angle(strike)*blade,hit)
- if m.hunt_move==T.Move.SLAM:
+ if m.hunt_move in [T.Move.SLAM,T.Move.CUT]:
   # Mantener el filo delante de la cara al levantar la muñeca.
   var margin:float=eye.x+.095-hand.x-blade*cos(angle)
   hand.x+=.5*(margin+sqrt(margin*margin+.0004))
@@ -170,8 +175,13 @@ func position_skin(s:Stride,m:Motion)->void:
  hand=hand.lerp(Vector2(0.,-.56),fold)
  angle=lerp_angle(angle,-PI*.5,fold)
  var knife:=pin(FIST,hand,angle-(POINT-FIST).angle())
+ var socket:Vector2=chest*SHOULDER
+ var reach_arm:float=(SHOULDER.distance_to(ELBOW)+ELBOW.distance_to(WRIST))*unit
+ var wrist_goal:Vector2=wrist_target(socket,knife*WRIST,reach_arm)
+ knife.origin+=wrist_goal-knife*WRIST
+ hand=knife*FIST
  tip=knife*POINT
- limb(SHOULDER,Vector2(786,514),WRIST,chest*SHOULDER,knife*WRIST,-1.)
+ rigid_pair(SHOULDER,ELBOW,WRIST,socket,wrist_goal,-1.)
  put(knife)
  flare=m.flare
  assert(cursor+1==ends.size())

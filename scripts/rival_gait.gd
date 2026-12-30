@@ -62,9 +62,10 @@ const WINGED:=[5,19]
 const HOVER:={5:1.20,19:1.27,23:.82}
 const SHORT_STEP:=[6,7,8,19,20,23]
 # Largo del ciclo al andar y al correr de los cazadores de la cripta.
-const PACE:={54:Vector2(.74,1.12),0:Vector2(.71,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.7,1.14)}
+const PACE:={54:Vector2(.74,1.12),0:Vector2(.71,1.1),1:Vector2(.58,.98),2:Vector2(.56,.82),4:Vector2(.7,1.14),
+ Tactics.SPINNER:Vector2(.82,1.12)}
 # Parte de su paso normal que conservan al acechar de cerca o retirarse.
-const STALK:={27:.81,54:.69,0:.66,1:.72,2:.74,3:.89,4:.81,5:.68}
+const STALK:={27:.81,54:.69,0:.66,1:.72,2:.74,3:.89,4:.81,5:.68,Tactics.SPINNER:.45}
 
 static func hips(id:int,a:float)->Vector4:
  var step:Vector4=STEP[id]

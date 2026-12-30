@@ -3,6 +3,7 @@ render_mode unshaded, blend_add;
 
 uniform sampler2D mist : filter_linear, repeat_enable;
 uniform vec4 palette[9] : source_color;
+uniform vec4 boss_tint : source_color;
 varying vec4 flow;
 varying vec3 tint;
 
@@ -47,7 +48,20 @@ float spirit(vec2 p, float phase, float seed) {
 
 void fragment() {
  // U entre 0 y 1 conserva la textura de las motas.
- if (UV.x > 3.5) {
+ if (UV.x > 8.) {
+  float x=mod(UV.x,8.);
+  vec3 c=UV.x>16. ? boss_tint.rgb : tint;
+  if (x>3.5) {
+   vec2 p=vec2(x-5.,UV.y);
+   float r=dot(p,p);
+   float flame=spirit(p*vec2(.96,1.35),.42+.32*sin(flow.r*7.+flow.g*18.),flow.g);
+   float entry=smoothstep(.64,.99,flow.r);
+   vec3 light=c*(1.12*flame+.25*exp(-r*12.))+mix(vec3(1.,.98,.93),c*c,entry)*.94*exp(-r*180.);
+   COLOR=vec4(light,flow.a);
+  } else {
+   COLOR=vec4(c,.56*veil(clamp(x-2.,0.,1.),UV.y*1.35,flow.r,flow.g)*flow.a);
+  }
+ } else if (UV.x > 3.5) {
   COLOR=vec4(flow.b == 0.0 ? vec3(1.,.992,.95) : tint,spirit(UV-vec2(5.,0.),flow.r,flow.g)*flow.a);
  } else if (UV.x > 1.5) {
   COLOR=vec4(tint,veil(clamp(UV.x-2.0,0.0,1.0),UV.y,flow.r,flow.g)*flow.a);

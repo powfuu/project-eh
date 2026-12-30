@@ -159,92 +159,170 @@ static func shield(c:Node2D,e:Dictionary,p:Vector2,u:float)->void:
  crescent(c,at,r*1.07,-1.12,1.12,3.,Color(PEARL,f))
  star(c,at+Vector2(r.x,0),PI*.5,22.,5.,Color(PEARL,f))
 
-static func echo(c:Node2D,at:Vector2,u:float,q:float,d:float)->void:
- var k:float=1.-q
- var axis:=Vector2(d,-.68).normalized()
- var length:float=u*(2.68+q)
- for n:int in [-1,1]:
-  var v:Vector2=axis*n
-  spike(c,at,v*length,21.*k*k,Color(ICE,.55*k))
-  spike(c,at,v*length,5.*k,Color(PEARL,k))
-  spike(c,at+v.orthogonal()*19.*k,v*length*.72,3.*k,Color(SUN,k))
-  for j:int in range(7):
-   var pos:Vector2=at+v*length*(j+.45)/8.+v.orthogonal()*u*q*sin(j*9.)*.8
-   star(c,pos,.13,u*k*(.10+.07*sin(j*7.)),3.*k,Color(PEARL,k))
+# Un trazo de acero con canto claro y sombra interior. Una malla por escenario
+# sirve para el arco de parada, las dos mitades de la guardia y la esquiva.
+const STEPS:=20
+const BANDS:=6
+const STEEL:=Color("171728")
+const DEFLECT_TIME:=.19
+const PERFECT_TIME:=.255
+const ROLL_TIME:=.26
+const BREAK_TIME:=.27
+const BLOCK_TIME:=.15
+const ECHO_TIME:=.21
+var points:=PackedVector2Array()
+var colors:=PackedColorArray()
+var indices:=PackedInt32Array()
 
-static func burst(c:Node2D,at:Vector2,u:float,q:float,d:float,ink:Color,large:bool)->void:
- var fade:float=(1.-q)**2
- var extent:float=u*(1.36 if large else .77)
- var t:float=1.-(1.-q)**3
- var angle:float=-.24*d if large else (.64 if ink==ICE else -.68)*d
- star(c,at,angle,extent*(1.81 if large else 1.3)*fade,10.*fade,Color(ink,fade))
- star(c,at,angle,extent*1.15*fade,5.*fade,Color(PEARL,fade))
- for i:int in range(31 if large else 16):
-  var theta:float=2.4*i-.4
-  var ray:=Vector2(cos(theta)*d,sin(theta)*.84)
-  var pos:Vector2=at+ray*extent*(.36+t)*(.56+.74*absf(sin(i*3.811)))+Vector2.DOWN*u*q*q
-  var tint:Color=PEARL if i%3==0 else ink
-  var size:float=(2.+i%4)*fade
-  spike(c,pos,-ray*extent*(.06+.048*(i%6))*fade,size,Color(tint,1.-q))
-  spike(c,pos,ray*size*2.,size,Color(tint,1.-q))
+func _init()->void:
+ points.resize((STEPS+1)*BANDS)
+ colors.resize(points.size())
+ indices.resize(STEPS*(BANDS-1)*6)
+ var n:int=0
+ for row:int in range(STEPS):
+  for band:int in range(BANDS-1):
+   var k:int=row*BANDS+band
+   indices[n]=k
+   indices[n+1]=k+1
+   indices[n+2]=k+BANDS
+   indices[n+3]=k+BANDS
+   indices[n+4]=k+1
+   indices[n+5]=k+BANDS+1
+   n+=6
 
-static func deflection(c:Node2D,at:Vector2,u:float,q:float,precise:bool)->void:
- # El filo aparece al contacto. La onda se abre detrás de las primeras chispas.
- if precise and q<.38:
-  var flash:float=1.-smoothstep(0.,.38,q)
-  star(c,at,.04,5.2*u*flash,6.*flash,Color(ICE,.87*flash))
-  star(c,at,.04,3.8*u*flash,2.4*flash,Color(PEARL,flash))
- var t:float=clampf((q-.065)/.935,0.,1.)
- var fade:float=smoothstep(0.,.09,t)*(1.-t)**2
- if fade<.01: return
- var radius:float=u*(.32+(1.75 if precise else 1.16)*(1.-(1.-t)**3))
- var gleam:float=smoothstep(.12,.31,t)*(1.-smoothstep(.31,.67,t))
- for i:int in range(6):
-  var angle:float=TAU*i/6+t*.89
-  var ink:Color=ICE if i%2==0 else PEARL
-  crescent(c,at,Vector2.ONE*radius,angle,angle+.94,10.*fade,Color(ink,fade))
-  c.draw_arc(at,radius+6.,angle+.34,angle+1.13,18,Color(ink,.76*fade),1.4,true)
-  if precise and gleam>.01:
-   var ray:Vector2=Vector2.from_angle(angle)
-   var point:Vector2=at+ray*radius
-   spike(c,point,ray*.41*u*gleam,4.*gleam,Color(SUN,gleam))
-   spike(c,point,-ray*.17*u*gleam,3.*gleam,Color(PEARL,gleam))
+func stroke(c:Node2D,a:Vector2,b:Vector2,end:Vector2,width:float,ink:Color,alpha:float)->void:
+ if width<.35 or alpha<.015: return
+ var pearl:=Color(ink.lerp(PEARL,.87),alpha)
+ var tint:=Color(ink,alpha)
+ for i:int in range(STEPS+1):
+  var t:float=float(i)/STEPS
+  var left:Vector2=a.lerp(b,t)
+  var right:Vector2=b.lerp(end,t)
+  var p:Vector2=left.lerp(right,t)
+  var n:Vector2=left.direction_to(right).orthogonal()
+  var r:float=width*sin(PI*t)*(.32+.45*t)
+  var k:int=i*BANDS
+  var rim:float=minf(1.15,r*.56)
+  points[k]=p-n*(r+rim)
+  points[k+1]=p-n*r
+  points[k+2]=p-n*r*.50
+  points[k+3]=p-n*r*.13
+  points[k+4]=p+n*r*.62
+  points[k+5]=p+n*r*1.65
+  colors[k]=Color(STEEL,0.)
+  colors[k+1]=Color(STEEL,.78*alpha)
+  colors[k+2]=pearl
+  colors[k+3]=pearl
+  colors[k+4]=tint
+  colors[k+5]=Color(ink,0.)
+ RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(),indices,points,colors)
 
-# Astillas de cristal. La trayectoria depende sólo de la edad del impacto
-# para conservar el mismo dibujo durante hitstop y a distintas frecuencias.
-static func splinters(c:Node2D,at:Vector2,u:float,q:float,d:float,ink:Color,count:int)->void:
+# Las esquirlas siguen el impulso del golpe. Su posición solo depende de la
+# edad del evento, incluso durante la pausa de impacto o al girar el personaje.
+const CHIPS:=[Vector2(.59,-.84),Vector2(.93,.32),Vector2(-.54,-.58),Vector2(-.69,.36)]
+
+static func chips(c:Node2D,p:Vector2,u:float,age:float,d:float,ink:Color,count:int)->void:
  for i:int in range(count):
-  var seed_value:float=absf(sin(i*12.713+1.))
-  var t:float=clampf((q-seed_value*.068)*(1.+.41*seed_value),0.,1.)
+  var t:float=age/(.14+.017*i)
   if t<=0. or t>=1.: continue
-  var fade:float=1.-smoothstep(.38,1.,t)
-  var angle:float=-1.42+2.25*absf(sin(i*2.319))
-  var axis:Vector2=Vector2(cos(angle)*d,sin(angle))
-  if i%4==0: axis.x*=-.72
-  var speed:float=.62+seed_value*1.72
-  var path:Vector2=axis*speed*(1.-(1.-t)**3)+Vector2.DOWN*t*t*1.65
-  var pos:Vector2=at+path*u
-  var blade:Vector2=axis.rotated(t*(4.+i%9))*u*fade*(.041+.089*seed_value)
-  var width:float=u*fade*(.012+.024*seed_value)
-  if width<.25: continue
-  var normal:Vector2=blade.orthogonal().normalized()*width
-  c.draw_colored_polygon(PackedVector2Array([pos+blade,pos+normal,pos-blade*.61,pos-normal]),Color(ink,fade))
-  c.draw_line(pos+normal,pos+blade,Color(PEARL,fade),1.25,true)
-  if i%4==1:
-   star(c,pos,t*PI,u*.16*fade*absf(sin(13.*t)),width*.48,Color(PEARL,fade))
+  var v:Vector2=CHIPS[i]*Vector2(d,1.)
+  var fade:float=1.-smoothstep(.34,1.,t)
+  var head:Vector2=p+(v*(.14+.94*(1.-(1.-t)**2))+Vector2.DOWN*.39*t*t)*u
+  var tail:Vector2=(v+Vector2.DOWN*.42*t)*u*(.29-.22*t)
+  spike(c,head,-tail,u*.041*fade,Color(ink,fade))
+  spike(c,head,tail*.31,u*.041*fade,Color(PEARL,fade))
 
-static func clash(c:Node2D,at:Vector2,u:float,t:float,side:float,ink:Color,perfect:bool)->void:
- var f:float=(1.-t)**3
- var radius:float=u*(.28+1.15*(1.-f))
- var orbit:=Vector2(radius*side,radius*.7)
- for i:int in range(2):
-  var angle:float=-1.95+i*PI+t*1.7
-  crescent(c,at,orbit,angle,angle+2.55,u*.14*f,Color(ink,f))
-  crescent(c,at,orbit*.99,angle+.12,angle+2.48,u*.048*f,Color(PEARL,f))
- if perfect:
-  var dir:=Vector2(side,-.45).normalized()
-  for sign_x:int in [-1,1]:
-   var axis:Vector2=dir*sign_x
-   spike(c,at,axis*3.1*u*f,u*.12*f,Color(SUN,.75*f))
-   spike(c,at,axis*2.81*u*f,u*.041*f,Color(PEARL,f))
- splinters(c,at,u,t,side,ink,18 if perfect else 10)
+# El núcleo se apaga antes que las esquirlas.
+static func flash(c:Node2D,at:Vector2,u:float,age:float,axis:Vector2,ink:Color)->void:
+ var f:float=1.-smoothstep(.006,.071,age)
+ if f<.01: return
+ var v:=axis*u
+ spike(c,at,v*(.62+.54*f),u*.081*f,Color(ink,f))
+ spike(c,at,-v*.68*f,u*.081*f,Color(ink,f))
+ star(c,at,axis.angle(),u*.69*f,u*.048*f,Color(PEARL,1.-smoothstep(.008,.04,age)))
+
+const SILVER:=Color("d4d3d5")
+
+func deflection(c:Node2D,at:Vector2,u:float,age:float,d:float,precise:bool,source:Color)->void:
+ var span:float=PERFECT_TIME if precise else DEFLECT_TIME
+ if age>=span: return
+ var t:float=age/span
+ var fade:float=1.-smoothstep(.05,.76,t)
+ var axis:=Vector2(d*.56,-.83)
+ var scale:float=u*(.84 if precise else .59)
+ var ink:Color=SILVER.lerp(source,.08)
+ flash(c,at,scale,age,axis,ink)
+ if precise:
+  var ray:Vector2=axis*scale
+  var head:Vector2=at+ray*(.38+.75*(1.-(1.-t)**3))
+  spike(c,head,-ray*.72*fade,scale*.022*fade,Color(SILVER,fade))
+  spike(c,at,-ray*.58*fade,scale*.014*fade,Color(SILVER,fade))
+ chips(c,at,scale,age,d,ink,4 if precise else 3)
+
+func perfect_roll(c:Node2D,at:Vector2,hero:Vector2,u:float,age:float,d:float)->void:
+ var t:float=age/ROLL_TIME
+ if t>=1.: return
+ # La cola nace donde habría impactado el arma. La punta alcanza el
+ # talón durante la rodada, sin anticipar el final ni seguir un giro.
+ var fade:float=1.-smoothstep(.28,1.,t)
+ var travel:float=clampf((hero.x-at.x)*d/u,0.,3.2)
+ var lift:float=clampf((hero.y-at.y)/u,-.36,.36)
+ var mount:=Vector2(d,1.)*u
+ var start:Vector2=at+mount*Vector2(.06-1.08*t+.54*t*travel,-.65+1.23*t)
+ var mid:Vector2=at+mount*Vector2(-1.32+.92*t,1.04-.08*t)
+ var tip:Vector2=at+mount*Vector2(.34+travel-.67*t,.46+lift-.13*t)
+ stroke(c,start,mid,tip,u*.149*fade,ICE,fade)
+ var wake:Vector2=mount*Vector2(-.16,.06)
+ stroke(c,start.lerp(mid,.16)+wake,mid+wake,mid.lerp(tip,.80)+wake,u*.045*fade,ICE,.74*fade)
+ flash(c,at,u*.67,age,Vector2(d,-.16),ICE)
+ chips(c,at,u*.72,age,-d,ICE,2)
+
+func rupture(c:Node2D,at:Vector2,u:float,age:float,d:float)->void:
+ var t:float=age/BREAK_TIME
+ if t>=1.: return
+ # El propio golpe ya dibuja el núcleo. El borde de la guardia cede
+ # en dos direcciones y conserva la muesca de la fractura.
+ var split:float=1.-(1.-t)**3
+ var fade:float=1.-smoothstep(.28,1.,t)
+ var size:float=u*(.44+.21*split)
+ var axis:=Vector2(d,-.55).normalized()
+ var normal:=Vector2(.55*d,1.).normalized()
+ for sign_x:float in [-1.,1.]:
+  var tilt:float=sign_x*d*split*.42
+  var center:Vector2=at+(normal*sign_x*.78-axis*.19)*(split*size)
+  var rim:Vector2=normal.rotated(tilt)*sign_x*size
+  var half:Vector2=axis.rotated(tilt)*size*sign_x
+  stroke(c,center-half*.84,center+rim*1.52,center+half,size*.24*fade,SUN,fade)
+  var corner:Vector2=center+half
+  spike(c,corner,-half*.32+rim*.055,size*.052*fade,Color(PEARL,fade))
+  spike(c,corner,-rim*.21-half*.18,size*.052*fade,Color(SUN,fade))
+ flash(c,at,u*1.15,age,axis,SUN)
+ # Tres caras de metal se desprenden por la grieta y vuelven a caer.
+ for i:int in range(3):
+  var v:Vector2=CHIPS[i]*Vector2(d,1.)
+  var p:Vector2=at+(v*(.23+split)+Vector2.DOWN*.74*t*t)*u
+  var edge:Vector2=v.rotated(d*(i-1.4)*3.1*t)*u*(.155-.025*i)*fade
+  var ridge:Vector2=edge.orthogonal()*.39
+  c.draw_primitive(PackedVector2Array([p-edge,p+ridge,p+edge,p-ridge]),
+   PackedColorArray([Color(SUN,fade),Color(PEARL,fade),Color(PEARL,fade),Color("a36333",fade)]),PackedVector2Array())
+
+func block(c:Node2D,at:Vector2,u:float,age:float,d:float,fenced:bool)->void:
+ var t:float=age/BLOCK_TIME
+ if t>=1.: return
+ var fade:float=1.-t*t
+ var mount:=Vector2(-d,1.)*u
+ var ink:=Color.LIGHT_BLUE
+ stroke(c,at+mount*Vector2(-.14,.42),at+mount*Vector2(.23,-.1*t),at+mount*Vector2(-.14,-.51),u*.09*fade,ink,fade)
+ flash(c,at,u*(.82 if fenced else .54),age,Vector2(-d,-.34),ink)
+ chips(c,at,u*.66,age,-d,ink,2)
+
+func echo(c:Node2D,at:Vector2,u:float,age:float,d:float)->void:
+ var t:float=age/ECHO_TIME
+ if t>=1.: return
+ var axis:=Vector2(d,-.68).normalized()
+ var fade:float=1.-smoothstep(.17,1.,t)
+ var tip:Vector2=at+axis*u*(1.23+.82*(1.-(1.-t)**3))
+ var tail:Vector2=at-axis*u*(1.42-2.55*t)
+ stroke(c,tail,tail.lerp(tip,.6)+Vector2.UP*.16*u,tip,u*.172*fade,ICE,fade)
+ flash(c,at,u*1.08,age,Vector2(d,.62),SUN)
+ star(c,tip,axis.angle(),u*.25*fade,u*.027*fade,Color(PEARL,fade))

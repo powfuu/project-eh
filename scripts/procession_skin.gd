@@ -138,9 +138,6 @@ func cut_widow(cuts:Array[PackedVector2Array])->void:
 func _init(id:int)->void:
  rival=id
  super(false)
- if rival==Motion.Tactics.ORACLE:
-  # Banda exclusiva del Oráculo. La sombra conserva las coordenadas originales.
-  for i:int in uv.size(): uv[i]+=Vector2(126.,128.)
 
 const PLAGUE_ATLAS:=preload("res://art/conceptos/Fosero30_tinta.res")
 var collar_start:int
@@ -949,13 +946,7 @@ func position_skin(s:Stride,m:Motion)->void:
    drift.y+=.043*load-.026*drive
  elif two_grips:
   pitch+=style.x*(.45 if raised else -.77)*brace+(.24 if raised else .73)*action+.09*follow
-  if rival==7: pitch-=.54*action
   if rival==10: pitch-=.34*action
-  if rival==7:
-   # El torso acompaña el golpe y la mano atrasada tira del asta.
-   lean+=.067*action
-   drift.x+=.064*action
-   launch.x-=.056*action
   launch.y-=.032*brace
  else:
   pitch+=style.x*(.43 if raised else (-.34 if thrust else -1.))*brace

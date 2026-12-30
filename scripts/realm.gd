@@ -630,7 +630,7 @@ func visit(g:Node,n:int)->void:
  if service==1 and n==1:
   g.open_day_menu()
   return
- if (service==2 and ((n==0 and g.drinks>=5) or (n==1 and g.life==g.max_life))) or (service==3 and n==1 and g.energy>=g.effect(4)):
+ if (service==2 and ((n==0 and g.drinks>=g.drink_capacity) or (n==1 and g.life==g.max_life))) or (service==3 and n==1 and g.energy>=g.effect(4)):
   g.notify("Ya estás al máximo")
   return
  var price:int=[[15,0],[20,12],[25,5]][service-1][n]

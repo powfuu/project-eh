@@ -51,8 +51,7 @@ const COMBO_4=preload("res://art/MFU/KatanaV13/Combo-4.res")
 const COMBO=preload("res://art/MFU/KatanaV13/Combo.res")
 const IAI_SLASH=preload("res://art/MFU/KatanaV13/Iai-Slash.res")
 const FALLING_SLASH=preload("res://art/MFU/KatanaV13/Falling-Slash.res")
-# Altura de MFU-Katana.json hasta el contacto. En salto la aporta la física.
-const FALLING_Y:Array[int]=[0,0,0,0,20,-70,-150,-219,-278,-326,-364,-392,-410,-417,-414,-400,-376,-342,-297,-243,-177,-102,-36,20]
+
 const PERFECT_PARRY=preload("res://art/MFU/KatanaV13/Perfect-Parry.res")
 const SHEATHE=preload("res://art/MFU/KatanaV13/Sheathe.res")
 const UNSHEATHE=preload("res://art/MFU/KatanaV13/Unsheathe.res")
@@ -61,8 +60,7 @@ static func attack_sheet(g:Game)->Texture2D:
  if g.duel.aerial: return FALLING_SLASH if g.strong else LIGHT_SLASH
  if g.katana_fourth: return COMBO_4
  match g.duel.cut:
-  Duel.Cut.HEAVY:
-   if g.falling_slash: return FALLING_SLASH
+
   Duel.Cut.REPLY: return PERFECT_PARRY
   Duel.Cut.ECLIPSE,Duel.Cut.LUNGE: return IAI_SLASH
   Duel.Cut.SUNDER: return COMBO_4
@@ -88,7 +86,11 @@ static func attack_frame(g:Game,sheet:Texture2D,phase:float)->int:
  var start:int=7 if sheet==PERFECT_PARRY else (1 if sheet==COMBO_2 or sheet==COMBO_3 or sheet==COMBO_4 else 0)
  var hit:float=Duel.impact(g.strong)
  var recover:float=.51 if g.combo_attack() else .65
- if sheet==FALLING_SLASH and not g.duel.aerial: recover=Game.FALLING_RECOVERY
+ if sheet==COMBO_2 and phase<hit-.000001:
+  # Desde el final bajo del primer corte, tensar y acelerar el revés.
+  var wind:float=phase/hit
+  return mini(first-1,floori(first*wind*(.82+.18*wind)))
+
  # La carga sostenida se detiene con la hoja atrás. Al soltar, acelerar
  # desde la postura alta hasta el contacto sin saltar la preparación.
  if sheet==HEAVY_SLASH and phase<hit-.000001:
@@ -104,11 +106,11 @@ static func attack_frame(g:Game,sheet:Texture2D,phase:float)->int:
   var span:float=Game.KATANA_LINK[g.duel.cut]-timing.x-timing.y
   # Llegar a la postura compartida antes de aceptar el siguiente corte.
   if sheet==COMBO_2:
-   if elapsed>span: return 9-roundi(2.*smoothstep(span,timing.z,elapsed))
+   if elapsed>span: return 9-roundi(3.*inverse_lerp(span,timing.z,elapsed))
    return mini(9,6+floori(4.*elapsed/span))
   if sheet==COMBO_3: return mini(12,11+floori(elapsed/.022))
   if elapsed<span: return mini(10,9+floori(2.*elapsed/span))
-  if sheet==LIGHT_SLASH: return 10+roundi(5.*smoothstep(span,timing.z,elapsed))
+  if sheet==LIGHT_SLASH: return 10+roundi(5.*inverse_lerp(span,timing.z,elapsed))
   return 10
  if phase<hit-.000001: return clampi(floori(lerpf(start,first,phase/hit)),start,first-1)
  if phase<recover: return clampi(floori(lerpf(first,end,inverse_lerp(hit,recover,phase))),first,end-1)
@@ -121,18 +123,13 @@ static func draw_action(stage,at:Vector2,phase:float)->void:
  if phase<1.:
   sheet=attack_sheet(g)
   index=attack_frame(g,sheet,phase)
-  if sheet==FALLING_SLASH and not g.duel.aerial and index<FALLING_Y.size():
-   # Interpolar la trayectoria entre dibujos sin deformar la silueta.
-   var cell:float=phase*23./Duel.impact(true) if index<23 else 23.+3.*inverse_lerp(Duel.impact(true),Game.FALLING_RECOVERY,phase)
-   var next_y:float=FALLING_Y[index+1] if index+1<FALLING_Y.size() else 0.
-   var lift:float=lerpf(FALLING_Y[index],next_y,clampf(cell-index,0.,1.))
-   at.y+=lift*stage.SIZE[0]*stage.u*g.combat_scale()/938.
+
   # Las hojas parciales terminan con el filo extendido. Recogerlo antes
   # del siguiente enlace usando la continuación del mismo gesto.
-  if sheet==IAI_SLASH and index>=18:
-   # El final original guarda la hoja. Enlazar la retirada con la guardia.
+  if sheet==IAI_SLASH and index>=23:
+   # Conservar la retirada hasta que las manos vuelvan a la cintura.
    sheet=LIGHT_SLASH
-   index=clampi(13+floori((index-18)*3./22.),13,15)
+   index=13+roundi(2.*inverse_lerp(23.,39.,index))
   elif sheet==COMBO_1 and phase>=.51:
    sheet=LIGHT_SLASH
    index=attack_frame(g,sheet,phase)
@@ -142,19 +139,48 @@ static func draw_action(stage,at:Vector2,phase:float)->void:
    var span:float=Game.KATANA_LINK[2]-timing.x-timing.y
    if elapsed>=.044:
     sheet=COMBO_4
-    index=1+roundi(4.*inverse_lerp(.044,span,elapsed)) if elapsed<span else 5-roundi(2.*smoothstep(span,timing.z,elapsed))
+    if elapsed<span:
+     index=1+roundi(4.*inverse_lerp(.044,span,elapsed))
+    else:
+     # Bajar desde la vertical por las poses de guardia del primer corte.
+     sheet=LIGHT_SLASH
+     index=3-roundi(3.*inverse_lerp(span,timing.z,elapsed))
  elif g.remaining("draw")>0.:
   sheet=UNSHEATHE if g.axe_out else SHEATHE
   index=sample(sheet,1.-g.remaining("draw")/g.katana_draw_time)
- elif g.remaining("riposte")>0.:
-  sheet=PERFECT_PARRY
-  index=4+mini(2,floori(3.*(1.-g.remaining("riposte")/Game.RIPOSTE_MOTION)))
- elif g.katana_action_gait==0 and not g.katana_braked and g.remaining("parry")>0.:
-  sheet=PERFECT_PARRY
-  index=clampi(4+floori(3.*(1.-g.remaining("parry")/Game.PARRY_WINDOW)),4,6)
  else:
-  sheet=GAIT[g.katana_action_gait][Action.PARRY]
-  index=sample(sheet,1.-g.remaining("guard_raise")/Game.PARRY_MOTION)
+  draw_parry(stage,at)
+  return
+ draw(stage,at,sheet,index)
+
+static func draw_parry(stage,at:Vector2)->void:
+ var g:Game=stage.game
+ var clash:float=g.remaining("riposte")
+ var motion:float=g.remaining("guard_raise")
+ var tail:float=g.remaining("katana_return")
+ var close:bool=g.free_distance(g.side)<.95
+ var sheet:Texture2D=GAIT[0][Action.PARRY]
+ var index:int
+ if clash>0.:
+  # Recibir sobre la vertical y amortiguar sin llevar el filo a la cara.
+  var t:float=1.-clash/Game.RIPOSTE_MOTION
+  index=5+roundi(5.*smoothstep(0.,1.,t))
+ elif motion>0.:
+  var age:float=Game.PARRY_MOTION-motion
+  if age<Game.PARRY_WINDOW:
+   var t:float=age/Game.PARRY_WINDOW
+   if g.katana_action_gait!=0 and not close:
+    sheet=GAIT[g.katana_action_gait][Action.PARRY]
+    index=roundi(t*(6. if g.katana_action_gait==1 else 4.))
+   else:
+    index=4+roundi(t) if close else roundi(5.*t)
+  else:
+   var t:float=(age-Game.PARRY_WINDOW)/(Game.PARRY_MOTION-Game.PARRY_WINDOW)
+   index=5+roundi(5.*t)
+ else:
+  var t:float=1.-clampf(tail/Game.KATANA_RETURN,0.,1.)
+  index=10+roundi(t*9.)
+  if close: index=11 if t<.58 else 4
  draw(stage,at,sheet,index)
 
 static func sample(sheet:Texture2D,phase:float)->int:

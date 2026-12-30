@@ -1,5 +1,36 @@
 # Combate de Echoes of Dawn · F, C y X
 
+## Rango F · Lectura de la hoja y del asta · 30 de diciembre de 2026
+
+Revisión visual pendiente de valoración. En [el intercambio de 20:02 a 20:06](https://www.youtube.com/watch?v=3ctGUzTtAyQ&t=1202s) el reflejo anticipa el movimiento y el arco queda detrás del arma. En el patio, el arco fijo del Soldado pasaba sobre el casco y el aviso del Lancero aparecía por encima de la madera. Ambos usan ahora la punta calculada por su malla. La estela recoge hasta 110 ms de su trayectoria. Se corta al cambiar de lado o de ataque y se detiene durante la pausa de impacto.
+
+Se conserva el ritmo 60/10/30 con las ventanas de juego vigentes. Los tiempos siguientes son preparación, ventana activa y recogida en milisegundos. La referencia de contacto sigue siendo la [ficha de tiempos](Tiempos_Bestiario.md). Las colisiones, el avance, la esquiva y los costes permanecen iguales.
+
+### Soldado del umbral · ID 24
+
+Se conserva la hoja corta de `Soldado24_poses.png` y la mano libre como contrapeso. Como en el Fosero, la señal sale del extremo que golpea. Como en el Necrófago, la recogida empieza por el brazo antes de recuperar el apoyo. Cerca del blanco recoge el codo y reserva la extensión para el final. El corte gira sobre la bota y la estocada empuja en línea, ambos con 500/50/280. El bajo sale al flexionar las rodillas con 496/50/278. El ascendente sube desde esa flexión con 360/50/202. El mazazo carga alto y conserva la marca en el suelo con 500/60/280.
+
+A 1,02 u entre apoyos, la punta en guardia estaba a 1,06 u del Soldado en la captura inicial. Tras el ajuste, durante un segundo de espera a 60 Hz quedaron al menos 0,23 u hasta el eje de la heroína. En contacto, el corte llegó a 0,86 u de altura y el bajo a 0,44 u.
+
+### Lancero de ronda · ID 26
+
+Se conserva el largo rígido de `Lancero26_v3_escala.png`. Del Fosero se toma el trabajo de las dos manos sobre el mango. La trasera desliza sobre el asta al acortar la distancia y la delantera baja la punta. Del Necrófago se toma la separación entre el impulso y la frenada. La estocada avanza sobre el eje, el corte pivota sobre las manos y el bajo inclina el hierro hacia los pies. Los tres usan 500/50/280. En la finta hay 440 ms previos de retirada y un reflejo tenue, seguidos de 500/50/280. Para el mazazo el torso acompaña la caída del asta con 500/60/280 y se mantiene el aviso del suelo.
+
+A 1,02 u de separación, la punta horizontal estaba a 1,84 u del Lancero. En la guardia alta quedaron al menos 0,27 u hasta el eje de la heroína durante el mismo segundo. En contacto la punta llegó a 1,07 u de altura en la estocada y a 0,35 u en el bajo.
+
+### Comprobación en Godot
+
+- `guard_steel` pasó 180 casos con ambos perfiles, tres distancias y 30, 60 y 120 Hz. Comprueba espera, longitud, primer daño, retirada y reinicio del trazo. La revisión visual cubrió las diez acciones en ambos sentidos con y sin efectos. La comparación a media velocidad usa la misma cámara y el blanco inmóvil e invulnerable para aislar el gesto. La prueba de daño sí usa vida real.
+- Pasaron `soldier`, `lancer`, `skeleton_guards`, `bestiary`, `homunculus_motion`, `parry`, `rival_contact`, `combat_weapons` y `combat_poses`. Se comprobaron 672 golpes de armas cortas, 450 interrupciones y 282 cruces.
+- Sigue pendiente la revisión general de `rival_turn` y `rival_continuity`. La primera repite las aserciones del registro anterior. Los fallos de continuidad corresponden a otros rivales. En la segunda ejecución de `rival_impact` fallaron solo las 72 comprobaciones del ID 7, que se estaba ajustando en paralelo.
+- En ventana y en segundo plano se midieron 122 imágenes del patio con dos mazazos del Lancero por resolución. Las llamadas de dibujo aumentaron en unas 1,2 por imagen. La tabla recoge los FPS medios. La variación entre pasadas impide atribuir los cambios de FPS al retoque. Queda probar en primer plano y en Steam Deck.
+
+| Resolución | Antes | Después, primera pasada | Después, segunda pasada |
+|---|---:|---:|---:|
+| 1280 × 720 | 61,1 | 52,2 | 62,1 |
+| 1920 × 1080 | 55,2 | 51,5 | 53,5 |
+| 3840 × 2160 | 21,4 | 21,4 | 21,5 |
+
 ## Contornos de los perfiles
 
 Los seis F, los seis C, el Patriarca y la Viuda usan tinta local en las zonas oscuras. El material distingue sus mallas con la banda vertical 128, que se retira antes de muestrear el atlas. Las sombras del suelo conservan sus coordenadas. El Ballestero lleva el tratamiento en su ilustración oliva.

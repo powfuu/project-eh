@@ -44,10 +44,15 @@ func _init(creature:int,grade:float)->void:
  skill=grade
  reaction=lerpf(.27,REACTION,skill)
  kit.assign([Tactics.PRIMARY[id],Tactics.SECONDARY[id]]+Tactics.EXTRA[id])
+ standing_range=0.
+ for move:int in kit:
+  if move!=Move.FEINT and not Tactics.ranged(move) and not Tactics.closing(move):
+   standing_range=maxf(standing_range,Tactics.span(move,id))
  if id==Tactics.ELDER_WOLF: opening=WOLF_OPENINGS.pick_random()
 
 func longest_chain(e:Dictionary)->int:
- return 2+int(id in Tactics.CHAINS or (wounded(e) and (skill>.6 or concept.blood==Blood.FRENZY)))
+ if id==Tactics.SPINNER: return 5
+ return 2+int(id in Tactics.CHAINS or (wounded(e) and (e.get("warden",false) or skill>.6 or concept.blood==Blood.FRENZY)))
 
 func judge(e:Dictionary)->void:
  if judged: return
@@ -58,6 +63,21 @@ func judge(e:Dictionary)->void:
  elif read.jumped: outcome=Outcome.JUMP
  else: outcome=Outcome.MISS
  chain+=1
+ if id==Tactics.SPINNER:
+  if chain<longest_chain(e) and not read.crossed and not read.dodge_cross and not Tactics.ranged(e.move):
+   linking=true
+   patience=0.
+  else:
+   rest(e)
+  return
+ if prepare_series(e,id):
+  # El enlace conserva la recuperación entera. Se mide al volver a apoyar.
+  linking=true
+  patience=0.
+  return
+ if e.get("warden",false) and wounded(e) and chain==2 and outcome==Outcome.HIT and not read.crossed:
+  linking=true
+  return
  var odds:float=concept.temper.w*lerpf(.6,1.15,skill)
  match outcome:
   Outcome.HIT: odds*=.75
@@ -72,18 +92,21 @@ func judge(e:Dictionary)->void:
  if id==Tactics.PORTER: linking=false
  if id==Tactics.THIEF and (outcome!=Outcome.HIT or e.move==Move.POUNCE): linking=false
  if id in [Tactics.RODENT,Tactics.WOLF,Tactics.ELDER_WOLF] and (outcome!=Outcome.HIT or e.move in [Move.POUNCE,Move.RUSH]): linking=false
+ if read.crossed or read.dodge_cross: linking=false
  # Encadenar recoge antes el arma, nunca más deprisa de lo que pesa.
  if linking: e.recovery=minf(e.recovery,LINK_RECOVERY+.12*Tactics.TEMPO[id].y)
  else: rest(e)
 
 func rest(e:Dictionary)->void:
  linking=false
+ branching=false
  chain=0
  patience=rng.randf_range(concept.temper.x,concept.temper.y)*lerpf(1.25,.85,skill)
  if wounded(e): patience*=.5 if concept.blood==Blood.FRENZY else (1. if concept.blood==Blood.WARY else .75)
 
 # El gesto de recogida se ve entero también dentro de una serie.
 func pause(cooldown:float)->float:
+ if id==Tactics.SPINNER and linking: return 0.
  return cooldown
 
 func within(move:int,far:float)->bool:
@@ -93,7 +116,7 @@ func fits(e:Dictionary,move:int,far:float)->bool:
  if move==e.move or move not in kit or not within(move,far): return false
  if id==Tactics.ELDER_WOLF and Tactics.closing(move): return far>Tactics.span(Move.LOW,id)
  if id==Tactics.RODENT and Tactics.closing(move): return far>=POINT_BLANK
- return not closing(move) or far>=POINT_BLANK
+ return not Tactics.closing(move) or far>=POINT_BLANK
 
 func pick(e:Dictionary,far:float,wanted:Array)->int:
  for move:int in wanted:
@@ -142,13 +165,33 @@ func provoked(e:Dictionary,far:float,cornered:bool)->bool:
  return false
 
 func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,cornered:bool)->int:
+ if id==Tactics.SPINNER and not e.retort:
+  if linking:
+   linking=false
+   var cut:int=Move.LOW if chain in [1,3] else (Move.SWEEP if chain==2 else Move.REAP)
+   if airborne: cut=Move.RISE
+   if not e.read.crossed and not e.read.dodge_cross and e.read.rear<=0. and within(cut,far): return cut
+   rest(e)
+   return NONE
+  if patience>0.: return NONE
+  if far<=Tactics.reach(Move.THRUST,id): return Move.RISE if airborne and within(Move.RISE,far) else Move.THRUST
+  if far>3.6 and Tactics.can_cast(id,e,healing) and e.volley==0 and within(Move.SIGIL,far): return Move.SIGIL
+  return NONE
+ if e.retort:
+  branching=false
+  linking=false
+  chain=0
+  return Tactics.choose(id,e,far,healing,airborne,drift,cornered)
+ if branching:
+  var follow:int=second_move(e,id,far,airborne)
+  if follow==NONE: rest(e)
+  return follow
  if id==Tactics.ORACLE:
   linking=false
   return Tactics.choose(id,e,far,healing,airborne) if far<=Tactics.reach(Move.SIGIL,id) else NONE
  if id==Tactics.CROSSBOW and far>=2.25:
   linking=false
   return Move.BOLT if far<=Tactics.reach(Move.BOLT,id) else NONE
- if e.retort: return Tactics.choose(id,e,far,healing,airborne,drift,cornered)
  if id==Tactics.ELDER_WOLF and e.step==0:
   if airborne and within(Move.RISE,far): return Move.RISE
   # Mantener la intención durante la aproximación, incluso fuera de alcance.
@@ -170,6 +213,7 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
   var interval:=2 if wounded(e) else 3
   if e.step-e.last_cast>=interval or (healing and e.step>e.last_cast):
    linking=false
+   chain=0
    patience=0.
    # A distancia alterna la grieta del hacha con la rotación de conjuros.
    if far>4.75 and not airborne and e.get("spell",-1)!=Tactics.Magic.Art.FAULT:
@@ -190,6 +234,8 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
   linking=false
   var next:int=respond(e,far)
   if next!=NONE: return next
+  rest(e)
+  return NONE
  if id==Tactics.RODENT:
   if air_seen>=reaction and fits(e,Move.SWEEP,far): return Move.SWEEP
   if heal_seen>=reaction and not answered_heal:
@@ -235,10 +281,15 @@ func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,corner
   for bite:int in [Move.LOW,Move.SWEEP]:
    if e.history.get(bite,0)<e.history.get(close,0): close=bite
   return close
+ if not airborne and far<=standing_range and (choice==NONE or far>Tactics.reach(choice,id)):
+  for move:int in kit:
+   if move!=Move.FEINT and not Tactics.ranged(move) and not Tactics.closing(move) and far<=Tactics.span(move,id):
+    return move
  return choice
 
 # Espera a su manera. Positivo hacia el jugador.
 func prowl(e:Dictionary,far:float,approach:float,time:float,cornered:bool)->float:
+ if air_seen<=0. and far<=standing_range: return 0.
  var hold:float=maxf(concept.temper.z,approach+.25)
  if charge_seen>=reaction or pain>=2: hold+=.45*skill
  if concept.blood==Blood.WARY and wounded(e): hold+=.45
@@ -259,6 +310,7 @@ func prowl(e:Dictionary,far:float,approach:float,time:float,cornered:bool)->floa
  return maxf(0.,travel) if cornered else travel
 
 func hesitate(e:Dictionary)->void:
+ if id==Tactics.SPINNER: return
  if skill<.25 or e.move==Move.FEINT or e.move in HEAVY or Tactics.ranged(e.move): return
  super(e)
 
