@@ -1151,6 +1151,7 @@ func bind_equipment_button(action:StringName,button:JoyButton,code:Key=KEY_NONE)
 
 func _init()->void:
  bind_equipment_button(TOGGLE_GAIT,JOY_BUTTON_LEFT_STICK,KEY_SHIFT)
+ bind_equipment_button(&"creator_view",JOY_BUTTON_LEFT_STICK,KEY_Z)
  bind_equipment_button(&"creator_hair_view",JOY_BUTTON_RIGHT_STICK,KEY_H)
  bind_equipment_button(&"creator_previous",JOY_BUTTON_B,KEY_Q)
  bind_equipment_button(&"creator_next",JOY_BUTTON_A,KEY_E)
@@ -1931,6 +1932,7 @@ func pause_game()->void:
  menu("pause",realm.data[0] if tile else tr("Refugio"),"",[tr("Continuar"),tr("Ajustes"),tr("Volver a la pantalla de título")])
 
 func _lemon_hot_reload()->void:
+ bind_equipment_button(&"creator_view",JOY_BUTTON_LEFT_STICK,KEY_Z)
  prepare_female(profile)
  if panel=="creator":
   prepare_female(draft)
@@ -2419,8 +2421,8 @@ func _unhandled_input(event:InputEvent)->void:
  if event is InputEventJoypadButton and panel=="creator" and not get_node("Stage").skin_dialog:
   if event.is_action_pressed(&"ui_left"): adjust_feature(-1)
   elif event.is_action_pressed(&"ui_right"): adjust_feature(1)
-  elif event.is_action_pressed(&"ui_up"): row=posmod(row-1,creator_fields().size())
-  elif event.is_action_pressed(&"ui_down"): row=posmod(row+1,creator_fields().size())
+  elif event.is_action_pressed(&"ui_up"): move_creator_row(-1)
+  elif event.is_action_pressed(&"ui_down"): move_creator_row(1)
   elif event.is_action_pressed(&"ui_accept"): creator_step(1,true)
   elif event.is_action_pressed(&"ui_cancel"): creator_step(-1)
   elif event.is_action_pressed(&"pause_game"): creator_step(1,true)
@@ -2608,7 +2610,7 @@ func _input(event:InputEvent)->void:
   return
  if wheel_axis_held and event is InputEventJoypadMotion and event.is_action_released(&"action_wheel"):
   wheel_axis_held=false
- if panel in ["pause","wheel","shortcuts","weather","settings","practice"]:
+ if panel in ["pause","wheel","shortcuts","weather","settings","practice","creator"]:
   if event is InputEventKey or event is InputEventMouseButton: using_pad=false
   elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.65): using_pad=true
  if panel=="settings" and not (event is InputEventMouseMotion or event is InputEventMouseButton): return
@@ -3608,7 +3610,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
    if move>=0 and far<=Tactics.reach(move,id):
     Tactics.begin(e,id,move,x,approach)
     if e.retort:
-     e.wind=clampf(e.wind*.7,.42,.55)
+     if id!=Tactics.ORACLE: e.wind=clampf(e.wind*.7,.42,.55)
      e.retort=false
     else: brain.hesitate(e)
    elif id==Tactics.CROSSBOW and far<3.85 and e.x!=retreat_limit and (e.cool>0. or far>Tactics.span(Tactics.Move.SLAM,id)):
@@ -3746,6 +3748,7 @@ func update_enemy(e:Dictionary,dt:float,queued_age:float=-1.,previous_x:float=IN
     Tactics.Move.POUNCE,Tactics.Move.DIVE,Tactics.Move.RUSH: sound=&"claw"
     Tactics.Move.SLAM,Tactics.Move.ERUPTION,Tactics.Move.CRUSH,Tactics.Move.QUAKE: sound=&"maul"
     Tactics.Move.SIGIL,Tactics.Move.FROST,Tactics.Move.BOLT,Tactics.Move.WAVE: sound=&"enemy_magic"
+   if id==Tactics.ORACLE and e.move==Tactics.Move.SIGIL: sound=&"maul"
    if id==Tactics.HOMUNCULUS:
     match e.move:
      Tactics.Hunt.BITE,Tactics.Hunt.PIN: sound=&"claw"
@@ -3947,6 +3950,7 @@ func resolve_enemy_contact(e:Dictionary,id:int,dt:float,previous_x:float,queued_
   consume_attack(e,id,collision_x)
   read.learn(Tactics.Outcome.HIT,e.move)
   var power:int=ENEMY_POWER[e.kind]
+  if id==Tactics.ORACLE: power+=4 if Tactics.marked(e.move) else 2
   if id==Tactics.WIDOW and Tactics.ranged(e.move): power+=3
   if Tactics.charged(e.move): power+=ceili(power*.4)
   var before_hit:int=fx.size()
@@ -5787,18 +5791,11 @@ func verify()->void:
   stage._process(0.)
   assert(stage.preview_side==direction)
   assert(not stage.front.visible and beta_model(draft))
-  assert(stage.preview_step==-1)
-  if direction!=0:
-   var original_look:Array=draft.look.duplicate()
-   Input.action_press(TOGGLE_GAIT)
-   for cel:int in range(24):
-    stage.preview_cycle=(cel+.5)/24.
-    stage._process(0.)
-    assert(stage.preview_step==cel and stage.preview_side==direction and not stage.front.visible)
-    await get_tree().process_frame
-   Input.action_release(TOGGLE_GAIT)
-   stage._process(0.)
-   assert(not stage.front.visible and stage.preview_step==-1 and draft.look==original_look)
+  var original_look:Array=draft.look.duplicate()
+  Input.action_press(TOGGLE_GAIT)
+  stage._process(0.1)
+  Input.action_release(TOGGLE_GAIT)
+  assert(stage.preview_side==direction and not stage.front.visible and draft.look==original_look)
  rotate_preview()
  rotate_preview()
  stage._process(0.)
@@ -6479,9 +6476,9 @@ var name_index:int=-1
 const UNDO_BUTTON:=Rect2(1080,48,125,56)
 const RESET_BUTTON:=Rect2(1217,48,154,56)
 const RANDOM_BUTTON:=Rect2(1383,48,120,56)
-const VIEW_BUTTON:=Rect2(85,780,150,56)
-const OUTFIT_BUTTON:=Rect2(245,780,170,56)
-const ROTATE_BUTTON:=Rect2(425,780,200,56)
+const VIEW_BUTTON:=Rect2(85,817,150,56)
+const OUTFIT_BUTTON:=Rect2(245,817,170,56)
+const ROTATE_BUTTON:=Rect2(425,817,200,56)
 const PREVIOUS_BUTTON:=Rect2(704,815,208,60)
 const NEXT_BUTTON:=Rect2(1148,815,355,60)
 
@@ -6610,6 +6607,19 @@ func selected_design()->int:
    return i
  return -1
 
+const HAIR_COLUMNS:=6
+
+func move_creator_row(step:int)->void:
+ if page!=2:
+  row=posmod(row+step,creator_fields().size())
+  return
+ var beta:bool=beta_model(draft)
+ var cut:int=int(draft.get("mfu_hair",0)) if beta else int(draft.look[4])
+ var column:int=cut%HAIR_COLUMNS
+ var rows:int=ceili(float(gallery_count(2,beta)-column)/HAIR_COLUMNS)
+ var target:int=column+HAIR_COLUMNS*posmod(floori(float(cut)/HAIR_COLUMNS)+step,rows)
+ if target!=cut: adjust_feature(target-cut)
+
 func adjust_feature(step:int)->void:
  if page==0 and creator_fields()[row]==4:
   apply_design(posmod(maxi(0,selected_design())+step,DESIGN_NAMES.size()))
@@ -6653,8 +6663,8 @@ static func gallery_count(tab:int,beta:bool=false)->int:
 static func gallery_cell(tab:int,i:int,with_clothing:bool=false,beta:bool=false)->Rect2:
  var area:=gallery(tab,with_clothing)
  if tab==2 and beta:
-  var span:float=area.size.x/6.0
-  return Rect2(area.position+Vector2(span*(i%6),125*(i/6)),Vector2(span-4,120))
+  var span:float=area.size.x/HAIR_COLUMNS
+  return Rect2(area.position+Vector2(span*(i%HAIR_COLUMNS),125*(i/HAIR_COLUMNS)),Vector2(span-4,120))
  if tab==0: return Rect2(area.position+Vector2(260*(i%3),225*(i/3)),Vector2(256,218))
  var h:=area.size.y/2
  var w:=area.size.x/mini(6,gallery_count(tab)-6*(i/6))
@@ -6685,6 +6695,10 @@ func creator_input(event:InputEvent)->void:
    get_viewport().set_input_as_handled()
   elif stage.color_navigation(event):
    get_viewport().set_input_as_handled()
+  return
+ if event.is_action_pressed(&"creator_view",false,true):
+  closeup=not closeup
+  get_viewport().set_input_as_handled()
   return
  if page in [2,8] and event.is_action_pressed(&"creator_hair_view"):
   select_page(8 if page==2 else 2)
@@ -6798,17 +6812,18 @@ func creator_input(event:InputEvent)->void:
       slide_value(k,p.x)
   return
  if not event is InputEventKey or not event.pressed: return
+ if event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"ui_down"):
+  move_creator_row(-1 if event.is_action_pressed(&"ui_up") else 1)
+  return
  var key:int=event.keycode
  if event.echo and key not in [KEY_BACKSPACE,KEY_LEFT,KEY_RIGHT]: return
  match key:
   KEY_ESCAPE: open_wheel(1)
   KEY_TAB: creator_step(1)
-  KEY_UP,KEY_DOWN: row=posmod(row+(1 if key==KEY_DOWN else -1),creator_fields().size())
   KEY_A,KEY_LEFT: adjust_feature(-1)
   KEY_D,KEY_RIGHT: adjust_feature(1)
   KEY_Z:
    if event.ctrl_pressed or event.meta_pressed:
     if previous_looks: draft=previous_looks.pop_back()
     restore_visible_page()
-   else: closeup=not closeup
   KEY_ENTER,KEY_KP_ENTER: creator_step(1)

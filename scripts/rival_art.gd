@@ -342,6 +342,14 @@ static func attack(canvas:Node2D,e:Dictionary,id:int,p:Vector2,unit:float,impact
  var wind:float=Motion.phase_at(e.clock/impact).z if e.clock<impact else 1.
  var travel:float=clampf((e.clock-impact)/(finish-impact),0.,1.)
  var hit:float=Motion.phase_at(travel).z
+ if id==Tactics.ORACLE and move==Move.SIGIL:
+  var target:=p+Vector2(e.mark-e.x,-e.get("effect_floor",0.))*unit
+  var charge:float=minf(1.,e.clock/impact)
+  if charge<1.:
+   if e.has("_flow"): channel(canvas,cast_origin(e,id,p,unit,stride),unit,charge,charge*e.wind,e.side,MARK[id])
+   Impact.magic_warning(canvas,target,shape.x*unit,unit,MARK[id],charge,charge*e.wind)
+  meteors(canvas,target,unit,charge,travel,e.side)
+  return
  if id==Tactics.GRAVEDIGGER and Tactics.ranged(move):
   var venom:Color=MARK[id]
   var charge:float=clampf(e.clock/impact,0.,1.)
@@ -520,3 +528,63 @@ static func settling_ground(canvas:Node2D,e:Dictionary,p:Vector2,u:float)->void:
  var side:float=e.read.shot_side if e.move==Tactics.Hunt.RIFT else 1.
  var origin:Vector2=p+Vector2.RIGHT*(e.origin-e.x)*u
  HuntArt.ground(canvas,origin,Vector2.RIGHT*u*side,Vector2.UP*u,e.move,1.,(e.clock-Motion.Game.CLAW_END)/.26)
+
+# La aureola rota se abre al invocar. Las tres piedras conservan su perfil al caer.
+const SHALE:=Color("302831")
+const LICHEN:=Color("b8da89")
+const EMBER:=Color("ffe3a2")
+
+static func oracle_crown(c:Node2D,center:Vector2,h:float,clock:float,tone:Color)->void:
+ c.draw_set_transform(Vector2.ZERO)
+ var lift:float=sin(PI*clampf(clock/1.16,0.,1.))
+ var r:float=h*(.196+.034*lift)
+ for i:int in range(-2,3):
+  var a:float=i*.57-PI*.5
+  var ray:=Vector2.from_angle(a)
+  var root:=center+ray*r
+  c.draw_arc(center,r,a-.24,a+.24,10,Color("897860")*tone,h*.009,true)
+  c.draw_arc(center,r*.93,a-.19,a+.19,8,Color(LICHEN,.43+.45*lift)*tone,h*.005,true)
+  var tip:=ray*h*(.112-.023*absf(i)+.04*lift)
+  FX.spike(c,root,tip,h*.032,SHALE*tone)
+  FX.spike(c,root,tip*.88,h*.018,Color("a49478")*tone)
+  FX.star(c,root,a,h*.029,h*.009,LICHEN*tone)
+  if i==-2:
+   for j:int in 3:
+    var hook:=root+Vector2(-.034*j,.022*j)*h
+    var charm:=hook+Vector2(-.032*lift,.23-.045*j)*h
+    c.draw_line(hook,charm,Color("99836a")*tone,h*.006,true)
+    FX.spike(c,charm,Vector2.DOWN*h*.085,h*.018,Color("d4c6a4")*tone)
+    c.draw_circle(charm,h*.012,LICHEN*tone)
+
+static func meteors(c:Node2D,p:Vector2,u:float,charge:float,hit:float,side:float)->void:
+ for i:int in range(-1,2):
+  var base:=p+Vector2(i*.43,0.)*u
+  if charge<1.:
+   var fall:float=clampf((charge-.49-.055*absf(i))/(.51-.055*absf(i)),0.,1.)
+   if fall<=0.: continue
+   var r:float=u*(.173-.052*absf(i))*smoothstep(0.,.18,fall)
+   var path:=Vector2(-side*.91+i*.37,-4.65)
+   var head:=base+path*(1.-fall*fall)*u+Vector2.UP*r
+   var tail:=path.normalized()*r*(3.+fall*5.)
+   FX.spike(c,head,tail,r*1.35,Color(LICHEN,.37))
+   FX.spike(c,head,tail*.76,r*.78,LICHEN)
+   FX.spike(c,head,tail*.51,r*.48,EMBER)
+   c.draw_circle(head,r*1.14,EMBER)
+   c.draw_circle(head,r,SHALE)
+   for k:int in 5:
+    var ray:=Vector2.from_angle(k*TAU/5.+i+fall*4.)
+    FX.spike(c,head+ray*r*.43,ray*r*.68,r*.39,Color("766155") if k%2 else Color("51444a"))
+   FX.star(c,head,fall*4.,r*.77,r*.12,LICHEN)
+  else:
+   var fade:float=1.-smoothstep(.7,1.,hit)
+   for k:int in range(-1,2):
+    var ray:=Vector2(.18*k,.11 if k==0 else -.074)*u
+    var joint:=base+ray
+    var end:=joint+ray.rotated(.65)*.85
+    c.draw_line(base,joint,Color(SHALE,fade),u*.054,true)
+    c.draw_line(joint,end,Color(SHALE,fade),u*.036,true)
+    c.draw_line(base,joint,Color(LICHEN,fade),u*.014,true)
+    var chip:=base+Vector2(.23*k*hit,-(.32+.19*absf(k))*4.*hit*(1.-hit))*u
+    FX.spike(c,chip,Vector2(.05*k,-.106)*u,u*.048,Color(SHALE,fade))
+   var flash:float=1.-smoothstep(0.,.6,hit)
+   FX.star(c,base,-PI*.5,u*.53*flash,u*.063*flash,Color(EMBER,flash))

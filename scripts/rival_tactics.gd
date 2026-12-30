@@ -6,7 +6,7 @@ enum Move { CUT, LOW, THRUST, POUNCE, SWEEP, SLAM, SIGIL, FROST, DIVE, ERUPTION,
 const TEMPO:Array[Vector4]=[
  Vector4(2.36,.39,.14,.67), Vector4(3.304,.52,.17,.81), Vector4(1.66,.68,.15,.57),
  Vector4(2.40,.61,.22,.59), Vector4(4.65,.47,.16,.68), Vector4(3.12,.55,.13,.48),
- Vector4(2.49,.79,.19,.54), Vector4(3.18,.74,.24,.71), Vector4(2.21,.93,.21,.65),
+ Vector4(2.49,.79,.19,.54), Vector4(3.18,.74,.24,.71), Vector4(1.28,1.08,.18,.54),
  Vector4(2.34,.88,.19,.76), Vector4(3.05,.81,.26,.88), Vector4(2.67,.97,.18,.84),
  Vector4(3.76,.53,.2,.55), Vector4(1.96,1.08,.24,.91), Vector4(4.14,.66,.17,.69),
  Vector4(3.37,.58,.16,.49), Vector4(3.906,.69,.15,.62), Vector4(2.77,.84,.27,.68),
@@ -53,7 +53,7 @@ const EXTRA:Array[Array]=[
  [Move.POUNCE,Move.LOW,Move.RISE,Move.BOLT],
  [Move.BOLT,Move.REAP,Move.LOW,Move.FEINT,Move.WAVE],
  [Move.SWEEP,Move.RISE,Move.SIGIL,Move.THRUST,Move.FEINT],
- [Move.BOLT,Move.QUAKE,Move.SWEEP,Move.WAVE,Move.REAP],
+ [Move.BOLT,Move.QUAKE,Move.WAVE],
  [Move.CRUSH,Move.REAP,Move.RUSH,Move.RISE,Move.LOW,Move.QUAKE],
  [Move.CRUSH,Move.QUAKE,Move.POUNCE,Move.RISE,Move.SWEEP,Move.WAVE],
  [Move.FEINT,Move.REAP,Move.LOW,Move.CRUSH,Move.THRUST,Move.SLAM],
@@ -108,6 +108,7 @@ const SHAPE:Array[Vector4]=[
  Vector4(.96,2.1,0,0),Vector4(2.22,1.06,0,.18),Vector4(1.87,1.42,0,2.02),
  Vector4(1.72,2.36,.27,.54),Vector4(1.94,.72,0,1.13),Vector4(2.13,1.84,0,.61),
  Vector4(2.65,.63,.24,0),Vector4(5.3,1.24,0,0),Vector4(5.3,.46,0,0)]
+const ORACLE:=8
 const WATCHMAN:=2
 const DEVOURER:=12
 const GRAVEDIGGER:=30
@@ -610,6 +611,7 @@ static func projectile(move:int)->bool:
 # El Homúnculo comparte índices de movimiento con otros rivales.
 # Sólo la mordida y los dos golpes de garra chocan contra la guardia.
 static func can_deflect(id:int,move:int,warden:bool=false)->bool:
+ if id==ORACLE: return false
  if warden and (ranged(move) or move in [Move.QUAKE,Move.FROST]): return false
  if id==ELDER_WOLF: return move!=Move.SIGIL
  if id==HOMUNCULUS: return move in [Hunt.BITE,Hunt.PIN,Hunt.SCISSORS]
@@ -677,13 +679,19 @@ static func axe_approach(move:int)->float:
  return span(move,ELDER_WOLF)-.64*AXE_SCALE
 
 static func reach(move:int,id:int)->float:
- if id==GRAVEDIGGER and move==Move.SIGIL: return 6.4
+ if id in [GRAVEDIGGER,ORACLE] and move==Move.SIGIL: return 6.4
  if id==ELDER_WOLF and move==Move.SIGIL: return 7.6
  if id!=HOMUNCULUS and marked(move): return 4.65
  return span(move,id)+strike_shape(id,move).w
 
 # La técnica se decide una vez. La orientación sigue al jugador durante el gesto.
 static func choose(id:int,e:Dictionary,distance:float,healing:bool,airborne:bool=false,drift:float=0.,blocked:bool=false)->int:
+ if id==ORACLE:
+  if distance>SHAPE[Move.BOLT].x or e.step==0: return Move.SIGIL
+  if e.move!=Move.SIGIL and (healing or e.step-int(e.history.get(Move.SIGIL,0))>=3): return Move.SIGIL
+  if distance<=2.65 and not airborne:
+   return Move.QUAKE if e.move!=Move.QUAKE else Move.FROST
+  return Move.BOLT if airborne or e.move==Move.WAVE else Move.WAVE
  var preferred:int=signature(id,e,distance,healing)
  if id==CROSSBOW and distance>=2.25 and distance<=reach(Move.BOLT,id):
   return Move.BOLT
@@ -937,6 +945,11 @@ static func begin(e:Dictionary,id:int,move:int,target:float,gap:float)->void:
  if read.delayed: e.wind+=.18
  var lead:float=minf(read.lead(),maxf(0.,reach(move,id)-absf(target-e.x)))
  e.mark=target+signf(target-e.x)*lead if marked(move) else target
+ if id==ORACLE:
+  e.wind=1.32 if marked(move) else (1.08 if move==Move.QUAKE else .96)
+  if not projectile(move): e.active=e.wind/6.
+  e.recovery=e.wind*.5
+  e.mark=target
  if id==GRAVEDIGGER and ranged(move):
   e.wind=1.12 if marked(move) else .83
   e.active=.88 if marked(move) else (SHAPE[move].x-PICK_GROUND)/5.2

@@ -60,7 +60,7 @@ const TABLE:={
   Vector4(.025,.006,.08,.02),Vector4(.015,.80,.04,.012),Vector4(.05,.05,.01,.002)],
  # Oráculo: escucha las voces, cabecea y las suelta todas juntas.
  8:[Vector4(.42,.94,3.50,.18),Stalk.STILL,Blood.DOOM,Vector4(1.,.7,.4,1.),
-  [[Move.SWEEP,Move.REAP],[Move.REAP,Move.SWEEP]],
+  [[Move.QUAKE,Move.FROST],[Move.WAVE,Move.BOLT]],
   Vector4(.015,.012,.0,.03),Vector4(.005,.62,.06,.0),Vector4(.04,.04,.03,.0)],
  # Verdugo: avanza despacio, alza el hacha y no perdona al que se cura.
  9:[Vector4(.56,1.05,2.05,.28),Stalk.PRESS,Blood.DOOM,Vector4(1.2,.8,.6,.7),

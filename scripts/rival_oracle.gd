@@ -2,12 +2,12 @@ extends RefCounted
 
 const Layer=preload("res://scripts/rival_mesh.gd")
 const Move=preload("res://scripts/rival_tactics.gd").Move
-const ID:=8
+const ID:=preload("res://scripts/rival_tactics.gd").ORACLE
 
 # Hombro, antebrazo, mano y brazo del fondo en grados desde el reposo.
 # Cada conjuro tiene su propia preparación, descarga y recogida.
 const SPELLS:={
- Move.SIGIL:[Vector4(46,125,165,32),Vector4(201,184,158,87),Vector4(130,152,138,52)],
+ Move.SIGIL:[Vector4(104,151,162,72),Vector4(182,175,145,111),Vector4(74,95,76,28)],
  Move.FROST:[Vector4(26,79,119,78),Vector4(61,38,21,-4),Vector4(39,53,35,23)],
  Move.BOLT:[Vector4(-39,46,74,100),Vector4(79,54,51,43),Vector4(31,71,63,45)],
  Move.QUAKE:[Vector4(171,170,155,95),Vector4(7,5,-12,-16),Vector4(17,34,8,7)],
@@ -20,6 +20,9 @@ static func gesture(move:int,frame:float)->Vector4:
  var retreat:Vector4=keys[2]
  var start:float=12. if move==Move.QUAKE else 14.
  var end:float=25. if move==Move.QUAKE else 23.
+ if move==Move.SIGIL:
+  start=10.
+  end=19.
  # La muñeca sigue al codo y se abre al soltar la magia.
  var angles:Vector4=(lift*smoothstep(0.,13.,frame)).lerp(release,smoothstep(start,end,frame))
  angles.z=lerpf(lift.z*smoothstep(1.,14.,frame),release.z,smoothstep(start+1.,end+1.,frame))

@@ -109,6 +109,10 @@ void vertex() {
  // El perfil ampliado de MFU también comienza en V=128.
  float soft_ink=float(UV.y>=127.9 && UV.y<131.1 && (UV.x<41.9 || UV.x>43.1));
  UV.y-=128.*soft_ink;
+ if (soft_ink>.5 && UV.x>=132. && UV.x<133.) {
+  UV.x-=126.;
+  soft_ink=2.;
+ }
  // Las bandas U=122 y U=124 distinguen las tintas de Porteador y Prior.
  float crypt_ink=0.;
  if (UV.x>=125.9 && UV.x<127.1) {
@@ -2860,7 +2864,62 @@ void fragment() {
   float ivory=smoothstep(.015,.10,COLOR.r-COLOR.b);
   COLOR.rgb*=1.-shine*mix(.40,.16,ivory);
  }
- if (soft_ink>.5 && COLOR.a>.01 && floor_shadow<.5) {
+ // Oráculo del fango. Coordenadas de la celda de Luto, independientes de la pose.
+ if (soft_ink>1.5 && COLOR.a>.01 && floor_shadow<.5) {
+  vec2 q=UV*size-vec2(631.,630.);
+  vec3 original=texture(TEXTURE,UV).rgb;
+  // Recuperar el tono del material a ambos lados de los trazos finos.
+  // El alfa de la silueta se conserva incluso en las puntas de los juncos.
+  vec3 weights=vec3(.299,.587,.114);
+  float source_luma=dot(original,weights);
+  float sum=0.;
+  float coverage=0.;
+  float light=0.;
+  for(int i=0;i<8;i++){
+   float angle=float(i)*.785398;
+   vec2 step_uv=vec2(cos(angle),sin(angle))*TEXTURE_PIXEL_SIZE;
+   vec4 near_texel=textureLod(TEXTURE,UV+step_uv*3.2,0.);
+   float value=dot(near_texel.rgb,weights);
+   sum+=value*near_texel.a;
+   coverage+=near_texel.a;
+   light=max(light,value*near_texel.a);
+  }
+  float local=sum/max(.001,coverage);
+  float line=1.-smoothstep(.045,.24,source_luma);
+  float l=mix(source_luma,local,.29+.43*line);
+  l=max(l,light*.42*line);
+  // Tres planos de luz con transición corta y tinta de grafito en la sombra.
+  float v=.23*l+.31*smoothstep(.115,.19,l)+.29*smoothstep(.28,.36,l)+.17*smoothstep(.54,.65,l);
+  vec3 peat=mix(vec3(.077,.076,.087),vec3(.425,.419,.406),v);
+  vec3 reeds=mix(vec3(.093,.094,.084),vec3(.635,.605,.445),v);
+  vec3 wine=mix(vec3(.12,.078,.073),vec3(.505,.305,.237),v);
+  vec3 ivory=mix(vec3(.155,.134,.119),vec3(.948,.877,.763),v);
+  vec3 dye=mix(reeds,peat,smoothstep(222.,280.,q.y+q.x*.10));
+  if (q.x<140. || (q.y<147. && q.x<370.)) dye=reeds;
+  float fold=q.x+.29*(q.y-254.)+4.*sin(q.y*.057);
+  float sash=smoothstep(247.,264.,q.y)*(1.-smoothstep(508.,549.,q.y));
+  sash*=smoothstep(177.,185.,fold)*(1.-smoothstep(224.,239.,fold));
+  vec3 brass=mix(vec3(.136,.104,.078),vec3(.77,.638,.439),v);
+  dye=mix(dye,wine,sash);
+  dye=mix(dye,brass,sash*(1.-smoothstep(1.,3.,abs(fold-218.))));
+  if (q.y<184. && q.x>365. && q.x<434. && original.r>original.g*1.35) dye=wine;
+  float bone=smoothstep(.34,.51,l);
+  if (q.x>435. || q.y>541. || (q.x>361. && q.y<135.) ||
+      (q.x>113. && q.x<182. && q.y>208. && q.y<421.) ||
+      (q.x>325. && q.y>373.)) bone=max(bone,smoothstep(.16,.33,l));
+  vec3 pigment=mix(dye,ivory,bone);
+  // Antifaz votivo bajo la raíz de la corona, con un único ojo de ámbar verde.
+  vec2 face=q-vec2(403.,95.);
+  face.y+=.41*face.x;
+  float veil=abs(face.y)+.22*abs(face.x);
+  float rim=1.-smoothstep(12.,14.,veil);
+  vec3 band=mix(vec3(.091,.080,.075),brass,smoothstep(8.,10.,veil));
+  pigment=mix(pigment,band,rim*smoothstep(-29.,-20.,face.x)*(1.-smoothstep(13.,19.,face.x)));
+  float pupil=abs(face.x)*.82+abs(face.y)*1.45;
+  pigment=mix(pigment,vec3(.83,1.,.51),1.-smoothstep(3.,8.,pupil));
+  COLOR.rgb=pigment*paint_tint.rgb;
+ }
+ else if (soft_ink>.5 && COLOR.a>.01 && floor_shadow<.5) {
   vec3 weights=vec3(.299,.587,.114);
   vec3 base=texture(TEXTURE,UV).rgb;
   float lum=dot(base,weights);

@@ -142,6 +142,9 @@ func provoked(e:Dictionary,far:float,cornered:bool)->bool:
  return false
 
 func select(e:Dictionary,far:float,healing:bool,airborne:bool,drift:float,cornered:bool)->int:
+ if id==Tactics.ORACLE:
+  linking=false
+  return Tactics.choose(id,e,far,healing,airborne) if far<=Tactics.reach(Move.SIGIL,id) else NONE
  if id==Tactics.CROSSBOW and far>=2.25:
   linking=false
   return Move.BOLT if far<=Tactics.reach(Move.BOLT,id) else NONE

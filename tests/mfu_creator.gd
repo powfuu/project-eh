@@ -33,6 +33,11 @@ func _initialize()->void:
  g.select_page(2)
  assert(g.creator_fields()==[4])
  for cut:int in Game.MFU_HAIR_COUNT:
+  var before:int=g.draft.mfu_hair
+  g.move_creator_row(1)
+  assert(g.draft.mfu_hair==(before+6)%Game.MFU_HAIR_COUNT)
+  g.move_creator_row(-1)
+  assert(g.draft.mfu_hair==before)
   g.adjust_feature(1)
   assert(g.draft.mfu_hair==0 or Hair.texture(g.draft.mfu_hair)!=null)
  assert(Game.MFU_HAIR_COUNT==15+Hair.MIX.size())
@@ -137,6 +142,12 @@ func _initialize()->void:
  assert(not g.beta_model(g.draft))
  g.select_page(2)
  assert(g.creator_fields()==[4])
+ for cut:int in Game.gallery_count(2):
+  g.draft.look[4]=cut
+  g.move_creator_row(-1)
+  assert(g.draft.look[4]==(cut-6 if cut>=6 else (cut+6 if cut+6<Game.gallery_count(2) else cut)))
+  g.move_creator_row(1)
+  assert(g.draft.look[4]==cut)
  g.creator_step(1)
  assert(g.page==8 and g.creator_fields()==[5,34,33,25,12])
  g.select_page(0)

@@ -141,7 +141,7 @@ func _input(event:InputEvent)->void:
   ui.press(event.position,&"")
  elif event is InputEventKey or event is InputEventJoypadButton:
   if game.panel=="creator" and not game.typing and not skin_dialog:
-   for binding:StringName in [&"creator_previous",&"creator_next",&"creator_outfit",&"rotate_creator"]:
+   for binding:StringName in [&"creator_previous",&"creator_next",&"creator_view",&"creator_outfit",&"rotate_creator"]:
     if event.is_action_pressed(binding):
      ui.press(Vector2.INF,binding)
      return
@@ -524,6 +524,7 @@ func _lemon_hot_reload()->void:
  _prepare_save_indicator()
  anime_icons.clear()
  prepare_mfu_material(stage_ink)
+ prepare_style_views()
  _prepare_ash_palette()
  prepare_map_faces()
  prepare_ash()
@@ -546,6 +547,7 @@ func _ready()->void:
  if DisplayServer.get_name()!="headless":
   ink.shader=preload("res://scripts/tinta.gdshader")
  prepare_mfu_material(stage_ink)
+ prepare_style_views()
  _prepare_ash_palette()
  ink.set_shader_parameter("air_noise",atmosphere.noise)
  _bind_valley_cherry()
@@ -727,18 +729,6 @@ static func mark_texture(mark:int,marks:Dictionary)->Texture2D:
  return marks[mark]
 
 var preview_side:int=0
-var preview_step:int=-1
-var preview_cycle:float=0.
-func advance_female_preview(dt:float,walking:bool)->void:
- if not walking:
-  preview_cycle=0.
-  preview_step=-1
-  return
- var rate: float = Game.MFU_TROT_ANIMATION_RATE if Game.beta_model(game.draft) else 1.0
- preview_cycle=fposmod(preview_cycle+dt*Game.WALK_SPEED*rate/Game.CYCLE,1.)
- preview_step=int(preview_cycle*24)
- if preview_side==0: preview_side=1
-
 const TAB_SECONDS:=.23
 var tab_origin:float=0.
 var tab_target:float=-1.
@@ -852,9 +842,8 @@ func _process(dt:float)->void:
   advance_tab(dt)
  else:
   tab_target=-1.
- advance_female_preview(dt,frontal and not game.bare_preview and not game.typing and not game.closeup and Input.is_action_pressed(Game.TOGGLE_GAIT))
  var armed_preview:bool=frontal and preview_side!=0 and preview_weapon()
- if frontal and preview_step<0 and not armed_preview and not Game.beta_model(game.draft):
+ if frontal and not armed_preview and not Game.beta_model(game.draft):
   if game.draft.look!=front.last: front_details(game.draft.look,front)
   var direction:int=preview_side
   if direction!=0 and (front.direction!=direction or front.last!=game.draft.look or portrait_job.is_started() or not front.visible):
@@ -3934,6 +3923,9 @@ func draw_rival(e:Dictionary,id:int,foot:Vector2,height:float,tone:Color,veil:fl
   rival_regalia(e.kind,center,height,1.,m)
  main.shadow(canvas,mount,floor_projection,shadow_opacity)
  if veil<1.: (main.guard_skin as Procession).veil_phase=veil
+ if id==Game.Tactics.ORACLE:
+  var crown:Vector2=mount*(main.head_pose*(main.neck+Vector2(.0,-.074)))
+  RivalArt.oracle_crown(canvas,crown,height*u,e.clock,tone)
  main.draw(canvas,mount,tone)
  if veil<1.: (main.guard_skin as Procession).veil_phase=1.
  if id==22:
@@ -4534,20 +4526,20 @@ static func mfu_accent(a:Array)->Color:
   tone=base.darkened(.68) if a[34] else base.lightened(.55)
  return Color(tone,a[25]*(-.01 if a[34] else .01))
 
-func mfu_colors(a:Array,world:bool)->void:
+func mfu_colors(a:Array,world:bool,ink:ShaderMaterial=stage_ink)->void:
  var face:=Vector4(a[20],a[21],a[22],a[37] if a.size()>37 else 50)
  var limbs:=Vector4(a[16],a[17],a[18],a[19])
  var ear_size:float=(a[41]-50)*.02 if a.size()>41 and a[30]==0 else 0.
  var features:=Vector4(a[6],a[8],(a[38]-50)*.02 if a.size()>38 else 0.,ear_size)
- stage_ink.set_shader_parameter(&"face_world" if world else &"face_menu",face*.02-Vector4.ONE)
- stage_ink.set_shader_parameter(&"limbs_world" if world else &"limbs_menu",limbs*.02-Vector4.ONE)
- stage_ink.set_shader_parameter(&"features_world" if world else &"features_menu",features)
- stage_ink.set_shader_parameter(&"brows_world" if world else &"brows_menu",CreatorPortrait.hair_color(Game.HAIR,a[12]))
- stage_ink.set_shader_parameter(&"root_world" if world else &"root_menu",a[43]*.01 if a.size()>43 else .28)
- stage_ink.set_shader_parameter(&"accent_world" if world else &"accent_menu",mfu_accent(a))
+ ink.set_shader_parameter(&"face_world" if world else &"face_menu",face*.02-Vector4.ONE)
+ ink.set_shader_parameter(&"limbs_world" if world else &"limbs_menu",limbs*.02-Vector4.ONE)
+ ink.set_shader_parameter(&"features_world" if world else &"features_menu",features)
+ ink.set_shader_parameter(&"brows_world" if world else &"brows_menu",CreatorPortrait.hair_color(Game.HAIR,a[12]))
+ ink.set_shader_parameter(&"root_world" if world else &"root_menu",a[43]*.01 if a.size()>43 else .28)
+ ink.set_shader_parameter(&"accent_world" if world else &"accent_menu",mfu_accent(a))
  var skin:Color=Game.complexion(a)
- stage_ink.set_shader_parameter(&"mfu_skin_world" if world else &"mfu_skin_menu",skin)
- stage_ink.set_shader_parameter(&"mfu_iris_world" if world else &"mfu_iris_menu",CreatorPortrait.hair_color(Game.VALUES[7],a[7]))
+ ink.set_shader_parameter(&"mfu_skin_world" if world else &"mfu_skin_menu",skin)
+ ink.set_shader_parameter(&"mfu_iris_world" if world else &"mfu_iris_menu",CreatorPortrait.hair_color(Game.VALUES[7],a[7]))
 
 func mfu_traits(data:Dictionary,mount_at:Transform2D,pose:int,index:int,tint:Color)->void:
  var a:Array=data.look
@@ -6209,7 +6201,6 @@ func preview_weapon()->bool:
 
 func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array,equipment:Array[int])->void:
  var live:bool=game.hero==0 and world_actors and not previewing
- var preview:float=preview_cycle if creator_view and preview_step>=0 else -1.
  var garb:int=traits[Game.CLOTHING]
  var travel:Texture2D=TravelClothes.sheet(garb) if garb<4 else null
  var pants:bool=travel!=null and equipment[3]==0
@@ -6218,7 +6209,7 @@ func female_pose(base:Transform2D,dir:int,breath:Vector2,tint:Color,traits:Array
  var figure:Vector4=CreatorPortrait.figure_shape(traits)
  var limbs:Vector3=CreatorPortrait.limbs_shape(traits)
  var seat:float=smoothstep(0.,1.,sit_weight) if live else 0.
- motion.solve(game,traits,live,preview,pants,seat,breath,clock,TRAVEL_SOLE if boots else BOOT_PROFILE,creator_view and preview_weapon())
+ motion.solve(game,traits,live,-1.,pants,seat,breath,clock,TRAVEL_SOLE if boots else BOOT_PROFILE,creator_view and preview_weapon())
  base*=motion.roll
  var body:Transform2D=base*motion.torso
  if projecting_hero: soul_heart=body*Vector2(464,500)
@@ -8303,6 +8294,70 @@ static func mark_strength(id:int,d:Vector2)->float:
    var star:=maxf(absf(q.x),absf(q.y))*0.21+minf(absf(q.x),absf(q.y))
    return 1-smoothstep(1,1.55,minf(star,minf((q-Vector2(7,4)).length(),(q+Vector2(8,3)).length())))
  return 0
+var style_views:Array[SubViewport]=[]
+var style_outfit:int=-1
+
+func prepare_style_views()->void:
+ style_outfit=-1
+ if not style_views.is_empty() or not stage_ink.shader: return
+ for index:int in Game.MFU_STYLES.size():
+  var view:=SubViewport.new()
+  view.name="StyleView%d"%index
+  view.size=Vector2i(384,384)
+  view.transparent_bg=true
+  view.disable_3d=true
+  view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+  add_child(view)
+  style_views.append(view)
+  var bust:=Node2D.new()
+  bust.name="Portrait"
+  bust.material=stage_ink.duplicate()
+  bust.scale=Vector2.ONE*1.92
+  bust.position=Vector2(-115.,24.)
+  bust.draw.connect(draw_style_portrait.bind(bust,index))
+  view.add_child(bust)
+
+func draw_style_portrait(bust:Node2D,index:int)->void:
+ if style_outfit<0: return
+ var look:Array=Game.design_look(index,Game.ICON_LOOK)
+ if index==0: look[9]=0
+ if index==2: Game.set_skin(look,Game.MFU_SKIN)
+ var ink:=bust.material as ShaderMaterial
+ mfu_colors(look,false,ink)
+ ink.set_shader_parameter(&"mfu_preview_shape",MfuProportions.shape(look))
+ ink.set_shader_parameter(&"mfu_dressed",style_outfit<4)
+ if style_outfit<4:
+  ink.set_shader_parameter(&"mfu_tailoring",TravelClothes.FRONT[style_outfit])
+  ink.set_shader_parameter(&"mfu_garb",TravelClothes.FITTED[style_outfit])
+  ink.set_shader_parameter(&"mfu_rim",TravelClothes.RIMS[style_outfit])
+ var cell:Vector2=MFU_SHEETS[MfuPose.FRONT].get_size()/Vector2(8,3)
+ var quad:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+ bust.draw_colored_polygon(Transform2D(0.,cell,0.,Vector2.ZERO)*quad,Color.WHITE,Transform2D(0.,Vector2(40,74))*quad,MFU_FULL_BODY)
+ var hair:=bust.get_meta(&"portrait_hair") as RefCounted if bust.has_meta(&"portrait_hair") else preload("res://scripts/mfu_hair.gd").new()
+ bust.set_meta(&"portrait_hair",hair)
+ hair.draw(bust,Game.MFU_STYLES[index],CreatorPortrait.hair_color(Game.HAIR,look[5]),MfuPose.FRONT,13,false)
+ if look[26] or look[9]:
+  var anchor:Vector3=mfu_hair.HEAD[MfuPose.FRONT][13]
+  var origin:=Vector2(anchor.x,anchor.y+20.)-Lineage.ORIGIN*.43
+  if not bust.has_meta(&"portrait_traits"):
+   bust.set_meta(&"portrait_traits",ImageTexture.create_from_image(mfu_detail(look,false)))
+  var traits:=bust.get_meta(&"portrait_traits") as Texture2D
+  bust.draw_texture_rect(traits,Rect2(origin,traits.get_size()*.43),false)
+
+func style_portrait(index:int,outfit:int,target:Rect2)->void:
+ if style_views.is_empty(): return
+ if style_outfit!=outfit:
+  style_outfit=outfit
+  for view:SubViewport in style_views:
+   (view.get_child(0) as Node2D).queue_redraw()
+   view.render_target_update_mode=SubViewport.UPDATE_ONCE
+ var texture:=style_views[index].get_texture()
+ var top:=Rect2(target.position,target.size*Vector2(1.,.84))
+ canvas.draw_texture_rect_region(texture,top,Rect2(0,0,384,322.56))
+ var fade:=PackedVector2Array([Vector2(0,.84),Vector2(1,.84),Vector2.ONE,Vector2.DOWN])
+ var clear:=Color(WHITE,0.)
+ canvas.draw_polygon(Transform2D(0.,target.size,0.,target.position)*fade,PackedColorArray([Color.WHITE,Color.WHITE,clear,clear]),fade,texture)
+
 var anime_icons:Dictionary={}
 
 static func initial_portrait(look:Array,density:int=1,head_only:bool=false,sharp:bool=false)->Image:
@@ -8448,14 +8503,17 @@ const ARM_GUIDE:=[
  ["Distancia media · Sangre","Mantente cerca del peligro para conjurar. Elige bien cuándo avanzar y cuándo romper el contacto."]
 ]
 
+const GUIDE_KATANA:Texture2D=preload("res://art/MFU/KatanaV13/Katana-Envainada.res")
+
 func draw_arm_guide(index:int)->void:
- var source:Rect2=ARM_REGIONS[index]
+ var sheet:Texture2D=GUIDE_KATANA if index==OriginWeapon.KATANA else ORIGIN_ARMS
+ var source:Rect2=Rect2(Vector2.ZERO,sheet.get_size()) if index==OriginWeapon.KATANA else ARM_REGIONS[index]
  var extent:=source.size*minf(254./source.size.x,320./source.size.y)
  var at:=Vector2(864,478)
  shine(at,176,Color("ffffff19"))
  var item:=MagicItems.origin(index)
  if item>=0: MagicItems.draw(canvas,item,Rect2(at-extent*.5,extent),clock)
- else: canvas.draw_texture_rect_region(ORIGIN_ARMS,Rect2(at-extent*.5,extent),source)
+ else: canvas.draw_texture_rect_region(sheet,Rect2(at-extent*.5,extent),source)
  txt("%02d   /   %02d"%[Game.ARM_ORDER.find(index)+1,Game.ARMS.size()],Vector2(1042,367),16,SILVER)
  txt(tr(ARM_GUIDE[index][0]),Vector2(1042,416),23,WHITE,0,448,true)
  rule(Vector2(1245,439),410,STROKE)
@@ -8517,7 +8575,7 @@ func draw_creator()->void:
  if preview_side<0: foot.x=700-foot.x
  if Game.beta_model(g.draft):
   var pose: MfuPose = MfuPose.FRONT if preview_side==0 else MfuPose.IDLE
-  draw_mfu(foot,h*height_factor,preview_side,Color.WHITE,MfuPose.TROT if preview_step>=0 else pose,preview_cycle)
+  draw_mfu(foot,h*height_factor,preview_side,Color.WHITE,pose,0.)
  elif not front.visible: cayn_pose(foot,h,preview_side,Vector2.ZERO,Color.WHITE)
  g.female=prior
  creator_view=false
@@ -8540,7 +8598,7 @@ func draw_creator()->void:
   diamond(Vector2(103,level_y),8 if ruler_hot else 6,ice)
   if ruler_hot: txt("Arrastra para ajustar",Vector2(49,765),14,WHITE)
   txt(str(g.draft.look[13])+" cm",Vector2(114,level_y-8),17,ice)
- creator_button(Game.VIEW_BUTTON,tr("Rostro") if zoom else tr("Cuerpo"),m,zoom)
+ creator_button(Game.VIEW_BUTTON,tr("Rostro") if zoom else tr("Cuerpo"),m,zoom,true,&"creator_view")
  creator_button(Game.OUTFIT_BUTTON,tr("Ropa base") if g.bare_preview else tr("Con equipo"),m,g.bare_preview,true,&"creator_outfit")
  creator_button(Game.ROTATE_BUTTON,tr("Girar personaje"),m,false,true,&"rotate_creator")
  if skin_dialog:
@@ -8556,7 +8614,23 @@ func draw_creator()->void:
  var current:int=steps.size() if g.typing else steps.find(g.page)
  var heading:String=tr("Editar personaje") if g.profile else tr("Personalización")
  txt("%s    /    %02d   ·   %02d"%[heading.to_upper(),current+1,steps.size()+1],Vector2(714,58),13,ice)
- rule(Vector2(1103,160),780,STROKE)
+ var first_x:float=Game.step_rect(0,steps.size()).get_center().x
+ var last_x:float=Game.step_rect(steps.size(),steps.size()).get_center().x
+ var axis_x:float=clampf(tab_x,first_x,last_x)
+ var stroke:float=maxf(1.,1./get_screen_transform().get_scale().x)
+ var pulse:float=.5+.5*sin(clock*2.35)
+ # El corte de color sigue al indicador durante el cambio de sección.
+ if axis_x-first_x>10.:
+  wash(Rect2(first_x,160.5-stroke*.5,axis_x-first_x-10.,stroke),Color(charts.PALE,.19),Color(charts.PALE,.56),false)
+ var gold_start:=Color("ffdc69")
+ var gold_end:Color=charts.GOLD.lerp(charts.PALE,.78)
+ if last_x-axis_x>10.:
+  var start_x:float=axis_x+10.
+  var fade_x:float=minf(start_x+86.,last_x)
+  var dim:=Color(charts.GOLD,.23)
+  wash(Rect2(start_x,160.5-stroke*.5,fade_x-start_x,stroke),gold_start,dim,false)
+  if fade_x<last_x:
+   wash(Rect2(fade_x,160.5-stroke*.5,last_x-fade_x,stroke),dim,Color(gold_end,.09),false)
  for i:int in range(steps.size()+1):
   var cell:Rect2=Game.step_rect(i,steps.size())
   var point:=Vector2(cell.get_center().x,160)
@@ -8576,13 +8650,18 @@ func draw_creator()->void:
   var press:float=ui.pulse(cell)
   if hover+press>0.: shine(point,25,Color(SILVER,.32*hover+.32*press))
   var weight:=1.-smoothstep(0.,cell.size.x,absf(point.x-tab_x))
-  diamond(point,2.+2.*hover,SILVER if point.x<tab_x or hovered else IRON)
+  var future:float=smoothstep(-10.,10.,point.x-axis_x)
+  var progress:float=1.-exp(-maxf(0.,point.x-axis_x)/82.)
+  var tone:=Color(charts.PALE,.64).lerp(gold_start.lerp(Color(gold_end,.25),progress),future)
+  diamond(point,3.4+1.6*hover,tone.lerp(WHITE,hover))
   middle(caption,point+Vector2(0,34.-3.*hover+2.*press),size,SILVER.lerp(WHITE,hover).lerp(UI_ACCENT,weight))
- var marker:=Vector2(tab_x,160)
- shine(marker,31,Color(SILVER,.44))
- diamond(marker,6,UI_ACCENT)
- diamond(marker,3,INK)
- rule(Vector2(tab_x,207),Game.step_rect(current,steps.size()).size.x*.88,SILVER)
+ var marker:=Vector2(axis_x,160)
+ shine(marker,22,Color(INK,.72))
+ shine(marker,26.+4.*pulse,Color(gold_start,.48+.16*pulse))
+ diamond(marker,7.,gold_start)
+ diamond(marker,4.,INK)
+ diamond(marker,1.8,WHITE)
+ rule(Vector2(axis_x,207),Game.step_rect(current,steps.size()).size.x*.88,Color(charts.GOLD,.72))
  var offset_x:=signf(tab_target-tab_origin)*14.*pow(1.-tab_progress,3.)
  if g.typing:
   middle(tr("Nombre del personaje"),Vector2(1103+offset_x,260),36,WHITE,true)
@@ -8721,13 +8800,13 @@ func draw_creator()->void:
    var origin:=Vector2(i,3*g.draft.look[0]+int(g.page/2))*tile
    var center_tile:=rect.get_center()
    var span:=minf(rect.size.x,rect.size.y-18)
-   if g.page==0: span=166.+4.*(ui.weight(rect,hot)-ui.pulse(rect))
+   if g.page==0: span=179.+4.*(ui.weight(rect,hot)-ui.pulse(rect))
    var crop:=Vector2(tile,tile)
 
    var src:=Rect2(origin,crop)
    var size:=Vector2(span,span*crop.y/crop.x)
    var target:=Rect2(Vector2(center_tile.x-size.x/2,rect.end.y-24-size.y),size)
-   if g.page==0: target.position.y-=34.
+   if g.page==0: target.position.y-=14.
    if g.page==4: target.position.y+=1
    if g.page==2:
     target=Rect2(center_tile.x-56,center_tile.y-71,112,112)
@@ -8739,23 +8818,14 @@ func draw_creator()->void:
     var factor:=target.size.x/312.
     canvas.draw_texture_rect_region(front.ATLAS,Rect2(target.position+(clipped.position-cut_rect.position)*factor,clipped.size*factor),clipped)
    elif g.draft.look[0]==1:
-    var icon_key:=Vector2i(-2-g.draft.look[Game.CLOTHING],i)
-    if not anime_icons.has(icon_key):
-     var preset:Array=Game.design_look(i,Game.ICON_LOOK)
-     preset[Game.CLOTHING]=g.draft.look[Game.CLOTHING]
-     if i==0: preset[9]=0
-     if i==2: Game.set_skin(preset,Game.MFU_SKIN)
-     var bust:=mfu_portrait(Game.MFU_STYLES[i],preset[5],preset) if preset[Game.CLOTHING]==4 else initial_portrait(preset,2)
-     anime_icons[icon_key]=ImageTexture.create_from_image(bust)
-    canvas.draw_texture_rect(anime_icons[icon_key],target,false)
+    style_portrait(i,g.draft.look[Game.CLOTHING],target)
    else:
     canvas.draw_texture_rect_region(art[ART.find("choices")],target,src,Color.WHITE)
 
    var caption:String=Game.DESIGN_NAMES[i] if g.page==0 else Game.VALUES[4 if g.page==2 else 10][i]
    if g.page==0:
-    var title:=Vector2(center_tile.x,rect.end.y-35)
+    var title:=Vector2(center_tile.x,rect.end.y-13)
     middle(tr(caption),title,23,UI_ACCENT if sel else WHITE,true)
-    middle(tr(Game.VALUES[26][Game.STYLE_LINEAGE[i]]),title+Vector2(0,23),16,SILVER)
     if sel:
      var gap:float=serif.get_string_size(tr(caption),0,-1,23).x*.5+16.
      for sign_x:int in [-1,1]: diamond(title+Vector2(sign_x*gap,-7),4.,UI_ACCENT)
